@@ -12,18 +12,19 @@ import 'timeline_view.dart';
 
 /// 连续的思考和工具调用。多于一步时合成一行摘要，点开后逐条列出。
 class StepsRow extends StatelessWidget {
-  const StepsRow(this.id, this.steps, {super.key});
+  const StepsRow(this.id, this.steps, this.timeline, {super.key});
 
   final String id;
   final List<SessionItem> steps;
+  final Timeline timeline;
 
   @override
   Widget build(BuildContext context) {
-    if (steps.length == 1) return _Step(steps.single);
+    if (steps.length == 1) return _step(steps.single);
     final strings = Strings.of(context);
     final colors = context.colors;
     final current = steps.where(_isRunning).lastOrNull;
-    final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed).length;
+    final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed && !timeline.denied(step)).length;
     return _Fold(
       id: 'steps:$id',
       header: [
@@ -40,10 +41,12 @@ class StepsRow extends StatelessWidget {
       ],
       body: () => Padding(
         padding: const EdgeInsets.all(8),
-        child: Column(spacing: 6, children: [for (final step in steps) _Step(step)]),
+        child: Column(spacing: 6, children: [for (final step in steps) _step(step)]),
       ),
     );
   }
+
+  _Step _step(SessionItem step) => _Step(step, denied: _statusOf(step) == ItemStatus.failed && timeline.denied(step));
 
   String _summary(Strings strings) {
     // 改同一个文件几次只算一个文件，没有路径的各算一次。
@@ -96,9 +99,10 @@ String stepDetail(SessionItem step) {
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.step);
+  const _Step(this.step, {required this.denied});
 
   final SessionItem step;
+  final bool denied;
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +111,7 @@ class _Step extends StatelessWidget {
     final step = this.step;
     final kind = _kindOf(step);
     final status = _statusOf(step);
+    final failed = status == ItemStatus.failed && !denied;
     final diffs = step is ToolItem ? step.content.whereType<DiffContent>().toList() : const <DiffContent>[];
     final sections = _sections(strings, colors, step);
     return _Fold(
@@ -115,7 +120,7 @@ class _Step extends StatelessWidget {
         if (status == ItemStatus.running)
           const Spinner()
         else
-          Icon(_icons[kind], size: 15, color: status == ItemStatus.failed ? colors.error : colors.textTertiary),
+          Icon(_icons[kind], size: 15, color: failed ? colors.error : colors.textTertiary),
         Text(
           strings.stepKind(kind.value),
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.textPrimary),
@@ -133,8 +138,8 @@ class _Step extends StatelessWidget {
         if (diffs.isNotEmpty) DiffCount(diffs),
         if (status == ItemStatus.failed || status == ItemStatus.cancelled || status == ItemStatus.pending)
           Text(
-            strings.itemStatus(status.value),
-            style: TextStyle(fontSize: 11.5, color: status == ItemStatus.failed ? colors.error : colors.textTertiary),
+            denied ? strings.approvalDecision('deny') : strings.itemStatus(status.value),
+            style: TextStyle(fontSize: 11.5, color: failed ? colors.error : colors.textTertiary),
           ),
       ],
       body: sections.isEmpty

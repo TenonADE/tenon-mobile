@@ -376,6 +376,29 @@ void main() {
     });
   });
 
+  testWidgets('用户拒绝的操作写“已拒绝”，不算失败', (tester) async {
+    await open(tester, [
+      command('tool', 'git push', status: ItemStatus.failed),
+      _approval('a', more: {'status': 'answered', 'decision': 'deny'}),
+    ]);
+    final label = tester.widget<Text>(find.text('已拒绝'));
+    expect(label.style!.color, isNot(TenonColors.light.error));
+    expect(find.text('失败'), findsNothing);
+  });
+
+  testWidgets('允许后执行失败的仍写“失败”，合并的步骤只数真正失败的', (tester) async {
+    await open(tester, [
+      command('tool', 'git push', status: ItemStatus.failed),
+      command('other', 'git pull', status: ItemStatus.failed),
+      _approval('a', more: {'status': 'answered', 'decision': 'deny'}),
+      _approval('b', more: {'parentItemId': 'other', 'status': 'answered', 'decision': 'allowOnce'}),
+    ]);
+    expect(find.text('1 项失败'), findsOneWidget);
+    await tap(tester, '运行了 2 条命令');
+    expect(find.text('已拒绝'), findsOneWidget);
+    expect(find.text('失败'), findsOneWidget);
+  });
+
   group('提问', () {
     testWidgets('单选改选后只提交最后选的', (tester) async {
       await open(tester, [_question('q')]);

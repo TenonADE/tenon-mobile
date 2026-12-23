@@ -22,25 +22,20 @@ UserMessageItem user(String id, String text, {String turnId = 't'}) =>
 AgentMessageItem agent(String id, String text, {ItemStatus status = ItemStatus.running, String turnId = 't'}) =>
     AgentMessageItem(id: id, turnId: turnId, status: status, text: text);
 
-ToolItem command(
-  String id,
-  String command, {
-  ItemStatus status = ItemStatus.completed,
-  String? output,
-  String? cwd,
-}) => ToolItem(
-  id: id,
-  turnId: 't',
-  status: status,
-  kind: ToolKind.execute,
-  title: command,
-  rawInput: null,
-  locations: const [],
-  content: const [],
-  command: command,
-  cwd: cwd,
-  output: output,
-);
+ToolItem command(String id, String command, {ItemStatus status = ItemStatus.completed, String? output, String? cwd}) =>
+    ToolItem(
+      id: id,
+      turnId: 't',
+      status: status,
+      kind: ToolKind.execute,
+      title: command,
+      rawInput: null,
+      locations: const [],
+      content: const [],
+      command: command,
+      cwd: cwd,
+      output: output,
+    );
 
 ItemAdded added(int seq, SessionItem item) => ItemAdded(sessionId: 's', seq: seq, item: item);
 

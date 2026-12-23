@@ -54,6 +54,16 @@ class Timeline {
 
   SessionItem? item(String id) => _entries[id]?.value;
 
+  /// 这次工具调用被拒绝了，没有执行。电脑把它记为失败，要看对应的审批才知道。
+  bool denied(SessionItem item) =>
+      _entries.values
+          .map((entry) => entry.value)
+          .whereType<ApprovalItem>()
+          .where((approval) => approval.parentItemId == item.id)
+          .lastOrNull
+          ?.decision ==
+      ApprovalDecision.deny;
+
   List<TimelineRow> get rows => _rows ??= _group();
 
   /// 返回行的增减、轮次状态或等待处理的请求有没有变化。只有条目内容变化时返回 false，由 [Entry] 通知。

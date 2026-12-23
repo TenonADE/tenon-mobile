@@ -25,7 +25,7 @@ class ItemRow extends StatelessWidget {
     final colors = context.colors;
     final item = row.entries.first.value;
     return switch (item) {
-      ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value]),
+      ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
       UserMessageItem(:final turnId, :final text) => switch (timeline.pluginTurns[turnId]) {
         null => _UserMessage(item),
         final plugin => InfoLine(Icons.extension_outlined, strings.pluginWake(plugin), detail: text),
