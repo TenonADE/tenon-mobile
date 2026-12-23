@@ -122,7 +122,7 @@ void main() {
     links = [];
     online = ValueNotifier(false);
     client = DaemonClient(
-      dial: () async {
+      dial: (_) async {
         links.add(FakeLink());
         return links.last;
       },

@@ -35,7 +35,7 @@ void main() {
     changes = [];
     failures = 0;
     client = DaemonClient(
-      dial: () async {
+      dial: (_) async {
         if (failures > 0) {
           failures--;
           throw DialFailure.unreachable;

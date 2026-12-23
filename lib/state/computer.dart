@@ -16,7 +16,7 @@ import 'vault.dart';
 class Computer extends ChangeNotifier {
   Computer(this.host, Identity identity, {required this.onRenamed, required this.nameOf}) {
     client = DaemonClient(
-      dial: () async {
+      dial: (cancelled) async {
         final (_, link) = await net.dial(
           host.addresses,
           () => ClientHandshake.reconnect(
@@ -25,6 +25,7 @@ class Computer extends ChangeNotifier {
             hello: identity.hello,
             secretKey: identity.secretKey,
           ),
+          cancelled: cancelled,
         );
         return link;
       },

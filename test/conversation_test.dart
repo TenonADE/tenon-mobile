@@ -58,7 +58,7 @@ void main() {
   setUp(() {
     links = [];
     client = DaemonClient(
-      dial: () async {
+      dial: (_) async {
         links.add(FakeLink());
         return links.last;
       },

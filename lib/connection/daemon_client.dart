@@ -64,17 +64,19 @@ class DaemonClient {
   /// 每条流的额度，用掉一半时补发。
   static const _creditWindow = 64;
 
-  final Future<Link> Function() dial;
+  /// 建立连接。[cancelled] 完成时放弃，结果不再使用。
+  final Future<Link> Function(Future<void> cancelled) dial;
   final void Function(ConnectionStatus status, Device? device) onStatus;
   final void Function(ListChangedList list) onListChanged;
 
   /// 第 n 次重连前的等待时间，超出后取最后一项。
   final List<Duration> retryDelays;
 
+  /// 最近一次拨号，完成后它的结果作废。
+  var _dialing = Completer<void>();
   Link? _link;
   bool _ready = false;
   bool _everOpened = false;
-  bool _closed = false;
   int _attempt = 0;
   Timer? _retry;
   final _pending = <String, Completer<CommandResult>>{};
@@ -91,7 +93,6 @@ class DaemonClient {
   }
 
   void close() {
-    _closed = true;
     _retry?.cancel();
     _disconnect();
   }
@@ -132,19 +133,21 @@ class DaemonClient {
 
   Future<void> _connect() async {
     onStatus(_everOpened ? ConnectionStatus.reconnecting : ConnectionStatus.connecting, null);
+    final dialing = _dialing = Completer();
     final Link link;
     try {
-      link = await dial();
+      link = await dial(dialing.future);
     } on ConnectionRejected catch (error) {
-      if (_closed) return;
+      if (dialing.isCompleted) return;
       return onStatus(
         error.reason == ConnectionRejectReason.version ? ConnectionStatus.incompatible : ConnectionStatus.untrusted,
         null,
       );
     } on DialFailure {
+      if (dialing.isCompleted) return;
       return _retryLater();
     }
-    if (_closed) return link.close();
+    if (dialing.isCompleted) return link.close();
     _link = link;
     void lost() {
       if (_link != link) return;
@@ -164,14 +167,16 @@ class DaemonClient {
   }
 
   void _retryLater() {
-    if (_closed) return;
     onStatus(_everOpened ? ConnectionStatus.reconnecting : ConnectionStatus.connecting, null);
     _retry = Timer(retryDelays[min(_attempt++, retryDelays.length - 1)], start);
   }
 
   void _disconnect() {
-    _link?.close();
+    if (!_dialing.isCompleted) _dialing.complete();
+    // 关闭时可能立即收到断开通知，先清空，免得当成意外断线去重连。
+    final link = _link;
     _link = null;
+    link?.close();
     _ready = false;
     final pending = _pending.values.toList();
     _pending.clear();

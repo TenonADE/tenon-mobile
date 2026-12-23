@@ -28,25 +28,42 @@ abstract interface class Link {
 ///
 /// 握手不能并行：同一份邀请只能用一次，后到的那条会被当成重复使用。
 /// 电脑明确拒绝时抛出 [ConnectionRejected]，其余失败抛出 [DialFailure]。
-Future<(HostHello, Link)> dial(Iterable<String> addresses, ClientHandshake Function() startHandshake) async {
+/// [cancelled] 完成时放弃所有连接，按失败结束。
+Future<(HostHello, Link)> dial(
+  Iterable<String> addresses,
+  ClientHandshake Function() startHandshake, {
+  Future<void>? cancelled,
+}) async {
   final opened = StreamController<WebSocketChannel>();
-  final sockets = <WebSocketChannel>{};
+  final sockets = <WebSocketChannel, void Function()>{};
+  var released = false;
+
+  void release() {
+    released = true;
+    for (final MapEntry(key: socket, value: abort) in sockets.entries) {
+      abort();
+      unawaited(socket.sink.close());
+    }
+  }
 
   Future<void> connect(String address) async {
-    final socket = openSocket(Uri.parse('ws://$address'));
-    sockets.add(socket);
+    final (socket, abort) = openSocket(Uri.parse('ws://$address'));
+    sockets[socket] = abort;
     try {
       await socket.ready.timeout(const Duration(seconds: 5));
       opened.add(socket);
     } on Exception {
       // 其他地址可能还能连上，全部失败时由下面统一报告。
+      abort();
     }
   }
 
+  unawaited(cancelled?.then((_) => release()));
   unawaited(Future.wait(addresses.toSet().map(connect)).whenComplete(opened.close));
   var failure = DialFailure.unreachable;
   try {
     await for (final socket in opened.stream) {
+      if (released) break;
       try {
         final result = await _handshake(socket, startHandshake());
         sockets.remove(socket);
@@ -59,9 +76,7 @@ Future<(HostHello, Link)> dial(Iterable<String> addresses, ClientHandshake Funct
     }
     throw failure;
   } finally {
-    for (final socket in sockets) {
-      unawaited(socket.sink.close());
-    }
+    release();
   }
 }
 
