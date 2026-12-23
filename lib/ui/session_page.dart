@@ -13,10 +13,13 @@ import 'timeline_view.dart';
 
 /// 一个任务的对话。
 class SessionPage extends StatefulWidget {
-  const SessionPage(this.computer, this.session, {super.key});
+  const SessionPage(this.computer, this.session, {super.key, this.title});
 
   final Computer computer;
   final Session session;
+
+  /// 会话没有标题时显示。子助手的会话都没有标题，用交给它的任务。
+  final String? title;
 
   @override
   State<SessionPage> createState() => _SessionPageState();
@@ -63,17 +66,20 @@ class _SessionPageState extends State<SessionPage> {
               ),
             ),
           ),
-          ListenableBuilder(
-            listenable: Listenable.merge([_conversation, widget.computer]),
-            builder: (_, _) => _Composer(
-              _conversation,
-              online: widget.computer.status == ConnectionStatus.open,
-              onSend: () {
-                _timeline.currentState?.follow();
-                _conversation.send();
-              },
+          if (widget.session.readOnly)
+            const SizedBox(height: 12)
+          else
+            ListenableBuilder(
+              listenable: Listenable.merge([_conversation, widget.computer]),
+              builder: (_, _) => _Composer(
+                _conversation,
+                online: widget.computer.status == ConnectionStatus.open,
+                onSend: () {
+                  _timeline.currentState?.follow();
+                  _conversation.send();
+                },
+              ),
             ),
-          ),
         ],
       ),
     ),
@@ -105,7 +111,7 @@ class _SessionPageState extends State<SessionPage> {
     final computer = widget.computer;
     final session = _session;
     final project = _project;
-    final title = session.title ?? '';
+    final title = session.title ?? widget.title ?? '';
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: colors.borderSubtle)),

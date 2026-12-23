@@ -137,6 +137,7 @@ void main() {
     expect(find.byTooltip('回到底部'), findsNothing);
   });
 
+  // 子助手的行要从会话页取状态，在 subagent_test.dart 里测。
   testWidgets('协议里的全部条目类型都能显示', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 3000 * 3);
     addTearDown(tester.view.reset);
@@ -177,7 +178,6 @@ void main() {
       {...base, 'type': 'error', 'message': '出了问题', 'retryable': false},
       {...base, 'type': 'notice', 'text': '一条说明'},
       {...base, 'type': 'compaction'},
-      {...base, 'type': 'subagent', 'childSessionId': 'x', 'task': '查资料'},
       {...base, 'type': 'handoff', 'fromRuntimeId': 'a', 'toRuntimeId': 'b', 'method': 'native', 'replayedTokens': 0},
       {...base, 'type': 'contextRefresh', 'trigger': 'manual', 'sections': <Object?>[], 'estimatedTokens': 1},
       {...base, 'type': 'pluginActivity', 'pluginId': 'git', 'phase': 'prepare'},
@@ -254,7 +254,7 @@ void main() {
       ),
     );
     for (final text in [
-      '用户的话', '回复正文', '出了问题', '一条说明', '上下文已压缩', '第一步', '子助手 · 已完成 · 查资料', //
+      '用户的话', '回复正文', '出了问题', '一条说明', '上下文已压缩', '第一步', //
       '换了助手，对话从这里继续', '较早的对话已整理', '插件 git · 准备工作区 · 已完成', '提议的话题：缓存',
       '话题结论：用内存', '交办 · 进行中 · 跑测试', '已失效 · 要运行命令吗？', '甲', '回答不显示在记录里',
     ]) {

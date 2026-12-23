@@ -57,6 +57,8 @@ class Computer extends ChangeNotifier {
   /// 读取列表失败的原因。
   String? error;
 
+  /// 各会话直属的子助手会话。
+  var _subagents = <String, List<String>>{};
   final _activities = <String, SessionActivity>{};
   final _following = <String, void Function()>{};
   final _conversations = <String, Conversation>{};
@@ -67,11 +69,20 @@ class Computer extends ChangeNotifier {
   late final _sessions = _Refresh(() async {
     final result = await client.request<ListSessionsResult>(const ListSessions(subscribe: true));
     sessions = result.sessions;
+    _subagents = {};
+    for (final Session(:id, :parentSessionId) in result.sessions) {
+      if (parentSessionId != null) (_subagents[parentSessionId] ??= []).add(id);
+    }
     _follow({for (final session in result.sessions) session.id});
   }, _onRefreshed);
 
-  /// 还没取得运行状态时为 null。
-  SessionStatus? statusOf(Session session) => _activities[session.id]?.status;
+  /// 还没取得运行状态时为 null。子助手等用户处理时，上级任务也算在等。
+  SessionStatus? statusOf(Session session) =>
+      waitingIn(session.id) ? SessionStatus.waiting : _activities[session.id]?.status;
+
+  /// 这个会话或它的子助手在等用户处理，子助手可以有多层。
+  bool waitingIn(String sessionId) =>
+      _activities[sessionId]?.status == SessionStatus.waiting || (_subagents[sessionId] ?? const []).any(waitingIn);
 
   int activeAt(Session session) =>
       max(_activities[session.id]?.activeAt ?? 0, session.updatedAt ?? session.createdAt ?? 0);

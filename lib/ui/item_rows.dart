@@ -6,6 +6,7 @@ import '../state/timeline.dart';
 import 'markdown.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
+import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
 
@@ -36,10 +37,7 @@ class ItemRow extends StatelessWidget {
       NoticeItem(:final text) => InfoLine(Icons.info_outline, text, maxLines: null),
       ApprovalItem() => ApprovalCard(item, tool: timeline.item(item.parentItemId)),
       QuestionItem() => QuestionCard(item),
-      SubagentItem(:final status, :final task, :final reason) => InfoLine(
-        Icons.smart_toy_outlined,
-        strings.subagent(strings.itemStatus(status.value), firstLine(task.isEmpty ? reason ?? '' : task)),
-      ),
+      SubagentItem() => _Subagent(item),
       DelegationItem() => DelegationCard(item),
       HandoffItem() => InfoLine(Icons.swap_horiz, strings.handoff),
       ContextRefreshItem(:final status) => InfoLine(
@@ -108,6 +106,62 @@ class InfoLine extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 助手自带的子助手，点开看它的会话。它的审批和提问只在那里能处理。
+class _Subagent extends StatelessWidget {
+  const _Subagent(this.item);
+
+  final SubagentItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final SubagentItem(:childSessionId, :status, :task, :reason) = item;
+    final title = firstLine(task.isEmpty ? reason ?? '' : task);
+    final computer = context.findAncestorWidgetOfExactType<SessionPage>()!.computer;
+    return ListenableBuilder(
+      listenable: computer,
+      builder: (context, _) {
+        final waiting = computer.waitingIn(childSessionId);
+        // 刚创建时列表可能还没更新。
+        final child = computer.sessions?.where((session) => session.id == childSessionId).firstOrNull;
+        return Material(
+          color: waiting ? colors.waitingSurface : colors.sunken,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: TenonRadius.xl,
+            side: BorderSide(color: colors.borderSubtle),
+          ),
+          child: InkWell(
+            onTap: child == null
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(builder: (_) => SessionPage(computer, child, title: title)),
+                  ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: InfoLine(
+                      Icons.smart_toy_outlined,
+                      strings.subagent(waiting ? strings.statusWaiting : strings.itemStatus(status.value), title),
+                      color: waiting ? colors.waiting : null,
+                    ),
+                  ),
+                  if (child != null) Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
