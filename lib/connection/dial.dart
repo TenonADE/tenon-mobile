@@ -21,6 +21,9 @@ abstract interface class Link {
   /// 解密后的 JSON 消息。出错或结束后连接作废，必须重新拨号。
   Stream<Object?> get messages;
   void send(Message message);
+
+  /// 协商到心跳后停掉 WebSocket 自带的 ping。
+  void stopPing();
   void close();
 }
 
@@ -34,27 +37,27 @@ Future<(HostHello, Link)> dial(
   ClientHandshake Function() startHandshake, {
   Future<void>? cancelled,
 }) async {
-  final opened = StreamController<WebSocketChannel>();
-  final sockets = <WebSocketChannel, void Function()>{};
+  final opened = StreamController<_Socket>();
+  final sockets = <_Socket>{};
   var released = false;
 
   void release() {
     released = true;
-    for (final MapEntry(key: socket, value: abort) in sockets.entries) {
-      abort();
-      unawaited(socket.sink.close());
+    for (final socket in sockets) {
+      socket.abort();
+      unawaited(socket.channel.sink.close());
     }
   }
 
   Future<void> connect(String address) async {
-    final (socket, abort) = openSocket(Uri.parse('ws://$address'));
-    sockets[socket] = abort;
+    final socket = openSocket(Uri.parse('ws://$address'));
+    sockets.add(socket);
     try {
-      await socket.ready.timeout(const Duration(seconds: 5));
+      await socket.channel.ready.timeout(const Duration(seconds: 5));
       opened.add(socket);
     } on Exception {
       // 其他地址可能还能连上，全部失败时由下面统一报告。
-      abort();
+      socket.abort();
     }
   }
 
@@ -80,9 +83,11 @@ Future<(HostHello, Link)> dial(
   }
 }
 
-Future<(HostHello, Link)> _handshake(WebSocketChannel socket, ClientHandshake handshake) async {
-  final incoming = StreamIterator(socket.stream);
-  socket.sink.add(handshake.firstMessage);
+typedef _Socket = ({WebSocketChannel channel, void Function() abort, void Function() stopPing});
+
+Future<(HostHello, Link)> _handshake(_Socket socket, ClientHandshake handshake) async {
+  final incoming = StreamIterator(socket.channel.stream);
+  socket.channel.sink.add(handshake.firstMessage);
   if (!await incoming.moveNext().timeout(const Duration(seconds: 10))) throw DialFailure.handshake;
   final (host, session) = handshake.finish(_binary(incoming.current));
   return (host, _SecureLink(socket, incoming, session));
@@ -93,7 +98,7 @@ Uint8List _binary(Object? data) => data is Uint8List ? data : throw const Format
 class _SecureLink implements Link {
   _SecureLink(this._socket, this._incoming, this._session);
 
-  final WebSocketChannel _socket;
+  final _Socket _socket;
   final StreamIterator<Object?> _incoming;
   final SecureSession _session;
 
@@ -107,8 +112,11 @@ class _SecureLink implements Link {
   }
 
   @override
-  void send(Message message) => _socket.sink.add(_session.seal(utf8.encode(jsonEncode(message.toJson()))));
+  void send(Message message) => _socket.channel.sink.add(_session.seal(utf8.encode(jsonEncode(message.toJson()))));
 
   @override
-  void close() => unawaited(_socket.sink.close());
+  void stopPing() => _socket.stopPing();
+
+  @override
+  void close() => unawaited(_socket.channel.sink.close());
 }

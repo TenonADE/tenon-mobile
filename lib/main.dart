@@ -21,8 +21,12 @@ class TenonApp extends StatefulWidget {
 }
 
 class _TenonAppState extends State<TenonApp> {
-  // 系统挂起 App 时会断开连接，回来后不等下次定时重试。
-  late final _lifecycle = AppLifecycleListener(onResume: widget.computers.retryNow);
+  // 系统挂起 App 时会断开连接，回来后不等下次定时重试，也立即确认没断的连接还在。
+  late final _lifecycle = AppLifecycleListener(
+    onHide: widget.computers.pause,
+    onShow: widget.computers.resume,
+    onResume: widget.computers.retryNow,
+  );
 
   @override
   void initState() {

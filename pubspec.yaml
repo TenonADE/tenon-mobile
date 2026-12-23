@@ -25,6 +25,7 @@ dev_dependencies:
   # 只用于测试里模拟电脑一侧的握手，版本跟随 tenon_protocol。
   crypto: any
   cryptography: any
+  fake_async: any
   flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter

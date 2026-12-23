@@ -66,7 +66,13 @@ class DaemonClient {
     questionBatches: true,
     sessionActivity: true,
     snapshotPaging: true,
+    heartbeat: true,
   );
+
+  /// 心跳的时间由协议规定，见 `../protocol/docs/compatibility.md` 的“心跳”。
+  static const _pingInterval = Duration(seconds: 15);
+  static const _silenceLimit = Duration(seconds: 45);
+  static const _resumeLimit = Duration(seconds: 10);
 
   /// 打开会话和往前翻时一次取的条数。
   ///
@@ -98,6 +104,15 @@ class DaemonClient {
   int _attempt = 0;
   Timer? _retry;
 
+  /// 定时发 `Ping`。
+  Timer? _ping;
+
+  /// 到时还没收到任何消息就算断线，收到时重新计时。
+  Timer? _silence;
+
+  /// App 在后台，不做心跳。
+  bool _paused = false;
+
   /// 最近一次拨号失败的原因，连上后清空。
   DialFailure? failure;
   final _pending = <String, Completer<CommandResult>>{};
@@ -112,6 +127,35 @@ class DaemonClient {
       start();
     }
   }
+
+  /// App 切到后台，停掉心跳。
+  void pause() {
+    _paused = true;
+    _stopHeartbeat();
+  }
+
+  /// App 回到前台，立即确认连接还在。
+  void resume() {
+    _paused = false;
+    if (!_ready) return;
+    _startHeartbeat(_resumeLimit);
+    if (_ping != null) _sendPing();
+  }
+
+  void _startHeartbeat(Duration limit) {
+    if (_paused || !supports((features) => features.heartbeat)) return;
+    _stopHeartbeat();
+    _ping = Timer.periodic(_pingInterval, (_) => _sendPing());
+    _silence = Timer(limit, _lost);
+  }
+
+  void _stopHeartbeat() {
+    _ping?.cancel();
+    _silence?.cancel();
+    _ping = _silence = null;
+  }
+
+  void _sendPing() => _link!.send(const Ping());
 
   /// 放弃现在的连接，立即重新连接，已经停止重试的也重新开始。
   void reconnect() {
@@ -190,21 +234,24 @@ class DaemonClient {
     }
     if (dialing.isCompleted) return link.close();
     _link = link;
-    void lost() {
-      if (_link != link) return;
-      _disconnect();
-      _retryLater();
+    void ended() {
+      if (_link == link) _lost();
     }
 
     link.messages.listen(
       (json) {
         if (_link == link) _receive(json);
       },
-      onError: (_) => lost(),
-      onDone: lost,
+      onError: (_) => ended(),
+      onDone: ended,
       cancelOnError: true,
     );
     link.send(const Hello(versions: protocolVersions, features: features));
+  }
+
+  void _lost() {
+    _disconnect();
+    _retryLater();
   }
 
   void _retryLater() {
@@ -219,6 +266,7 @@ class DaemonClient {
     _link = null;
     link?.close();
     _ready = false;
+    _stopHeartbeat();
     final pending = _pending.values.toList();
     _pending.clear();
     for (final completer in pending) {
@@ -230,6 +278,11 @@ class DaemonClient {
   }
 
   void _receive(Object? json) {
+    // 读不懂的消息也证明电脑还在。
+    if (_silence != null) {
+      _silence!.cancel();
+      _silence = Timer(_silenceLimit, _lost);
+    }
     Message? message;
     FormatException? malformed;
     try {
@@ -273,6 +326,8 @@ class DaemonClient {
     _everOpened = true;
     _attempt = 0;
     failure = null;
+    if (supports((features) => features.heartbeat)) _link!.stopPing();
+    _startHeartbeat(_silenceLimit);
     for (final subscription in _subscriptions) {
       unawaited(_open(subscription));
     }

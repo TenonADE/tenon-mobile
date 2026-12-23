@@ -105,6 +105,19 @@ class Computers extends ChangeNotifier {
     }
   }
 
+  /// App 切到后台和重新可见时调用，停掉和恢复心跳。
+  void pause() {
+    for (final computer in all) {
+      computer.client.pause();
+    }
+  }
+
+  void resume() {
+    for (final computer in all) {
+      computer.client.resume();
+    }
+  }
+
   @override
   void dispose() {
     for (final computer in all) {

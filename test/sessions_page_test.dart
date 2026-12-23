@@ -66,4 +66,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     computers.dispose();
   });
+
+  testWidgets('App 切到后台再回来时，立即向电脑确认连接', (tester) async {
+    tester.usePhone();
+    final desk = (await tester.runAsync(() {
+      useRealNetwork();
+      return FakeDesk.start();
+    }))!;
+    desk
+      ..heartbeat = true
+      ..sessions = [session('a', title: '写周报')];
+    final computers = await tester.pairWith([desk]);
+    await tester.pumpWidget(TenonApp(computers));
+    await tester.show(find.text('写周报'));
+    expect(desk.pings, 0);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.waitFor(() => desk.pings == 1);
+    await tester.pumpWidget(const SizedBox());
+    computers.dispose();
+  });
 }

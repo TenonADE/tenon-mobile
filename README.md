@@ -9,7 +9,7 @@ Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。�
 | 路径 | 内容 |
 | --- | --- |
 | `lib/connection/dial.dart` | 同时连接多个地址，完成加密握手，返回一条 `Link` |
-| `lib/connection/daemon_client.dart` | 业务连接：`Hello`/`Welcome`、请求与响应匹配、会话订阅、自动重连 |
+| `lib/connection/daemon_client.dart` | 业务连接：`Hello`/`Welcome`、请求与响应匹配、会话订阅、心跳、自动重连 |
 | `lib/connection/identity.dart` | 这台手机的长期身份 |
 | `lib/state/vault.dart` | 身份和已配对电脑的保存 |
 | `lib/state/computers.dart` | 已配对的全部电脑，负责配对和移除 |
@@ -47,6 +47,8 @@ final cancel = computer.client.subscribe(
 - `subscribe` 自己处理额度、断线续传和 `SnapshotRequired`。快照只含最近一段，`onSnapshot` 可能多次调用，每次都要整体替换状态，已翻的页也作废。同一会话可以有多个订阅。
 - 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
 - 用到新能力时，在 `DaemonClient.features` 里声明，用 `client.supports((features) => features.某项)` 检查双方是否都支持。旧版电脑会忽略读不懂的字段，没协商到就不能发。
+
+断线靠心跳发现（`heartbeat`），规则见 `../protocol/docs/compatibility.md` 的“心跳”：每 15 秒发 `Ping`，45 秒没收到任何消息就重连。App 切到后台停掉计时，回来立即发 `Ping`，10 秒没有回音就重连。旧版电脑不支持时仍用 WebSocket 自带的 ping。
 
 会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后输入内容仍保留，App 退出后不保留，重新配对同一台电脑也不丢。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
 
@@ -103,7 +105,7 @@ node ../design/build.mjs dart=lib/ui/tokens.gen.dart
 
 - 密钥和已配对电脑存在浏览器的 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。
 - 只能用 `localhost` 打开，其他 `http` 地址下浏览器不提供加密接口。
-- 浏览器不能发 WebSocket ping，网络悄悄断开时发现得比手机上慢。
+- 浏览器不能发 WebSocket ping，连不支持心跳的旧版电脑时，网络悄悄断开发现得比手机上慢。
 - 浏览器不能放弃还没连上的连接，拨号超时后要等浏览器自己结束。手机上会立即关闭。
 
 手机上的密钥存在 iOS Keychain 和 Android Keystore。Android 关闭了系统备份，换手机后需要重新配对。

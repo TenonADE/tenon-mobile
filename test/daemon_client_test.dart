@@ -1,3 +1,4 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/connection/dial.dart';
@@ -73,6 +74,7 @@ void main() {
       'questionBatches': true,
       'sessionActivity': true,
       'snapshotPaging': true,
+      'heartbeat': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);
@@ -196,6 +198,109 @@ void main() {
     expect(statuses.last, ConnectionStatus.incompatible);
     expect(links, hasLength(1));
     expect(links.single.closed, isTrue);
+  });
+
+  group('心跳', () {
+    const beating = Welcome(versions: protocolVersions, version: 4, features: PeerFeatures(heartbeat: true));
+
+    int pings() => links.last.sent.whereType<Ping>().length;
+
+    /// 用假时钟连上电脑。
+    void run(void Function(FakeAsync clock) body, {Welcome host = beating}) => fakeAsync((clock) {
+      client.start();
+      clock.flushMicrotasks();
+      links.last.receive(host);
+      clock.flushMicrotasks();
+      body(clock);
+      client.close();
+      expect(clock.pendingTimers, isEmpty);
+    });
+
+    test('协商到后停掉自带的 ping，每 15 秒发一次，不论有没有其他消息', () {
+      run((clock) {
+        expect(links.last.pinging, isFalse);
+        expect(pings(), 0);
+        for (var second = 1; second <= 60; second++) {
+          clock.elapse(const Duration(seconds: 1));
+          links.last.receive(const ListChanged(list: ListChangedList.projects));
+          clock.flushMicrotasks();
+          expect(pings(), second ~/ 15);
+        }
+        expect(links, hasLength(1));
+      });
+    });
+
+    test('45 秒没收到任何消息就断开重连，读不懂的消息也算收到', () {
+      run((clock) {
+        clock.elapse(const Duration(seconds: 40));
+        links.last.receiveJson({'type': 'FromTheFuture'});
+        clock.elapse(const Duration(seconds: 40));
+        links.last.receiveJson({'type': 'Response'});
+        clock.elapse(const Duration(milliseconds: 44900));
+        expect(statuses.last, ConnectionStatus.open);
+        clock.elapse(const Duration(milliseconds: 200));
+        expect(links.first.closed, isTrue);
+        expect(links, hasLength(2));
+        expect(statuses.last, ConnectionStatus.reconnecting);
+        links.last.receive(beating);
+        clock.elapse(const Duration(seconds: 15));
+        expect(statuses.last, ConnectionStatus.open);
+        expect(pings(), 1);
+      });
+    });
+
+    test('切到后台停掉计时，回来立即发 Ping，10 秒内没有任何消息就重连', () {
+      run((clock) {
+        client.pause();
+        clock.elapse(const Duration(minutes: 5));
+        expect((pings(), links.length), (0, 1));
+        client.resume();
+        expect(pings(), 1);
+        clock.elapse(const Duration(milliseconds: 9900));
+        expect(links, hasLength(1));
+        clock.elapse(const Duration(milliseconds: 200));
+        expect(links.first.closed, isTrue);
+        expect(links, hasLength(2));
+      });
+    });
+
+    test('回来后收到消息就恢复平常的时限', () {
+      run((clock) {
+        client.pause();
+        clock.elapse(const Duration(minutes: 1));
+        client.resume();
+        clock.elapse(const Duration(seconds: 5));
+        links.last.receive(const Pong());
+        clock.elapse(const Duration(seconds: 44));
+        expect(links, hasLength(1));
+        expect(pings(), 1 + 3);
+        clock.elapse(const Duration(seconds: 2));
+        expect(links, hasLength(2));
+      });
+    });
+
+    test('在后台重新连上时不计时，回到前台才开始', () {
+      run((clock) {
+        client.pause();
+        links.last.drop();
+        clock.elapse(Duration.zero);
+        links.last.receive(beating);
+        clock.elapse(const Duration(minutes: 5));
+        expect((links.length, links.last.pinging, pings()), (2, false, 0));
+        client.resume();
+        expect(pings(), 1);
+      });
+    });
+
+    test('没协商到时保持自带的 ping，不发也不计时', () {
+      run(host: welcome, (clock) {
+        client
+          ..pause()
+          ..resume();
+        clock.elapse(const Duration(minutes: 5));
+        expect((links.length, links.last.pinging, pings()), (1, true, 0));
+      });
+    });
   });
 
   group('订阅会话', () {

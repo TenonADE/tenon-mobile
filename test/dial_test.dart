@@ -66,6 +66,20 @@ void main() {
     expect(await connection.messages.first, isNotNull);
   });
 
+  test('停掉 WebSocket 自带的 ping 后连接仍可用', () async {
+    final host = await FakeHost.start();
+    addTearDown(host.close);
+    final link = PairingLink.parse(host.link());
+    final (_, connection) = await dial([
+      host.address,
+    ], () => ClientHandshake.pair(link, hello: hello, secretKey: secretKey));
+    addTearDown(connection.close);
+    connection.stopPing();
+    host.onMessage = (message, send) => send(const Pong());
+    connection.send(const Ping());
+    expect(await connection.messages.first, {'type': 'Pong'});
+  });
+
   test('关闭客户端时立即关闭没连上的连接，不再重试', () async {
     final statuses = <ConnectionStatus>[];
     final client = DaemonClient(

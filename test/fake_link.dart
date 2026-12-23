@@ -12,6 +12,9 @@ class FakeLink implements Link {
   final sent = <Message>[];
   bool closed = false;
 
+  /// WebSocket 自带的 ping 还开着。
+  bool pinging = true;
+
   @override
   Stream<Object?> get messages => _incoming.stream;
 
@@ -21,6 +24,9 @@ class FakeLink implements Link {
     recordLength(utf8.encode(jsonEncode(message.toJson())).length);
     sent.add(message);
   }
+
+  @override
+  void stopPing() => pinging = false;
 
   @override
   void close() => closed = true;
