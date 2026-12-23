@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 颜色取自 `desktop/tokens/` 的同名语义 token，两边要一起改。
+import 'tokens.gen.dart';
+
+/// 界面用到的颜色，取值来自 `tokens.gen.dart`。改颜色的步骤见 `../design/README.md`。
 class TenonColors extends ThemeExtension<TenonColors> {
   const TenonColors._({
     required this.app,
@@ -25,47 +27,47 @@ class TenonColors extends ThemeExtension<TenonColors> {
   });
 
   static const light = TenonColors._(
-    app: Color(0xffffffff),
-    raised: Color(0xffffffff),
-    sunken: Color(0xfff6f6f5),
-    textPrimary: Color(0xff1b1b1d),
-    textSecondary: Color(0xff66666b),
-    textTertiary: Color(0xff69696f),
-    borderSubtle: Color(0x0d000000),
-    borderDefault: Color(0x13000000),
-    accent: Color(0xff2c63c9),
-    accentText: Color(0xffffffff),
-    waiting: Color(0xffab4f02),
-    waitingDot: Color(0xfff07a12),
-    waitingSurface: Color(0xfffdf0e4),
-    error: Color(0xffc23b2f),
-    errorSurface: Color(0xfffbeeec),
-    running: Color(0xff2c63c9),
-    success: Color(0xff237a4a),
-    interrupted: Color(0xff69696f),
-    starting: Color(0xffb4b4b9),
+    app: LightTokens.surfaceApp,
+    raised: LightTokens.surfaceRaised,
+    sunken: LightTokens.surfaceSunken,
+    textPrimary: LightTokens.textPrimary,
+    textSecondary: LightTokens.textSecondary,
+    textTertiary: LightTokens.textTertiary,
+    borderSubtle: LightTokens.borderSubtle,
+    borderDefault: LightTokens.borderDefault,
+    accent: LightTokens.accentDefault,
+    accentText: LightTokens.accentText,
+    waiting: LightTokens.statusWaiting,
+    waitingDot: LightTokens.statusWaitingDot,
+    waitingSurface: LightTokens.statusWaitingSurface,
+    error: LightTokens.statusError,
+    errorSurface: LightTokens.statusErrorSurface,
+    running: LightTokens.statusRunning,
+    success: LightTokens.statusSuccess,
+    interrupted: LightTokens.statusInterrupted,
+    starting: LightTokens.statusStarting,
   );
 
   static const dark = TenonColors._(
-    app: Color(0xff151517),
-    raised: Color(0xff1c1c1f),
-    sunken: Color(0xff19191b),
-    textPrimary: Color(0xffececee),
-    textSecondary: Color(0xff9b9ba2),
-    textTertiary: Color(0xff85858d),
-    borderSubtle: Color(0x0fffffff),
-    borderDefault: Color(0x14ffffff),
-    accent: Color(0xff6ba1ff),
-    accentText: Color(0xff0b1424),
-    waiting: Color(0xffff9433),
-    waitingDot: Color(0xffff9433),
-    waitingSurface: Color(0xff33261a),
-    error: Color(0xffee7a6f),
-    errorSurface: Color(0xff332120),
-    running: Color(0xff6ba1ff),
-    success: Color(0xff55b97f),
-    interrupted: Color(0xff85858d),
-    starting: Color(0xff5a5a61),
+    app: DarkTokens.surfaceApp,
+    raised: DarkTokens.surfaceRaised,
+    sunken: DarkTokens.surfaceSunken,
+    textPrimary: DarkTokens.textPrimary,
+    textSecondary: DarkTokens.textSecondary,
+    textTertiary: DarkTokens.textTertiary,
+    borderSubtle: DarkTokens.borderSubtle,
+    borderDefault: DarkTokens.borderDefault,
+    accent: DarkTokens.accentDefault,
+    accentText: DarkTokens.accentText,
+    waiting: DarkTokens.statusWaiting,
+    waitingDot: DarkTokens.statusWaitingDot,
+    waitingSurface: DarkTokens.statusWaitingSurface,
+    error: DarkTokens.statusError,
+    errorSurface: DarkTokens.statusErrorSurface,
+    running: DarkTokens.statusRunning,
+    success: DarkTokens.statusSuccess,
+    interrupted: DarkTokens.statusInterrupted,
+    starting: DarkTokens.statusStarting,
   );
 
   final Color app;
@@ -95,11 +97,11 @@ class TenonColors extends ThemeExtension<TenonColors> {
   TenonColors lerp(TenonColors? other, double t) => t < 0.5 ? this : other ?? this;
 }
 
-/// 圆角，取自 `desktop/tokens/primitive.json`。
+/// 圆角，取值来自 `tokens.gen.dart`。
 abstract final class TenonRadius {
-  static const md = BorderRadius.all(Radius.circular(8));
-  static const xl = BorderRadius.all(Radius.circular(12));
-  static const xxl = BorderRadius.all(Radius.circular(16));
+  static const md = BorderRadius.all(Radius.circular(RadiusTokens.radiusMd));
+  static const xl = BorderRadius.all(Radius.circular(RadiusTokens.radiusXl));
+  static const xxl = BorderRadius.all(Radius.circular(RadiusTokens.radius2xl));
 }
 
 extension TenonTheme on BuildContext {
