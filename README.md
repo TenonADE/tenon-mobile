@@ -2,7 +2,7 @@
 
 Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
 
-现在能配对电脑、断线自动重连、查看各台电脑上的任务列表。
+现在能配对电脑、断线自动重连、查看各台电脑上的任务列表，进入会话看消息、发消息、插话和停止。审批和提问只显示内容，要在电脑上处理。
 
 ## 目录
 
@@ -16,7 +16,12 @@ Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。�
 | `lib/state/computer.dart` | 一台电脑的连接状态、项目和会话列表 |
 | `lib/state/session_activity.dart` | 由快照和事件得出会话的运行状态 |
 | `lib/state/session_groups.dart` | 列表的分组、父子层级和排序 |
-| `lib/ui/` | 页面和主题。颜色取自 `../desktop/tokens/`，两边要一起改 |
+| `lib/state/timeline.dart` | 一个会话的条目，由快照和事件得出，负责增量合并和去重 |
+| `lib/state/conversation.dart` | 一个会话的输入内容，以及发送、插话、停止和断线后的核对 |
+| `lib/ui/session_page.dart` | 会话页：标题栏、消息流、输入框 |
+| `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动 |
+| `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和提问在 `request_rows.dart` |
+| `lib/ui/` 其余文件 | 其他页面、共用组件和主题。颜色取自 `../desktop/tokens/`，两边要一起改 |
 | `lib/l10n/*.arb` | 中英文文案。Dart 代码由 `flutter pub get` 生成，不提交 |
 
 ## 发命令和订阅会话
@@ -35,7 +40,10 @@ final cancel = computer.client.subscribe(
 
 - `request` 在电脑返回错误时抛出 `RequestFailed`，断线时抛出 `Disconnected`。断线时写操作可能已经执行。
 - `subscribe` 自己处理额度、断线续传和 `SnapshotRequired`。`onSnapshot` 可能多次调用，每次都要整体替换状态。历史放不进一份快照时只有 `onEvent`。同一会话可以有多个订阅。
+- 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
 - 用到新能力时，在 `DaemonClient.features` 里声明。
+
+会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后输入内容仍保留，App 退出后不保留。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
 
 任务列表现在逐个订阅会话来得出运行状态，会收到全部对话内容，流量较大。
 

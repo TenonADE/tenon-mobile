@@ -1,0 +1,293 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
+
+import '../l10n/strings.dart';
+import '../state/timeline.dart';
+import 'markdown.dart';
+import 'request_rows.dart';
+import 'step_rows.dart';
+import 'theme.dart';
+
+/// 消息流里的一行，条目内容变化时只重建自己。
+class ItemRow extends StatelessWidget {
+  const ItemRow(this.row, this.timeline, {super.key});
+
+  final TimelineRow row;
+  final Timeline timeline;
+
+  @override
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: Listenable.merge(row.entries), builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final item = row.entries.first.value;
+    return switch (item) {
+      ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value]),
+      UserMessageItem(:final turnId, :final text) => switch (timeline.pluginTurns[turnId]) {
+        null => _UserMessage(item),
+        final plugin => InfoLine(Icons.extension_outlined, strings.pluginWake(plugin), detail: text),
+      },
+      AgentMessageItem(:final text) => MarkdownText(text),
+      PlanItem() => _Plan(item),
+      ErrorItem(:final message) => _ErrorCard(message),
+      NoticeItem(:final text) => InfoLine(Icons.info_outline, text, maxLines: null),
+      ApprovalItem() => ApprovalCard(item, tool: timeline.item(item.parentItemId)),
+      QuestionItem() => QuestionCard(item),
+      SubagentItem(:final status, :final task, :final reason) => InfoLine(
+        Icons.smart_toy_outlined,
+        strings.subagent(strings.itemStatus(status.value), firstLine(task.isEmpty ? reason ?? '' : task)),
+      ),
+      DelegationItem(:final delegation, :final task) => InfoLine(
+        Icons.send_outlined,
+        strings.delegation(
+          delegation.state == DelegationState.queued &&
+                  delegation.permissionRequest != null &&
+                  delegation.permissionRequest!.decision == null
+              ? strings.delegationAuthorize
+              : strings.delegationStatus(delegation.state.value),
+          firstLine(task),
+        ),
+      ),
+      HandoffItem() => InfoLine(Icons.swap_horiz, strings.handoff),
+      ContextRefreshItem(:final status) => InfoLine(
+        Icons.layers_outlined,
+        status == ContextRefreshItemStatus.failed ? strings.contextRefreshFailed : strings.contextRefreshDone,
+      ),
+      CompactionItem(:final status) => InfoLine(
+        Icons.compress,
+        status == ItemStatus.running ? strings.compactionRunning : strings.compactionDone,
+      ),
+      PluginActivityItem(:final pluginId, :final phase, :final status) => InfoLine(
+        Icons.extension_outlined,
+        strings.pluginActivity(pluginId, phase.value, strings.itemStatus(status.value)),
+        color: status == PluginActivityItemStatus.failed ? colors.error : null,
+      ),
+      TopicProposalItem(:final topics) => InfoLine(
+        Icons.forum_outlined,
+        strings.topicProposal([for (final topic in topics) topic.title].join(' · ')),
+      ),
+      TopicResultItem(:final conclusion) => InfoLine(
+        Icons.forum_outlined,
+        strings.topicResult(conclusion),
+        maxLines: null,
+      ),
+    };
+  }
+}
+
+String firstLine(String text) => text.trim().split('\n').first;
+
+/// 次要条目的一行说明，下面可选一段弱化的正文。
+class InfoLine extends StatelessWidget {
+  const InfoLine(this.icon, this.text, {super.key, this.detail, this.color, this.maxLines = 2});
+
+  final IconData icon;
+  final String text;
+  final String? detail;
+  final Color? color;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 15, color: color ?? colors.textTertiary),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(
+                text,
+                maxLines: maxLines,
+                overflow: maxLines == null ? null : TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, height: 1.4, color: color ?? colors.textSecondary),
+              ),
+              if (detail case final detail?)
+                Text(detail, style: TextStyle(fontSize: 12.5, height: 1.4, color: colors.textTertiary)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _UserMessage extends StatelessWidget {
+  const _UserMessage(this.item);
+
+  final UserMessageItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final references = (item.references?.length ?? 0) + (item.remoteReferences?.length ?? 0);
+    final notes = [
+      if (item.replyFrom != null) strings.replyFromTask,
+      if (references > 0) strings.references(references),
+      for (final attachment in item.attachments ?? const <Attachment>[]) attachment.name,
+    ];
+    return Align(
+      alignment: Alignment.centerRight,
+      child: FractionallySizedBox(
+        widthFactor: 0.86,
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: colors.sunken,
+              borderRadius: TenonRadius.xxl,
+              border: Border.all(color: colors.borderSubtle),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                for (final note in notes) Text(note, style: TextStyle(fontSize: 12, color: colors.textTertiary)),
+                if (item.text.isNotEmpty)
+                  Text(item.text, style: TextStyle(fontSize: 15, height: 1.5, color: colors.textPrimary)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Plan extends StatelessWidget {
+  const _Plan(this.item);
+
+  final PlanItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.raised,
+        borderRadius: TenonRadius.xxl,
+        border: Border.all(color: colors.borderDefault),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Text(
+            strings.plan,
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: colors.textPrimary),
+          ),
+          if (item.text case final text? when text.isNotEmpty) MarkdownText(text, size: 14),
+          for (final PlanStep(:text, :status) in item.steps)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Padding(padding: const EdgeInsets.only(top: 2), child: _stepIcon(strings, colors, status)),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.4,
+                      color: status == ItemStatus.running ? colors.textPrimary : colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  static Icon _stepIcon(Strings strings, TenonColors colors, ItemStatus status) {
+    final (icon, color) = switch (status) {
+      ItemStatus.pending => (Icons.circle_outlined, colors.starting),
+      ItemStatus.running => (Icons.radio_button_checked, colors.running),
+      ItemStatus.completed => (Icons.check_circle_outline, colors.success),
+      ItemStatus.failed => (Icons.cancel_outlined, colors.error),
+      ItemStatus.cancelled => (Icons.block, colors.interrupted),
+    };
+    return Icon(icon, size: 16, color: color, semanticLabel: strings.itemStatus(status.value));
+  }
+}
+
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: colors.errorSurface, borderRadius: TenonRadius.xl),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Icon(Icons.error_outline, size: 17, color: colors.error),
+          Expanded(
+            child: Text(message, style: TextStyle(fontSize: 13.5, height: 1.4, color: colors.textPrimary)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 消息流末尾：正在处理，或者上一轮没有正常结束的原因。
+class TurnStatus extends StatelessWidget {
+  const TurnStatus(this.timeline, {super.key});
+
+  final Timeline timeline;
+
+  /// 等用户处理时由审批和提问条目说明，这里不显示。
+  static bool visible(Timeline timeline) => timeline.activeTurnId != null
+      ? !timeline.waiting
+      : timeline.lastEnd != null && timeline.lastEnd!.status != EndStatus.completed;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    if (timeline.activeTurnId != null) {
+      return Row(
+        spacing: 8,
+        children: [
+          const Spinner(),
+          Text(strings.working, style: TextStyle(fontSize: 13, color: colors.textTertiary)),
+        ],
+      );
+    }
+    final (:status, :error, :reason) = timeline.lastEnd!;
+    if (status == EndStatus.cancelled) return InfoLine(Icons.block, strings.turnCancelled);
+    // 原因常常已经写成一条错误，不重复显示。
+    final last = timeline.rows.lastOrNull?.entries.last.value;
+    final repeated = last is ErrorItem && last.message == reason;
+    return _ErrorCard([strings.turnError(error?.kind.value ?? 'other'), if (!repeated) ?reason].join('\n'));
+  }
+}
+
+class Spinner extends StatelessWidget {
+  const Spinner({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox.square(dimension: 12, child: CircularProgressIndicator(strokeWidth: 1.5, color: context.colors.running));
+}

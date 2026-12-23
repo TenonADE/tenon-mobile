@@ -110,5 +110,198 @@
         "type": "int"
       }
     }
-  }
+  },
+  "stepKind": "{kind, select, read{读取} edit{编辑} delete{删除} move{移动} search{搜索} execute{运行} think{思考} fetch{打开} switch_mode{切换模式} other{调用}}",
+  "@stepKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "stepCount": "{kind, select, execute{运行了 {count} 条命令} edit{编辑了 {count} 个文件} delete{删除了 {count} 个文件} move{移动了 {count} 个文件} read{读取了 {count} 个文件} search{搜索了 {count} 次} fetch{打开了 {count} 个网页} other{调用了 {count} 次其他工具}}",
+  "@stepCount": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stepsThought": "思考了一下",
+  "stepsFailed": "{count} 项失败",
+  "@stepsFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "itemStatus": "{status, select, pending{等待中} running{进行中} completed{已完成} failed{失败} other{已取消}}",
+  "@itemStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "outputTruncated": "输出太长，只显示最后一部分。",
+  "diffTruncated": "改动太大，只显示一部分。",
+  "exitCode": "退出码 {code}",
+  "@exitCode": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "plan": "计划",
+  "subagent": "子助手 · {status} · {task}",
+  "@subagent": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "task": {
+        "type": "String"
+      }
+    }
+  },
+  "delegation": "交办 · {status} · {task}",
+  "@delegation": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "task": {
+        "type": "String"
+      }
+    }
+  },
+  "delegationStatus": "{state, select, queued{排队中} accepted{已受理} running{进行中} awaiting_input{等待输入} reported{已回报} completed{已完成} failed{失败} cancelled{已取消} other{状态未知}}",
+  "@delegationStatus": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "delegationAuthorize": "等待授权，请在电脑上处理",
+  "handoff": "换了助手，对话从这里继续",
+  "contextRefreshDone": "较早的对话已整理",
+  "contextRefreshFailed": "整理对话没有成功，接着用原来的对话",
+  "compactionRunning": "正在压缩上下文",
+  "compactionDone": "上下文已压缩",
+  "topicProposal": "提议的话题：{titles}",
+  "@topicProposal": {
+    "placeholders": {
+      "titles": {
+        "type": "String"
+      }
+    }
+  },
+  "topicResult": "话题结论：{conclusion}",
+  "@topicResult": {
+    "placeholders": {
+      "conclusion": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginActivity": "插件 {plugin} · {phase, select, prepare{准备工作区} turnStarting{轮次开始前} other{轮次结束前}} · {status}",
+  "@pluginActivity": {
+    "placeholders": {
+      "plugin": {
+        "type": "String"
+      },
+      "phase": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginWake": "由插件 {plugin} 唤醒",
+  "@pluginWake": {
+    "placeholders": {
+      "plugin": {
+        "type": "String"
+      }
+    }
+  },
+  "references": "引用了 {count} 个任务",
+  "@references": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "replyFromTask": "来自其他任务的回复",
+  "needsApproval": "等你确认",
+  "needsAnswer": "等你回答",
+  "handleOnComputer": "请在电脑上处理",
+  "requestExpired": "已失效",
+  "approvalDecision": "{decision, select, allowOnce{已允许（本次）} allowSession{已允许（本任务）} allowAlways{已总是允许} deny{已拒绝} other{已取消}}",
+  "@approvalDecision": {
+    "placeholders": {
+      "decision": {
+        "type": "String"
+      }
+    }
+  },
+  "approvedUnattended": "自动放行",
+  "approvedByAgent": "由上级任务批准",
+  "questionAnswered": "已回答",
+  "questionSecret": "回答不显示在记录里",
+  "mcpServer": "来自 MCP 服务 {name}",
+  "@mcpServer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "emptyTask": "还没有对话，在下方输入开始。",
+  "toBottom": "回到底部",
+  "working": "正在处理…",
+  "turnCancelled": "已停下",
+  "turnError": "{kind, select, quota_exhausted{额度已用完} rate_limited{请求太频繁，已被限流} authentication_failed{登录已失效，请在电脑的终端重新登录} model_not_found{模型不存在，请在电脑上换一个模型} overloaded{服务繁忙} transport{助手的连接中断了} plugin{插件出错} other{这一轮失败了}}",
+  "@turnError": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "inputHint": "接着说点什么",
+  "inputHintRunning": "想到什么直接说，助手马上调整",
+  "send": "发送",
+  "steer": "插话",
+  "stop": "停止",
+  "sendInterrupted": "发送时连接断了，还不确定送到没有。连上后会自动核对，没送到就补发，不会发两次。",
+  "sendUnconfirmed": "不确定助手收到没有，内容还留在输入框里。请先看看上面的对话，再决定要不要重发。",
+  "sendFailed": "没有发出去：{reason}",
+  "@sendFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "stopFailed": "没能停下：{reason}",
+  "@stopFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "reasonBusy": "任务正忙，稍后再试",
+  "reasonTurnEnded": "这一轮已经结束",
+  "reasonNoSteer": "这个助手不支持插话，请等这一轮结束",
+  "linkCopied": "链接已复制"
 }

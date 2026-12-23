@@ -92,9 +92,11 @@ class DaemonClient {
   }
 
   /// 发送命令并等待结果。电脑返回错误时抛出 [RequestFailed]，断线时抛出 [Disconnected]。
-  Future<T> request<T extends CommandResult>(Command command) async {
+  ///
+  /// 断线后不知道写操作有没有执行时，用同一个 [requestId] 重发，电脑不会执行两次。
+  Future<T> request<T extends CommandResult>(Command command, {String? requestId}) async {
     if (!_ready) throw const Disconnected();
-    final requestId = _newRequestId();
+    requestId ??= newRequestId();
     _link!.send(Request(requestId: requestId, command: command));
     final result = await (_pending[requestId] = Completer()).future;
     if (result is! T) throw FormatException('Expected $T, got ${result.runtimeType}');
@@ -290,4 +292,4 @@ class _Subscription {
 final _random = Random.secure();
 
 /// 电脑按请求 ID 保存写操作的结果，重启后也不能重复。
-String _newRequestId() => [for (var i = 0; i < 16; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+String newRequestId() => [for (var i = 0; i < 16; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();

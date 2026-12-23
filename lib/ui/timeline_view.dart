@@ -1,0 +1,215 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/strings.dart';
+import '../state/timeline.dart';
+import 'item_rows.dart';
+import 'theme.dart';
+
+/// 消息流的滚动和折叠。
+///
+/// 列表以一条分界线拆成两段，滚动位置从分界线算起：上段向上生长，下段向下生长。
+/// 停在底部时全部内容在上段，底边固定，新内容自然跟随。离开底部时把分界线移到画面顶端附近，
+/// 之后的新内容都在下段向下生长，正在看的位置不动。内容不满一屏时全部在下段，从顶部排起。
+class TimelineView extends StatefulWidget {
+  const TimelineView(this.timeline, {super.key});
+
+  final Timeline timeline;
+
+  @override
+  State<TimelineView> createState() => TimelineViewState();
+}
+
+class TimelineViewState extends State<TimelineView> {
+  final _scroll = ScrollController();
+  final _expanded = <String>{};
+
+  /// 下段第一行的 ID，为 null 时停在底部跟随。
+  String? _splitId;
+
+  /// 内容不满一屏。
+  bool _short = false;
+
+  /// 第一次排版后才知道有没有满一屏，在此之前不显示。
+  bool _placed = false;
+
+  /// 这一帧的高度变化来自展开或收起，不是新内容。
+  bool _toggled = false;
+
+  /// 每次移动分界线都换新的键，让两段从分界线处重新排版。
+  var _upper = GlobalKey();
+  var _lower = UniqueKey();
+
+  /// 当前画面上的行。
+  late List<TimelineRow> _rows;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool isOpen(String id) => _expanded.contains(id);
+
+  /// 展开或收起，点的那一行留在原位。
+  void toggle(BuildContext context, String id) {
+    RenderObject? row = context.findRenderObject();
+    while (row != null && row.parent is! RenderSliverMultiBoxAdaptor) {
+      row = row.parent;
+    }
+    if (row != null && row.parent == _upperList) _splitAbove(row as RenderBox);
+    setState(() => _expanded.remove(id) || _expanded.add(id));
+    _toggled = true;
+    SchedulerBinding.instance.endOfFrame.then((_) => _toggled = false);
+  }
+
+  /// 回到底部并继续跟随。
+  void follow() {
+    if (_splitId == null) return;
+    _moveSplit(null);
+    _scroll.jumpTo(0);
+  }
+
+  RenderSliverMultiBoxAdaptor? get _upperList =>
+      _upper.currentContext?.findRenderObject() as RenderSliverMultiBoxAdaptor?;
+
+  /// 把分界线移到上段的 [row] 上方，画面不变。
+  void _splitAbove(RenderBox row) {
+    final list = _upperList!;
+    final splitAt = _splitId == null ? _rows.length : _rows.indexWhere((item) => item.id == _splitId);
+    final height = list.childScrollOffset(row)! + row.size.height;
+    _moveSplit(_rows[splitAt - 1 - list.indexOf(row)].id);
+    _scroll.position.correctPixels(_scroll.position.pixels + height);
+  }
+
+  void _moveSplit(String? id, {bool short = false}) => setState(() {
+    _splitId = id;
+    _short = short;
+    _upper = GlobalKey();
+    _lower = UniqueKey();
+  });
+
+  bool _onScroll(Notification notification) {
+    // 排版途中不能重建，排版结束后还会收到 ScrollMetricsNotification。
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) return false;
+    switch (notification) {
+      case ScrollUpdateNotification(depth: 0, :final metrics) when _splitId == null && !_short && metrics.pixels < 0:
+        _splitAbove(_upperList!.lastChild!);
+      case ScrollEndNotification(depth: 0, :final metrics) when !metrics.outOfRange && metrics.extentAfter < 24:
+        _reachedBottom();
+      case ScrollMetricsNotification(depth: 0, :final metrics) when !_scroll.position.isScrollingNotifier.value:
+        _onResize(metrics);
+      default:
+        break;
+    }
+    return false;
+  }
+
+  void _onResize(ScrollMetrics metrics) {
+    if (!_placed) setState(() => _placed = true);
+    final fits = metrics.maxScrollExtent - metrics.minScrollExtent < 1;
+    if (_short) {
+      if (fits) return;
+      // 展开后超出一屏时留在原位，新内容超出时开始跟随。
+      _moveSplit(_toggled ? _rows.first.id : null);
+      _scroll.position.correctPixels(_toggled ? metrics.viewportDimension + metrics.pixels : 0);
+    } else if (fits) {
+      _moveSplit(null, short: true);
+      _scroll.position.correctPixels(0);
+    } else if (metrics.extentAfter < 1) {
+      _reachedBottom();
+    }
+  }
+
+  void _reachedBottom() {
+    if (_splitId == null) return;
+    _moveSplit(null);
+    _scroll.position.correctPixels(0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final timeline = widget.timeline;
+    _rows = [...timeline.rows, if (TurnStatus.visible(timeline)) TimelineRow('turn-status', const [])];
+    if (_rows.isEmpty) {
+      return Center(
+        child: Text(strings.emptyTask, style: TextStyle(fontSize: 13, color: colors.textTertiary)),
+      );
+    }
+    var split = _short
+        ? 0
+        : _splitId == null
+        ? _rows.length
+        : _rows.indexWhere((row) => row.id == _splitId);
+    if (split < 0) {
+      // 换成新的快照后，原来的分界行不在了。
+      split = _rows.length;
+      _splitId = null;
+      _upper = GlobalKey();
+      _lower = UniqueKey();
+      if (_scroll.hasClients) _scroll.position.correctPixels(0);
+    }
+    // 行增减时按 ID 找回原来的行，不重建没变的内容。
+    int indexOf(Key key) => _rows.lastIndexWhere((row) => ValueKey(row.id) == key);
+    int? inside(int index, int count) => index >= 0 && index < count ? index : null;
+    return Stack(
+      children: [
+        NotificationListener<Notification>(
+          onNotification: _onScroll,
+          child: Opacity(
+            opacity: _placed ? 1 : 0,
+            child: CustomScrollView(
+              controller: _scroll,
+              anchor: _short ? 0 : 1,
+              center: _lower,
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverList.builder(
+                    key: _upper,
+                    itemCount: split,
+                    findChildIndexCallback: (key) => inside(split - 1 - indexOf(key), split),
+                    itemBuilder: (_, index) => _row(_rows[split - 1 - index]),
+                  ),
+                ),
+                SliverPadding(
+                  key: _lower,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverList.builder(
+                    itemCount: _rows.length - split,
+                    findChildIndexCallback: (key) => inside(indexOf(key) - split, _rows.length - split),
+                    itemBuilder: (_, index) => _row(_rows[split + index]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_splitId != null)
+          Positioned(
+            right: 16,
+            bottom: 8,
+            child: IconButton(
+              onPressed: follow,
+              tooltip: strings.toBottom,
+              style: IconButton.styleFrom(
+                backgroundColor: colors.raised,
+                foregroundColor: colors.textSecondary,
+                side: BorderSide(color: colors.borderDefault),
+              ),
+              icon: const Icon(Icons.arrow_downward, size: 18),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _row(TimelineRow row) => Padding(
+    key: ValueKey(row.id),
+    padding: const EdgeInsets.only(top: 12),
+    child: row.entries.isEmpty ? TurnStatus(widget.timeline) : ItemRow(row, widget.timeline),
+  );
+}

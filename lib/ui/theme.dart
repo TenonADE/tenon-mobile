@@ -97,6 +97,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
 
 /// 圆角，取自 `desktop/tokens/primitive.json`。
 abstract final class TenonRadius {
+  static const md = BorderRadius.all(Radius.circular(8));
   static const xl = BorderRadius.all(Radius.circular(12));
   static const xxl = BorderRadius.all(Radius.circular(16));
 }

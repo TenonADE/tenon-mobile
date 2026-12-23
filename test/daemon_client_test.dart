@@ -1,36 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/connection/dial.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
-class FakeLink implements Link {
-  final _incoming = StreamController<Object?>();
-  final sent = <Message>[];
-  bool closed = false;
+import 'fake_link.dart';
 
-  @override
-  Stream<Object?> get messages => _incoming.stream;
-
-  @override
-  void send(Message message) => sent.add(message);
-
-  @override
-  void close() => closed = true;
-
-  void receive(Message message) => _incoming.add(message.toJson());
-  void receiveJson(Object? json) => _incoming.add(json);
-  void drop() => _incoming.close();
-  void fail() => _incoming.addError(const FormatException('坏帧'));
-
-  /// 最近一次 [C] 命令的请求。
-  Request request<C extends Command>() => sent.whereType<Request>().lastWhere((item) => item.command is C);
-  void reply<C extends Command>(CommandResult result) =>
-      receive(Response(requestId: request<C>().requestId, result: result));
-}
-
-const welcome = Welcome(versions: protocolVersions, version: 4);
 const projects = ListProjectsResult(projects: []);
 const sessions = ListSessionsResult(sessions: []);
 

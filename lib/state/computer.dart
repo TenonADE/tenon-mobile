@@ -8,6 +8,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import '../connection/dial.dart' as net;
 import '../connection/identity.dart';
+import 'conversation.dart';
 import 'session_activity.dart';
 import 'vault.dart';
 
@@ -54,6 +55,7 @@ class Computer extends ChangeNotifier {
 
   final _activities = <String, SessionActivity>{};
   final _following = <String, void Function()>{};
+  final _conversations = <String, Conversation>{};
 
   late final _projects = _Refresh(() async {
     projects = (await client.request<ListProjectsResult>(const ListProjects(subscribe: true))).projects;
@@ -70,6 +72,9 @@ class Computer extends ChangeNotifier {
   int activeAt(Session session) =>
       max(_activities[session.id]?.activeAt ?? 0, session.updatedAt ?? session.createdAt ?? 0);
 
+  /// 会话页的状态。离开页面后仍保留，没发出去的内容不会丢。
+  Conversation conversation(String sessionId) => _conversations[sessionId] ??= Conversation(client, sessionId);
+
   @override
   void dispose() {
     client.close();
@@ -85,6 +90,9 @@ class Computer extends ChangeNotifier {
     if (next == ConnectionStatus.open) {
       _projects.run();
       _sessions.run();
+      for (final conversation in _conversations.values) {
+        conversation.confirm();
+      }
     }
     notifyListeners();
   }
