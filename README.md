@@ -1,5 +1,60 @@
 # mobile
 
-手机客户端：查看会话、续聊、审批、注意力队列。协议类型由 `packages/protocol` 生成 Dart 代码，不手写。
+Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
 
-Flutter。
+现在能配对电脑、断线自动重连、查看各台电脑上的任务列表。
+
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `lib/connection/dial.dart` | 同时连接多个地址，完成加密握手，返回一条 `Link` |
+| `lib/connection/daemon_client.dart` | 业务连接：`Hello`/`Welcome`、请求与响应匹配、会话订阅、自动重连 |
+| `lib/connection/identity.dart` | 这台手机的长期身份 |
+| `lib/state/vault.dart` | 身份和已配对电脑的保存 |
+| `lib/state/computers.dart` | 已配对的全部电脑，负责配对 |
+| `lib/state/computer.dart` | 一台电脑的连接状态、项目和会话列表 |
+| `lib/state/session_activity.dart` | 由快照和事件得出会话的运行状态 |
+| `lib/state/session_groups.dart` | 列表的分组、父子层级和排序 |
+| `lib/ui/` | 页面和主题。颜色取自 `../desktop/tokens/`，两边要一起改 |
+| `lib/l10n/*.arb` | 中英文文案。Dart 代码由 `flutter pub get` 生成，不提交 |
+
+## 发命令和订阅会话
+
+都通过 `Computer.client`：
+
+```dart
+final snapshot = await computer.client.request<Snapshot>(GetSnapshot(sessionId: id));
+
+final cancel = computer.client.subscribe(
+  id,
+  onSnapshot: (snapshot) { /* 用快照重建状态 */ },
+  onEvent: (event) { /* 按顺序应用事件 */ },
+);
+```
+
+- `request` 在电脑返回错误时抛出 `RequestFailed`，断线时抛出 `Disconnected`。断线时写操作可能已经执行。
+- `subscribe` 自己处理额度、断线续传和 `SnapshotRequired`。`onSnapshot` 可能多次调用，每次都要整体替换状态。历史放不进一份快照时只有 `onEvent`。同一会话可以有多个订阅。
+- 用到新能力时，在 `DaemonClient.features` 里声明。
+
+任务列表现在逐个订阅会话来得出运行状态，会收到全部对话内容，流量较大。
+
+## 开发
+
+需要 Flutter 3.50，并与 `protocol` 仓库并排检出。
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter build web
+flutter run -d web-server --web-port 8080   # 打开 http://localhost:8080
+```
+
+网页版只用于开发验证，不发布：
+
+- 密钥和已配对电脑存在浏览器的 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。
+- 只能用 `localhost` 打开，其他 `http` 地址下浏览器不提供加密接口。
+- 浏览器不能发 WebSocket ping，网络悄悄断开时发现得比手机上慢。
+
+手机上的密钥存在 iOS Keychain 和 Android Keystore。Android 关闭了系统备份，换手机后需要重新配对。

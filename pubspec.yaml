@@ -1,0 +1,31 @@
+name: tenon_mobile
+description: Tenon 手机客户端。
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  intl: ^0.20.2
+  material_ui: ^1.14.0
+  tenon_protocol:
+    path: ../protocol/dart
+  web_socket_channel: ^3.0.3
+
+dev_dependencies:
+  # 只用于测试里模拟电脑一侧的握手，版本跟随 tenon_protocol。
+  crypto: any
+  cryptography: any
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  generate: true
+  uses-material-design: true

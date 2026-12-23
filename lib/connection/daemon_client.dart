@@ -1,0 +1,293 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:tenon_protocol/connection.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
+
+import 'dial.dart';
+
+enum ConnectionStatus {
+  connecting,
+  open,
+
+  /// 断线后正在自动重连。
+  reconnecting,
+
+  /// 电脑不再信任这台手机，要重新配对。
+  untrusted,
+
+  /// 协议版本不兼容，要升级其中一端。
+  incompatible,
+}
+
+/// 请求发出前或等待结果时连接断开。写操作可能已经执行。
+class Disconnected implements Exception {
+  const Disconnected();
+}
+
+/// 电脑返回的错误。
+class RequestFailed implements Exception {
+  const RequestFailed(this.error);
+
+  final ProtocolError error;
+
+  @override
+  String toString() => switch (error) {
+    CommandError(:final code, :final message) => '$code: $message',
+    UnsupportedCapability(:final capability, :final message) => message ?? capability.value,
+  };
+}
+
+/// 与一台电脑的业务连接：握手、收发命令、订阅会话，断线后自动重连并从断点续传。
+class DaemonClient {
+  DaemonClient({
+    required this.dial,
+    required this.onStatus,
+    required this.onListChanged,
+    this.retryDelays = const [
+      Duration(milliseconds: 250),
+      Duration(milliseconds: 500),
+      Duration(seconds: 1),
+      Duration(seconds: 2),
+      Duration(seconds: 5),
+    ],
+  });
+
+  /// 只声明实际用到的能力。
+  static const features = PeerFeatures(sessionManagement: true);
+
+  /// 每条流的额度，用掉一半时补发。
+  static const _creditWindow = 64;
+
+  final Future<Link> Function() dial;
+  final void Function(ConnectionStatus status, Device? device) onStatus;
+  final void Function(ListChangedList list) onListChanged;
+
+  /// 第 n 次重连前的等待时间，超出后取最后一项。
+  final List<Duration> retryDelays;
+
+  Link? _link;
+  bool _ready = false;
+  bool _everOpened = false;
+  bool _closed = false;
+  int _attempt = 0;
+  Timer? _retry;
+  final _pending = <String, Completer<CommandResult>>{};
+  final _subscriptions = <_Subscription>{};
+
+  void start() => unawaited(_connect());
+
+  /// 正在等待下次重连时立即重试，例如 App 回到前台。
+  void retryNow() {
+    if (_retry?.isActive ?? false) {
+      _retry!.cancel();
+      start();
+    }
+  }
+
+  void close() {
+    _closed = true;
+    _retry?.cancel();
+    _disconnect();
+  }
+
+  /// 发送命令并等待结果。电脑返回错误时抛出 [RequestFailed]，断线时抛出 [Disconnected]。
+  Future<T> request<T extends CommandResult>(Command command) async {
+    if (!_ready) throw const Disconnected();
+    final requestId = _newRequestId();
+    _link!.send(Request(requestId: requestId, command: command));
+    final result = await (_pending[requestId] = Completer()).future;
+    if (result is! T) throw FormatException('Expected $T, got ${result.runtimeType}');
+    return result;
+  }
+
+  /// 订阅会话。先用 [onSnapshot] 给出当前状态，再按顺序交付之后的事件，断线重连后接着上次的位置继续。
+  ///
+  /// 历史太长、放不进一份快照时，改为从头逐条交付事件。返回取消订阅的函数。
+  void Function() subscribe(
+    String sessionId, {
+    required void Function(Snapshot snapshot) onSnapshot,
+    required void Function(SessionEvent event) onEvent,
+  }) {
+    final subscription = _Subscription(sessionId, onSnapshot, onEvent);
+    _subscriptions.add(subscription);
+    if (_ready) unawaited(_open(subscription));
+    return () {
+      _subscriptions.remove(subscription);
+      if (subscription.streamId case final streamId?) _unsubscribe(streamId);
+    };
+  }
+
+  Future<void> _connect() async {
+    onStatus(_everOpened ? ConnectionStatus.reconnecting : ConnectionStatus.connecting, null);
+    final Link link;
+    try {
+      link = await dial();
+    } on ConnectionRejected catch (error) {
+      if (_closed) return;
+      return onStatus(
+        error.reason == ConnectionRejectReason.version ? ConnectionStatus.incompatible : ConnectionStatus.untrusted,
+        null,
+      );
+    } on DialFailure {
+      return _retryLater();
+    }
+    if (_closed) return link.close();
+    _link = link;
+    void lost() {
+      if (_link != link) return;
+      _disconnect();
+      _retryLater();
+    }
+
+    link.messages.listen(
+      (json) {
+        if (_link == link) _receive(json);
+      },
+      onError: (_) => lost(),
+      onDone: lost,
+      cancelOnError: true,
+    );
+    link.send(const Hello(versions: protocolVersions, features: features));
+  }
+
+  void _retryLater() {
+    if (_closed) return;
+    onStatus(_everOpened ? ConnectionStatus.reconnecting : ConnectionStatus.connecting, null);
+    _retry = Timer(retryDelays[min(_attempt++, retryDelays.length - 1)], start);
+  }
+
+  void _disconnect() {
+    _link?.close();
+    _link = null;
+    _ready = false;
+    final pending = _pending.values.toList();
+    _pending.clear();
+    for (final completer in pending) {
+      completer.completeError(const Disconnected());
+    }
+    for (final subscription in _subscriptions) {
+      subscription.streamId = null;
+    }
+  }
+
+  void _receive(Object? json) {
+    Message? message;
+    FormatException? malformed;
+    try {
+      message = decodeMessage(json);
+    } on FormatException catch (error) {
+      malformed = error;
+    }
+    if (message == null) {
+      // 按兼容规则跳过读不懂的消息，但等着它的请求必须结束。
+      if (json case {'requestId': final String requestId}) {
+        _pending.remove(requestId)?.completeError(malformed ?? const FormatException('Unknown response'));
+      }
+      return;
+    }
+    if (!_ready) return _finishHello(message);
+    switch (message) {
+      case Response(:final requestId, :final result):
+        _pending.remove(requestId)?.complete(result);
+      case Error(:final requestId, :final error):
+        _pending.remove(requestId)?.completeError(RequestFailed(error));
+      case ListChanged(:final list):
+        onListChanged(list);
+      case StreamData(:final streamId, :final event):
+        _deliver(streamId, event);
+      default:
+        break;
+    }
+  }
+
+  void _finishHello(Message message) {
+    if (message is! Welcome || message.version != negotiateVersion(protocolVersions, message.versions)) {
+      // 版本不兼容，重试也不会变。
+      _disconnect();
+      return onStatus(ConnectionStatus.incompatible, null);
+    }
+    _ready = true;
+    _everOpened = true;
+    _attempt = 0;
+    for (final subscription in _subscriptions) {
+      unawaited(_open(subscription));
+    }
+    onStatus(ConnectionStatus.open, message.device);
+  }
+
+  Future<void> _open(_Subscription subscription) async {
+    final sessionId = subscription.sessionId;
+    bool active() => _subscriptions.contains(subscription);
+    try {
+      if (subscription.needsSnapshot) {
+        try {
+          final snapshot = await request<Snapshot>(GetSnapshot(sessionId: sessionId));
+          if (!active()) return;
+          subscription.onSnapshot(snapshot);
+          subscription.cursor = snapshot.cursor;
+        } on RequestFailed catch (failure) {
+          if (failure.error case CommandError(code: 'FrameTooLarge')) {
+            // 快照放不进一帧，沿原来的位置逐条接收。
+          } else {
+            rethrow;
+          }
+        }
+        subscription.needsSnapshot = false;
+      }
+      final Subscribed(:streamId) = await request(Subscribe(sessionId: sessionId, cursor: subscription.cursor));
+      if (!active()) return _unsubscribe(streamId);
+      subscription
+        ..streamId = streamId
+        ..consumed = 0;
+      // 每条流的初始额度是 0。
+      _link?.send(Credit(streamId: streamId, credit: _creditWindow));
+    } on Disconnected {
+      // 重连后会重新订阅。
+    } on RequestFailed {
+      // 会话刚被删除，列表更新后会取消订阅。
+    }
+  }
+
+  void _deliver(String streamId, SessionEvent event) {
+    final subscription = _subscriptions.where((item) => item.streamId == streamId).firstOrNull;
+    if (subscription == null) return;
+    if (event is SnapshotRequired) {
+      subscription
+        ..streamId = null
+        ..needsSnapshot = true;
+      unawaited(_open(subscription));
+      return;
+    }
+    subscription.onEvent(event);
+    subscription.cursor = event.seq;
+    if (++subscription.consumed >= _creditWindow ~/ 2) {
+      _link?.send(Credit(streamId: streamId, credit: subscription.consumed));
+      subscription.consumed = 0;
+    }
+  }
+
+  void _unsubscribe(String streamId) => request<Ok>(Unsubscribe(streamId: streamId)).ignore();
+}
+
+class _Subscription {
+  _Subscription(this.sessionId, this.onSnapshot, this.onEvent);
+
+  final String sessionId;
+  final void Function(Snapshot) onSnapshot;
+  final void Function(SessionEvent) onEvent;
+
+  bool needsSnapshot = true;
+
+  /// 已处理到的事件序号。
+  int cursor = 0;
+  String? streamId;
+
+  /// 上次补发额度后收到的事件数。
+  int consumed = 0;
+}
+
+final _random = Random.secure();
+
+/// 电脑按请求 ID 保存写操作的结果，重启后也不能重复。
+String _newRequestId() => [for (var i = 0; i < 16; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();

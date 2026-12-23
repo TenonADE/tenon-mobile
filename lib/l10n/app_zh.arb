@@ -1,0 +1,114 @@
+{
+  "@@locale": "zh",
+  "tasks": "任务",
+  "addComputer": "添加电脑",
+  "back": "返回",
+  "allComputers": "全部电脑",
+  "pinned": "置顶",
+  "noProject": "无项目",
+  "otherProject": "其他",
+  "untitledTask": "未命名任务",
+  "noTasks": "还没有任务",
+  "noTasksHint": "在电脑上开始的任务会显示在这里。",
+  "statusNotStarted": "还没开始",
+  "statusRunning": "进行中",
+  "statusWaiting": "等你处理",
+  "statusCompleted": "已完成",
+  "statusFailed": "出错了",
+  "statusCancelled": "已停下",
+  "statusOffline": "连不上",
+  "justNow": "刚刚",
+  "connected": "已连接 {name}",
+  "@connected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "connecting": "正在连接 {name}…",
+  "@connecting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reconnecting": "和 {name} 的连接断开了，正在重连…",
+  "@reconnecting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "untrusted": "{name} 不再信任这台手机，请重新配对。",
+  "@untrusted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "incompatible": "{name} 和这台手机的版本不兼容，请都更新到最新版。",
+  "@incompatible": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "loadFailed": "读取 {name} 的任务失败：{reason}",
+  "@loadFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "pairTitle": "连接电脑",
+  "pairSteps": "在电脑上打开 Tenon 的“设置 → 电脑与内网”，允许其他电脑连接，然后生成并复制邀请链接。没有桌面端时，运行 tenon lan enable 和 tenon pair。",
+  "pairLinkLabel": "邀请链接",
+  "pairLimits": "邀请 5 分钟内有效，只能用一次。",
+  "pairGrants": "配对后，这台手机可以",
+  "pairGrantTasks": "查看和操作这台电脑上的任务，派新任务",
+  "pairGrantProjects": "添加项目、创建总管",
+  "pairGrantReach": "通过它的总管，使用它能连接的其他电脑",
+  "pairDenies": "不能替它发邀请、管理设备、安装插件或读取密钥。电脑不能反过来操作这台手机。你可以随时在电脑的设置里撤销。",
+  "pairSubmit": "配对并连接",
+  "pairBusy": "正在配对…",
+  "pairInvalid": "链接不完整或格式不对，请重新复制整条邀请链接。",
+  "pairExpired": "邀请已过期，请在电脑上重新生成。",
+  "pairUsed": "邀请已经用过了，每份只能用一次。请在电脑上重新生成。",
+  "pairRevoked": "邀请已失效，可能是生成了新的邀请，或电脑上的 Tenon 重启过。请重新生成。",
+  "pairRefused": "电脑没有接受这台手机，请重新生成邀请再试。",
+  "pairIncompatible": "电脑和手机的版本不兼容，请都更新到最新版。",
+  "pairUnreachable": "连不上这台电脑。请确认它已开机并运行 Tenon，而且和手机在同一个网络或 VPN 里。",
+  "minutesAgo": "{count}分钟前",
+  "@minutesAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hoursAgo": "{count}小时前",
+  "@hoursAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "daysAgo": "{count}天前",
+  "@daysAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

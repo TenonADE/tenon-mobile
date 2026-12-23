@@ -1,0 +1,53 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:tenon_protocol/connection.dart';
+
+import '../connection/identity.dart';
+
+/// 已配对的电脑。[publicKey] 是信任的依据，名称和地址只用于显示和连接。
+class PairedHost {
+  const PairedHost({required this.deviceId, required this.name, required this.publicKey, required this.addresses});
+
+  factory PairedHost.fromJson(Map<String, Object?> json) => PairedHost(
+    deviceId: json['deviceId']! as String,
+    name: json['name']! as String,
+    publicKey: base64.decode(json['publicKey']! as String),
+    addresses: (json['addresses']! as List).cast(),
+  );
+
+  final String deviceId;
+  final String name;
+  final Uint8List publicKey;
+  final List<String> addresses;
+
+  /// 在本机列表里区分电脑。
+  String get id => base64.encode(publicKey);
+
+  PairedHost renamed(String name) =>
+      PairedHost(deviceId: deviceId, name: name, publicKey: publicKey, addresses: addresses);
+
+  Map<String, Object?> toJson() => {'deviceId': deviceId, 'name': name, 'publicKey': id, 'addresses': addresses};
+}
+
+/// 本机身份和已配对电脑，存放在系统的安全存储里。
+class Vault {
+  static const _storage = FlutterSecureStorage();
+  static const _secretKey = 'secret-key';
+  static const _hosts = 'hosts';
+
+  Future<Identity> identity() async {
+    if (await _storage.read(key: _secretKey) case final saved?) return Identity(base64.decode(saved));
+    final secretKey = generateSecretKey();
+    await _storage.write(key: _secretKey, value: base64.encode(secretKey));
+    return Identity(secretKey);
+  }
+
+  Future<List<PairedHost>> hosts() async {
+    final saved = await _storage.read(key: _hosts);
+    return [for (final host in jsonDecode(saved ?? '[]') as List) PairedHost.fromJson(host as Map<String, Object?>)];
+  }
+
+  Future<void> saveHosts(List<PairedHost> hosts) => _storage.write(key: _hosts, value: jsonEncode(hosts));
+}
