@@ -58,7 +58,9 @@ class Timeline {
   QuestionBatchItem? get openBatch =>
       _entries.values.map((entry) => entry.value).whereType<QuestionBatchItem>().where(isWaiting).lastOrNull;
 
-  SessionItem? item(String id) => _entries[id]?.value;
+  Entry? entry(String id) => _entries[id];
+
+  SessionItem? item(String id) => entry(id)?.value;
 
   /// 这次工具调用被拒绝了，没有执行。电脑把它记为失败，要看对应的审批才知道。
   bool denied(SessionItem item) =>

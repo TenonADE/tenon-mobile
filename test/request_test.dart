@@ -276,6 +276,24 @@ void main() {
       expect(find.textContaining('执行目录'), findsOneWidget);
     });
 
+    testWidgets('审批已显示后，工具条目补上的命令和目录也显示出来', (tester) async {
+      final approval = _approval('a');
+      await open(tester, [command('tool', '', status: ItemStatus.pending), approval]);
+      await receive(tester, updated(2, command('tool', 'rm -rf build', status: ItemStatus.pending, cwd: '/repo')));
+      expect(find.descendant(of: find.byType(RequestCard), matching: find.text('rm -rf build')), findsOneWidget);
+      expect(find.text('执行目录：/repo'), findsOneWidget);
+    });
+
+    testWidgets('工具条目晚于审批到达，之后再更新，都显示最新内容', (tester) async {
+      await open(tester, [_approval('a')]);
+      await receive(tester, added(2, command('tool', 'ls', status: ItemStatus.pending)));
+      final card = find.byType(RequestCard);
+      expect(find.descendant(of: card, matching: find.text('ls')), findsOneWidget);
+      await receive(tester, updated(3, command('tool', 'rm -rf build', status: ItemStatus.pending, cwd: '/repo')));
+      expect(find.descendant(of: card, matching: find.text('rm -rf build')), findsOneWidget);
+      expect(find.text('执行目录：/repo'), findsOneWidget);
+    });
+
     testWidgets('连点只提交一次，结果到达前不能再点', (tester) async {
       await open(tester, [_approval('a')]);
       await tester.tap(find.text('本次允许'));

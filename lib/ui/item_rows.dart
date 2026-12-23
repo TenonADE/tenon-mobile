@@ -19,8 +19,17 @@ class ItemRow extends StatelessWidget {
   final Timeline timeline;
 
   @override
-  Widget build(BuildContext context) =>
-      ListenableBuilder(listenable: Listenable.merge(row.entries), builder: (context, _) => _build(context));
+  Widget build(BuildContext context) {
+    // 审批的内容取自对应的工具条目，它可能在审批之后才补全。它晚到时行有增减，整个列表会重建，这里重新取到。
+    final tool = switch (row.entries.first.value) {
+      ApprovalItem(:final parentItemId) => timeline.entry(parentItemId),
+      _ => null,
+    };
+    return ListenableBuilder(
+      listenable: Listenable.merge([...row.entries, tool]),
+      builder: (context, _) => _build(context),
+    );
+  }
 
   Widget _build(BuildContext context) {
     final strings = Strings.of(context);
