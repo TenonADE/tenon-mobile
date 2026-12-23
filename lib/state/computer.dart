@@ -76,6 +76,12 @@ class Computer extends ChangeNotifier {
   int activeAt(Session session) =>
       max(_activities[session.id]?.activeAt ?? 0, session.updatedAt ?? session.createdAt ?? 0);
 
+  /// 重新配对后换用新的地址和名称，立即重连。
+  void repaired(PairedHost next) {
+    host = next;
+    client.reconnect();
+  }
+
   /// 会话页的状态。离开页面后仍保留，没发出去的内容不会丢。
   Conversation conversation(String sessionId) => _conversations[sessionId] ??= Conversation(client, sessionId);
 

@@ -79,12 +79,13 @@ class Computers extends ChangeNotifier {
         DialFailure.unreachable => PairingFailure.unreachable,
       };
     }
-    // 同一台电脑重新配对时替换旧记录。
-    final kept = all.where((computer) => computer.host.id != host.id).toList();
-    for (final computer in all) {
-      if (!kept.contains(computer)) computer.dispose();
+    // 同一台电脑重新配对时沿用原来的，没发出的内容和待核对的请求都在里面。
+    final known = all.where((computer) => computer.host.id == host.id).firstOrNull;
+    if (known == null) {
+      all = [...all, _track(host)];
+    } else {
+      known.repaired(host);
     }
-    all = [...kept, _track(host)];
     await _save();
     notifyListeners();
   }

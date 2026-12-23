@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -8,8 +9,12 @@ import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_host.dart';
+import 'fake_link.dart';
+import 'items.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = null;
   late FakeHost host;
   late Computers computers;
 
@@ -51,10 +56,87 @@ void main() {
     expect(computers.all, hasLength(1));
   });
 
-  test('同一台电脑重新配对时替换旧记录', () async {
+  test('不再信任后重新配对，保留没发出的内容，用原来的请求 ID 核对', () async {
+    final sent = <Request>[];
+    var answer = false;
+    host.onMessage = (message, send) {
+      if (message is Hello) return send(welcome);
+      if (message is! Request) return;
+      if (message.command is SendTurn || message.command is AnswerQuestion) {
+        sent.add(message);
+        if (!answer) return;
+      }
+      send(
+        Response(
+          requestId: message.requestId,
+          result: switch (message.command) {
+            GetSnapshot() => snapshot(1, const []),
+            Subscribe() => const Subscribed(streamId: 'a', highWater: 1),
+            ListProjects() => const ListProjectsResult(projects: []),
+            ListSessions() => const ListSessionsResult(sessions: []),
+            SendTurn() => turn('t', ExecutionStatus.running),
+            _ => const Ok(),
+          },
+        ),
+      );
+    };
     await computers.pair(host.link());
+    final computer = computers.all.single;
+    await until(() => computer.status == ConnectionStatus.open);
+    final sending = computer.conversation('s')..open();
+    await until(() => sending.timeline != null);
+    final editing = computer.conversation('other')..draft.text = '还没写完';
+    editing.replyTo('q').fields['name'] = '填了一半';
+    sending.draft.text = '你好';
+    unawaited(sending.send());
+    unawaited(
+      sending.respond(
+        'q',
+        const AnswerQuestion(
+          sessionId: 's',
+          questionId: 'q',
+          answer: QuestionAnswer(selected: ['1'], text: ''),
+        ),
+      ),
+    );
+    await until(() => sent.length == 2);
+
+    host.reject = ConnectionRejectReason.unknownClient;
+    await host.sockets.last.close();
+    await until(() => computer.status == ConnectionStatus.untrusted);
+    host.reject = null;
+    answer = true;
+    final moved = 'localhost:${host.address.split(':').last}';
+    await computers.pair(host.link(addresses: [moved]));
+
+    expect(computers.all.single, same(computer));
+    expect(computer.host.addresses, [moved]);
+    await until(() => computer.status == ConnectionStatus.open && !sending.sending && sending.replyTo('q').done);
+    expect(sent.map((request) => request.requestId).toSet(), hasLength(2));
+    expect(sent, hasLength(4));
+    expect(sending.draft.text, isEmpty);
+    expect(editing.draft.text, '还没写完');
+    expect(editing.replyTo('q').fields, {'name': '填了一半'});
+
+    computers.dispose();
+    computers = await Computers.load();
+    expect(computers.all.single.host.addresses, [moved]);
+  });
+
+  test('连接正常时重新配对，换用新地址重连一次', () async {
+    host.onMessage = (message, send) {
+      if (message is Hello) send(welcome);
+    };
     await computers.pair(host.link());
-    expect(computers.all, hasLength(1));
+    final computer = computers.all.single;
+    await until(() => computer.status == ConnectionStatus.open);
+    await computers.pair(host.link());
+    expect(computers.all.single, same(computer));
+    expect(computer.status, ConnectionStatus.reconnecting);
+    await until(() => computer.status == ConnectionStatus.open);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    // 两次配对，两次连接。
+    expect(host.handshakes, 4);
   });
 
   test('各种失败分别说明原因，不保存电脑', () async {

@@ -92,6 +92,13 @@ class DaemonClient {
     }
   }
 
+  /// 放弃现在的连接，立即重新连接，已经停止重试的也重新开始。
+  void reconnect() {
+    close();
+    _attempt = 0;
+    start();
+  }
+
   void close() {
     _retry?.cancel();
     _disconnect();
