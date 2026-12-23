@@ -31,6 +31,11 @@ class RequestFailed implements Exception {
 
   final ProtocolError error;
 
+  bool isCode(String code) => switch (error) {
+    CommandError(code: final actual) => actual == code,
+    UnsupportedCapability() => false,
+  };
+
   @override
   String toString() => switch (error) {
     CommandError(:final code, :final message) => '$code: $message',
@@ -54,7 +59,7 @@ class DaemonClient {
   });
 
   /// 只声明实际用到的能力。
-  static const features = PeerFeatures(sessionManagement: true);
+  static const features = PeerFeatures(sessionManagement: true, sessionCollaboration: true);
 
   /// 每条流的额度，用掉一半时补发。
   static const _creditWindow = 64;

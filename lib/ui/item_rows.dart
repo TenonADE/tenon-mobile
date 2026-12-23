@@ -4,6 +4,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/timeline.dart';
 import 'markdown.dart';
+import 'question_card.dart';
 import 'request_rows.dart';
 import 'step_rows.dart';
 import 'theme.dart';
@@ -39,17 +40,7 @@ class ItemRow extends StatelessWidget {
         Icons.smart_toy_outlined,
         strings.subagent(strings.itemStatus(status.value), firstLine(task.isEmpty ? reason ?? '' : task)),
       ),
-      DelegationItem(:final delegation, :final task) => InfoLine(
-        Icons.send_outlined,
-        strings.delegation(
-          delegation.state == DelegationState.queued &&
-                  delegation.permissionRequest != null &&
-                  delegation.permissionRequest!.decision == null
-              ? strings.delegationAuthorize
-              : strings.delegationStatus(delegation.state.value),
-          firstLine(task),
-        ),
-      ),
+      DelegationItem() => DelegationCard(item),
       HandoffItem() => InfoLine(Icons.swap_horiz, strings.handoff),
       ContextRefreshItem(:final status) => InfoLine(
         Icons.layers_outlined,

@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import 'timeline.dart';
+
 enum SessionStatus { notStarted, running, waiting, completed, failed, cancelled }
 
 /// 会话列表需要的运行状态，从快照和事件得出，不保留对话内容。
@@ -62,15 +64,5 @@ class SessionActivity {
 
   void _touch(int? at) => activeAt = max(activeAt, at ?? 0);
 
-  void _put(SessionItem item) {
-    final waiting = switch (item) {
-      ApprovalItem(:final status) || QuestionItem(:final status) => status == RequestStatus.pending,
-      DelegationItem(:final delegation) =>
-        delegation.state == DelegationState.queued &&
-            delegation.permissionRequest != null &&
-            delegation.permissionRequest!.decision == null,
-      _ => false,
-    };
-    waiting ? _waiting.add(item.id) : _waiting.remove(item.id);
-  }
+  void _put(SessionItem item) => isWaiting(item) ? _waiting.add(item.id) : _waiting.remove(item.id);
 }

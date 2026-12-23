@@ -64,7 +64,7 @@ void main() {
     client.start();
     await settle();
     final hello = links.single.sent.single as Hello;
-    expect(hello.features!.toJson(), {'sessionManagement': true});
+    expect(hello.features!.toJson(), {'sessionManagement': true, 'sessionCollaboration': true});
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);
     await settle();

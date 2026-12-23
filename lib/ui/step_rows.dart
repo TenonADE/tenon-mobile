@@ -234,13 +234,14 @@ class _Fold extends StatelessWidget {
   }
 }
 
-/// 命令、输出等原文。太高时在内部滚动，停在末尾。
+/// 命令、输出等原文。太高时在内部滚动，停在末尾。[full] 时全部展开。
 class CodeBox extends StatelessWidget {
-  const CodeBox(this.text, {super.key});
+  const CodeBox(this.text, {super.key, this.full = false});
 
   static const _limit = 10000;
 
   final String text;
+  final bool full;
 
   @override
   Widget build(BuildContext context) {
@@ -251,7 +252,7 @@ class CodeBox extends StatelessWidget {
       children: [
         Container(
           width: double.infinity,
-          constraints: const BoxConstraints(maxHeight: 260),
+          constraints: full ? null : const BoxConstraints(maxHeight: 260),
           decoration: BoxDecoration(color: colors.app, borderRadius: TenonRadius.md),
           child: SingleChildScrollView(
             reverse: true,
@@ -260,13 +261,13 @@ class CodeBox extends StatelessWidget {
             child: SizedBox(
               width: double.infinity,
               child: Text(
-                tail(text, _limit).trimRight(),
+                full ? text : tail(text, _limit).trimRight(),
                 style: monospace.copyWith(fontSize: 12, height: 1.5, color: colors.textPrimary),
               ),
             ),
           ),
         ),
-        if (text.length > _limit)
+        if (!full && text.length > _limit)
           Text(Strings.of(context).outputTruncated, style: TextStyle(fontSize: 11.5, color: colors.textTertiary)),
       ],
     );
@@ -300,18 +301,21 @@ class DiffCount extends StatelessWidget {
   }
 }
 
+/// 一个文件的改动。[full] 用于审批，显示收到的全部行，并标出新文件。
 class DiffView extends StatelessWidget {
-  const DiffView(this.diff, {super.key});
+  const DiffView(this.diff, {super.key, this.full = false});
 
   static const _limit = 200;
 
   final DiffContent diff;
+  final bool full;
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final lines = diffLines(diff);
+    final all = diffLines(diff);
+    final lines = full ? all : all.take(_limit).toList();
     final note = TextStyle(fontSize: 12, height: 1.4, color: colors.textTertiary);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,6 +325,7 @@ class DiffView extends StatelessWidget {
           spacing: 8,
           children: [
             Expanded(child: Text(diff.path, style: note)),
+            if (full && diff.oldText == '') Text(strings.newFile, style: note),
             DiffCount([diff]),
           ],
         ),
@@ -335,7 +340,7 @@ class DiffView extends StatelessWidget {
                 TextSpan(
                   style: monospace.copyWith(fontSize: 12, height: 1.5),
                   children: [
-                    for (final (index, (:mark, :text)) in lines.take(_limit).indexed)
+                    for (final (index, (:mark, :text)) in lines.indexed)
                       TextSpan(
                         text: '${index > 0 ? '\n' : ''}${mark == '@' ? '' : '$mark '}$text',
                         style: TextStyle(
@@ -351,7 +356,7 @@ class DiffView extends StatelessWidget {
               ),
             ),
           ),
-        if (diff.truncated || lines.length > _limit) Text(strings.diffTruncated, style: note),
+        if (diff.truncated || lines.length < all.length) Text(strings.diffTruncated, style: note),
       ],
     );
   }

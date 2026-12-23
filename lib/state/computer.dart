@@ -14,7 +14,7 @@ import 'vault.dart';
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
 class Computer extends ChangeNotifier {
-  Computer(this.host, Identity identity, {required this.onRenamed}) {
+  Computer(this.host, Identity identity, {required this.onRenamed, required this.nameOf}) {
     client = DaemonClient(
       dial: () async {
         final (_, link) = await net.dial(
@@ -40,6 +40,9 @@ class Computer extends ChangeNotifier {
 
   /// 电脑改了名称，[host] 已更新，需要保存。
   final void Function() onRenamed;
+
+  /// 按公钥查其他电脑的名称，没和这台手机配对过的查不到。
+  final String? Function(String peerId) nameOf;
 
   /// 发命令、订阅会话都从这里走。
   late final DaemonClient client;

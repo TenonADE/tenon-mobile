@@ -1,0 +1,454 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../l10n/strings.dart';
+import '../state/reply.dart';
+import 'item_rows.dart';
+import 'markdown.dart';
+import 'request_rows.dart';
+import 'theme.dart';
+
+typedef _Submit = Future<bool> Function(QuestionAnswer answer)?;
+
+/// 提问：等待时可以作答，处理后显示问题和回答。
+class QuestionCard extends StatelessWidget {
+  const QuestionCard(this.item, {super.key});
+
+  final QuestionItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final QuestionItem(:status, :prompt, :elicitation) = item;
+    if (status != RequestStatus.pending) return _Answered(item);
+    final sessionId = RequestScope.of(context).conversation.sessionId;
+    return RequestCard(
+      itemId: item.id,
+      title: strings.needsAnswer,
+      notes: [
+        if (elicitation case McpForm(:final serverName) || McpUrl(:final serverName)) strings.mcpServer(serverName),
+      ],
+      prompt: prompt,
+      body: (reply, send) {
+        final _Submit submit = send == null
+            ? null
+            : (answer) => send(AnswerQuestion(sessionId: sessionId, questionId: item.id, answer: answer));
+        return switch (elicitation) {
+          null => _plain(strings, reply, submit),
+          final McpForm form => _form(strings, context.colors, reply, form, submit),
+          McpUrl(:final url) => _url(context, reply, url, submit),
+        };
+      },
+    );
+  }
+
+  /// 选项和自由输入可以同时使用。
+  List<Widget> _plain(Strings strings, Reply reply, _Submit submit) {
+    final QuestionItem(:options, :multiSelect, :allowFreeText, :secret) = item;
+    // 密文原样提交，不裁剪空白。
+    final answer = QuestionAnswer(selected: [...reply.selected], text: secret ? reply.text : reply.text.trim());
+    return [
+      for (final option in options)
+        _OptionTile(
+          option,
+          multiple: multiSelect,
+          selected: reply.selected.contains(option.id),
+          onTap: reply.busy
+              ? null
+              : () => reply.update(() {
+                  if (reply.selected.remove(option.id)) return;
+                  if (!multiSelect) reply.selected.clear();
+                  reply.selected.add(option.id);
+                }),
+        ),
+      if (allowFreeText)
+        _Input(
+          initial: reply.text,
+          hint: secret ? strings.answerSecretPlaceholder : strings.answerPlaceholder,
+          secret: secret,
+          readOnly: reply.busy,
+          onChanged: (text) => reply.update(() => reply.text = text),
+        ),
+      ActionButton(
+        multiSelect && reply.selected.isNotEmpty ? strings.submitSelected(reply.selected.length) : strings.submitAnswer,
+        primary: true,
+        onPressed: submit != null && isValidQuestionAnswer(item, answer) ? () => submit(answer) : null,
+      ),
+    ];
+  }
+
+  List<Widget> _form(Strings strings, TenonColors colors, Reply reply, McpForm form, _Submit submit) {
+    final content = formContent(form, reply.fields);
+    final errors = {
+      for (final MapEntry(:key, value: field) in form.fields.entries) key: _fieldError(strings, field, content[key]),
+    };
+    final answer = QuestionAnswer(selected: const ['accept'], text: '', mcpContent: content);
+    void accept() {
+      reply.update(() => reply.checked = true);
+      if (errors.values.every((error) => error == null) && isValidQuestionAnswer(item, answer)) submit!(answer);
+    }
+
+    return [
+      for (final MapEntry(:key, value: field) in form.fields.entries)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [
+            Text.rich(
+              TextSpan(
+                text: field.label,
+                children: [
+                  if (field.required == true)
+                    TextSpan(
+                      text: ' *',
+                      style: TextStyle(color: colors.error),
+                    ),
+                ],
+              ),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.textPrimary),
+            ),
+            if (field.description case final description?)
+              Text(description, style: TextStyle(fontSize: 12, height: 1.4, color: colors.textSecondary)),
+            _Field(
+              field,
+              value: reply.fields[key],
+              secret: item.secret,
+              onChanged: reply.busy ? null : (value) => reply.update(() => reply.fields[key] = value),
+            ),
+            if (errors[key] case final error? when reply.checked)
+              Text(error, style: TextStyle(fontSize: 12, color: colors.error)),
+          ],
+        ),
+      // 出错的字段可能在画面外，按钮旁边也要有反应。
+      if (reply.checked && errors.values.any((error) => error != null))
+        Text(strings.formInvalid, style: TextStyle(fontSize: 12.5, color: colors.error)),
+      ..._actions(reply, submit, accept: submit == null ? null : accept),
+    ];
+  }
+
+  List<Widget> _url(BuildContext context, Reply reply, String raw, _Submit submit) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final url = _safeUrl(raw);
+    return [
+      if (url == null)
+        Text(strings.urlUnsafe, style: TextStyle(fontSize: 12.5, color: colors.error))
+      else ...[
+        Text(strings.urlWillOpen(url.host), style: TextStyle(fontSize: 13, color: colors.textPrimary)),
+        SelectableText('$url', style: monospace.copyWith(fontSize: 12, height: 1.5, color: colors.textSecondary)),
+      ],
+      ..._actions(
+        reply,
+        submit,
+        acceptLabel: strings.urlConfirm,
+        accept: submit == null || url == null
+            ? null
+            : () async {
+                final messenger = ScaffoldMessenger.of(context);
+                // 先确认同意前往，电脑接受后才打开。断线后核对出的结果不会自动打开。
+                if (await submit(const QuestionAnswer(selected: ['accept'], text: ''))) {
+                  await _open(url, strings, messenger);
+                }
+              },
+      ),
+    ];
+  }
+
+  /// 同意、拒绝和取消，只有请求给出的才显示。拒绝和取消不带已填的内容。
+  List<Widget> _actions(Reply reply, _Submit submit, {String? acceptLabel, required VoidCallback? accept}) => [
+    for (final QuestionOption(:id, :label) in item.options)
+      if (id == 'accept')
+        ActionButton(acceptLabel ?? label, primary: true, onPressed: accept)
+      else
+        ActionButton(
+          label,
+          onPressed: submit == null ? null : () => submit(QuestionAnswer(selected: [id], text: '')),
+        ),
+  ];
+}
+
+/// 处理过的提问。密文只说明不显示。
+class _Answered extends StatelessWidget {
+  const _Answered(this.item);
+
+  final QuestionItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final QuestionItem(:status, :prompt, :elicitation, :answer) = item;
+    final expired = status == RequestStatus.expired;
+    final device = answeredElsewhere(item.answeredOn);
+    final title = expired
+        ? strings.requestExpired
+        : device == null
+        ? strings.questionAnswered
+        : strings.questionAnsweredOn(device);
+    final line = InfoLine(
+      expired ? Icons.close : Icons.check,
+      '$title · $prompt',
+      detail: expired
+          ? strings.requestExpiredReason
+          : item.secret
+          ? strings.questionSecret
+          : _answer(strings),
+    );
+    final url = elicitation is McpUrl && answer?.selected.firstOrNull == 'accept' ? _safeUrl(elicitation.url) : null;
+    if (url == null) return line;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        line,
+        TextButton(onPressed: () => _open(url, strings, ScaffoldMessenger.of(context)), child: Text(strings.urlOpen)),
+      ],
+    );
+  }
+
+  String? _answer(Strings strings) {
+    final answer = item.answer;
+    if (answer == null) return null;
+    String label(List<QuestionOption>? options, Object? id) =>
+        options?.where((option) => option.id == id).firstOrNull?.label ?? '$id';
+    final selected = [for (final id in answer.selected) label(item.options, id)];
+    if (item.elicitation case McpUrl(:final url)) {
+      final accepted = answer.selected.firstOrNull == 'accept';
+      return [if (accepted) strings.urlConfirmed else ...selected, ?_safeUrl(url)?.host].join(' · ');
+    }
+    final fields = switch (item.elicitation) {
+      McpForm(:final fields) => fields,
+      _ => const <String, McpFormField>{},
+    };
+    return [
+      ...selected,
+      if (answer.text.isNotEmpty) answer.text,
+      for (final MapEntry(:key, :value) in (answer.mcpContent ?? const <String, Object?>{}).entries)
+        '${fields[key]?.label ?? key}: ${switch (value) {
+          final List<Object?> ids => [for (final id in ids) label(fields[key]?.options, id)].join(strings.listSeparator),
+          final bool value => value ? strings.yes : strings.no,
+          _ => label(fields[key]?.options, value),
+        }}',
+    ].join('\n');
+  }
+}
+
+/// 只接受 HTTP(S) 网址，不接受夹带用户名密码、容易看错域名的。
+Uri? _safeUrl(String raw) {
+  final url = Uri.tryParse(raw);
+  if (url == null || !(url.isScheme('https') || url.isScheme('http'))) return null;
+  return url.host.isEmpty || url.userInfo.isNotEmpty ? null : url;
+}
+
+Future<void> _open(Uri url, Strings strings, ScaffoldMessengerState messenger) async {
+  try {
+    if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+  } on PlatformException {
+    // 和返回 false 一样，没有能打开它的应用。
+  }
+  messenger.showSnackBar(SnackBar(content: Text(strings.urlOpenFailed)));
+}
+
+/// 单个字段的错误，规则与桌面端一致。
+String? _fieldError(Strings strings, McpFormField field, Object? value) {
+  final McpFormField(:minimum, :maximum, :minLength, :maxLength, :minItems, :maxItems) = field;
+  switch (value) {
+    case null || '':
+      return field.required == true ? strings.formRequired : null;
+    case final num number:
+      if (!number.isFinite) return strings.formNumber;
+      if (field.kind == McpFormFieldKind.integer && (number % 1 != 0 || number.abs() > 9007199254740991)) {
+        return strings.formInteger;
+      }
+      if (minimum != null && number < minimum) return strings.formMin('$minimum');
+      if (maximum != null && number > maximum) return strings.formMax('$maximum');
+    case final List<Object?> ids:
+      if (minItems != null && ids.length < minItems) return strings.formMinItems(minItems);
+      if (maxItems != null && ids.length > maxItems) return strings.formMaxItems(maxItems);
+    case final String text when field.kind == McpFormFieldKind.string:
+      final length = text.runes.length;
+      if (minLength != null && length < minLength) return strings.formMinLength(minLength);
+      if (maxLength != null && length > maxLength) return strings.formMaxLength(maxLength);
+  }
+  return null;
+}
+
+/// 表单里的一个字段。[onChanged] 为 null 时正在提交，不能改。
+class _Field extends StatelessWidget {
+  const _Field(this.field, {required this.value, required this.secret, required this.onChanged});
+
+  final McpFormField field;
+  final Object? value;
+  final bool secret;
+  final void Function(Object? value)? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final onChanged = this.onChanged;
+    final value = this.value;
+    switch (field.kind) {
+      case McpFormFieldKind.string || McpFormFieldKind.number || McpFormFieldKind.integer:
+        return _Input(
+          initial: value as String? ?? '',
+          label: field.label,
+          secret: secret,
+          number: field.kind != McpFormFieldKind.string,
+          readOnly: onChanged == null,
+          onChanged: (text) => onChanged?.call(text),
+        );
+      case McpFormFieldKind.boolean:
+        // 不预设取值，可选字段不选就省略。
+        return Row(
+          spacing: 8,
+          children: [
+            for (final option in [true, false])
+              Expanded(
+                child: _OptionTile(
+                  QuestionOption(id: '$option', label: option ? strings.yes : strings.no),
+                  multiple: false,
+                  selected: value == option,
+                  onTap: onChanged == null ? null : () => onChanged(value == option ? null : option),
+                ),
+              ),
+          ],
+        );
+      case McpFormFieldKind.select || McpFormFieldKind.multiSelect:
+        final multiple = field.kind == McpFormFieldKind.multiSelect;
+        final ids = value is List ? value : const <Object?>[];
+        return Column(
+          spacing: 6,
+          children: [
+            for (final option in field.options ?? const <QuestionOption>[])
+              _OptionTile(
+                option,
+                multiple: multiple,
+                selected: multiple ? ids.contains(option.id) : value == option.id,
+                onTap: onChanged == null
+                    ? null
+                    : () => onChanged(
+                        !multiple
+                            ? (value == option.id ? null : option.id)
+                            : ids.contains(option.id)
+                            ? [...ids.where((id) => id != option.id)]
+                            : [...ids, option.id],
+                      ),
+              ),
+          ],
+        );
+    }
+  }
+}
+
+class _OptionTile extends StatelessWidget {
+  const _OptionTile(this.option, {required this.multiple, required this.selected, required this.onTap});
+
+  final QuestionOption option;
+  final bool multiple;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final icon = switch ((multiple, selected)) {
+      (true, true) => Icons.check_box,
+      (true, false) => Icons.check_box_outline_blank,
+      (false, true) => Icons.radio_button_checked,
+      (false, false) => Icons.radio_button_unchecked,
+    };
+    return Semantics(
+      checked: selected,
+      inMutuallyExclusiveGroup: !multiple,
+      child: Material(
+        color: colors.app,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: TenonRadius.xl,
+          side: BorderSide(color: selected ? colors.waiting : colors.borderDefault),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                spacing: 10,
+                children: [
+                  Icon(icon, size: 20, color: selected ? colors.waiting : colors.textTertiary),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(option.label, style: TextStyle(fontSize: 14, height: 1.4, color: colors.textPrimary)),
+                        if (option.description case final description?)
+                          Text(description, style: TextStyle(fontSize: 12, height: 1.4, color: colors.textSecondary)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Input extends StatelessWidget {
+  const _Input({
+    required this.initial,
+    this.label,
+    this.hint,
+    required this.secret,
+    this.number = false,
+    required this.readOnly,
+    required this.onChanged,
+  });
+
+  final String initial;
+
+  /// 只给读屏用，画面上另有标题。
+  final String? label;
+  final String? hint;
+  final bool secret;
+  final bool number;
+  final bool readOnly;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderRadius: TenonRadius.xl,
+      borderSide: BorderSide(color: color),
+    );
+    return Semantics(
+      label: label,
+      child: TextFormField(
+        initialValue: initial,
+        onChanged: onChanged,
+        readOnly: readOnly,
+        // 密文不显示，也不进输入法的联想和词库。
+        obscureText: secret,
+        enableSuggestions: !secret,
+        autocorrect: !secret,
+        minLines: 1,
+        maxLines: secret || number ? 1 : 5,
+        keyboardType: number ? const TextInputType.numberWithOptions(signed: true, decimal: true) : null,
+        style: TextStyle(fontSize: 15, color: colors.textPrimary),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: TextStyle(color: colors.textTertiary),
+          isDense: true,
+          filled: true,
+          fillColor: colors.app,
+          enabledBorder: border(colors.borderDefault),
+          focusedBorder: border(colors.waiting),
+        ),
+      ),
+    );
+  }
+}

@@ -7,6 +7,7 @@ import '../state/computer.dart';
 import '../state/conversation.dart';
 import 'connection_notice.dart';
 import 'item_rows.dart';
+import 'request_rows.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
 
@@ -45,11 +46,21 @@ class _SessionPageState extends State<SessionPage> {
           ListenableBuilder(listenable: widget.computer, builder: (context, _) => _header(context)),
           Expanded(
             child: ListenableBuilder(
-              listenable: _conversation,
-              builder: (_, _) => switch (_conversation.timeline) {
-                null => const Center(child: CircularProgressIndicator()),
-                final timeline => TimelineView(timeline, key: _timeline),
-              },
+              listenable: widget.computer,
+              builder: (context, child) => RequestScope(
+                conversation: _conversation,
+                online: widget.computer.status == ConnectionStatus.open,
+                where: _where(Strings.of(context)),
+                nameOf: widget.computer.nameOf,
+                child: child!,
+              ),
+              child: ListenableBuilder(
+                listenable: _conversation,
+                builder: (_, _) => switch (_conversation.timeline) {
+                  null => const Center(child: CircularProgressIndicator()),
+                  final timeline => TimelineView(timeline, key: _timeline),
+                },
+              ),
             ),
           ),
           ListenableBuilder(
@@ -68,15 +79,32 @@ class _SessionPageState extends State<SessionPage> {
     ),
   );
 
+  /// 标题可能在打开后才生成，取列表里最新的。
+  Session get _session =>
+      widget.computer.sessions?.where((item) => item.id == widget.session.id).firstOrNull ?? widget.session;
+
+  Project? get _project => widget.computer.projects
+      .where((item) => item.id == _session.projectId && item.kind != ProjectKind.scratch)
+      .firstOrNull;
+
+  /// 审批的内容在哪里执行。会话可以在这台电脑上，执行在另一台。
+  String _where(Strings strings) {
+    final computer = switch (_session.remote) {
+      null => widget.computer.host.name,
+      final remote => widget.computer.nameOf(remote.peerId) ?? strings.otherComputer,
+    };
+    return switch (_project) {
+      null => strings.approvalWhereComputer(computer),
+      final project => strings.approvalWhere(computer, project.name),
+    };
+  }
+
   Widget _header(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
     final computer = widget.computer;
-    // 标题可能在打开后才生成。
-    final session = computer.sessions?.where((item) => item.id == widget.session.id).firstOrNull ?? widget.session;
-    final project = computer.projects
-        .where((item) => item.id == session.projectId && item.kind != ProjectKind.scratch)
-        .firstOrNull;
+    final session = _session;
+    final project = _project;
     final title = session.title ?? '';
     return DecoratedBox(
       decoration: BoxDecoration(

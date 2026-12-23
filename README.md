@@ -2,7 +2,7 @@
 
 Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
 
-现在能配对电脑、断线自动重连、查看各台电脑上的任务列表，进入会话看消息、发消息、插话和停止。审批和提问只显示内容，要在电脑上处理。
+现在能配对电脑、断线自动重连、查看各台电脑上的任务列表，进入会话看消息、发消息、插话和停止，处理审批、提问和派活授权。
 
 ## 目录
 
@@ -18,9 +18,10 @@ Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。�
 | `lib/state/session_groups.dart` | 列表的分组、父子层级和排序 |
 | `lib/state/timeline.dart` | 一个会话的条目，由快照和事件得出，负责增量合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及发送、插话、停止和断线后的核对 |
+| `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/ui/session_page.dart` | 会话页：标题栏、消息流、输入框 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动 |
-| `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和提问在 `request_rows.dart` |
+| `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，提问和 MCP 表单、链接在 `question_card.dart` |
 | `lib/ui/` 其余文件 | 其他页面、共用组件和主题。颜色取自 `../desktop/tokens/`，两边要一起改 |
 | `lib/l10n/*.arb` | 中英文文案。Dart 代码由 `flutter pub get` 生成，不提交 |
 
@@ -44,6 +45,13 @@ final cancel = computer.client.subscribe(
 - 用到新能力时，在 `DaemonClient.features` 里声明。
 
 会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后输入内容仍保留，App 退出后不保留。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
+
+处理审批、提问和派活授权都走 `Conversation.respond(itemId, command)`，填写内容放在 `Conversation.replyTo(itemId)`：
+
+- 填写内容只在内存里，卡片滚出画面、断线、离开页面都不丢，请求处理完就丢弃。密文不要放到别处，也不要写日志。
+- 断线后用同一个请求 ID 核对。电脑返回 `NotPending` 表示别的设备已处理或已失效，不算出错，卡片随条目更新。
+- 卡片刚移位的 300 毫秒内不接受提交，避免连按时批准了补上来的另一条。
+- MCP 链接只在用户点按钮后打开，断线后核对出的结果不会自动打开。
 
 任务列表现在逐个订阅会话来得出运行状态，会收到全部对话内容，流量较大。
 

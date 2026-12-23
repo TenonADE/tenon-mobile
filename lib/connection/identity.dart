@@ -5,7 +5,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 /// 这台手机的长期身份。
 class Identity {
   Identity(this.secretKey)
-    : hello = ClientHello(clientId: _clientId(secretKey), name: _name, versions: protocolVersions);
+    : hello = ClientHello(clientId: _clientId(secretKey), name: name, versions: protocolVersions);
 
   final Uint8List secretKey;
   final ClientHello hello;
@@ -17,7 +17,7 @@ class Identity {
   }
 
   /// 显示在电脑的已配对设备里。
-  static String get _name => kIsWeb
+  static String get name => kIsWeb
       ? 'Tenon Web'
       : defaultTargetPlatform == TargetPlatform.iOS
       ? 'iPhone'

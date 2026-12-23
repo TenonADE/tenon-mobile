@@ -49,14 +49,14 @@ class Timeline {
   /// 由插件唤醒的轮次和插件 ID，这些轮次开头的消息不是用户说的。
   final pluginTurns = <String, String>{};
 
-  /// 有审批或提问在等用户处理。
-  bool get waiting => _entries.values.any((entry) => isWaiting(entry.value));
+  /// 这一轮停下来等用户处理审批或提问。派活授权不会让这一轮停下。
+  bool get waiting => _entries.values.any((entry) => entry.value is! DelegationItem && isWaiting(entry.value));
 
   SessionItem? item(String id) => _entries[id]?.value;
 
   List<TimelineRow> get rows => _rows ??= _group();
 
-  /// 返回行的增减、轮次状态或 [waiting] 有没有变化。只有条目内容变化时返回 false，由 [Entry] 通知。
+  /// 返回行的增减、轮次状态或等待处理的请求有没有变化。只有条目内容变化时返回 false，由 [Entry] 通知。
   bool apply(SessionEvent event) {
     if (event.seq <= _cursor) return false;
     _cursor = event.seq;
@@ -123,8 +123,16 @@ class Timeline {
   }
 }
 
+/// 等用户处理的审批、提问或派活授权。
 bool isWaiting(SessionItem item) => switch (item) {
   ApprovalItem(:final status) || QuestionItem(:final status) => status == RequestStatus.pending,
+  DelegationItem(
+    delegation: Delegation(
+      state: DelegationState.queued,
+      permissionRequest: DelegationPermissionRequest(decision: null),
+    ),
+  ) =>
+    true,
   _ => false,
 };
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -36,6 +38,12 @@ class Computers extends ChangeNotifier {
   final Vault _vault;
   final Identity _identity;
   late List<Computer> all;
+
+  String? _nameOf(String peerId) => all
+      .where((computer) => base64Url.encode(computer.host.publicKey).replaceAll('=', '') == peerId)
+      .firstOrNull
+      ?.host
+      .name;
 
   /// 用邀请链接配对，成功后保存并连接。失败时抛出 [PairingFailure]。
   Future<void> pair(String text) async {
@@ -96,7 +104,8 @@ class Computers extends ChangeNotifier {
     super.dispose();
   }
 
-  Computer _track(PairedHost host) => Computer(host, _identity, onRenamed: _save)..addListener(notifyListeners);
+  Computer _track(PairedHost host) =>
+      Computer(host, _identity, onRenamed: _save, nameOf: _nameOf)..addListener(notifyListeners);
 
   Future<void> _save() => _vault.saveHosts([for (final computer in all) computer.host]);
 }

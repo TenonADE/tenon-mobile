@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
+import 'reply.dart';
 import 'timeline.dart';
 
 /// 发送或停止没有成功。
@@ -40,6 +43,11 @@ class Conversation extends ChangeNotifier {
 
   void Function()? _unsubscribe;
 
+  final _replies = <String, Reply>{};
+
+  /// 上次行增减或请求处理完的时间，这时卡片会移位。
+  DateTime? _shiftedAt;
+
   bool get sending => _outgoing != null;
 
   /// 发送途中断线，不知道电脑收到没有，连上后会核对。
@@ -54,11 +62,20 @@ class Conversation extends ChangeNotifier {
       sessionId,
       onSnapshot: (snapshot) {
         timeline = Timeline(snapshot);
+        // 快照里还在等，说明之前的结果没有生效，可以重新处理。
+        _replies.removeWhere((id, reply) => reply.done || !_isPending(id));
         notifyListeners();
       },
       onEvent: (event) {
         final loaded = timeline != null;
-        if ((timeline ??= Timeline.empty()).apply(event) || !loaded) notifyListeners();
+        final shifted = (timeline ??= Timeline.empty()).apply(event);
+        if (shifted) _shiftedAt = DateTime.now();
+        // 只看这一条：历史太长时是从头重放的，还没放到的请求不能当成已处理。
+        if (event case ItemAdded(:final item) || ItemUpdated(:final item) when !isWaiting(item)) {
+          _replies.remove(item.id);
+        }
+        if (!shifted && loaded) return;
+        notifyListeners();
       },
     );
   }
@@ -68,6 +85,23 @@ class Conversation extends ChangeNotifier {
     _unsubscribe = null;
     // 再次打开时重新取快照，不先显示过时的状态。
     timeline = null;
+  }
+
+  bool _isPending(String itemId) => switch (timeline!.item(itemId)) {
+    null => false,
+    final item => isWaiting(item),
+  };
+
+  /// 对一条等待处理的请求的填写和提交状态。
+  Reply replyTo(String itemId) => _replies[itemId] ??= Reply(_client);
+
+  /// 处理一条请求，返回电脑是否接受。
+  ///
+  /// 卡片刚移位时不提交：连按两下时，第二下会落到补上来的另一张卡片上。
+  Future<bool> respond(String itemId, Command command) async {
+    final shiftedAt = _shiftedAt;
+    if (shiftedAt != null && DateTime.now().difference(shiftedAt) < const Duration(milliseconds: 300)) return false;
+    return replyTo(itemId).submit(command);
   }
 
   /// 空闲时开始新一轮，进行中则插话。
@@ -82,6 +116,9 @@ class Conversation extends ChangeNotifier {
 
   /// 重新连上后，用同一个请求 ID 再发一次来核对结果，电脑不会执行两次。
   Future<void> confirm() async {
+    for (final reply in _replies.values) {
+      unawaited(reply.confirm());
+    }
     if (_outgoing case (:final requestId, :final command) when interrupted) await _deliver(command, requestId);
   }
 
@@ -98,7 +135,7 @@ class Conversation extends ChangeNotifier {
       _stoppingTurnId = null;
     } on RequestFailed catch (error) {
       _stoppingTurnId = null;
-      if (!_isCode(error, 'TurnNotActive')) failure = ActionFailure(error: error.error, stopping: true);
+      if (!error.isCode('TurnNotActive')) failure = ActionFailure(error: error.error, stopping: true);
     }
     notifyListeners();
   }
@@ -117,12 +154,12 @@ class Conversation extends ChangeNotifier {
       return notifyListeners();
     } on RequestFailed catch (error) {
       // 插话时这一轮刚好结束，电脑明确没有收下，改为开始新一轮。断线后核对时情况可能变了，交给用户决定。
-      if (command case SteerTurn(:final text) when id == null && _isCode(error, 'TurnNotActive')) {
+      if (command case SteerTurn(:final text) when id == null && error.isCode('TurnNotActive')) {
         return _deliver(SendTurn(sessionId: sessionId, text: text));
       }
       failure = ActionFailure(
         error: error.error,
-        unconfirmed: command is SteerTurn && (_isCode(error, 'SteerUnconfirmed') || _isCode(error, 'InternalError')),
+        unconfirmed: command is SteerTurn && (error.isCode('SteerUnconfirmed') || error.isCode('InternalError')),
       );
     } on FormatException {
       // 电脑答复了，但这个版本读不懂。
@@ -131,7 +168,4 @@ class Conversation extends ChangeNotifier {
     _outgoing = null;
     notifyListeners();
   }
-
-  static bool _isCode(RequestFailed failure, String code) =>
-      failure.error is CommandError && (failure.error as CommandError).code == code;
 }

@@ -1,0 +1,652 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/connection/identity.dart';
+import 'package:tenon_mobile/l10n/strings.dart';
+import 'package:tenon_mobile/state/conversation.dart';
+import 'package:tenon_mobile/ui/request_rows.dart';
+import 'package:tenon_mobile/ui/theme.dart';
+import 'package:tenon_mobile/ui/timeline_view.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+import 'fake_link.dart';
+import 'items.dart';
+
+const _base = {'turnId': 't', 'parentItemId': 'tool', 'status': 'pending'};
+
+SessionItem _approval(String id, {Map<String, Object?> more = const {}}) => SessionItem.fromJson({
+  ..._base,
+  'type': 'approval',
+  'id': id,
+  'prompt': '要继续吗 $id',
+  'options': ['allowOnce', 'deny'],
+  ...more,
+});
+
+SessionItem _question(String id, {Map<String, Object?> more = const {}}) => SessionItem.fromJson({
+  ..._base,
+  'type': 'question',
+  'id': id,
+  'prompt': '选哪个？',
+  'options': [
+    {'id': '1', 'label': '甲', 'description': '第一个'},
+    {'id': '2', 'label': '乙'},
+  ],
+  'multiSelect': false,
+  'allowFreeText': false,
+  'secret': false,
+  ...more,
+});
+
+SessionItem _elicitation(Map<String, Object?> elicitation, {Map<String, Object?> more = const {}}) => _question(
+  'q',
+  more: {
+    'options': [
+      {'id': 'accept', 'label': '同意'},
+      {'id': 'decline', 'label': '不同意'},
+    ],
+    'elicitation': {'serverName': 'docs', ...elicitation},
+    ...more,
+  },
+);
+
+SessionItem _delegation({Map<String, Object?> more = const {}, String state = 'queued', String? decision}) =>
+    SessionItem.fromJson({
+      'type': 'delegation',
+      'id': 'd-item',
+      'turnId': 't',
+      'status': 'pending',
+      'task': '跑完整测试\n再汇总结果',
+      'notification': 'none',
+      'delegation': {
+        'type': 'Delegation',
+        'id': 'd',
+        'rootSessionId': 's',
+        'parentSessionId': 's',
+        'depth': 1,
+        'deviceId': 'mini',
+        'runtimeId': 'r',
+        'projectId': 'p',
+        'state': state,
+        'revision': 0,
+        'permissionRequest': {
+          'harness': 'pi',
+          'parentMode': 'auto',
+          'requestedMode': 'full-access',
+          'decision': ?decision,
+        },
+      },
+      ...more,
+    });
+
+ItemUpdated _updated(int seq, SessionItem item) => ItemUpdated(sessionId: 's', seq: seq, item: item);
+
+class _Browser extends UrlLauncherPlatform {
+  final opened = <String>[];
+
+  @override
+  Null get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    opened.add(url);
+    return true;
+  }
+}
+
+void main() {
+  late List<FakeLink> links;
+  late DaemonClient client;
+  late Conversation conversation;
+  late ValueNotifier<bool> online;
+
+  FakeLink link() => links.last;
+
+  List<Request> sent<C extends Command>() => [
+    for (final link in links)
+      for (final message in link.sent)
+        if (message is Request && message.command is C) message,
+  ];
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+  }
+
+  Future<void> open(WidgetTester tester, List<SessionItem> items, {double height = 2400}) async {
+    tester.view.physicalSize = Size(390 * 3, height * 3);
+    addTearDown(tester.view.reset);
+    links = [];
+    online = ValueNotifier(false);
+    client = DaemonClient(
+      dial: () async {
+        links.add(FakeLink());
+        return links.last;
+      },
+      // 与 Computer 一致。
+      onStatus: (status, _) {
+        online.value = status == ConnectionStatus.open;
+        if (online.value) conversation.confirm();
+      },
+      onListChanged: (_) {},
+      retryDelays: const [Duration.zero],
+    );
+    addTearDown(client.close);
+    conversation = Conversation(client, 's');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: tenonTheme(Brightness.light),
+        locale: const Locale('zh'),
+        localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
+        supportedLocales: Strings.supportedLocales,
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: Listenable.merge([online, conversation]),
+            builder: (_, _) => RequestScope(
+              conversation: conversation,
+              online: online.value,
+              where: '在 书房的 Mac 上执行',
+              nameOf: (_) => null,
+              child: conversation.timeline == null ? const SizedBox() : TimelineView(conversation.timeline!),
+            ),
+          ),
+        ),
+      ),
+    );
+    client.start();
+    await settle(tester);
+    link().receive(welcome);
+    conversation.open();
+    await settle(tester);
+    link().reply<GetSnapshot>(snapshot(1, items, running: 't'));
+    await settle(tester);
+    link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 1));
+    await settle(tester);
+  }
+
+  Future<void> receive(WidgetTester tester, SessionEvent event) async {
+    link().receive(StreamData(streamId: 'a', event: event));
+    await settle(tester);
+  }
+
+  Future<void> fail<C extends Command>(WidgetTester tester, String code) async {
+    link().receive(
+      Error(
+        requestId: link().request<C>().requestId,
+        error: CommandError(code: code, message: '原因'),
+      ),
+    );
+    await settle(tester);
+  }
+
+  Future<void> tap(WidgetTester tester, String text) async {
+    await tester.tap(find.text(text));
+    await settle(tester);
+  }
+
+  /// 断线，重连由测试调用 [resume]。
+  Future<void> drop(WidgetTester tester) async {
+    link().drop();
+    await settle(tester);
+  }
+
+  Future<void> resume(WidgetTester tester) async {
+    link().receive(welcome);
+    await settle(tester);
+  }
+
+  /// 卡片移位后要等一会儿才接受点击，用的是真实时间。
+  Future<void> wait(WidgetTester tester) =>
+      tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 320)));
+
+  bool enabled(WidgetTester tester, String label) =>
+      tester.widget<ActionButton>(find.widgetWithText(ActionButton, label, skipOffstage: false)).onPressed != null;
+
+  QuestionAnswer answer() => (sent<AnswerQuestion>().last.command as AnswerQuestion).answer;
+
+  group('审批', () {
+    testWidgets('只显示给出的选项，读文件时显示路径，写明授权范围和执行位置', (tester) async {
+      final read = ToolItem.fromJson(const {
+        'type': 'tool',
+        'id': 'tool',
+        'turnId': 't',
+        'status': 'pending',
+        'kind': 'read',
+        'title': 'Read',
+        'rawInput': null,
+        'locations': [
+          {'path': '/etc/hosts', 'line': 3},
+        ],
+        'content': <Object?>[],
+      });
+      await open(tester, [
+        read,
+        _approval(
+          'a',
+          more: {
+            'options': ['deny', 'allowAlways', 'allowOnce'],
+            'grant': {
+              'decision': 'allowAlways',
+              'scope': 'project',
+              'rules': [
+                {'type': 'commandPrefix', 'value': 'git push'},
+                {'type': 'host', 'value': 'example.com'},
+              ],
+              'directories': ['/data'],
+            },
+          },
+        ),
+      ]);
+      expect(find.text('/etc/hosts:3'), findsOneWidget);
+      expect(tester.widgetList<ActionButton>(find.byType(ActionButton)).map((button) => button.label), [
+        '本次允许',
+        '总是允许',
+        '拒绝',
+      ]);
+      expect(find.text('选“总是允许”后不再询问：以「git push」开头的命令、访问 example.com、访问文件夹 /data。\n对这个项目的所有任务有效。'), findsOneWidget);
+      expect(find.text('在 书房的 Mac 上执行'), findsOneWidget);
+    });
+
+    testWidgets('完整显示很长的命令', (tester) async {
+      final text = [for (var i = 0; i < 1500; i++) 'echo $i'].join('\n');
+      await open(tester, [command('tool', text, status: ItemStatus.pending), _approval('a')], height: 60000);
+      expect(find.text(text), findsOneWidget);
+    });
+
+    testWidgets('连点只提交一次，结果到达前不能再点', (tester) async {
+      await open(tester, [_approval('a')]);
+      await tester.tap(find.text('本次允许'));
+      await tester.tap(find.text('拒绝'));
+      await settle(tester);
+      final command = sent<DecideApproval>().single.command as DecideApproval;
+      expect((command.approvalId, command.decision), ('a', ApprovalDecision.allowOnce));
+      expect(find.text('正在提交…'), findsOneWidget);
+      link().reply<DecideApproval>(const Ok());
+      await settle(tester);
+      expect(enabled(tester, '拒绝'), isFalse);
+      await receive(
+        tester,
+        _updated(
+          2,
+          _approval(
+            'a',
+            more: {
+              'status': 'answered',
+              'decision': 'allowOnce',
+              'decidedBy': 'user',
+              'answeredOn': {'name': Identity.name},
+            },
+          ),
+        ),
+      );
+      expect(find.text('已允许（本次） · 要继续吗 a'), findsOneWidget);
+      expect(find.byType(ActionButton), findsNothing);
+    });
+
+    testWidgets('处理完一条后，紧接着的点击不会落到下一条', (tester) async {
+      await open(tester, [_approval('a'), _approval('b')]);
+      await receive(tester, _updated(2, _approval('a', more: {'status': 'expired'})));
+      await tap(tester, '本次允许');
+      expect(sent<DecideApproval>(), isEmpty);
+      await wait(tester);
+      await tap(tester, '本次允许');
+      expect((sent<DecideApproval>().single.command as DecideApproval).approvalId, 'b');
+    });
+
+    testWidgets('提交时断线，重连后用同一个请求 ID 核对', (tester) async {
+      await open(tester, [_approval('a')]);
+      await tap(tester, '本次允许');
+      await drop(tester);
+      expect(find.textContaining('连上后会自动核对'), findsOneWidget);
+      expect(enabled(tester, '拒绝'), isFalse);
+      await resume(tester);
+      final [first, second] = sent<DecideApproval>();
+      expect(second.requestId, first.requestId);
+      expect(second.command.toJson(), first.command.toJson());
+      link().reply<DecideApproval>(const Ok());
+      await settle(tester);
+      await drop(tester);
+      await resume(tester);
+      expect(sent<DecideApproval>(), hasLength(2));
+    });
+
+    testWidgets('断线期间已被处理，核对时不报错也不影响下一条', (tester) async {
+      await open(tester, [_approval('a'), _approval('b')]);
+      await tester.tap(find.text('本次允许').first);
+      await settle(tester);
+      await drop(tester);
+      await resume(tester);
+      await fail<DecideApproval>(tester, 'NotPending');
+      expect(find.textContaining('没有提交成功'), findsNothing);
+      link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 1));
+      await settle(tester);
+      await receive(
+        tester,
+        _updated(
+          2,
+          _approval(
+            'a',
+            more: {
+              'status': 'answered',
+              'decision': 'deny',
+              'decidedBy': 'user',
+              'answeredOn': {'deviceId': 'x', 'name': '书房的 Mac'},
+            },
+          ),
+        ),
+      );
+      expect(find.text('已在 书房的 Mac 上拒绝 · 要继续吗 a'), findsOneWidget);
+      expect(find.byType(ActionButton), findsNWidgets(2));
+      expect({for (final item in sent<DecideApproval>()) (item.command as DecideApproval).approvalId}, {'a'});
+    });
+
+    testWidgets('没连上时不能点，已失效时写明原因', (tester) async {
+      await open(tester, [
+        _approval('a'),
+        _approval('old', more: {'status': 'expired'}),
+      ]);
+      expect(find.textContaining('不用再处理'), findsOneWidget);
+      await drop(tester);
+      expect(enabled(tester, '本次允许'), isFalse);
+      expect(find.text('连上电脑后才能提交。'), findsOneWidget);
+    });
+
+    testWidgets('提交失败时说明原因，可以再试', (tester) async {
+      await open(tester, [_approval('a')]);
+      await tap(tester, '本次允许');
+      await fail<DecideApproval>(tester, 'InternalError');
+      expect(find.text('没有提交成功：InternalError: 原因'), findsOneWidget);
+      expect(enabled(tester, '本次允许'), isTrue);
+    });
+  });
+
+  group('提问', () {
+    testWidgets('单选改选后只提交最后选的', (tester) async {
+      await open(tester, [_question('q')]);
+      expect(enabled(tester, '提交回答'), isFalse);
+      await tap(tester, '甲');
+      await tap(tester, '乙');
+      await tap(tester, '提交回答');
+      expect(answer().toJson(), {
+        'selected': ['2'],
+        'text': '',
+      });
+    });
+
+    testWidgets('多选加自由输入，断线和滚动不丢已填内容', (tester) async {
+      final question = _question('q', more: {'multiSelect': true, 'allowFreeText': true});
+      await open(tester, [for (var i = 0; i < 40; i++) user('u$i', '第 $i 条'), question], height: 700);
+      await tap(tester, '甲');
+      await tap(tester, '乙');
+      await tester.enterText(find.byType(TextField), ' 还有丙 ');
+      await drop(tester);
+      expect(enabled(tester, '提交回答（已选 2 项）'), isFalse);
+      await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 2000));
+      await tester.pumpAndSettle();
+      await resume(tester);
+      await tester.tap(find.byTooltip('回到底部'));
+      await settle(tester);
+      expect(find.text(' 还有丙 '), findsOneWidget);
+      await tap(tester, '提交回答（已选 2 项）');
+      expect(answer().toJson(), {
+        'selected': ['1', '2'],
+        'text': '还有丙',
+      });
+    });
+
+    testWidgets('历史太长、重新打开时从头重放，不丢已填内容', (tester) async {
+      final question = _question('q', more: {'allowFreeText': true});
+      await open(tester, [question]);
+      await tester.enterText(find.byType(TextField), '草稿');
+      conversation.close();
+      conversation.open();
+      await settle(tester);
+      await fail<GetSnapshot>(tester, 'FrameTooLarge');
+      link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 2));
+      await settle(tester);
+      await receive(tester, added(1, user('u', '你好')));
+      await receive(tester, added(2, question));
+      expect(find.text('草稿'), findsOneWidget);
+    });
+
+    testWidgets('输入时列表移位，输入框不失去焦点', (tester) async {
+      final question = _question('q', more: {'allowFreeText': true});
+      await open(tester, [for (var i = 0; i < 40; i++) user('u$i', '第 $i 条'), question], height: 700);
+      await tester.showKeyboard(find.byType(TextField));
+      await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 60));
+      await settle(tester);
+      expect(find.byTooltip('回到底部'), findsOneWidget);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+    });
+
+    testWidgets('为露出输入框而自动滚动时，停在该停的位置', (tester) async {
+      final question = _question('q', more: {'allowFreeText': true});
+      await open(tester, [for (var i = 0; i < 40; i++) user('u$i', '第 $i 条'), question], height: 700);
+      final field = find.byType(TextField);
+      final before = tester.getTopLeft(field).dy;
+      tester
+          .renderObject(field)
+          .showOnScreen(rect: Rect.fromLTWH(0, -before - 100, 100, 700), duration: const Duration(milliseconds: 100));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(tester.getTopLeft(field).dy, closeTo(before + 100, 1));
+      expect(find.byTooltip('回到底部'), findsOneWidget);
+    });
+
+    testWidgets('密文遮住显示、原样提交，回答后不留在界面上', (tester) async {
+      final question = {'options': <Object?>[], 'allowFreeText': true, 'secret': true};
+      await open(tester, [_question('q', more: question)]);
+      await tester.enterText(find.byType(TextField), ' 口令 ');
+      await settle(tester);
+      expect(tester.widget<TextField>(find.byType(TextField)).obscureText, isTrue);
+      final reply = conversation.replyTo('q');
+      await tap(tester, '提交回答');
+      expect(answer().text, ' 口令 ');
+      link().reply<AnswerQuestion>(const Ok());
+      await settle(tester);
+      expect(reply.text, isEmpty);
+      await receive(tester, _updated(2, _question('q', more: {...question, 'status': 'answered'})));
+      expect(find.text('回答不显示在记录里'), findsOneWidget);
+      expect(find.textContaining('口令'), findsNothing);
+      expect(conversation.replyTo('q').text, isEmpty);
+    });
+
+    testWidgets('别的设备先回答时直接变成已回答', (tester) async {
+      await open(tester, [_question('q')]);
+      await tap(tester, '甲');
+      await receive(
+        tester,
+        _updated(
+          2,
+          _question(
+            'q',
+            more: {
+              'status': 'answered',
+              'answer': {
+                'selected': ['2'],
+                'text': '',
+              },
+              'answeredOn': {'name': '书房的 Mac'},
+            },
+          ),
+        ),
+      );
+      expect(find.text('已在 书房的 Mac 上回答 · 选哪个？'), findsOneWidget);
+      expect(find.text('乙'), findsOneWidget);
+      expect(find.byType(ActionButton), findsNothing);
+    });
+
+    testWidgets('MCP 表单的各类字段都校验，改对后才提交', (tester) async {
+      await open(tester, [
+        _elicitation({
+          'type': 'form',
+          'fields': {
+            'name': {'kind': 'string', 'label': '名称', 'required': true, 'minLength': 2, 'maxLength': 4},
+            'port': {'kind': 'integer', 'label': '端口', 'minimum': 1, 'maximum': 10},
+            'ratio': {'kind': 'number', 'label': '比例'},
+            'force': {'kind': 'boolean', 'label': '覆盖', 'required': true},
+            'env': {
+              'kind': 'select',
+              'label': '环境',
+              'required': true,
+              'options': [
+                {'id': 'dev', 'label': '开发'},
+                {'id': 'prod', 'label': '生产'},
+              ],
+            },
+            'tags': {
+              'kind': 'multiSelect',
+              'label': '标签',
+              'maxItems': 1,
+              'options': [
+                {'id': 'x', 'label': '标签一'},
+                {'id': 'y', 'label': '标签二'},
+              ],
+            },
+            'memo': {'kind': 'string', 'label': '备注'},
+          },
+        }),
+      ]);
+      expect(find.text('必填'), findsNothing);
+      await tap(tester, '同意');
+      expect(find.text('必填'), findsNWidgets(3));
+      expect(find.textContaining('有内容没填好'), findsOneWidget);
+
+      Finder input(int index) => find.byType(TextField).at(index);
+      await tester.enterText(input(0), '长');
+      await tester.enterText(input(1), '1.5');
+      await tester.enterText(input(2), 'abc');
+      await tap(tester, '标签一');
+      await tap(tester, '标签二');
+      for (final error in ['至少 2 个字', '请输入整数', '请输入数字', '最多选 1 项']) {
+        expect(find.text(error), findsOneWidget, reason: error);
+      }
+      await tester.enterText(input(0), '太长的名称');
+      await tester.enterText(input(1), '11');
+      await settle(tester);
+      expect(find.text('最多 4 个字'), findsOneWidget);
+      expect(find.text('不能大于 10'), findsOneWidget);
+      await tester.enterText(input(1), '0');
+      await settle(tester);
+      expect(find.text('不能小于 1'), findsOneWidget);
+      await tap(tester, '同意');
+      expect(sent<AnswerQuestion>(), isEmpty);
+
+      await tester.enterText(input(0), '名称');
+      await tester.enterText(input(1), '8');
+      await tester.enterText(input(2), '0.5');
+      for (final text in ['标签二', '否', '生产', '同意']) {
+        await tap(tester, text);
+      }
+      expect(answer().toJson(), {
+        'selected': ['accept'],
+        'text': '',
+        'mcpContent': {
+          'name': '名称',
+          'port': 8,
+          'ratio': 0.5,
+          'force': false,
+          'env': 'prod',
+          'tags': ['x'],
+        },
+      });
+    });
+
+    testWidgets('拒绝 MCP 表单时不带已填的内容', (tester) async {
+      await open(tester, [
+        _elicitation({
+          'type': 'form',
+          'fields': {
+            'name': {'kind': 'string', 'label': '名称', 'required': true},
+          },
+        }),
+      ]);
+      await tester.enterText(find.byType(TextField), '草稿');
+      await tap(tester, '不同意');
+      expect(answer().toJson(), {
+        'selected': ['decline'],
+        'text': '',
+      });
+    });
+  });
+
+  group('MCP 网址', () {
+    const url = 'https://example.com/login?state=abc';
+    late _Browser browser;
+    setUp(() => UrlLauncherPlatform.instance = browser = _Browser());
+
+    testWidgets('显示完整网址，电脑接受后才打开', (tester) async {
+      await open(tester, [
+        _elicitation({'type': 'url', 'url': url}),
+      ]);
+      expect(find.text(url), findsOneWidget);
+      await tap(tester, '确认并打开');
+      expect(browser.opened, isEmpty);
+      link().reply<AnswerQuestion>(const Ok());
+      await settle(tester);
+      expect(browser.opened, [url]);
+    });
+
+    testWidgets('断线后核对成功也不自动打开，由用户再点', (tester) async {
+      await open(tester, [
+        _elicitation({'type': 'url', 'url': url}),
+      ]);
+      await tap(tester, '确认并打开');
+      await drop(tester);
+      await resume(tester);
+      link().reply<AnswerQuestion>(const Ok());
+      link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 1));
+      await settle(tester);
+      await receive(
+        tester,
+        _updated(
+          2,
+          _elicitation(
+            {'type': 'url', 'url': url},
+            more: {
+              'status': 'answered',
+              'answer': {
+                'selected': ['accept'],
+                'text': '',
+              },
+            },
+          ),
+        ),
+      );
+      expect(browser.opened, isEmpty);
+      expect(find.text('已确认前往 · example.com'), findsOneWidget);
+      await tap(tester, '打开网址');
+      expect(browser.opened, [url]);
+    });
+
+    testWidgets('夹带用户名的网址不能打开', (tester) async {
+      await open(tester, [
+        _elicitation({'type': 'url', 'url': 'https://example.com@evil.test/'}),
+      ]);
+      expect(find.text('网址无法安全展示，已阻止打开。'), findsOneWidget);
+      expect(enabled(tester, '确认并打开'), isFalse);
+      expect(enabled(tester, '不同意'), isTrue);
+    });
+  });
+
+  testWidgets('派活授权写明派给谁和权限，决定后收成一行', (tester) async {
+    await open(tester, [_delegation()]);
+    expect(find.text('交给 Pi'), findsOneWidget);
+    expect(find.text('当前任务为「自动」。创建 Pi 任务需要「完全访问」。'), findsOneWidget);
+    expect(find.text('跑完整测试\n再汇总结果'), findsOneWidget);
+    await tap(tester, '拒绝');
+    final command = sent<DecideDelegation>().single.command as DecideDelegation;
+    expect((command.delegationId, command.decision), ('d', DelegationDecision.deny));
+    await receive(tester, _updated(2, _delegation(state: 'cancelled', decision: 'deny')));
+    expect(find.text('交办 · 已取消 · 跑完整测试 · 创建授权 · 拒绝'), findsOneWidget);
+    expect(find.byType(ActionButton), findsNothing);
+  });
+
+  testWidgets('不需要授权的派活只显示状态', (tester) async {
+    await open(tester, [_delegation(decision: 'allowOnce')]);
+    expect(find.byType(ActionButton), findsNothing);
+  });
+}
