@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/state/batch_draft.dart';
 import 'package:tenon_mobile/state/conversation.dart';
-import 'package:tenon_mobile/state/session_activity.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_link.dart';
@@ -73,6 +72,7 @@ void main() {
         if (status == ConnectionStatus.open) conversation.confirm();
       },
       onListChanged: (_) {},
+      onActivities: (_) {},
       retryDelays: const [Duration.zero],
     );
     conversation = Conversation(client, 's');
@@ -347,13 +347,6 @@ void main() {
       conversation.send();
       await settle();
       expect((link().request<SendTurn>().command as SendTurn).answers, isNull);
-    });
-
-    test('等待中的提问卡算等你处理，处理后不算', () {
-      final activity = SessionActivity()..restore(snapshot(1, [item]));
-      expect(activity.status, SessionStatus.waiting);
-      activity.apply(updated(2, batch('q', status: QuestionBatchItemStatus.skipped)));
-      expect(activity.status, SessionStatus.notStarted);
     });
   });
 

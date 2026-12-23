@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n/strings.dart';
 import 'state/computers.dart';
+import 'ui/home_page.dart';
 import 'ui/pair_page.dart';
-import 'ui/sessions_page.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
@@ -46,7 +46,7 @@ class _TenonAppState extends State<TenonApp> {
     supportedLocales: Strings.supportedLocales,
     home: ListenableBuilder(
       listenable: widget.computers,
-      builder: (_, _) => widget.computers.all.isEmpty ? PairPage(widget.computers) : SessionsPage(widget.computers),
+      builder: (_, _) => widget.computers.all.isEmpty ? PairPage(widget.computers) : HomePage(widget.computers),
     ),
   );
 }

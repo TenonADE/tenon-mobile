@@ -15,6 +15,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   intl: ^0.20.2
   material_ui: ^1.14.0
+  package_info_plus: ^10.2.2
   tenon_protocol:
     path: ../protocol/dart
   url_launcher: ^6.3.3

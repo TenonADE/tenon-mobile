@@ -2,7 +2,7 @@
 
 Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
 
-现在能配对电脑、断线自动重连、查看各台电脑上的任务列表，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。助手自带的子助手可以点开查看，只能处理它的审批和提问，不能发消息。
+底部有任务、需要你、设置三个页签。现在能配对和移除电脑、断线自动重连、查看各台电脑上的任务列表和等你处理的事，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。助手自带的子助手可以点开查看，只能处理它的审批和提问，不能发消息。
 
 ## 目录
 
@@ -12,14 +12,15 @@ Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。�
 | `lib/connection/daemon_client.dart` | 业务连接：`Hello`/`Welcome`、请求与响应匹配、会话订阅、自动重连 |
 | `lib/connection/identity.dart` | 这台手机的长期身份 |
 | `lib/state/vault.dart` | 身份和已配对电脑的保存 |
-| `lib/state/computers.dart` | 已配对的全部电脑，负责配对 |
-| `lib/state/computer.dart` | 一台电脑的连接状态、项目和会话列表 |
-| `lib/state/session_activity.dart` | 由快照和事件得出会话的运行状态 |
+| `lib/state/computers.dart` | 已配对的全部电脑，负责配对和移除 |
+| `lib/state/computer.dart` | 一台电脑的连接状态、项目、会话列表和活动摘要 |
+| `lib/state/needs_you.dart` | 所有电脑上等用户处理的会话和件数 |
 | `lib/state/session_groups.dart` | 列表的分组、父子层级和排序 |
 | `lib/state/timeline.dart` | 一个会话的条目，由快照和事件得出，负责增量合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及发送、插话、停止和断线后的核对 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
+| `lib/ui/home_page.dart` | 底部三个页签和角标。三页在 `sessions_page.dart`、`needs_you_page.dart`、`settings_page.dart` |
 | `lib/ui/session_page.dart` | 会话页：标题栏、消息流、输入框 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
@@ -62,7 +63,14 @@ final cancel = computer.client.subscribe(
 - 手机没有待发队列。助手不支持插话时，运行中作答会被拒绝并说明原因，回答留在卡上，等这一轮结束再发。
 - 一题没答时按普通消息发送，电脑会把卡片记为已跳过。
 
-任务列表现在逐个订阅会话来得出运行状态，会收到全部对话内容，流量较大。
+任务列表的状态来自活动摘要（`sessionActivity`），不订阅会话，规则见 `../protocol/docs/v4.md` 的“活动摘要”：
+
+- 用 `Computer.activityOf(id)` 取会话自身的摘要，用 `Computer.waitingIn(id)` 判断它或它的子助手是否在等用户处理。
+- 断线期间保留上次的摘要，界面同时标出“连不上”。
+- 旧版电脑不提供摘要，任务不显示状态，也不计入“需要你”，界面提示升级。
+- “需要你”把子助手单独列出，直接进它的会话。助手没给子任务文字时，上级会话里要等子助手结束才有它那一行。
+
+移除电脑只删除手机上的记录。撤销配对的命令只能在电脑本机使用，手机不能撤销自己。
 
 ## 开发
 

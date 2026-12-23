@@ -9,7 +9,6 @@ import '../connection/daemon_client.dart';
 import '../connection/dial.dart' as net;
 import '../connection/identity.dart';
 import 'conversation.dart';
-import 'session_activity.dart';
 import 'vault.dart';
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
@@ -33,6 +32,12 @@ class Computer extends ChangeNotifier {
       onListChanged: (list) => switch (list) {
         ListChangedList.projects => _projects.run(),
         ListChangedList.sessions => _sessions.run(),
+      },
+      onActivities: (activities) {
+        for (final activity in activities) {
+          _activities[activity.sessionId] = activity;
+        }
+        notifyListeners();
       },
     )..start();
   }
@@ -59,8 +64,9 @@ class Computer extends ChangeNotifier {
 
   /// 各会话直属的子助手会话。
   var _subagents = <String, List<String>>{};
-  final _activities = <String, SessionActivity>{};
-  final _following = <String, void Function()>{};
+
+  /// 各会话最近的活动摘要。可能有不在列表里的，只按 [sessions] 里的会话取用。
+  final _activities = <String, ActivitySummary>{};
   final _conversations = <String, Conversation>{};
 
   late final _projects = _Refresh(() async {
@@ -73,19 +79,27 @@ class Computer extends ChangeNotifier {
     for (final Session(:id, :parentSessionId) in result.sessions) {
       if (parentSessionId != null) (_subagents[parentSessionId] ??= []).add(id);
     }
-    _follow({for (final session in result.sessions) session.id});
   }, _onRefreshed);
 
-  /// 还没取得运行状态时为 null。子助手等用户处理时，上级任务也算在等。
-  SessionStatus? statusOf(Session session) =>
-      waitingIn(session.id) ? SessionStatus.waiting : _activities[session.id]?.status;
+  /// 这台电脑能提供活动摘要。旧版不能，要升级才能看到任务状态。
+  bool get reportsActivity => client.supports((features) => features.sessionActivity);
+
+  /// 还没读到列表，也没有失败。
+  bool get loading => sessions == null && error == null;
+
+  /// 已连上，读取没有出错，也能提供任务状态。
+  bool get healthy => status == ConnectionStatus.open && error == null && reportsActivity;
+
+  /// 会话自身的活动摘要，不含子助手。断线期间是上次的，电脑不提供时为 null。
+  ActivitySummary? activityOf(String sessionId) => reportsActivity ? _activities[sessionId] : null;
 
   /// 这个会话或它的子助手在等用户处理，子助手可以有多层。
   bool waitingIn(String sessionId) =>
-      _activities[sessionId]?.status == SessionStatus.waiting || (_subagents[sessionId] ?? const []).any(waitingIn);
+      (activityOf(sessionId)?.waitingCount ?? 0) > 0 || (_subagents[sessionId] ?? const []).any(waitingIn);
 
+  /// 轮次起止不触发列表更新，要从摘要里取。
   int activeAt(Session session) =>
-      max(_activities[session.id]?.activeAt ?? 0, session.updatedAt ?? session.createdAt ?? 0);
+      max(activityOf(session.id)?.updatedAt ?? 0, session.updatedAt ?? session.createdAt ?? 0);
 
   /// 重新配对后换用新的地址和名称，立即重连。
   void repaired(PairedHost next) {
@@ -121,30 +135,6 @@ class Computer extends ChangeNotifier {
   void _onRefreshed(String? failure) {
     error = failure;
     notifyListeners();
-  }
-
-  /// 协议的列表里没有运行状态，逐个订阅会话得出。
-  void _follow(Set<String> ids) {
-    for (final id in _following.keys.toSet().difference(ids)) {
-      _following.remove(id)!();
-      _activities.remove(id);
-    }
-    for (final id in ids.difference(_following.keys.toSet())) {
-      SessionActivity activity() => _activities[id] ??= SessionActivity();
-      _following[id] = client.subscribe(
-        id,
-        onSnapshot: (snapshot) {
-          activity().restore(snapshot);
-          notifyListeners();
-        },
-        onEvent: (event) {
-          // 流式输出不影响列表。
-          if (event is ItemDelta) return;
-          activity().apply(event);
-          notifyListeners();
-        },
-      );
-    }
   }
 }
 

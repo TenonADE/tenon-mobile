@@ -72,6 +72,7 @@ void main() {
       dial: (cancelled) async => (await dial([silent.address], handshake, cancelled: cancelled)).$2,
       onStatus: (status, _) => statuses.add(status),
       onListChanged: (_) {},
+      onActivities: (_) {},
       retryDelays: const [Duration.zero],
     )..start();
     await until(() => silent.accepted == 1);

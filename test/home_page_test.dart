@@ -1,0 +1,182 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/main.dart';
+import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
+
+import 'fake_desk.dart';
+
+void main() {
+  /// 启动 App，测试结束时关闭。
+  Future<Computers> launch(WidgetTester tester, List<FakeDesk> desks) async {
+    tester.usePhone();
+    final computers = await tester.pairWith(desks);
+    await tester.pumpWidget(TenonApp(computers));
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      computers.dispose();
+      for (final desk in desks) {
+        await tester.runAsync(desk.host.close);
+      }
+    });
+    return computers;
+  }
+
+  Future<FakeDesk> start(WidgetTester tester, {String name = '书房的 Mac'}) async => (await tester.runAsync(() {
+    useRealNetwork();
+    return FakeDesk.start(name: name);
+  }))!;
+
+  Finder tab(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+  Finder badge(String count) => find.descendant(of: find.byType(NavigationBar), matching: find.text(count));
+
+  testWidgets('角标是所有电脑的条目总数，从“需要你”直接进子助手的会话', (tester) async {
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    desk
+      ..sessions = [session('main', title: '查资料'), session('child', parent: 'main')]
+      ..activities = [activity('main', status: ExecutionStatus.running), activity('child', waiting: 2)]
+      // 上级会话里还没有子助手那一行。
+      ..items['child'] = [
+        const ApprovalItem(
+          id: 'approval',
+          turnId: 't',
+          parentItemId: 'tool',
+          status: RequestStatus.pending,
+          prompt: '要运行吗？',
+          options: [ApprovalDecision.allowOnce, ApprovalDecision.deny],
+        ),
+      ];
+    other
+      ..sessions = [session('b', title: '写周报')]
+      ..activities = [activity('b', waiting: 1)];
+    await launch(tester, [desk, other]);
+
+    await tester.show(badge('3'));
+    await tester.tapOn(tab('需要你'));
+    expect(find.text('2 件'), findsOneWidget);
+    expect(find.text('1 件'), findsOneWidget);
+    expect(find.text('客厅的 Mac'), findsOneWidget);
+    expect(find.text('写周报'), findsOneWidget);
+
+    await tester.tapOn(find.text('子助手 · 查资料'));
+    await tester.show(find.text('本次允许'));
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+
+    desk.push(activity('child'));
+    await tester.tapOn(find.byTooltip('返回'));
+    await tester.show(badge('1'));
+    expect(find.text('子助手 · 查资料'), findsNothing);
+
+    other.push(activity('b'));
+    await tester.show(find.text('暂时没有要你处理的事'));
+    expect(find.byType(Badge).evaluate().map((item) => (item.widget as Badge).isLabelVisible), everyElement(isFalse));
+  });
+
+  testWidgets('切换页签和进出会话后，筛选和滚动位置不变', (tester) async {
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    desk.sessions = [for (var i = 0; i < 40; i++) session('a$i', title: '任务 $i', updatedAt: 1000 - i)];
+    other.sessions = [session('b', title: '写周报')];
+    await launch(tester, [desk, other]);
+
+    await tester.show(find.text('任务 0'));
+    await tester.tapOn(find.widgetWithText(ChoiceChip, '书房的 Mac'));
+    await tester.drag(find.text('任务 5'), const Offset(0, -900));
+    await tester.pump(const Duration(seconds: 1));
+    double offset() => tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+    final before = offset();
+    expect(before, greaterThan(500));
+
+    await tester.tapOn(tab('设置'));
+    expect(find.text('1.2.3 (4)'), findsOneWidget);
+    await tester.tapOn(tab('任务'));
+    expect(offset(), before);
+    await tester.tapOn(find.text('任务 20'));
+    await tester.tapOn(find.byTooltip('返回'));
+    expect(offset(), before);
+    await tester.drag(find.text('任务 20'), const Offset(0, 3000));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('写周报'), findsNothing);
+  });
+
+  testWidgets('旧版电脑只显示任务，不显示状态，提示升级', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..reportsActivity = false
+      ..sessions = [session('a', title: '写周报', updatedAt: DateTime.now().millisecondsSinceEpoch)];
+    await launch(tester, [desk]);
+
+    await tester.show(find.text('写周报'));
+    expect(find.text('刚刚'), findsOneWidget);
+    expect(find.text('还没开始'), findsNothing);
+    expect(find.textContaining('版本太旧'), findsOneWidget);
+    await tester.tapOn(tab('需要你'));
+    expect(find.textContaining('版本太旧'), findsOneWidget);
+    await tester.tapOn(tab('设置'));
+    expect(find.textContaining('版本太旧'), findsOneWidget);
+  });
+
+  testWidgets('一台断线时提示并标出它的任务，另一台照常更新', (tester) async {
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    desk
+      ..sessions = [session('a', title: '查资料')]
+      ..activities = [activity('a', status: ExecutionStatus.running)];
+    other
+      ..sessions = [session('b', title: '写周报')]
+      ..activities = [activity('b', status: ExecutionStatus.running)];
+    await launch(tester, [desk, other]);
+    await tester.waitFor(() => find.text('进行中').evaluate().length == 2);
+
+    final address = desk.host.address;
+    await tester.runAsync(() async {
+      await desk.host.close();
+      await desk.host.sockets.last.close();
+    });
+    await tester.show(find.text('进行中 · 连不上'));
+    expect(find.textContaining('和 书房的 Mac 的连接断开了'), findsOneWidget);
+    other.push(activity('b', status: ExecutionStatus.completed));
+    await tester.show(find.text('已完成'));
+
+    await tester.tapOn(tab('设置'));
+    await tester.show(find.textContaining('连不上这台电脑'));
+    expect(find.text('连接断开了，正在重连…'), findsOneWidget);
+    expect(find.text('已连接'), findsOneWidget);
+    expect(find.text(address), findsOneWidget);
+  });
+
+  testWidgets('移除电脑要确认，筛选回到全部，移除最后一台后进配对页', (tester) async {
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    desk.sessions = [session('a', title: '查资料')];
+    other.sessions = [session('b', title: '写周报')];
+    final computers = await launch(tester, [desk, other]);
+    await tester.show(find.text('写周报'));
+    await tester.tapOn(find.widgetWithText(ChoiceChip, '书房的 Mac'));
+    expect(find.text('写周报'), findsNothing);
+
+    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.byTooltip('移除 书房的 Mac'));
+    expect(find.textContaining('还没发出的内容会丢失'), findsOneWidget);
+    expect(find.textContaining('撤销配对'), findsOneWidget);
+    await tester.tapOn(find.text('取消'));
+    expect(computers.all, hasLength(2));
+
+    await tester.tapOn(find.byTooltip('移除 书房的 Mac'));
+    await tester.tapOn(find.text('移除'));
+    expect(computers.all.single.host.name, '客厅的 Mac');
+    await tester.tapOn(tab('任务'));
+    expect(find.text('写周报'), findsOneWidget);
+
+    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.text('添加电脑'));
+    expect(find.text('连接电脑'), findsOneWidget);
+    await tester.tapOn(find.byTooltip('返回'));
+    await tester.tapOn(find.byTooltip('移除 客厅的 Mac'));
+    await tester.tapOn(find.text('移除'));
+    expect(find.text('连接电脑'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+}

@@ -24,6 +24,7 @@ void main() {
   late List<FakeLink> links;
   late List<ConnectionStatus> statuses;
   late List<ListChangedList> changes;
+  late List<Object?> activities;
   late DaemonClient client;
 
   /// 前几次拨号失败，之后成功。
@@ -33,6 +34,7 @@ void main() {
     links = [];
     statuses = [];
     changes = [];
+    activities = [];
     failures = 0;
     client = DaemonClient(
       dial: (_) async {
@@ -45,6 +47,7 @@ void main() {
       },
       onStatus: (status, _) => statuses.add(status),
       onListChanged: changes.add,
+      onActivities: (list) => activities.add([for (final item in list) (item.sessionId, item.waitingCount)]),
       retryDelays: const [Duration.zero],
     );
   });
@@ -68,6 +71,7 @@ void main() {
       'sessionManagement': true,
       'sessionCollaboration': true,
       'questionBatches': true,
+      'sessionActivity': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);
@@ -104,6 +108,36 @@ void main() {
     link.reply<ListProjects>(projects);
     expect((await first).projects, isEmpty);
     expect((await second).sessions, isEmpty);
+  });
+
+  test('列表和推送里的活动摘要按到达顺序交付', () async {
+    final link = await open();
+    client.request<ListSessionsResult>(const ListSessions()).ignore();
+    link
+      ..receive(const ActivityUpdated(activity: ActivitySummary(sessionId: 'a', waitingCount: 1)))
+      ..reply<ListSessions>(
+        const ListSessionsResult(
+          sessions: [],
+          activities: [ActivitySummary(sessionId: 'a', waitingCount: 2)],
+        ),
+      )
+      ..receive(const ActivityUpdated(activity: ActivitySummary(sessionId: 'a', waitingCount: 3)));
+    await settle();
+    expect(activities, [
+      [('a', 1)],
+      [('a', 2)],
+      [('a', 3)],
+    ]);
+  });
+
+  test('拨号失败时记下原因，连上后清空', () async {
+    failures = 1;
+    await open();
+    expect(client.failure, isNull);
+    failures = 1000000;
+    links.last.drop();
+    await settle();
+    expect(client.failure, DialFailure.unreachable);
   });
 
   test('错误、类型不符和读不懂的响应都让请求失败', () async {

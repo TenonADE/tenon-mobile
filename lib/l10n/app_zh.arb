@@ -608,5 +608,61 @@
   },
   "batchSkip": "跳过",
   "batchUpgrade": "这台电脑上的 Tenon 版本太旧，升级后才能在手机上回答提问卡",
-  "reasonBatchTaken": "这些问题已在别处处理"
+  "reasonBatchTaken": "这些问题已在别处处理",
+  "needsYou": "需要你",
+  "settings": "设置",
+  "nothingNeedsYou": "暂时没有要你处理的事",
+  "nothingNeedsYouHint": "助手需要你确认或回答时，会出现在这里。",
+  "subagentOf": "子助手 · {task}",
+  "@subagentOf": {
+    "placeholders": {
+      "task": {
+        "type": "String"
+      }
+    }
+  },
+  "itemCount": "{count} 件",
+  "@itemCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activityUpgrade": "{name} 上的 Tenon 版本太旧，看不到任务状态和需要你处理的事，请升级它。",
+  "@activityUpgrade": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "computers": "电脑",
+  "stateConnected": "已连接",
+  "stateConnecting": "正在连接…",
+  "stateReconnecting": "连接断开了，正在重连…",
+  "stateUntrusted": "配对已失效",
+  "stateIncompatible": "版本不兼容",
+  "reasonUntrusted": "这台电脑不再信任这台手机，请重新配对。",
+  "reasonWrongComputer": "地址能连上，但没认出是配对过的这台电脑，可能地址已经换给了别的设备。请重新配对。",
+  "removeComputer": "移除 {name}",
+  "@removeComputer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeTitle": "移除 {name}？",
+  "@removeTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeBody": "在它的任务里写了还没发出的内容会丢失。\n\n这里只删除手机上的记录。要撤销这台手机的权限，请在那台电脑的 Tenon 设置里撤销配对。",
+  "remove": "移除",
+  "about": "关于",
+  "appVersion": "版本"
 }

@@ -1,14 +1,14 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computers.dart';
-import '../state/session_activity.dart';
 import '../state/session_groups.dart';
 import 'connection_notice.dart';
-import 'pair_page.dart';
+import 'section.dart';
 import 'session_page.dart';
 import 'theme.dart';
 
@@ -44,64 +44,37 @@ class _SessionsPageState extends State<SessionsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final colors = context.colors;
     final all = widget.computers.all;
     final many = all.length > 1;
+    // 筛选的电脑可能已被移除。
+    final filter = all.any((computer) => computer.host.id == _filter) ? _filter : null;
     final shown = [
       for (final computer in all)
-        if (_filter == null || computer.host.id == _filter) computer,
+        if (filter == null || computer.host.id == filter) computer,
     ];
     final groups = groupSessions(shown);
-    final loading = shown.any((computer) => computer.sessions == null && computer.error == null);
     return Scaffold(
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    strings.tasks,
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: colors.textPrimary),
-                  ),
-                ),
-                IconButton(
-                  onPressed: () =>
-                      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => PairPage(widget.computers))),
-                  tooltip: strings.addComputer,
-                  icon: Icon(Icons.add_to_queue, size: 20, color: colors.textSecondary),
-                ),
-              ],
-            ),
-            if (many) _filters(strings),
+            PageTitle(strings.tasks),
+            if (many) _filters(strings, filter),
             for (final computer in shown)
-              if (!many || computer.status != ConnectionStatus.open || computer.error != null)
-                ConnectionNotice(computer),
+              if (!many || !computer.healthy) ConnectionNotice(computer),
             for (final group in groups) _Group(group, showComputer: many),
             if (groups.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 96),
-                child: loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : Column(
-                        spacing: 6,
-                        children: [
-                          Text(strings.noTasks, style: TextStyle(fontSize: 15, color: colors.textPrimary)),
-                          Text(strings.noTasksHint, style: TextStyle(fontSize: 13, color: colors.textTertiary)),
-                        ],
-                      ),
-              ),
+              EmptyHint(strings.noTasks, strings.noTasksHint, loading: shown.any((computer) => computer.loading)),
           ],
         ),
       ),
     );
   }
 
-  Widget _filters(Strings strings) {
+  Widget _filters(Strings strings, String? filter) {
     final colors = context.colors;
     Widget chip(String? id, String label, [ConnectionStatus? status]) {
-      final selected = _filter == id;
+      final selected = filter == id;
       return ChoiceChip(
         selected: selected,
         showCheckmark: false,
@@ -141,7 +114,6 @@ class _Group extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final colors = context.colors;
     final title = switch (group.kind) {
       SessionGroupKind.pinned => strings.pinned,
       SessionGroupKind.project => group.name!,
@@ -149,49 +121,10 @@ class _Group extends StatelessWidget {
       SessionGroupKind.noProject => strings.noProject,
     };
     final computer = showComputer ? group.computer?.host.name : null;
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-            child: Row(
-              spacing: 6,
-              children: [
-                Icon(
-                  group.kind == SessionGroupKind.pinned ? Icons.star_outline : Icons.folder_outlined,
-                  size: 14,
-                  color: colors.textTertiary,
-                ),
-                Expanded(
-                  child: Text(
-                    computer == null ? title : '$title · $computer',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.textTertiary),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Material(
-            color: colors.raised,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: TenonRadius.xxl,
-              side: BorderSide(color: colors.borderDefault),
-            ),
-            child: Column(
-              children: [
-                for (final (index, row) in group.rows.indexed) ...[
-                  if (index > 0) Divider(height: 1, thickness: 1, color: colors.borderSubtle),
-                  _Row(row),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
+    return Section(
+      title: computer == null ? title : '$title · $computer',
+      icon: group.kind == SessionGroupKind.pinned ? Icons.star_outline : Icons.folder_outlined,
+      children: [for (final row in group.rows) _Row(row)],
     );
   }
 }
@@ -207,18 +140,21 @@ class _Row extends StatelessWidget {
     final colors = context.colors;
     final (:computer, :session, :depth) = row;
     final online = computer.status == ConnectionStatus.open;
-    final status = computer.statusOf(session);
-    final (color, label) = !online
-        ? (colors.interrupted, strings.statusOffline)
-        : switch (status) {
-            null => (colors.starting, ''),
-            SessionStatus.notStarted => (colors.starting, strings.statusNotStarted),
-            SessionStatus.running => (colors.running, strings.statusRunning),
-            SessionStatus.waiting => (colors.waitingDot, strings.statusWaiting),
-            SessionStatus.completed => (colors.success, strings.statusCompleted),
-            SessionStatus.failed => (colors.error, strings.statusFailed),
-            SessionStatus.cancelled => (colors.interrupted, strings.statusCancelled),
+    final waiting = computer.waitingIn(session.id);
+    final activity = computer.activityOf(session.id);
+    final (color, label) = waiting
+        ? (colors.waitingDot, strings.statusWaiting)
+        : activity == null
+        ? (colors.starting, null)
+        : switch (activity.status) {
+            null => (colors.starting, strings.statusNotStarted),
+            ExecutionStatus.running => (colors.running, strings.statusRunning),
+            ExecutionStatus.completed => (colors.success, strings.statusCompleted),
+            ExecutionStatus.failed => (colors.error, strings.statusFailed),
+            ExecutionStatus.cancelled => (colors.interrupted, strings.statusCancelled),
           };
+    // 断线时状态是上次的，一并标出来。
+    final detail = [?label, if (!online) strings.statusOffline].join(' · ');
     final title = session.title ?? '';
     return InkWell(
       onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session))),
@@ -227,7 +163,7 @@ class _Row extends StatelessWidget {
         child: Row(
           spacing: 10,
           children: [
-            Dot(color),
+            Dot(online ? color : colors.interrupted),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -239,13 +175,11 @@ class _Row extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 14.5, color: colors.textPrimary),
                   ),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: online && status == SessionStatus.waiting ? colors.waiting : colors.textTertiary,
+                  if (detail.isNotEmpty)
+                    Text(
+                      detail,
+                      style: TextStyle(fontSize: 12, color: online && waiting ? colors.waiting : colors.textTertiary),
                     ),
-                  ),
                 ],
               ),
             ),

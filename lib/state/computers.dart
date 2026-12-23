@@ -90,6 +90,14 @@ class Computers extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 只删除手机上的记录，断开连接，没发出的内容一起丢弃。电脑上的配对要在电脑上撤销。
+  Future<void> remove(Computer computer) async {
+    all = [...all]..remove(computer);
+    computer.dispose();
+    notifyListeners();
+    await _save();
+  }
+
   /// App 回到前台时调用。
   void retryNow() {
     for (final computer in all) {

@@ -1,0 +1,165 @@
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
+
+import 'fake_host.dart';
+
+Session session(String id, {String? title, String projectId = 'p', bool? pinned, String? parent, int? updatedAt}) =>
+    Session.fromJson({
+      'type': 'Session',
+      'id': id,
+      'projectId': projectId,
+      'runtimeId': 'r',
+      'title': ?title,
+      'kind': parent == null ? 'main' : 'subagent',
+      'readOnly': parent != null,
+      'canDelegate': parent == null,
+      'parentSessionId': ?parent,
+      'pinned': ?pinned,
+      'updatedAt': ?updatedAt,
+      'config': {'permissionMode': 'auto', 'planMode': false},
+    });
+
+ActivitySummary activity(String id, {ExecutionStatus? status, int waiting = 0, int? updatedAt}) =>
+    ActivitySummary(sessionId: id, status: status, waitingCount: waiting, updatedAt: updatedAt);
+
+/// 测试用的电脑，带会话列表和活动摘要。
+class FakeDesk {
+  FakeDesk._(this.host) {
+    host.onMessage = _answer;
+  }
+
+  static Future<FakeDesk> start({String name = '书房的 Mac'}) async => FakeDesk._(await FakeHost.start(name: name));
+
+  final FakeHost host;
+  List<Session> sessions = [];
+  final _activities = <String, ActivitySummary>{};
+  final items = <String, List<SessionItem>>{};
+
+  /// 为 false 时模拟没有活动摘要的旧版电脑。
+  bool reportsActivity = true;
+
+  /// 不为 null 时，列表响应发出后立即调用。
+  void Function()? afterList;
+  final commands = <Command>[];
+
+  /// 给了额度的流，之前推的事件会被丢弃。
+  final credited = <String>{};
+  late void Function(Message) send;
+
+  set activities(List<ActivitySummary> all) {
+    _activities.clear();
+    for (final activity in all) {
+      _activities[activity.sessionId] = activity;
+    }
+  }
+
+  void push(ActivitySummary activity) {
+    _activities[activity.sessionId] = activity;
+    send(ActivityUpdated(activity: activity));
+  }
+
+  void changeSessions(List<Session> next) {
+    sessions = next;
+    send(const ListChanged(list: ListChangedList.sessions));
+  }
+
+  void _answer(Message message, void Function(Message) reply) {
+    send = reply;
+    if (message is Hello) {
+      return reply(
+        Welcome(
+          versions: protocolVersions,
+          version: 4,
+          features: PeerFeatures(questionBatches: true, sessionActivity: reportsActivity),
+        ),
+      );
+    }
+    if (message is Credit) credited.add(message.streamId);
+    if (message is! Request) return;
+    commands.add(message.command);
+    final result = switch (message.command) {
+      ListProjects() => const ListProjectsResult(
+        projects: [
+          Project(id: 'p', deviceId: 'host', name: 'tenon', path: '/tenon'),
+          Project(id: 'tmp', deviceId: 'host', name: 'tmp', path: '/tmp', kind: ProjectKind.scratch),
+        ],
+      ),
+      ListSessions() => ListSessionsResult(
+        sessions: sessions,
+        activities: reportsActivity
+            ? [for (final Session(:id) in sessions) _activities[id] ?? ActivitySummary(sessionId: id, waitingCount: 0)]
+            : null,
+      ),
+      GetSnapshot(:final sessionId) => Snapshot(
+        sessionId: sessionId,
+        cursor: 1,
+        entities: const [],
+        items: items[sessionId] ?? const [],
+      ),
+      Subscribe(:final sessionId) => Subscribed(streamId: sessionId, highWater: 1),
+      _ => const Ok(),
+    };
+    reply(Response(requestId: message.requestId, result: result));
+    if (message.command is ListSessions) afterList?.call();
+  }
+}
+
+/// 让测试里的连接走真实网络，并从空的存储开始。
+void useRealNetwork() {
+  // 测试环境默认拦截所有网络请求。
+  HttpOverrides.global = null;
+  FlutterSecureStorage.setMockInitialValues({});
+  PackageInfo.setMockInitialValues(
+    appName: 'Tenon',
+    packageName: 'tenon',
+    version: '1.2.3',
+    buildNumber: '4',
+    buildSignature: '',
+  );
+}
+
+extension RealSockets on WidgetTester {
+  /// 中文界面，390×844。
+  void usePhone() {
+    platformDispatcher.localesTestValue = const [Locale('zh')];
+    addTearDown(platformDispatcher.clearLocalesTestValue);
+    view.physicalSize = const Size(390 * 3, 844 * 3);
+    addTearDown(view.reset);
+  }
+
+  /// 真实的 socket 不受测试时钟控制，收到后又要推进测试时钟才会处理。
+  Future<void> waitFor(bool Function() ready) async {
+    for (var i = 0; i < 200 && !ready(); i++) {
+      await runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await pump(const Duration(milliseconds: 20));
+    }
+    expect(ready(), isTrue);
+  }
+
+  Future<void> show(Finder finder) async {
+    await waitFor(() => finder.evaluate().isNotEmpty);
+    expect(finder, findsOneWidget);
+  }
+
+  /// 点一下，等页面切换的动画放完。
+  Future<void> tapOn(Finder finder) async {
+    await show(finder);
+    await tap(finder);
+    await pump();
+    await pump(const Duration(seconds: 1));
+  }
+
+  Future<Computers> pairWith(List<FakeDesk> desks) async => (await runAsync(() async {
+    final computers = await Computers.load();
+    for (final desk in desks) {
+      await computers.pair(desk.host.link());
+    }
+    return computers;
+  }))!;
+}

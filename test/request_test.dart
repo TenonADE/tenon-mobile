@@ -136,6 +136,7 @@ void main() {
         if (online.value) conversation.confirm();
       },
       onListChanged: (_) {},
+      onActivities: (_) {},
       retryDelays: const [Duration.zero],
     );
     addTearDown(client.close);

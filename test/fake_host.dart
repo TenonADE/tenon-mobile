@@ -14,15 +14,16 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 /// 测试用的电脑一侧：真实的 WebSocket 和 Noise IK 应答，业务回复由 [onMessage] 决定。
 class FakeHost {
-  FakeHost._(this._server);
+  FakeHost._(this._server, this._name);
 
-  static Future<FakeHost> start() async {
-    final host = FakeHost._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0));
+  static Future<FakeHost> start({String name = '书房的 Mac'}) async {
+    final host = FakeHost._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0), name);
     host._server.listen((request) async => host._serve(await WebSocketTransformer.upgrade(request)));
     return host;
   }
 
   final HttpServer _server;
+  final String _name;
   final _secretKey = generateSecretKey();
   final _inviteSecret = Uint8List.fromList(List.generate(16, (i) => i));
 
@@ -66,7 +67,7 @@ class FakeHost {
         }
         final reason = reject;
         final (reply, send, opened) = responder.reply(
-          reason == null ? const HostHello(deviceId: 'host', name: '书房的 Mac') : ConnectionReject(reason: reason),
+          reason == null ? HostHello(deviceId: 'host', name: _name) : ConnectionReject(reason: reason),
         );
         socket.add(reply);
         if (reason != null) return socket.close();

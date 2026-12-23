@@ -37,11 +37,11 @@ class ConnectionNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final Computer(:status, :error) = computer;
+    final Computer(:status, :error, :healthy) = computer;
     final name = computer.host.name;
-    final open = status == ConnectionStatus.open;
     final text = switch (status) {
-      ConnectionStatus.open => error == null ? strings.connected(name) : strings.loadFailed(name, error),
+      ConnectionStatus.open when error != null => strings.loadFailed(name, error),
+      ConnectionStatus.open => healthy ? strings.connected(name) : strings.activityUpgrade(name),
       ConnectionStatus.connecting => strings.connecting(name),
       ConnectionStatus.reconnecting => strings.reconnecting(name),
       ConnectionStatus.untrusted => strings.untrusted(name),
@@ -49,15 +49,17 @@ class ConnectionNotice extends StatelessWidget {
     };
     return Container(
       margin: const EdgeInsets.only(top: 8),
-      padding: open && error == null
+      padding: healthy
           ? const EdgeInsets.symmetric(horizontal: 4)
           : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: open && error == null
+      decoration: healthy
           ? null
           : BoxDecoration(
-              color: open || status == ConnectionStatus.untrusted || status == ConnectionStatus.incompatible
-                  ? colors.errorSurface
-                  : colors.waitingSurface,
+              color: switch (status) {
+                ConnectionStatus.open when error == null => colors.waitingSurface,
+                ConnectionStatus.connecting || ConnectionStatus.reconnecting => colors.waitingSurface,
+                _ => colors.errorSurface,
+              },
               borderRadius: TenonRadius.xl,
             ),
       child: Row(

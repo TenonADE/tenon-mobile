@@ -49,6 +49,7 @@ class DaemonClient {
     required this.dial,
     required this.onStatus,
     required this.onListChanged,
+    required this.onActivities,
     this.retryDelays = const [
       Duration(milliseconds: 250),
       Duration(milliseconds: 500),
@@ -59,7 +60,12 @@ class DaemonClient {
   });
 
   /// 只声明实际用到的能力。
-  static const features = PeerFeatures(sessionManagement: true, sessionCollaboration: true, questionBatches: true);
+  static const features = PeerFeatures(
+    sessionManagement: true,
+    sessionCollaboration: true,
+    questionBatches: true,
+    sessionActivity: true,
+  );
 
   /// 每条流的额度，用掉一半时补发。
   static const _creditWindow = 64;
@@ -68,6 +74,9 @@ class DaemonClient {
   final Future<Link> Function(Future<void> cancelled) dial;
   final void Function(ConnectionStatus status, Device? device) onStatus;
   final void Function(ListChangedList list) onListChanged;
+
+  /// 会话活动摘要，来自读取的列表和之后的推送。按到达顺序同步调用，紧跟在列表后面的推送不会被旧值盖掉。
+  final void Function(List<ActivitySummary> activities) onActivities;
 
   /// 第 n 次重连前的等待时间，超出后取最后一项。
   final List<Duration> retryDelays;
@@ -82,6 +91,9 @@ class DaemonClient {
   bool _everOpened = false;
   int _attempt = 0;
   Timer? _retry;
+
+  /// 最近一次拨号失败的原因，连上后清空。
+  DialFailure? failure;
   final _pending = <String, Completer<CommandResult>>{};
   final _subscriptions = <_Subscription>{};
 
@@ -162,8 +174,9 @@ class DaemonClient {
         error.reason == ConnectionRejectReason.version ? ConnectionStatus.incompatible : ConnectionStatus.untrusted,
         null,
       );
-    } on DialFailure {
+    } on DialFailure catch (error) {
       if (dialing.isCompleted) return;
+      failure = error;
       return _retryLater();
     }
     if (dialing.isCompleted) return link.close();
@@ -225,11 +238,14 @@ class DaemonClient {
     if (!_ready) return _finishHello(message);
     switch (message) {
       case Response(:final requestId, :final result):
+        if (result case ListSessionsResult(:final activities?)) onActivities(activities);
         _pending.remove(requestId)?.complete(result);
       case Error(:final requestId, :final error):
         _pending.remove(requestId)?.completeError(RequestFailed(error));
       case ListChanged(:final list):
         onListChanged(list);
+      case ActivityUpdated(:final activity):
+        onActivities([activity]);
       case StreamData(:final streamId, :final event):
         _deliver(streamId, event);
       default:
@@ -247,6 +263,7 @@ class DaemonClient {
     _hostFeatures = message.features ?? const PeerFeatures();
     _everOpened = true;
     _attempt = 0;
+    failure = null;
     for (final subscription in _subscriptions) {
       unawaited(_open(subscription));
     }
