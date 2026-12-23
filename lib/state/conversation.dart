@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
+import 'batch_draft.dart';
 import 'reply.dart';
 import 'timeline.dart';
 
@@ -29,6 +30,12 @@ class Conversation extends ChangeNotifier {
 
   /// 输入框里的内容。电脑确认收到后才清空。
   final draft = TextEditingController();
+
+  /// 提问卡填到一半的回答，和输入框里的话一起发出。卡片处理完才清空。
+  final batch = ValueNotifier<BatchDraft?>(null);
+
+  /// 已发出、还没被拒绝的回答。卡片更新前不能再改，也不重复发。
+  BatchDraft? _sentBatch;
 
   /// 为 null 表示还没读到。
   Timeline? timeline;
@@ -64,15 +71,26 @@ class Conversation extends ChangeNotifier {
         timeline = Timeline(snapshot);
         // 快照里还在等，说明之前的结果没有生效，可以重新处理。
         _replies.removeWhere((id, reply) => reply.done || !_isPending(id));
+        if (batch.value case final draft? when !_isPending(draft.itemId)) batch.value = null;
+        if (!sending) _sentBatch = null;
         notifyListeners();
       },
       onEvent: (event) {
         final loaded = timeline != null;
+        final before = event is ItemUpdated ? timeline?.item(event.item.id) : null;
         final shifted = (timeline ??= Timeline.empty()).apply(event);
         if (shifted) _shiftedAt = DateTime.now();
         // 只看这一条：历史太长时是从头重放的，还没放到的请求不能当成已处理。
         if (event case ItemAdded(:final item) || ItemUpdated(:final item) when !isWaiting(item)) {
           _replies.remove(item.id);
+          if (batch.value?.itemId == item.id) batch.value = null;
+        }
+        // 助手没收到这条消息，卡片恢复成等待，把交上去的回答填回来。
+        if ((before, event) case (
+          QuestionBatchItem(:final results?),
+          ItemUpdated(item: QuestionBatchItem(:final id, status: QuestionBatchItemStatus.pending)),
+        )) {
+          batch.value = BatchDraft.of(id, results);
         }
         if (!shifted && loaded) return;
         notifyListeners();
@@ -98,19 +116,56 @@ class Conversation extends ChangeNotifier {
   /// 处理一条请求，返回电脑是否接受。
   ///
   /// 卡片刚移位时不提交：连按两下时，第二下会落到补上来的另一张卡片上。
-  Future<bool> respond(String itemId, Command command) async {
+  Future<bool> respond(String itemId, Command command) async => !_justShifted && await replyTo(itemId).submit(command);
+
+  bool get _justShifted {
     final shiftedAt = _shiftedAt;
-    if (shiftedAt != null && DateTime.now().difference(shiftedAt) < const Duration(milliseconds: 300)) return false;
-    return replyTo(itemId).submit(command);
+    return shiftedAt != null && DateTime.now().difference(shiftedAt) < const Duration(milliseconds: 300);
+  }
+
+  /// 电脑能不能收提问卡的回答。
+  bool get supportsBatch => _client.supports((features) => features.questionBatches);
+
+  /// 回答已经发出，在等结果或等卡片更新。
+  bool get batchLocked => sending || (_sentBatch != null && identical(batch.value, _sentBatch));
+
+  /// 现在发送会带上的回答。一题没答时没有，按普通消息发送。
+  BatchDraft? get _readyBatch => switch (batch.value) {
+    final draft? when supportsBatch && !batchLocked && draft.answered > 0 => draft,
+    _ => null,
+  };
+
+  bool get canSend => !sending && timeline != null && (draft.text.trim().isNotEmpty || _readyBatch != null);
+
+  /// 改提问卡 [item] 里第 [index] 题的填写。
+  void pick(QuestionBatchItem item, int index, BatchPick Function(BatchPick pick) change) {
+    if (batchLocked) return;
+    final draft = _draftOf(item);
+    batch.value = draft.put(index, change(draft.picks[index]));
+  }
+
+  BatchDraft _draftOf(QuestionBatchItem item) => switch (batch.value) {
+    final draft? when draft.itemId == item.id => draft,
+    _ => BatchDraft.empty(item),
+  };
+
+  /// 从提问卡上发送，输入框里的话一起发出。[recommended] 为 true 时没答的题都按推荐。
+  Future<void> sendBatch(QuestionBatchItem item, {bool recommended = false}) async {
+    if (_justShifted || batchLocked) return;
+    if (recommended) batch.value = _draftOf(item).recommended();
+    await send();
   }
 
   /// 空闲时开始新一轮，进行中则插话。
   Future<void> send() async {
+    if (!canSend) return;
     final text = draft.text.trim();
-    if (text.isEmpty || sending || timeline == null) return;
+    final batch = _readyBatch;
+    if (batch != null) _sentBatch = batch;
+    final answers = batch?.answers;
     await _deliver(switch (timeline!.activeTurnId) {
-      null => SendTurn(sessionId: sessionId, text: text),
-      final turnId => SteerTurn(sessionId: sessionId, turnId: turnId, text: text),
+      null => SendTurn(sessionId: sessionId, text: text, answers: answers),
+      final turnId => SteerTurn(sessionId: sessionId, turnId: turnId, text: text, answers: answers),
     });
   }
 
@@ -154,9 +209,10 @@ class Conversation extends ChangeNotifier {
       return notifyListeners();
     } on RequestFailed catch (error) {
       // 插话时这一轮刚好结束，电脑明确没有收下，改为开始新一轮。断线后核对时情况可能变了，交给用户决定。
-      if (command case SteerTurn(:final text) when id == null && error.isCode('TurnNotActive')) {
-        return _deliver(SendTurn(sessionId: sessionId, text: text));
+      if (command case SteerTurn(:final text, :final answers) when id == null && error.isCode('TurnNotActive')) {
+        return _deliver(SendTurn(sessionId: sessionId, text: text, answers: answers));
       }
+      _sentBatch = null;
       failure = ActionFailure(
         error: error.error,
         unconfirmed: command is SteerTurn && (error.isCode('SteerUnconfirmed') || error.isCode('InternalError')),
@@ -164,6 +220,7 @@ class Conversation extends ChangeNotifier {
     } on FormatException {
       // 电脑答复了，但这个版本读不懂。
       failure = const ActionFailure(unconfirmed: true);
+      _sentBatch = null;
     }
     _outgoing = null;
     notifyListeners();

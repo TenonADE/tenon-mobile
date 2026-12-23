@@ -59,7 +59,7 @@ class DaemonClient {
   });
 
   /// 只声明实际用到的能力。
-  static const features = PeerFeatures(sessionManagement: true, sessionCollaboration: true);
+  static const features = PeerFeatures(sessionManagement: true, sessionCollaboration: true, questionBatches: true);
 
   /// 每条流的额度，用掉一半时补发。
   static const _creditWindow = 64;
@@ -76,6 +76,9 @@ class DaemonClient {
   var _dialing = Completer<void>();
   Link? _link;
   bool _ready = false;
+
+  /// 电脑在握手时声明的能力，断线期间保留上次的。
+  var _hostFeatures = const PeerFeatures();
   bool _everOpened = false;
   int _attempt = 0;
   Timer? _retry;
@@ -104,11 +107,20 @@ class DaemonClient {
     _disconnect();
   }
 
+  /// 双方都声明了某项能力，例如 `supports((features) => features.questionBatches)`。
+  bool supports(bool? Function(PeerFeatures features) feature) =>
+      feature(features) == true && feature(_hostFeatures) == true;
+
   /// 发送命令并等待结果。电脑返回错误时抛出 [RequestFailed]，断线时抛出 [Disconnected]。
   ///
   /// 断线后不知道写操作有没有执行时，用同一个 [requestId] 重发，电脑不会执行两次。
   Future<T> request<T extends CommandResult>(Command command, {String? requestId}) async {
     if (!_ready) throw const Disconnected();
+    // 旧版会忽略读不懂的字段，把消息当成没带回答，不能试发。
+    if (command case SendTurn(answers: _?) || SteerTurn(answers: _?)
+        when !supports((features) => features.questionBatches)) {
+      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'questionBatches'));
+    }
     requestId ??= newRequestId();
     try {
       _link!.send(Request(requestId: requestId, command: command));
@@ -232,6 +244,7 @@ class DaemonClient {
       return onStatus(ConnectionStatus.incompatible, null);
     }
     _ready = true;
+    _hostFeatures = message.features ?? const PeerFeatures();
     _everOpened = true;
     _attempt = 0;
     for (final subscription in _subscriptions) {

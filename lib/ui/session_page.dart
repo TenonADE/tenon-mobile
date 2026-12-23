@@ -61,7 +61,11 @@ class _SessionPageState extends State<SessionPage> {
                 listenable: _conversation,
                 builder: (_, _) => switch (_conversation.timeline) {
                   null => const Center(child: CircularProgressIndicator()),
-                  final timeline => TimelineView(timeline, key: _timeline),
+                  final timeline => TimelineView(
+                    timeline,
+                    key: _timeline,
+                    asked: _conversation.batchLocked ? null : timeline.openBatch,
+                  ),
                 },
               ),
             ),
@@ -70,7 +74,7 @@ class _SessionPageState extends State<SessionPage> {
             const SizedBox(height: 12)
           else
             ListenableBuilder(
-              listenable: Listenable.merge([_conversation, widget.computer]),
+              listenable: Listenable.merge([_conversation, _conversation.batch, widget.computer]),
               builder: (_, _) => _Composer(
                 _conversation,
                 online: widget.computer.status == ConnectionStatus.open,
@@ -212,7 +216,11 @@ class _Composer extends StatelessWidget {
                     maxLines: 5,
                     style: TextStyle(fontSize: 15, color: sending ? colors.textTertiary : colors.textPrimary),
                     decoration: InputDecoration(
-                      hintText: running ? strings.inputHintRunning : strings.inputHint,
+                      hintText: timeline?.openBatch != null
+                          ? strings.inputHintBatch
+                          : running
+                          ? strings.inputHintRunning
+                          : strings.inputHint,
                       hintStyle: TextStyle(color: colors.textTertiary),
                       border: InputBorder.none,
                     ),
@@ -227,8 +235,8 @@ class _Composer extends StatelessWidget {
                   ),
                 ValueListenableBuilder(
                   valueListenable: draft,
-                  builder: (_, value, _) => IconButton.filled(
-                    onPressed: online && !sending && timeline != null && value.text.trim().isNotEmpty ? onSend : null,
+                  builder: (_, _, _) => IconButton.filled(
+                    onPressed: online && conversation.canSend ? onSend : null,
                     tooltip: running ? strings.steer : strings.send,
                     icon: sending ? const Spinner() : const Icon(Icons.arrow_upward, size: 20),
                   ),
@@ -247,6 +255,8 @@ class _Composer extends StatelessWidget {
       CommandError(code: 'TurnBusy' || 'SessionBusy') => strings.reasonBusy,
       CommandError(code: 'TurnNotActive') => strings.reasonTurnEnded,
       CommandError(code: 'FrameTooLarge') => strings.reasonTooLong,
+      CommandError(code: 'NotPending') => strings.reasonBatchTaken,
+      CommandError(code: 'PeerUnsupported') => strings.batchUpgrade,
       UnsupportedCapability(capability: Capability.steer) => strings.reasonNoSteer,
       final error => RequestFailed(error).toString(),
     };

@@ -64,11 +64,36 @@ void main() {
     client.start();
     await settle();
     final hello = links.single.sent.single as Hello;
-    expect(hello.features!.toJson(), {'sessionManagement': true, 'sessionCollaboration': true});
+    expect(hello.features!.toJson(), {
+      'sessionManagement': true,
+      'sessionCollaboration': true,
+      'questionBatches': true,
+    });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);
     await settle();
     expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.open]);
+  });
+
+  test('双方都声明的能力才能用，每次连接重新确认', () async {
+    bool batches() => client.supports((features) => features.questionBatches);
+    expect(batches(), isFalse);
+    await open();
+    expect(batches(), isTrue);
+    // 电脑支持但手机没有声明的不算。
+    expect(client.supports((features) => features.topics), isFalse);
+    links.last.drop();
+    await settle();
+    expect(batches(), isTrue);
+    links.last.receive(oldWelcome);
+    await settle();
+    expect(batches(), isFalse);
+    const answers = QuestionBatchAnswers(itemId: 'q', results: [BatchResult(option: 0)]);
+    await expectLater(
+      client.request<Turn>(const SendTurn(sessionId: 's', text: '', answers: answers)),
+      throwsA(isA<RequestFailed>().having((error) => error.isCode('PeerUnsupported'), 'PeerUnsupported', isTrue)),
+    );
+    expect(links.last.sent, hasLength(1));
   });
 
   test('按 requestId 匹配响应，与到达顺序无关', () async {

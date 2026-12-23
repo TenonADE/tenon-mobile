@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/timeline.dart';
@@ -13,9 +14,12 @@ import 'theme.dart';
 /// 停在底部时全部内容在上段，底边固定，新内容自然跟随。离开底部时把分界线移到画面顶端附近，
 /// 之后的新内容都在下段向下生长，正在看的位置不动。内容不满一屏时全部在下段，从顶部排起。
 class TimelineView extends StatefulWidget {
-  const TimelineView(this.timeline, {super.key});
+  const TimelineView(this.timeline, {super.key, this.asked});
 
   final Timeline timeline;
+
+  /// 等用户回答的提问卡。打开时定位到它，滚出画面时提示。
+  final QuestionBatchItem? asked;
 
   @override
   State<TimelineView> createState() => TimelineViewState();
@@ -36,6 +40,9 @@ class TimelineViewState extends State<TimelineView> {
 
   /// 这一帧的高度变化来自展开或收起，不是新内容。
   bool _toggled = false;
+
+  /// 提问卡不在画面里时，它在哪一边。
+  AxisDirection? _askedSide;
 
   /// 每次移动分界线都换新的键，让两段从分界线处重新排版。
   var _upper = GlobalKey();
@@ -71,6 +78,37 @@ class TimelineViewState extends State<TimelineView> {
     _scroll.jumpTo(0);
   }
 
+  /// 把一行放到画面顶端，下面不够一屏时停在底部。
+  void _reveal(String id) {
+    if (_short) return;
+    _moveSplit(id);
+    _scroll.position.correctPixels(_scroll.position.viewportDimension);
+  }
+
+  /// 排版后看提问卡还在不在画面里，至少露出 [_peek] 才算在。
+  void _locateAsked() {
+    if (!mounted) return;
+    final asked = widget.asked;
+    final index = asked == null ? -1 : _rows.indexWhere((row) => row.id == asked.id);
+    final side = index < 0 ? null : _sideOf(index);
+    if (side != _askedSide) setState(() => _askedSide = side);
+  }
+
+  static const _peek = 48;
+
+  AxisDirection? _sideOf(int index) {
+    final card = GlobalObjectKey(_rows[index].entries.first).currentContext?.findRenderObject() as RenderBox?;
+    if (card == null || !card.attached) {
+      // 离画面太远，没有排版。
+      final split = _splitId == null ? _rows.length : _rows.indexWhere((row) => row.id == _splitId);
+      return index < split ? AxisDirection.up : AxisDirection.down;
+    }
+    final view = context.findRenderObject()! as RenderBox;
+    final top = card.localToGlobal(Offset.zero, ancestor: view).dy;
+    if (top > view.size.height - _peek) return AxisDirection.down;
+    return top + card.size.height < _peek ? AxisDirection.up : null;
+  }
+
   RenderSliverMultiBoxAdaptor? get _upperList =>
       _upper.currentContext?.findRenderObject() as RenderSliverMultiBoxAdaptor?;
 
@@ -93,6 +131,11 @@ class TimelineViewState extends State<TimelineView> {
   bool _onScroll(Notification notification) {
     // 排版途中不能重建，排版结束后还会收到 ScrollMetricsNotification。
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) return false;
+    if (widget.asked != null) {
+      SchedulerBinding.instance
+        ..addPostFrameCallback((_) => _locateAsked())
+        ..ensureVisualUpdate();
+    }
     switch (notification) {
       // 自动滚动（例如露出输入框）的目标按原来的分界线计算，滚完才能移动分界线。
       case ScrollUpdateNotification(depth: 0, :final metrics, dragDetails: _?) when _leavesBottom(metrics):
@@ -112,7 +155,8 @@ class TimelineViewState extends State<TimelineView> {
   bool _leavesBottom(ScrollMetrics metrics) => _splitId == null && !_short && metrics.pixels < 0 && _upperList != null;
 
   void _onResize(ScrollMetrics metrics) {
-    if (!_placed) setState(() => _placed = true);
+    final first = !_placed;
+    if (first) setState(() => _placed = true);
     final fits = metrics.maxScrollExtent - metrics.minScrollExtent < 1;
     if (_short) {
       if (fits) return;
@@ -122,6 +166,8 @@ class TimelineViewState extends State<TimelineView> {
     } else if (fits) {
       _moveSplit(null, short: true);
       _scroll.position.correctPixels(0);
+    } else if (first && widget.asked != null) {
+      _reveal(widget.asked!.id);
     } else if (metrics.extentAfter < 1) {
       _reachedBottom();
     }
@@ -131,6 +177,12 @@ class TimelineViewState extends State<TimelineView> {
     if (_splitId == null && _scroll.position.pixels >= 0) return;
     _moveSplit(null);
     _scroll.position.correctPixels(0);
+  }
+
+  @override
+  void didUpdateWidget(TimelineView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.asked?.id != oldWidget.asked?.id) SchedulerBinding.instance.addPostFrameCallback((_) => _locateAsked());
   }
 
   @override
@@ -193,6 +245,27 @@ class TimelineViewState extends State<TimelineView> {
             ),
           ),
         ),
+        if (widget.asked case final asked? when _askedSide != null)
+          Positioned(
+            left: 64,
+            right: 64,
+            bottom: 8,
+            child: Center(
+              child: ActionChip(
+                onPressed: () => _reveal(asked.id),
+                avatar: Icon(
+                  _askedSide == AxisDirection.up ? Icons.arrow_upward : Icons.arrow_downward,
+                  size: 16,
+                  color: colors.waiting,
+                ),
+                label: Text(strings.batchWaiting(asked.questions.length)),
+                labelStyle: TextStyle(fontSize: 12.5, color: colors.waiting),
+                backgroundColor: colors.raised,
+                side: BorderSide(color: colors.borderDefault),
+                shape: const StadiumBorder(),
+              ),
+            ),
+          ),
         if (_splitId != null)
           Positioned(
             right: 16,

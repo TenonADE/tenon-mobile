@@ -37,6 +37,38 @@ ToolItem command(String id, String command, {ItemStatus status = ItemStatus.comp
       output: output,
     );
 
+/// 两题的提问卡，每题两个选项。
+QuestionBatchItem batch(
+  String id, {
+  QuestionBatchItemStatus status = QuestionBatchItemStatus.pending,
+  List<BatchResult>? results,
+}) => QuestionBatchItem(
+  id: id,
+  turnId: 't',
+  status: status,
+  questions: const [
+    BatchQuestion(
+      question: '哪种格式？',
+      title: '格式',
+      options: [
+        BatchOption(label: 'CSV', description: '能直接打开'),
+        BatchOption(label: 'JSON', description: '方便程序读'),
+      ],
+    ),
+    BatchQuestion(
+      question: '谁可以导出？',
+      title: '谁能导出',
+      options: [
+        BatchOption(label: '管理员', description: '先收紧'),
+        BatchOption(label: '所有人', description: '不用申请'),
+      ],
+    ),
+  ],
+  results: results,
+);
+
+ItemUpdated updated(int seq, SessionItem item) => ItemUpdated(sessionId: 's', seq: seq, item: item);
+
 ItemAdded added(int seq, SessionItem item) => ItemAdded(sessionId: 's', seq: seq, item: item);
 
 ItemDelta delta(int seq, String itemId, String text, {ItemDeltaField field = ItemDeltaField.text}) =>

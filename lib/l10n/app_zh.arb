@@ -281,7 +281,7 @@
   "steer": "插话",
   "stop": "停止",
   "sendInterrupted": "发送时连接断了，还不确定送到没有。连上后会自动核对，没送到就补发，不会发两次。",
-  "sendUnconfirmed": "不确定助手收到没有，内容还留在输入框里。请先看看上面的对话，再决定要不要重发。",
+  "sendUnconfirmed": "不确定助手收到没有，内容还留着。请先看看上面的对话，再决定要不要重发。",
   "sendFailed": "没有发出去：{reason}",
   "@sendFailed": {
     "placeholders": {
@@ -549,5 +549,64 @@
       }
     }
   },
-  "linkCopied": "链接已复制"
+  "linkCopied": "链接已复制",
+  "inputHintBatch": "不想逐题回答，可以直接在这里说",
+  "batchWaiting": "{count} 个问题等你回答",
+  "@batchWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "batchRecommended": "推荐",
+  "batchOwn": "自己输入",
+  "batchOwnOf": "{question}自己输入",
+  "@batchOwnOf": {
+    "placeholders": {
+      "question": {
+        "type": "String"
+      }
+    }
+  },
+  "batchLeft": "还有 {count} 题没答，可以跳过",
+  "@batchLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "batchAll": "全部按推荐",
+  "batchRest": "其余按推荐",
+  "batchSend": "发送 {count} 个回答",
+  "@batchSend": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "batchPartial": "回答了 {answered} 题，跳过 {skipped} 题",
+  "@batchPartial": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "batchSkipped": "跳过了 {count} 个问题",
+  "@batchSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "batchSkip": "跳过",
+  "batchUpgrade": "这台电脑上的 Tenon 版本太旧，升级后才能在手机上回答提问卡",
+  "reasonBatchTaken": "这些问题已在别处处理"
 }

@@ -51,7 +51,7 @@ class QuestionCard extends StatelessWidget {
     final answer = QuestionAnswer(selected: [...reply.selected], text: secret ? reply.text : reply.text.trim());
     return [
       for (final option in options)
-        _OptionTile(
+        OptionTile(
           option,
           multiple: multiSelect,
           selected: reply.selected.contains(option.id),
@@ -304,7 +304,7 @@ class _Field extends StatelessWidget {
           children: [
             for (final option in [true, false])
               Expanded(
-                child: _OptionTile(
+                child: OptionTile(
                   QuestionOption(id: '$option', label: option ? strings.yes : strings.no),
                   multiple: false,
                   selected: value == option,
@@ -320,7 +320,7 @@ class _Field extends StatelessWidget {
           spacing: 6,
           children: [
             for (final option in field.options ?? const <QuestionOption>[])
-              _OptionTile(
+              OptionTile(
                 option,
                 multiple: multiple,
                 selected: multiple ? ids.contains(option.id) : value == option.id,
@@ -340,10 +340,21 @@ class _Field extends StatelessWidget {
   }
 }
 
-class _OptionTile extends StatelessWidget {
-  const _OptionTile(this.option, {required this.multiple, required this.selected, required this.onTap});
+/// 一个选项，占满一行。
+class OptionTile extends StatelessWidget {
+  const OptionTile(
+    this.option, {
+    super.key,
+    this.badge,
+    required this.multiple,
+    required this.selected,
+    required this.onTap,
+  });
 
   final QuestionOption option;
+
+  /// 名称后面的标记。
+  final String? badge;
   final bool multiple;
   final bool selected;
   final VoidCallback? onTap;
@@ -351,22 +362,11 @@ class _OptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final icon = switch ((multiple, selected)) {
-      (true, true) => Icons.check_box,
-      (true, false) => Icons.check_box_outline_blank,
-      (false, true) => Icons.radio_button_checked,
-      (false, false) => Icons.radio_button_unchecked,
-    };
     return Semantics(
       checked: selected,
       inMutuallyExclusiveGroup: !multiple,
-      child: Material(
-        color: colors.app,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: TenonRadius.xl,
-          side: BorderSide(color: selected ? colors.waiting : colors.borderDefault),
-        ),
+      child: OptionFrame(
+        selected: selected,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
@@ -376,12 +376,24 @@ class _OptionTile extends StatelessWidget {
               child: Row(
                 spacing: 10,
                 children: [
-                  Icon(icon, size: 20, color: selected ? colors.waiting : colors.textTertiary),
+                  OptionIcon(multiple: multiple, selected: selected),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(option.label, style: TextStyle(fontSize: 14, height: 1.4, color: colors.textPrimary)),
+                        Text.rich(
+                          TextSpan(
+                            text: option.label,
+                            children: [
+                              if (badge != null)
+                                TextSpan(
+                                  text: '  $badge',
+                                  style: TextStyle(fontSize: 12, color: colors.waiting),
+                                ),
+                            ],
+                          ),
+                          style: TextStyle(fontSize: 14, height: 1.4, color: colors.textPrimary),
+                        ),
                         if (option.description case final description?)
                           Text(description, style: TextStyle(fontSize: 12, height: 1.4, color: colors.textSecondary)),
                       ],
@@ -395,6 +407,47 @@ class _OptionTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 选项的外框，选中时描边变色。
+class OptionFrame extends StatelessWidget {
+  const OptionFrame({super.key, required this.selected, required this.child});
+
+  final bool selected;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: colors.app,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: TenonRadius.xl,
+        side: BorderSide(color: selected ? colors.waiting : colors.borderDefault),
+      ),
+      child: child,
+    );
+  }
+}
+
+class OptionIcon extends StatelessWidget {
+  const OptionIcon({super.key, required this.multiple, required this.selected});
+
+  final bool multiple;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    switch ((multiple, selected)) {
+      (true, true) => Icons.check_box,
+      (true, false) => Icons.check_box_outline_blank,
+      (false, true) => Icons.radio_button_checked,
+      (false, false) => Icons.radio_button_unchecked,
+    },
+    size: 20,
+    color: selected ? context.colors.waiting : context.colors.textTertiary,
+  );
 }
 
 class _Input extends StatelessWidget {

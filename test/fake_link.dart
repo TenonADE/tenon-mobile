@@ -36,4 +36,11 @@ class FakeLink implements Link {
       receive(Response(requestId: request<C>().requestId, result: result));
 }
 
-const welcome = Welcome(versions: protocolVersions, version: 4);
+const welcome = Welcome(
+  versions: protocolVersions,
+  version: 4,
+  features: PeerFeatures(questionBatches: true, topics: true),
+);
+
+/// 不支持任何可选能力的旧版电脑。
+const oldWelcome = Welcome(versions: protocolVersions, version: 4);

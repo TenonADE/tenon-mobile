@@ -4,6 +4,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/timeline.dart';
 import 'markdown.dart';
+import 'question_batch_card.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
 import 'session_page.dart';
@@ -37,6 +38,7 @@ class ItemRow extends StatelessWidget {
       NoticeItem(:final text) => InfoLine(Icons.info_outline, text, maxLines: null),
       ApprovalItem() => ApprovalCard(item, tool: timeline.item(item.parentItemId)),
       QuestionItem() => QuestionCard(item),
+      QuestionBatchItem() => QuestionBatchCard(item),
       SubagentItem() => _Subagent(item),
       DelegationItem() => DelegationCard(item),
       HandoffItem() => InfoLine(Icons.swap_horiz, strings.handoff),
@@ -199,8 +201,8 @@ class _UserMessage extends StatelessWidget {
               spacing: 4,
               children: [
                 for (final note in notes) Text(note, style: TextStyle(fontSize: 12, color: colors.textTertiary)),
-                if (item.text.isNotEmpty)
-                  Text(item.text, style: TextStyle(fontSize: 15, height: 1.5, color: colors.textPrimary)),
+                if (spokenText(item) case final text when text.isNotEmpty)
+                  Text(text, style: TextStyle(fontSize: 15, height: 1.5, color: colors.textPrimary)),
               ],
             ),
           ),

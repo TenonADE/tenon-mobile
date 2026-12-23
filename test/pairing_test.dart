@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/state/batch_draft.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -87,6 +88,7 @@ void main() {
     await until(() => sending.timeline != null);
     final editing = computer.conversation('other')..draft.text = '还没写完';
     editing.replyTo('q').fields['name'] = '填了一半';
+    editing.pick(batch('b'), 0, (_) => const BatchPick(choice: 1));
     sending.draft.text = '你好';
     unawaited(sending.send());
     unawaited(
@@ -117,6 +119,7 @@ void main() {
     expect(sending.draft.text, isEmpty);
     expect(editing.draft.text, '还没写完');
     expect(editing.replyTo('q').fields, {'name': '填了一半'});
+    expect(editing.batch.value!.answered, 1);
 
     computers.dispose();
     computers = await Computers.load();

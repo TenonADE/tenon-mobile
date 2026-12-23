@@ -49,8 +49,14 @@ class Timeline {
   /// 由插件唤醒的轮次和插件 ID，这些轮次开头的消息不是用户说的。
   final pluginTurns = <String, String>{};
 
-  /// 这一轮停下来等用户处理审批或提问。派活授权不会让这一轮停下。
-  bool get waiting => _entries.values.any((entry) => entry.value is! DelegationItem && isWaiting(entry.value));
+  /// 这一轮停下来等用户处理审批或提问。派活授权和提问卡不会让这一轮停下。
+  bool get waiting => _entries.values.any(
+    (entry) => entry.value is! DelegationItem && entry.value is! QuestionBatchItem && isWaiting(entry.value),
+  );
+
+  /// 等用户回答的提问卡，同时最多一张。
+  QuestionBatchItem? get openBatch =>
+      _entries.values.map((entry) => entry.value).whereType<QuestionBatchItem>().where(isWaiting).lastOrNull;
 
   SessionItem? item(String id) => _entries[id]?.value;
 
@@ -114,8 +120,12 @@ class Timeline {
     return changed || isWaiting(before) != isWaiting(item);
   }
 
-  /// 刚开始、还没有文字的回复不占行，也不打断连续的步骤。
-  static bool _visible(SessionItem item) => item is! AgentMessageItem || item.text.isNotEmpty;
+  /// 刚开始、还没有文字的回复不占行，也不打断连续的步骤。只回答了提问卡的消息也不占行，回答显示在卡上。
+  static bool _visible(SessionItem item) => switch (item) {
+    AgentMessageItem(:final text) => text.isNotEmpty,
+    UserMessageItem(answersTo: AnswersTo(text: null), :final attachments) => attachments?.isNotEmpty ?? false,
+    _ => true,
+  };
 
   List<TimelineRow> _group() {
     final rows = <TimelineRow>[];
@@ -133,9 +143,16 @@ class Timeline {
   }
 }
 
-/// 等用户处理的审批、提问或派活授权。
+/// 用户自己写的话。回答提问卡的内容显示在卡上，这里只取另写的。
+String spokenText(UserMessageItem item) => switch (item.answersTo) {
+  null => item.text,
+  final answersTo => answersTo.text ?? '',
+};
+
+/// 等用户处理的审批、提问、提问卡或派活授权。
 bool isWaiting(SessionItem item) => switch (item) {
   ApprovalItem(:final status) || QuestionItem(:final status) => status == RequestStatus.pending,
+  QuestionBatchItem(:final status) => status == QuestionBatchItemStatus.pending,
   DelegationItem(
     delegation: Delegation(
       state: DelegationState.queued,

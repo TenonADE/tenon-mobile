@@ -2,7 +2,7 @@
 
 Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
 
-现在能配对电脑、断线自动重连、查看各台电脑上的任务列表，进入会话看消息、发消息、插话和停止，处理审批、提问和派活授权。助手自带的子助手可以点开查看，只能处理它的审批和提问，不能发消息。
+现在能配对电脑、断线自动重连、查看各台电脑上的任务列表，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。助手自带的子助手可以点开查看，只能处理它的审批和提问，不能发消息。
 
 ## 目录
 
@@ -19,9 +19,10 @@ Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。�
 | `lib/state/timeline.dart` | 一个会话的条目，由快照和事件得出，负责增量合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及发送、插话、停止和断线后的核对 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
+| `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
 | `lib/ui/session_page.dart` | 会话页：标题栏、消息流、输入框 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动 |
-| `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，提问和 MCP 表单、链接在 `question_card.dart` |
+| `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
 | `lib/ui/` 其余文件 | 其他页面、共用组件和主题。颜色取自 `../desktop/tokens/`，两边要一起改 |
 | `lib/l10n/*.arb` | 中英文文案。Dart 代码由 `flutter pub get` 生成，不提交 |
 
@@ -42,7 +43,7 @@ final cancel = computer.client.subscribe(
 - `request` 在电脑返回错误时抛出 `RequestFailed`，断线时抛出 `Disconnected`。断线时写操作可能已经执行。请求超过 1 MiB 时不会发出，以 `FrameTooLarge` 抛出 `RequestFailed`。
 - `subscribe` 自己处理额度、断线续传和 `SnapshotRequired`。`onSnapshot` 可能多次调用，每次都要整体替换状态。历史放不进一份快照时只有 `onEvent`。同一会话可以有多个订阅。
 - 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
-- 用到新能力时，在 `DaemonClient.features` 里声明。
+- 用到新能力时，在 `DaemonClient.features` 里声明，用 `client.supports((features) => features.某项)` 检查双方是否都支持。旧版电脑会忽略读不懂的字段，没协商到就不能发。
 
 会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后输入内容仍保留，App 退出后不保留，重新配对同一台电脑也不丢。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
 
@@ -52,6 +53,12 @@ final cancel = computer.client.subscribe(
 - 断线后用同一个请求 ID 核对。电脑返回 `NotPending` 表示别的设备已处理或已失效，不算出错，卡片随条目更新。
 - 卡片刚移位的 300 毫秒内不接受提交，避免连按时批准了补上来的另一条。
 - MCP 链接只在用户点按钮后打开，断线后核对出的结果不会自动打开。
+
+提问卡的回答不走 `respond`，随用户的下一条消息发出。填写内容放在 `Conversation.batch`，和输入框里的话一起由 `send()` 发送：
+
+- 被拒绝、断线或重新配对都不丢，卡片处理完才清掉。助手没收到消息、卡片恢复等待时，把交上去的回答填回来。
+- 手机没有待发队列。助手不支持插话时，运行中作答会被拒绝并说明原因，回答留在卡上，等这一轮结束再发。
+- 一题没答时按普通消息发送，电脑会把卡片记为已跳过。
 
 任务列表现在逐个订阅会话来得出运行状态，会收到全部对话内容，流量较大。
 

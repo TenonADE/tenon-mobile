@@ -81,8 +81,6 @@ SessionItem _delegation({Map<String, Object?> more = const {}, String state = 'q
       ...more,
     });
 
-ItemUpdated _updated(int seq, SessionItem item) => ItemUpdated(sessionId: 's', seq: seq, item: item);
-
 class _Browser extends UrlLauncherPlatform {
   final opened = <String>[];
 
@@ -116,7 +114,13 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester, List<SessionItem> items, {double height = 2400}) async {
+  Future<void> open(
+    WidgetTester tester,
+    List<SessionItem> items, {
+    double height = 2400,
+    String? running = 't',
+    Welcome host = welcome,
+  }) async {
     tester.view.physicalSize = Size(390 * 3, height * 3);
     addTearDown(tester.view.reset);
     links = [];
@@ -150,7 +154,10 @@ void main() {
               online: online.value,
               where: '在 书房的 Mac 上执行',
               nameOf: (_) => null,
-              child: conversation.timeline == null ? const SizedBox() : TimelineView(conversation.timeline!),
+              child: switch (conversation.timeline) {
+                null => const SizedBox(),
+                final timeline => TimelineView(timeline, asked: conversation.batchLocked ? null : timeline.openBatch),
+              },
             ),
           ),
         ),
@@ -158,10 +165,10 @@ void main() {
     );
     client.start();
     await settle(tester);
-    link().receive(welcome);
+    link().receive(host);
     conversation.open();
     await settle(tester);
-    link().reply<GetSnapshot>(snapshot(1, items, running: 't'));
+    link().reply<GetSnapshot>(snapshot(1, items, running: running));
     await settle(tester);
     link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 1));
     await settle(tester);
@@ -193,8 +200,8 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> resume(WidgetTester tester) async {
-    link().receive(welcome);
+  Future<void> resume(WidgetTester tester, [Welcome host = welcome]) async {
+    link().receive(host);
     await settle(tester);
   }
 
@@ -282,7 +289,7 @@ void main() {
       expect(enabled(tester, '拒绝'), isFalse);
       await receive(
         tester,
-        _updated(
+        updated(
           2,
           _approval(
             'a',
@@ -301,7 +308,7 @@ void main() {
 
     testWidgets('处理完一条后，紧接着的点击不会落到下一条', (tester) async {
       await open(tester, [_approval('a'), _approval('b')]);
-      await receive(tester, _updated(2, _approval('a', more: {'status': 'expired'})));
+      await receive(tester, updated(2, _approval('a', more: {'status': 'expired'})));
       await tap(tester, '本次允许');
       expect(sent<DecideApproval>(), isEmpty);
       await wait(tester);
@@ -338,7 +345,7 @@ void main() {
       await settle(tester);
       await receive(
         tester,
-        _updated(
+        updated(
           2,
           _approval(
             'a',
@@ -505,7 +512,7 @@ void main() {
       link().reply<AnswerQuestion>(const Ok());
       await settle(tester);
       expect(reply.text, isEmpty);
-      await receive(tester, _updated(2, _question('q', more: {...question, 'status': 'answered'})));
+      await receive(tester, updated(2, _question('q', more: {...question, 'status': 'answered'})));
       expect(find.text('回答不显示在记录里'), findsOneWidget);
       expect(find.textContaining('口令'), findsNothing);
       expect(conversation.replyTo('q').text, isEmpty);
@@ -516,7 +523,7 @@ void main() {
       await tap(tester, '甲');
       await receive(
         tester,
-        _updated(
+        updated(
           2,
           _question(
             'q',
@@ -659,7 +666,7 @@ void main() {
       await settle(tester);
       await receive(
         tester,
-        _updated(
+        updated(
           2,
           _elicitation(
             {'type': 'url', 'url': url},
@@ -689,6 +696,177 @@ void main() {
     });
   });
 
+  group('提问卡', () {
+    QuestionBatchAnswers? answers() => (sent<SendTurn>().last.command as SendTurn).answers;
+    final own = find.byType(TextField);
+
+    testWidgets('逐题选、改选和取消，自己输入，答完一起发送', (tester) async {
+      await open(tester, [batch('q')], running: null);
+      expect(find.text('2 个问题等你回答'), findsOneWidget);
+      expect(find.textContaining('推荐'), findsNWidgets(3));
+      expect(enabled(tester, '发送'), isFalse);
+      await tap(tester, 'JSON');
+      expect(find.text('还有 1 题没答，可以跳过'), findsOneWidget);
+      expect(enabled(tester, '发送 1 个回答'), isTrue);
+      await tap(tester, 'JSON');
+      expect(enabled(tester, '发送'), isFalse);
+      await tap(tester, 'JSON');
+      await tester.enterText(own.last, ' 财务 ');
+      await settle(tester);
+      expect(find.text('其余按推荐'), findsNothing);
+      await tap(tester, '发送');
+      expect(answers()!.toJson(), {
+        'itemId': 'q',
+        'results': [
+          {'option': 1},
+          {'text': '财务'},
+        ],
+      });
+    });
+
+    testWidgets('自己输入没写内容算没答，换成选项后写过的话还在', (tester) async {
+      await open(tester, [batch('q')], running: null);
+      await tester.tap(own.first);
+      await settle(tester);
+      expect(enabled(tester, '发送'), isFalse);
+      await tester.enterText(own.first, '都要');
+      await settle(tester);
+      await tap(tester, 'JSON');
+      expect(find.text('都要'), findsOneWidget);
+      await tap(tester, '发送 1 个回答');
+      expect(answers()!.toJson()['results'], [
+        {'option': 1},
+        <String, Object?>{},
+      ]);
+    });
+
+    testWidgets('一题没选时全部按推荐，选了一部分时只补没答的，点一下就发送', (tester) async {
+      await open(tester, [batch('q')], running: null);
+      await tap(tester, '全部按推荐');
+      expect(answers()!.toJson()['results'], [
+        {'option': 0},
+        {'option': 0},
+      ]);
+      expect(enabled(tester, '发送'), isFalse);
+      await fail<SendTurn>(tester, 'TurnBusy');
+      await tap(tester, 'CSV  推荐');
+      await tap(tester, '所有人');
+      await tap(tester, '其余按推荐');
+      expect(answers()!.toJson()['results'], [
+        {'option': 0},
+        {'option': 1},
+      ]);
+    });
+
+    testWidgets('发出后到卡片更新前不能改也不能再发，更新后显示每题的结果', (tester) async {
+      await open(tester, [batch('q')], running: null);
+      await tap(tester, 'JSON');
+      await tap(tester, '发送 1 个回答');
+      link().reply<SendTurn>(turn('t2', ExecutionStatus.running));
+      await settle(tester);
+      expect(enabled(tester, '发送 1 个回答'), isFalse);
+      await tap(tester, 'CSV  推荐');
+      expect(conversation.batch.value!.picks.first.choice, 1);
+      await receive(
+        tester,
+        updated(
+          2,
+          batch('q', status: QuestionBatchItemStatus.answered, results: const [BatchResult(option: 1), BatchResult()]),
+        ),
+      );
+      expect(find.text('回答了 1 题，跳过 1 题'), findsOneWidget);
+      for (final text in ['格式', 'JSON', '谁能导出', '跳过']) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      expect(find.byType(ActionButton), findsNothing);
+    });
+
+    testWidgets('全部答完和跳过的显示，回答不再重复画成消息', (tester) async {
+      UserMessageItem reply(String id, {String? text}) => UserMessageItem(
+        id: id,
+        turnId: 't',
+        status: 'completed',
+        text: 'Q: 哪种格式？',
+        answersTo: AnswersTo(itemId: 'a', text: text),
+      );
+      await open(tester, [
+        batch(
+          'a',
+          status: QuestionBatchItemStatus.answered,
+          results: const [
+            BatchResult(option: 0),
+            BatchResult(text: '财务'),
+          ],
+        ),
+        reply('u1'),
+        reply('u2', text: '先做简单的'),
+        batch('b', status: QuestionBatchItemStatus.skipped),
+      ]);
+      for (final text in ['已回答', 'CSV', '财务', '先做简单的', '跳过了 2 个问题', '哪种格式？']) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      expect(find.textContaining('Q: '), findsNothing);
+      expect(conversation.timeline!.rows.map((row) => row.id), ['a', 'u2', 'b']);
+    });
+
+    testWidgets('电脑不支持时只能看，写明要升级', (tester) async {
+      await open(tester, [batch('q')], running: null, host: oldWelcome);
+      expect(find.textContaining('升级后才能'), findsOneWidget);
+      expect(find.byType(ActionButton), findsNothing);
+      await tap(tester, 'JSON');
+      await tester.tap(own.first);
+      await settle(tester);
+      expect(conversation.batch.value, isNull);
+    });
+
+    testWidgets('断线和滚动不丢已选的，断线时不能发送', (tester) async {
+      await open(tester, [batch('q')], running: null);
+      await tap(tester, 'JSON');
+      await tester.enterText(own.last, '财务');
+      await drop(tester);
+      expect(enabled(tester, '发送'), isFalse);
+      expect(find.text('连上电脑后才能提交。'), findsOneWidget);
+      await resume(tester);
+      expect(find.text('财务'), findsOneWidget);
+      expect(enabled(tester, '发送'), isTrue);
+    });
+
+    testWidgets('打开时定位到提问卡，滚出画面后提示，点提示回到它', (tester) async {
+      await open(
+        tester,
+        [
+          for (var i = 0; i < 30; i++) user('a$i', '前 $i'),
+          batch('q'),
+          for (var i = 0; i < 30; i++) user('b$i', '后 $i'),
+        ],
+        height: 700,
+        running: null,
+      );
+      final tip = find.byType(ActionChip);
+      await tester.pumpAndSettle();
+      expect(find.text('1. 哪种格式？').hitTestable(), findsOneWidget);
+      expect(tip, findsNothing);
+      await tester.tap(find.byTooltip('回到底部'));
+      await tester.pumpAndSettle();
+      expect(find.text('后 29').hitTestable(), findsOneWidget);
+      expect(find.descendant(of: tip, matching: find.byIcon(Icons.arrow_upward)), findsOneWidget);
+      await tester.tap(tip);
+      await tester.pumpAndSettle();
+      expect(find.text('1. 哪种格式？').hitTestable(), findsOneWidget);
+      expect(tip, findsNothing);
+      await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 1500));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: tip, matching: find.byIcon(Icons.arrow_downward)), findsOneWidget);
+    });
+
+    testWidgets('最后一条是提问卡时打开停在底部，新内容照常跟随', (tester) async {
+      await open(tester, [for (var i = 0; i < 30; i++) user('a$i', '前 $i'), batch('q')], height: 900, running: null);
+      await tester.pumpAndSettle();
+      expect(find.text('全部按推荐').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('回到底部'), findsNothing);
+    });
+  });
+
   testWidgets('派活授权写明派给谁和权限，决定后收成一行', (tester) async {
     await open(tester, [_delegation()]);
     expect(find.text('交给 Pi'), findsOneWidget);
@@ -697,7 +875,7 @@ void main() {
     await tap(tester, '拒绝');
     final command = sent<DecideDelegation>().single.command as DecideDelegation;
     expect((command.delegationId, command.decision), ('d', DelegationDecision.deny));
-    await receive(tester, _updated(2, _delegation(state: 'cancelled', decision: 'deny')));
+    await receive(tester, updated(2, _delegation(state: 'cancelled', decision: 'deny')));
     expect(find.text('交办 · 已取消 · 跑完整测试 · 创建授权 · 拒绝'), findsOneWidget);
     expect(find.byType(ActionButton), findsNothing);
   });

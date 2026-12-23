@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/state/batch_draft.dart';
 import 'package:tenon_mobile/state/conversation.dart';
+import 'package:tenon_mobile/state/session_activity.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_link.dart';
@@ -35,21 +37,25 @@ void main() {
       links.expand((link) => link.sent).whereType<Request>().where((item) => item.command is C);
 
   /// 断线并重新连上。
-  Future<void> reconnect() async {
+  Future<void> reconnect([Welcome host = welcome]) async {
     link().drop();
     await settle();
-    link().receive(welcome);
+    link().receive(host);
     await settle();
   }
 
-  Future<void> open({String? running}) async {
+  Future<void> open({
+    String? running,
+    List<SessionItem> items = const [AgentMessageItem(id: 'a', turnId: 't', status: ItemStatus.running, text: '旧')],
+    Welcome host = welcome,
+  }) async {
     client.start();
     await settle();
-    link().receive(welcome);
+    link().receive(host);
     await settle();
     conversation.open();
     await settle();
-    link().reply<GetSnapshot>(snapshot(1, [agent('a', '旧')], running: running));
+    link().reply<GetSnapshot>(snapshot(1, items, running: running));
     await settle();
     link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 1));
     await settle();
@@ -186,6 +192,169 @@ void main() {
     await settle();
     expect(conversation.timeline!.rows.single.id, 'b');
     expect(conversation.running, isFalse);
+  });
+
+  group('提问卡', () {
+    final item = batch('q');
+    final answered = batch(
+      'q',
+      status: QuestionBatchItemStatus.answered,
+      results: const [
+        BatchResult(option: 1),
+        BatchResult(text: '财务'),
+      ],
+    );
+    const json = {
+      'itemId': 'q',
+      'results': [
+        {'option': 1},
+        {'text': '财务'},
+      ],
+    };
+
+    void pickAll() {
+      conversation.pick(item, 0, (_) => const BatchPick(choice: 1));
+      conversation.pick(item, 1, (_) => const BatchPick(choice: BatchPick.own, text: '财务'));
+    }
+
+    Map<String, Object?>? picks() => conversation.batch.value?.answers.toJson();
+
+    test('回答和输入框里的话一起发出，确认后两边都清空', () async {
+      await open(items: [item]);
+      pickAll();
+      conversation.draft.text = '先做简单的';
+      conversation.send();
+      await settle();
+      expect(link().request<SendTurn>().command.toJson(), {
+        'type': 'SendTurn',
+        'sessionId': 's',
+        'text': '先做简单的',
+        'answers': json,
+      });
+      link().reply<SendTurn>(turn('t2', ExecutionStatus.running));
+      await receive(updated(2, answered));
+      expect(conversation.draft.text, isEmpty);
+      expect(conversation.batch.value, isNull);
+      expect(conversation.canSend, isFalse);
+    });
+
+    test('没写话时只发回答，一题没答时按普通消息发送', () async {
+      await open(items: [item]);
+      expect(conversation.canSend, isFalse);
+      conversation.pick(item, 0, (_) => const BatchPick(choice: BatchPick.own, text: ' '));
+      expect(conversation.canSend, isFalse);
+      conversation.draft.text = '换个方向';
+      conversation.send();
+      await settle();
+      expect((link().request<SendTurn>().command as SendTurn).answers, isNull);
+      await fail<SendTurn>('TurnBusy');
+      conversation.draft.clear();
+      pickAll();
+      conversation.send();
+      await settle();
+      expect(link().request<SendTurn>().command.toJson(), containsPair('text', ''));
+      expect((link().request<SendTurn>().command as SendTurn).answers!.toJson(), json);
+    });
+
+    test('进行中插话作答，这一轮刚好结束时带着回答开始新一轮', () async {
+      await open(running: 't1', items: [item]);
+      pickAll();
+      conversation.send();
+      await settle();
+      expect(link().request<SteerTurn>().command.toJson(), {
+        'type': 'SteerTurn',
+        'sessionId': 's',
+        'turnId': 't1',
+        'text': '',
+        'answers': json,
+      });
+      await fail<SteerTurn>('TurnNotActive');
+      expect((link().request<SendTurn>().command as SendTurn).answers!.toJson(), json);
+    });
+
+    for (final code in ['InternalError', 'SteerUnconfirmed', 'NotPending']) {
+      test('插话返回 $code 时回答和话都还在，可以再发', () async {
+        await open(running: 't1', items: [item]);
+        pickAll();
+        conversation.draft.text = '另外写的';
+        conversation.send();
+        await settle();
+        await fail<SteerTurn>(code);
+        expect(picks(), json);
+        expect(conversation.draft.text, '另外写的');
+        expect(conversation.canSend, isTrue);
+        expect(conversation.batchLocked, isFalse);
+      });
+    }
+
+    test('在别处答完后清掉已选的，另写的话留着', () async {
+      await open(items: [item]);
+      pickAll();
+      conversation.draft.text = '另外写的';
+      await receive(updated(2, answered));
+      expect(conversation.batch.value, isNull);
+      expect(conversation.draft.text, '另外写的');
+    });
+
+    test('发送途中断线后用同一个请求 ID 带着回答核对', () async {
+      await open(items: [item]);
+      pickAll();
+      conversation.send();
+      await settle();
+      await reconnect();
+      final [first, second] = sent<SendTurn>().toList();
+      expect(second.requestId, first.requestId);
+      expect(second.command.toJson(), first.command.toJson());
+      expect(picks(), json);
+    });
+
+    test('助手没收到、卡片恢复等待时，把交上去的回答填回来，可以再发', () async {
+      await open(items: [item]);
+      pickAll();
+      conversation.send();
+      await settle();
+      link().reply<SendTurn>(turn('t2', ExecutionStatus.running));
+      await receive(updated(2, answered));
+      await receive(updated(3, item));
+      expect(picks(), json);
+      expect(conversation.batchLocked, isFalse);
+    });
+
+    test('重新打开时还在等就保留已选的，已处理就清掉', () async {
+      await open(items: [item]);
+      pickAll();
+      for (final (now, kept) in [(item, json), (answered, null)]) {
+        conversation.close();
+        conversation.open();
+        await settle();
+        link().reply<GetSnapshot>(snapshot(5, [now]));
+        await settle();
+        expect(picks(), kept);
+      }
+    });
+
+    test('电脑不支持时只发文字，不带回答；断线后换成旧版也不补发回答', () async {
+      await open(items: [item]);
+      pickAll();
+      conversation.send();
+      await settle();
+      await reconnect(oldWelcome);
+      expect(sent<SendTurn>(), hasLength(1));
+      expect((conversation.failure!.error! as CommandError).code, 'PeerUnsupported');
+      expect(picks(), json);
+      expect(conversation.canSend, isFalse);
+      conversation.draft.text = '直接说';
+      conversation.send();
+      await settle();
+      expect((link().request<SendTurn>().command as SendTurn).answers, isNull);
+    });
+
+    test('等待中的提问卡算等你处理，处理后不算', () {
+      final activity = SessionActivity()..restore(snapshot(1, [item]));
+      expect(activity.status, SessionStatus.waiting);
+      activity.apply(updated(2, batch('q', status: QuestionBatchItemStatus.skipped)));
+      expect(activity.status, SessionStatus.notStarted);
+    });
   });
 
   test('停止当前这一轮，结束前不重复发', () async {
