@@ -93,6 +93,7 @@
   "stopFailed": "Couldn't stop: {reason}",
   "reasonBusy": "The task is busy. Try again shortly",
   "reasonTurnEnded": "The turn has already ended",
+  "reasonTooLong": "Too long. Shorten it and try again",
   "reasonNoSteer": "This assistant can't take messages mid-turn. Wait for it to finish",
   "needsAuthorization": "Authorization required",
   "requestExpiredReason": "The turn stopped or ended while waiting, or the assistant withdrew the request. Nothing more to do.",

@@ -473,6 +473,26 @@ void main() {
       expect(find.byTooltip('回到底部'), findsOneWidget);
     });
 
+    testWidgets('回答超过一帧时说明太长，保留内容，改短后可以再交', (tester) async {
+      await open(tester, [
+        _question('q', more: {'allowFreeText': true}),
+      ]);
+      final text = '长' * (400 * 1024);
+      final reply = conversation.replyTo('q')..update(() => conversation.replyTo('q').text = text);
+      await conversation.respond(
+        'q',
+        AnswerQuestion(
+          sessionId: 's',
+          questionId: 'q',
+          answer: QuestionAnswer(selected: const [], text: text),
+        ),
+      );
+      await settle(tester);
+      expect(reply.busy, isFalse);
+      expect(reply.text, text);
+      expect(find.text('没有提交成功：内容太长，请缩短后再试'), findsOneWidget);
+    });
+
     testWidgets('密文遮住显示、原样提交，回答后不留在界面上', (tester) async {
       final question = {'options': <Object?>[], 'allowFreeText': true, 'secret': true};
       await open(tester, [_question('q', more: question)]);

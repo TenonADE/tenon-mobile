@@ -30,7 +30,7 @@ class Reply extends ChangeNotifier {
   bool done = false;
 
   /// 没有提交成功的原因。
-  String? failure;
+  Exception? failure;
 
   bool get busy => _outgoing != null || done;
 
@@ -65,9 +65,9 @@ class Reply extends ChangeNotifier {
     } on RequestFailed catch (error) {
       // 别的设备已经处理，或请求已经失效。条目会更新成结果，不算出错。
       done = error.isCode('NotPending');
-      if (!done) failure = '$error';
+      if (!done) failure = error;
     } on FormatException catch (error) {
-      failure = '$error';
+      failure = error;
     }
     _outgoing = null;
     if (done) {

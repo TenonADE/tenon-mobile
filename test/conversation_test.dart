@@ -120,6 +120,26 @@ void main() {
     expect(sent<SendTurn>(), hasLength(1));
   });
 
+  for (final running in [null, 't1']) {
+    test('内容超过一帧时${running == null ? '发送' : '插话'}失败，保留输入，改短后可以再发', () async {
+      await open(running: running);
+      // 按 UTF-8 字节算超出，按字数算没有。
+      final text = '长' * (400 * 1024);
+      conversation.draft.text = text;
+      await conversation.send();
+      expect(conversation.draft.text, text);
+      expect(conversation.sending, isFalse);
+      expect(conversation.interrupted, isFalse);
+      expect((conversation.failure!.error! as CommandError).code, 'FrameTooLarge');
+      await reconnect();
+      expect([...sent<SendTurn>(), ...sent<SteerTurn>()], isEmpty);
+      conversation.draft.text = '短';
+      conversation.send();
+      await settle();
+      expect([...sent<SendTurn>(), ...sent<SteerTurn>()], hasLength(1));
+    });
+  }
+
   test('电脑不确定插话有没有送达时保留输入，交给用户决定', () async {
     await open(running: 't1');
     conversation.draft.text = '再快点';

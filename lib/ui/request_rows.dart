@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import '../connection/daemon_client.dart';
 import '../connection/identity.dart';
 import '../l10n/strings.dart';
 import '../state/conversation.dart';
@@ -232,7 +233,12 @@ class RequestCard extends StatelessWidget {
           final (status, statusColor) = switch (reply) {
             Reply(interrupted: true) => (strings.submitInterrupted, colors.textPrimary),
             Reply(busy: true) => (strings.submitting, colors.textSecondary),
-            Reply(:final failure?) => (strings.submitFailed(failure), colors.error),
+            Reply(:final failure?) => (
+              strings.submitFailed(
+                failure is RequestFailed && failure.isCode('FrameTooLarge') ? strings.reasonTooLong : '$failure',
+              ),
+              colors.error,
+            ),
             _ => (online ? null : strings.submitOffline, colors.textSecondary),
           };
           return Column(

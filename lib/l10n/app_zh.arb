@@ -300,6 +300,7 @@
   },
   "reasonBusy": "任务正忙，稍后再试",
   "reasonTurnEnded": "这一轮已经结束",
+  "reasonTooLong": "内容太长，请缩短后再试",
   "reasonNoSteer": "这个助手不支持插话，请等这一轮结束",
   "needsAuthorization": "等待授权",
   "requestExpiredReason": "等待期间这一轮停下或结束了，或者助手撤回了请求，不用再处理。",

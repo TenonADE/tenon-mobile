@@ -102,7 +102,12 @@ class DaemonClient {
   Future<T> request<T extends CommandResult>(Command command, {String? requestId}) async {
     if (!_ready) throw const Disconnected();
     requestId ??= newRequestId();
-    _link!.send(Request(requestId: requestId, command: command));
+    try {
+      _link!.send(Request(requestId: requestId, command: command));
+    } on NoiseProtocolException {
+      // 超过一帧的上限，没有发出。电脑存不下时也返回这个错误码。
+      throw const RequestFailed(CommandError(code: 'FrameTooLarge', message: 'Message exceeds 1 MiB'));
+    }
     final result = await (_pending[requestId] = Completer()).future;
     if (result is! T) throw FormatException('Expected $T, got ${result.runtimeType}');
     return result;

@@ -240,6 +240,7 @@ class _Composer extends StatelessWidget {
     final reason = switch (failure.error!) {
       CommandError(code: 'TurnBusy' || 'SessionBusy') => strings.reasonBusy,
       CommandError(code: 'TurnNotActive') => strings.reasonTurnEnded,
+      CommandError(code: 'FrameTooLarge') => strings.reasonTooLong,
       UnsupportedCapability(capability: Capability.steer) => strings.reasonNoSteer,
       final error => RequestFailed(error).toString(),
     };

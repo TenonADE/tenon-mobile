@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:tenon_mobile/connection/dial.dart';
+// ignore: implementation_imports
+import 'package:tenon_protocol/src/connection/records.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 /// 测试用的连接：记下发出的消息，回复由测试给出。
@@ -12,8 +15,12 @@ class FakeLink implements Link {
   @override
   Stream<Object?> get messages => _incoming.stream;
 
+  /// 超过一帧的上限时和真实连接一样抛出。
   @override
-  void send(Message message) => sent.add(message);
+  void send(Message message) {
+    recordLength(utf8.encode(jsonEncode(message.toJson())).length);
+    sent.add(message);
+  }
 
   @override
   void close() => closed = true;
