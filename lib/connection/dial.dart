@@ -75,6 +75,8 @@ Future<(HostHello, Link)> dial(
         rethrow;
       } on Exception {
         failure = DialFailure.handshake;
+        // 其他地址可能还要等几秒，这条先释放。
+        unawaited(socket.channel.sink.close());
       }
     }
     throw failure;

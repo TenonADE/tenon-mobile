@@ -66,6 +66,24 @@ void main() {
     expect(await connection.messages.first, isNotNull);
   });
 
+  test('连得上但握手失败的连接立即释放，不等其他地址', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var released = false;
+    server.listen((request) async {
+      final socket = await WebSocketTransformer.upgrade(request);
+      socket.listen((_) => socket.add([1, 2, 3]), onDone: () => released = true);
+    });
+    var finished = false;
+    final dialing = expectLater(
+      dial([silent.address, '127.0.0.1:${server.port}'], handshake).whenComplete(() => finished = true),
+      throwsA(DialFailure.handshake),
+    );
+    await until(() => released);
+    expect(finished, isFalse);
+    await dialing;
+  });
+
   test('停掉 WebSocket 自带的 ping 后连接仍可用', () async {
     final host = await FakeHost.start();
     addTearDown(host.close);
