@@ -91,6 +91,7 @@ class ApprovalCard extends StatelessWidget {
       prompt: prompt,
       body: (_, submit) => [
         ..._content(tool),
+        if (tool?.cwd case final cwd?) Text(strings.approvalCwd(cwd), style: note),
         Text(where, style: note),
         if (grant != null) Text(_grant(strings, grant), style: note),
         for (final option in ApprovalDecision.values)

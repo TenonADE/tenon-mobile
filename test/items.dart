@@ -22,7 +22,13 @@ UserMessageItem user(String id, String text, {String turnId = 't'}) =>
 AgentMessageItem agent(String id, String text, {ItemStatus status = ItemStatus.running, String turnId = 't'}) =>
     AgentMessageItem(id: id, turnId: turnId, status: status, text: text);
 
-ToolItem command(String id, String command, {ItemStatus status = ItemStatus.completed, String? output}) => ToolItem(
+ToolItem command(
+  String id,
+  String command, {
+  ItemStatus status = ItemStatus.completed,
+  String? output,
+  String? cwd,
+}) => ToolItem(
   id: id,
   turnId: 't',
   status: status,
@@ -32,6 +38,7 @@ ToolItem command(String id, String command, {ItemStatus status = ItemStatus.comp
   locations: const [],
   content: const [],
   command: command,
+  cwd: cwd,
   output: output,
 );
 

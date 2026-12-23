@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
@@ -253,6 +254,19 @@ void main() {
       final text = [for (var i = 0; i < 1500; i++) 'echo $i'].join('\n');
       await open(tester, [command('tool', text, status: ItemStatus.pending), _approval('a')], height: 60000);
       expect(find.text(text), findsOneWidget);
+    });
+
+    testWidgets('命令旁写明完整的执行目录，电脑没给就不写', (tester) async {
+      const cwd = '/Users/demo/Developer/tenon/worktrees/feat-m4-mobile/packages/a-very-long-package-name';
+      await open(tester, [
+        command('tool', 'git push', status: ItemStatus.pending, cwd: cwd),
+        _approval('a'),
+        command('other', 'git pull', status: ItemStatus.pending),
+        _approval('b', more: {'parentItemId': 'other'}),
+      ]);
+      final directory = find.text('执行目录：$cwd');
+      expect(tester.renderObject<RenderParagraph>(directory).didExceedMaxLines, isFalse);
+      expect(find.textContaining('执行目录'), findsOneWidget);
     });
 
     testWidgets('连点只提交一次，结果到达前不能再点', (tester) async {

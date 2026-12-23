@@ -342,6 +342,14 @@
       }
     }
   },
+  "approvalCwd": "执行目录：{path}",
+  "@approvalCwd": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "otherComputer": "另一台电脑",
   "newFile": "新文件",
   "grant": "选“{label}”后不再询问：{what}。",

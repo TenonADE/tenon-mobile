@@ -101,6 +101,7 @@
   "approvalReviewing": "The parent task is reviewing — you can still answer yourself",
   "approvalWhere": "Runs in {project} on {computer}",
   "approvalWhereComputer": "Runs on {computer}",
+  "approvalCwd": "Directory: {path}",
   "otherComputer": "another computer",
   "newFile": "New file",
   "grant": "“{label}” stops asking about: {what}.",
