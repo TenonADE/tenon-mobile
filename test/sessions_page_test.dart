@@ -48,4 +48,22 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     computers.dispose();
   });
+
+  testWidgets('电脑不能分页时，打开任务提示升级那台电脑，不取内容', (tester) async {
+    tester.usePhone();
+    final desk = (await tester.runAsync(() {
+      useRealNetwork();
+      return FakeDesk.start();
+    }))!;
+    desk
+      ..paging = false
+      ..sessions = [session('a', title: '写周报')];
+    final computers = await tester.pairWith([desk]);
+    await tester.pumpWidget(TenonApp(computers));
+    await tester.tapOn(find.text('写周报'));
+    await tester.show(find.text('书房的 Mac 上的 Tenon 版本太旧，手机打不开这个任务。请升级那台电脑上的 Tenon。'));
+    expect(desk.commands.where((command) => command is GetSnapshot || command is Subscribe), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    computers.dispose();
+  });
 }

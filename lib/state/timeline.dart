@@ -6,20 +6,22 @@ typedef Entry = ValueNotifier<SessionItem>;
 
 /// 消息流里的一行：一个条目，或者连续的思考和工具调用。
 class TimelineRow {
-  TimelineRow(this.id, this.entries);
+  TimelineRow(this.id, this.entries, {this.earlier = false});
 
   final String id;
   final List<Entry> entries;
+
+  /// 来自打开时没加载的更早内容，因为等用户处理才提到末尾。
+  final bool earlier;
 }
 
-/// 由快照和事件合并出的消息流和轮次状态。
+/// 由最近一段快照、之后的事件和往前翻的页合并出的消息流和轮次状态。
+///
+/// 合并规则见 `../protocol/docs/events.md` 的“分页”。
 class Timeline {
-  Timeline(Snapshot snapshot) : _cursor = snapshot.cursor {
-    for (final item in snapshot.items) {
-      _add(item);
-    }
+  Timeline(Snapshot snapshot) : _cursor = snapshot.cursor, before = snapshot.before, paged = snapshot.before != null {
+    _merge(snapshot);
     for (final turn in snapshot.entities.whereType<Turn>()) {
-      if (turn.origin?.kind == 'plugin') pluginTurns[turn.id] = turn.origin!.pluginId;
       switch (turn.status) {
         case ExecutionStatus.running:
           activeTurnId = turn.id;
@@ -33,11 +35,29 @@ class Timeline {
     }
   }
 
-  Timeline.empty() : _cursor = 0;
-
   /// 已处理到的事件序号。
   int _cursor;
-  final _entries = <String, Entry>{};
+
+  /// 取更早一页的位置，为 null 表示已到开头。
+  String? before;
+
+  /// 打开时没有取全，要往前翻。
+  final bool paged;
+
+  /// 已加载的连续一段。
+  var _entries = <String, Entry>{};
+
+  /// 这一段之前、但仍要用到的条目：没结束的，以及被引用的。翻到它所在的页时移进 [_entries]。
+  final _outside = <String, Entry>{};
+
+  /// 曾经在 [_outside] 里的条目。等用户处理时一直显示在末尾，翻到它那一页也不移走，免得从眼前消失。
+  final _earlier = <String>{};
+
+  /// 内容被电脑截短的条目。
+  final _truncated = <String>{};
+
+  /// 各页的第一条。步骤不跨页合并，否则翻页会改变正在看的那一行。
+  final _pageStarts = <String>{};
   List<TimelineRow>? _rows;
 
   /// 正在进行的一轮。
@@ -50,29 +70,34 @@ class Timeline {
   final pluginTurns = <String, String>{};
 
   /// 这一轮停下来等用户处理审批或提问。派活授权和提问卡不会让这一轮停下。
-  bool get waiting => _entries.values.any(
-    (entry) => entry.value is! DelegationItem && entry.value is! QuestionBatchItem && isWaiting(entry.value),
-  );
+  bool get waiting => _items.any((item) => item is! DelegationItem && item is! QuestionBatchItem && isWaiting(item));
 
   /// 等用户回答的提问卡，同时最多一张。
-  QuestionBatchItem? get openBatch =>
-      _entries.values.map((entry) => entry.value).whereType<QuestionBatchItem>().where(isWaiting).lastOrNull;
+  QuestionBatchItem? get openBatch => _items.whereType<QuestionBatchItem>().where(isWaiting).lastOrNull;
 
-  Entry? entry(String id) => _entries[id];
+  /// 手里的全部条目，包括已加载的一段之前的。
+  Iterable<SessionItem> get _items => _outside.values.followedBy(_entries.values).map((entry) => entry.value);
+
+  Entry? entry(String id) => _entries[id] ?? _outside[id];
 
   SessionItem? item(String id) => entry(id)?.value;
 
   /// 这次工具调用被拒绝了，没有执行。电脑把它记为失败，要看对应的审批才知道。
   bool denied(SessionItem item) =>
-      _entries.values
-          .map((entry) => entry.value)
-          .whereType<ApprovalItem>()
-          .where((approval) => approval.parentItemId == item.id)
-          .lastOrNull
-          ?.decision ==
+      _items.whereType<ApprovalItem>().where((approval) => approval.parentItemId == item.id).lastOrNull?.decision ==
       ApprovalDecision.deny;
 
+  /// 审批或它要确认的工具被截短了，用户可能只看到命令的末尾，不能允许。
+  bool incomplete(ApprovalItem item) => _truncated.contains(item.id) || _truncated.contains(item.parentItemId);
+
   List<TimelineRow> get rows => _rows ??= _group();
+
+  /// 把更早的一页接在前面。
+  void prepend(Snapshot page) {
+    before = page.before;
+    if (_entries.keys.firstOrNull case final first?) _pageStarts.add(first);
+    _merge(page);
+  }
 
   /// 返回行的增减、轮次状态或等待处理的请求有没有变化。只有条目内容变化时返回 false，由 [Entry] 通知。
   bool apply(SessionEvent event) {
@@ -87,14 +112,23 @@ class Timeline {
         if (activeTurnId == turnId) activeTurnId = null;
         lastEnd = (status: status, error: error, reason: reason);
         return true;
-      case ItemAdded(:final item) || ItemUpdated(:final item):
-        return _put(item);
+      case ItemAdded(:final item):
+        if (entry(item.id) case final entry?) return _update(entry, item);
+        _entries[item.id] = Entry(item);
+        _rows = null;
+        return true;
+      case ItemUpdated(:final item):
+        _truncated.remove(item.id);
+        if (entry(item.id) case final entry?) return _update(entry, item);
+        // 不在手里说明它在已加载的一段之前。
+        _keepOutside(item.id, Entry(item));
+        return true;
       case ItemDelta(:final itemId):
         // 条目类型陌生时没有收到条目，它的增量也跳过。
-        final entry = _entries[itemId];
+        final entry = this.entry(itemId);
         if (entry == null) return false;
         try {
-          return _put(applyItemDelta(entry.value, event));
+          return _update(entry, applyItemDelta(entry.value, event));
         } on ArgumentError catch (error) {
           debugPrint('忽略无效的增量 ${event.sessionId}#${event.seq}: $error');
           return false;
@@ -104,23 +138,54 @@ class Timeline {
     }
   }
 
-  void _add(SessionItem item) {
-    _entries[item.id] = Entry(item);
+  void _merge(Snapshot page) {
+    final truncated = {...?page.truncatedItems};
+    Entry take(SessionItem item) {
+      final held = entry(item.id);
+      if (held == null) {
+        if (truncated.contains(item.id)) _truncated.add(item.id);
+        return Entry(item);
+      }
+      // 手里的可能更新，只有已结束的截短内容才换成页里完整的。
+      if (_ended(held.value) && !truncated.contains(item.id) && _truncated.remove(item.id)) held.value = item;
+      return held;
+    }
+
+    _entries = {for (final item in page.items) item.id: take(item), ..._entries};
+    for (final item in page.items) {
+      _outside.remove(item.id);
+    }
+    for (final item in page.outsideItems ?? const <SessionItem>[]) {
+      final entry = take(item);
+      // 审批可能早于它的工具，翻到审批那一页时工具已经在这一段里。
+      if (!_entries.containsKey(item.id)) _keepOutside(item.id, entry);
+    }
+    for (final Turn(:id, :origin) in page.entities.whereType<Turn>()) {
+      if (origin?.kind == 'plugin') pluginTurns[id] = origin!.pluginId;
+    }
     _rows = null;
   }
 
-  bool _put(SessionItem item) {
-    final entry = _entries[item.id];
-    if (entry == null) {
-      _add(item);
-      return true;
-    }
+  void _keepOutside(String id, Entry entry) {
+    _outside[id] = entry;
+    _earlier.add(id);
+    _rows = null;
+  }
+
+  bool _update(Entry entry, SessionItem item) {
     final before = entry.value;
-    final changed = _visible(before) != _visible(item);
+    final changed = _visible(before) != _visible(item) || isWaiting(before) != isWaiting(item);
     if (changed) _rows = null;
     entry.value = item;
-    return changed || isWaiting(before) != isWaiting(item);
+    return changed;
   }
+
+  static bool _ended(SessionItem item) => switch (item.toJson()) {
+    {'status': 'pending' || 'running'} => false,
+    _ => true,
+  };
+
+  bool _raised(SessionItem item) => _earlier.contains(item.id) && isWaiting(item);
 
   /// 刚开始、还没有文字的回复不占行，也不打断连续的步骤。只回答了提问卡的消息也不占行，回答显示在卡上。
   static bool _visible(SessionItem item) => switch (item) {
@@ -131,17 +196,26 @@ class Timeline {
 
   List<TimelineRow> _group() {
     final rows = <TimelineRow>[];
+    // 上一行是步骤时，后面的步骤可以并进去。
+    List<Entry>? steps;
     for (final entry in _entries.values) {
       final item = entry.value;
-      if (!_visible(item)) continue;
-      final last = rows.lastOrNull?.entries;
-      if (isStep(item) && last != null && isStep(last.first.value) && last.first.value.turnId == item.turnId) {
-        last.add(entry);
+      final raised = _raised(item);
+      if (raised || _pageStarts.contains(item.id)) steps = null;
+      if (raised || !_visible(item)) continue;
+      if (isStep(item) && steps != null && steps.first.value.turnId == item.turnId) {
+        steps.add(entry);
       } else {
-        rows.add(TimelineRow(item.id, [entry]));
+        final row = TimelineRow(item.id, [entry]);
+        rows.add(row);
+        steps = isStep(item) ? row.entries : null;
       }
     }
-    return rows;
+    return [
+      ...rows,
+      for (final entry in _outside.values.followedBy(_entries.values))
+        if (_raised(entry.value)) TimelineRow(entry.value.id, [entry], earlier: true),
+    ];
   }
 }
 

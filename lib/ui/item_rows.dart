@@ -45,7 +45,11 @@ class ItemRow extends StatelessWidget {
       PlanItem() => _Plan(item),
       ErrorItem(:final message) => _ErrorCard(message),
       NoticeItem(:final text) => InfoLine(Icons.info_outline, text, maxLines: null),
-      ApprovalItem() => ApprovalCard(item, tool: timeline.item(item.parentItemId)),
+      ApprovalItem() => ApprovalCard(
+        item,
+        tool: timeline.item(item.parentItemId),
+        incomplete: timeline.incomplete(item),
+      ),
       QuestionItem() => QuestionCard(item),
       QuestionBatchItem() => QuestionBatchCard(item),
       SubagentItem() => _Subagent(item),

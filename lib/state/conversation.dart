@@ -21,6 +21,9 @@ class ActionFailure {
   final bool stopping;
 }
 
+/// 取更早一页的状态。
+enum OlderPage { idle, loading, failed }
+
 /// 一个会话的消息流、输入内容和发送状态。
 class Conversation extends ChangeNotifier {
   Conversation(this._client, this.sessionId);
@@ -39,6 +42,8 @@ class Conversation extends ChangeNotifier {
 
   /// 为 null 表示还没读到。
   Timeline? timeline;
+
+  OlderPage older = OlderPage.idle;
 
   ActionFailure? failure;
 
@@ -69,6 +74,7 @@ class Conversation extends ChangeNotifier {
       sessionId,
       onSnapshot: (snapshot) {
         timeline = Timeline(snapshot);
+        older = OlderPage.idle;
         // 快照里还在等，说明之前的结果没有生效，可以重新处理。
         _replies.removeWhere((id, reply) => reply.done || !_isPending(id));
         if (batch.value case final draft? when !_isPending(draft.itemId)) batch.value = null;
@@ -76,11 +82,9 @@ class Conversation extends ChangeNotifier {
         notifyListeners();
       },
       onEvent: (event) {
-        final loaded = timeline != null;
-        final before = event is ItemUpdated ? timeline?.item(event.item.id) : null;
-        final shifted = (timeline ??= Timeline.empty()).apply(event);
+        final before = event is ItemUpdated ? timeline!.item(event.item.id) : null;
+        final shifted = timeline!.apply(event);
         if (shifted) _shiftedAt = DateTime.now();
-        // 只看这一条：历史太长时是从头重放的，还没放到的请求不能当成已处理。
         if (event case ItemAdded(:final item) || ItemUpdated(:final item) when !isWaiting(item)) {
           _replies.remove(item.id);
           if (batch.value?.itemId == item.id) batch.value = null;
@@ -92,8 +96,7 @@ class Conversation extends ChangeNotifier {
         )) {
           batch.value = BatchDraft.of(id, results);
         }
-        if (!shifted && loaded) return;
-        notifyListeners();
+        if (shifted) notifyListeners();
       },
     );
   }
@@ -103,6 +106,38 @@ class Conversation extends ChangeNotifier {
     _unsubscribe = null;
     // 再次打开时重新取快照，不先显示过时的状态。
     timeline = null;
+    older = OlderPage.idle;
+  }
+
+  /// 电脑能不能分段给出会话内容。不能就打不开，要升级那台电脑。
+  bool get supportsPaging => _client.supports((features) => features.snapshotPaging);
+
+  /// 取更早的一页，同一时间只取一页。失败后只有 [retry] 才再取，断线时等连上后接着取。
+  Future<void> loadOlder({bool retry = false}) async {
+    if (timeline?.before == null || older == OlderPage.loading || (older == OlderPage.failed && !retry)) return;
+    older = OlderPage.loading;
+    notifyListeners();
+    await _fetchOlder();
+  }
+
+  Future<void> _fetchOlder() async {
+    final timeline = this.timeline!;
+    Snapshot? page;
+    try {
+      page = await _client.request<Snapshot>(
+        GetSnapshot(sessionId: sessionId, limit: DaemonClient.pageSize, before: timeline.before),
+      );
+    } on Disconnected {
+      // 仍算加载中，由 [confirm] 重取。
+      return;
+    } on Exception catch (error) {
+      debugPrint('取更早的内容失败 $sessionId: $error');
+    }
+    // 期间重取过首屏或离开了页面，这一页作废。
+    if (timeline != this.timeline) return;
+    if (page != null) timeline.prepend(page);
+    older = page == null ? OlderPage.failed : OlderPage.idle;
+    notifyListeners();
   }
 
   bool _isPending(String itemId) => switch (timeline!.item(itemId)) {
@@ -169,11 +204,12 @@ class Conversation extends ChangeNotifier {
     });
   }
 
-  /// 重新连上后，用同一个请求 ID 再发一次来核对结果，电脑不会执行两次。
+  /// 重新连上后，用同一个请求 ID 再发一次来核对结果，电脑不会执行两次。没取完的一页也重取。
   Future<void> confirm() async {
     for (final reply in _replies.values) {
       unawaited(reply.confirm());
     }
+    if (older == OlderPage.loading) unawaited(_fetchOlder());
     if (_outgoing case (:final requestId, :final command) when interrupted) await _deliver(command, requestId);
   }
 

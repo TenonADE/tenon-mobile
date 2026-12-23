@@ -9,12 +9,33 @@ Turn turn(String id, ExecutionStatus status) => Turn(
   status: status,
 );
 
-Snapshot snapshot(int cursor, List<SessionItem> items, {String? running}) => Snapshot(
+Snapshot snapshot(
+  int cursor,
+  List<SessionItem> items, {
+  String? running,
+  String? before,
+  List<SessionItem>? outside,
+  List<String>? truncated,
+}) => Snapshot(
   sessionId: 's',
   cursor: cursor,
   entities: [if (running != null) turn(running, ExecutionStatus.running)],
   items: items,
+  before: before,
+  outsideItems: outside,
+  truncatedItems: truncated,
 );
+
+ApprovalItem approval(String id, {String tool = 'tool', bool pending = true}) => ApprovalItem.fromJson({
+  'type': 'approval',
+  'id': id,
+  'turnId': 't',
+  'parentItemId': tool,
+  'status': pending ? 'pending' : 'answered',
+  'prompt': '要继续吗 $id',
+  'options': ['allowOnce', 'allowSession', 'allowAlways', 'deny', 'cancel'],
+  if (!pending) 'decision': 'deny',
+});
 
 UserMessageItem user(String id, String text, {String turnId = 't'}) =>
     UserMessageItem(id: id, turnId: turnId, status: 'completed', text: text);

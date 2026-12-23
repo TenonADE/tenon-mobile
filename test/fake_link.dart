@@ -39,7 +39,7 @@ class FakeLink implements Link {
 const welcome = Welcome(
   versions: protocolVersions,
   version: 4,
-  features: PeerFeatures(questionBatches: true, topics: true),
+  features: PeerFeatures(questionBatches: true, topics: true, snapshotPaging: true),
 );
 
 /// 不支持任何可选能力的旧版电脑。

@@ -44,6 +44,9 @@ class FakeDesk {
   /// 为 false 时模拟没有活动摘要的旧版电脑。
   bool reportsActivity = true;
 
+  /// 为 false 时模拟不能分页的旧版电脑。
+  bool paging = true;
+
   /// 不为 null 时，列表响应发出后立即调用。
   void Function()? afterList;
   final commands = <Command>[];
@@ -76,7 +79,7 @@ class FakeDesk {
         Welcome(
           versions: protocolVersions,
           version: 4,
-          features: PeerFeatures(questionBatches: true, sessionActivity: reportsActivity),
+          features: PeerFeatures(questionBatches: true, sessionActivity: reportsActivity, snapshotPaging: paging),
         ),
       );
     }

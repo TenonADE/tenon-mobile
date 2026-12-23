@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
+import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
@@ -10,6 +11,13 @@ import 'items.dart';
 
 void main() {
   late StateSetter rebuild;
+  var older = OlderPage.idle;
+  final loads = <bool>[];
+
+  setUp(() {
+    older = OlderPage.idle;
+    loads.clear();
+  });
 
   Future<void> show(WidgetTester tester, Timeline timeline) async {
     await tester.pumpWidget(
@@ -22,7 +30,7 @@ void main() {
           body: StatefulBuilder(
             builder: (_, setState) {
               rebuild = setState;
-              return TimelineView(timeline);
+              return TimelineView(timeline, older: older, loadOlder: ({bool retry = false}) => loads.add(retry));
             },
           ),
         ),
@@ -135,6 +143,101 @@ void main() {
     expect(find.text('ls'), findsNothing);
     expect(find.text('第 33 条').hitTestable(), findsOneWidget);
     expect(find.byTooltip('回到底部'), findsNothing);
+  });
+
+  group('往前翻页', () {
+    List<UserMessageItem> messages(int from, int to) => [
+      for (var i = from; i < to; i++) user('u$i', '第 $i 条${'，内容' * (i % 40)}'),
+    ];
+    Timeline paged() =>
+        Timeline(snapshot(0, [...messages(100, 150), agent('last', '开头')], running: 't', before: 'u100'));
+
+    /// 画面里每条消息的位置。
+    Map<String, Offset> positions(WidgetTester tester) => {
+      for (final element in find.textContaining(RegExp('^第 .* 条')).hitTestable().evaluate())
+        (element.widget as Text).data!: tester.getTopLeft(find.byWidget(element.widget)),
+    };
+
+    testWidgets('离开头不到一屏时才取，接上后正在看的内容不动', (tester) async {
+      final timeline = paged();
+      await show(tester, timeline);
+      expect(loads, isEmpty);
+      final list = find.bySubtype<CustomScrollView>();
+      Future<void> up(bool Function() done) async {
+        for (var i = 0; i < 200 && !done(); i++) {
+          await tester.drag(list, const Offset(0, 200));
+          await tester.pump();
+        }
+        expect(done(), isTrue);
+      }
+
+      await up(() => loads.isNotEmpty);
+      for (final (page, before) in [(messages(50, 100), 'u50'), (messages(0, 50), null)]) {
+        // 一直翻到顶端再接上，最容易看出跳动。
+        await up(() => find.text('正在加载更早的内容…').hitTestable().evaluate().isNotEmpty);
+        final seen = positions(tester);
+        expect(seen, isNotEmpty);
+        void expectStill() {
+          final now = positions(tester);
+          for (final MapEntry(:key, :value) in seen.entries) {
+            expect(now[key]?.dy, closeTo(value.dy, 0.01), reason: key);
+          }
+        }
+
+        rebuild(() => timeline.prepend(snapshot(0, page, before: before)));
+        await tester.pump();
+        expectStill();
+        await grow(tester, timeline, before == null ? 100 : 1);
+        expectStill();
+      }
+      await up(() => find.text('已到开头').hitTestable().evaluate().isNotEmpty);
+    });
+
+    testWidgets('滑动途中接上一页，照原来的速度继续', (tester) async {
+      Future<double> fling({required bool insert}) async {
+        final timeline = paged();
+        await tester.pumpWidget(const SizedBox());
+        await show(tester, timeline);
+        await tester.fling(find.bySubtype<CustomScrollView>(), const Offset(0, 200), 1500);
+        await tester.pump(const Duration(milliseconds: 100));
+        if (insert) rebuild(() => timeline.prepend(snapshot(0, messages(50, 100), before: 'u50')));
+        await tester.pump(const Duration(milliseconds: 100));
+        return tester.getTopLeft(find.textContaining('第 140 条', skipOffstage: false)).dy;
+      }
+
+      expect(await fling(insert: true), closeTo(await fling(insert: false), 0.5));
+    });
+
+    testWidgets('加载中、失败可重试，切换时不移位', (tester) async {
+      final timeline = Timeline(snapshot(0, messages(100, 103), before: 'u100'));
+      await show(tester, timeline);
+      // 不满一屏，打开就取。
+      expect(loads, isNotEmpty);
+      expect(loads, everyElement(isFalse));
+      expect(find.text('正在加载更早的内容…'), findsOneWidget);
+      final seen = positions(tester);
+      rebuild(() => older = OlderPage.failed);
+      await tester.pump();
+      expect(find.text('更早的内容没有加载出来'), findsOneWidget);
+      expect(positions(tester), seen);
+      await tester.tap(find.text('重试'));
+      expect(loads.last, isTrue);
+      rebuild(() {
+        older = OlderPage.idle;
+        timeline.prepend(snapshot(0, messages(98, 100)));
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('已到开头'), findsOneWidget);
+      expect(positions(tester), containsPair('第 100 条${'，内容' * 20}', seen['第 100 条${'，内容' * 20}']));
+    });
+
+    testWidgets('一次取全的会话不显示翻页的提示', (tester) async {
+      await show(tester, streaming());
+      await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 9000));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('已到开头'), findsNothing);
+    });
   });
 
   // 子助手的行要从会话页取状态，在 subagent_test.dart 里测。

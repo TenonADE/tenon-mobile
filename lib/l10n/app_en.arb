@@ -181,5 +181,12 @@
   "removeBody": "Anything you've typed in its tasks but haven't sent will be lost.\n\nThis only deletes the record on your phone. To revoke this phone's access, remove it in Tenon's settings on that computer.",
   "remove": "Remove",
   "about": "About",
-  "appVersion": "Version"
+  "appVersion": "Version",
+  "olderLoading": "Loading earlier messages…",
+  "olderFailed": "Couldn’t load earlier messages",
+  "retry": "Retry",
+  "olderDone": "Start of the task",
+  "fromEarlier": "From earlier in this task, still waiting for you",
+  "approvalIncomplete": "This content is incomplete. View it in full on your computer.",
+  "pagingUpgrade": "Tenon on {name} is too old for this phone to open the task. Update Tenon on that computer."
 }

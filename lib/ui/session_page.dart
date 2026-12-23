@@ -52,10 +52,10 @@ class _SessionPageState extends State<SessionPage> {
               listenable: widget.computer,
               builder: (context, child) => RequestScope(
                 conversation: _conversation,
-                online: widget.computer.status == ConnectionStatus.open,
+                online: _online,
                 where: _where(Strings.of(context)),
                 nameOf: widget.computer.nameOf,
-                child: child!,
+                child: _outdated ? _Outdated(widget.computer.host.name) : child!,
               ),
               child: ListenableBuilder(
                 listenable: _conversation,
@@ -65,6 +65,8 @@ class _SessionPageState extends State<SessionPage> {
                     timeline,
                     key: _timeline,
                     asked: _conversation.batchLocked ? null : timeline.openBatch,
+                    older: _conversation.older,
+                    loadOlder: _conversation.loadOlder,
                   ),
                 },
               ),
@@ -77,7 +79,7 @@ class _SessionPageState extends State<SessionPage> {
               listenable: Listenable.merge([_conversation, _conversation.batch, widget.computer]),
               builder: (_, _) => _Composer(
                 _conversation,
-                online: widget.computer.status == ConnectionStatus.open,
+                online: _online,
                 onSend: () {
                   _timeline.currentState?.follow();
                   _conversation.send();
@@ -88,6 +90,11 @@ class _SessionPageState extends State<SessionPage> {
       ),
     ),
   );
+
+  /// 连上了，但电脑版本太旧，取不到内容。
+  bool get _outdated => widget.computer.status == ConnectionStatus.open && !_conversation.supportsPaging;
+
+  bool get _online => widget.computer.status == ConnectionStatus.open && !_outdated;
 
   /// 标题可能在打开后才生成，取列表里最新的。
   Session get _session =>
@@ -159,6 +166,24 @@ class _SessionPageState extends State<SessionPage> {
       ),
     );
   }
+}
+
+class _Outdated extends StatelessWidget {
+  const _Outdated(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Text(
+        Strings.of(context).pagingUpgrade(name),
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 14, height: 1.5, color: context.colors.textSecondary),
+      ),
+    ),
+  );
 }
 
 class _Composer extends StatelessWidget {

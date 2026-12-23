@@ -45,12 +45,18 @@ String? answeredElsewhere(AnswerDevice? device) =>
 
 /// 审批：等待时显示要确认的内容和选项，处理后收成一行。
 class ApprovalCard extends StatelessWidget {
-  const ApprovalCard(this.item, {super.key, required this.tool});
+  const ApprovalCard(this.item, {super.key, required this.tool, required this.incomplete});
 
   final ApprovalItem item;
 
   /// 要确认的那次工具调用。
   final SessionItem? tool;
+
+  /// 内容被截短，看不全就不能允许，只能拒绝或取消。
+  final bool incomplete;
+
+  static bool _allows(ApprovalDecision decision) =>
+      decision != ApprovalDecision.deny && decision != ApprovalDecision.cancel;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +68,7 @@ class ApprovalCard extends StatelessWidget {
       _ => null,
     };
     if (status != RequestStatus.pending) {
-      final allowed = decision != null && decision != ApprovalDecision.deny && decision != ApprovalDecision.cancel;
+      final allowed = decision != null && _allows(decision);
       final device = answeredElsewhere(item.answeredOn);
       return InfoLine(
         allowed ? Icons.check : Icons.close,
@@ -95,13 +101,19 @@ class ApprovalCard extends StatelessWidget {
         if (tool?.cwd case final cwd?) Text(strings.approvalCwd(cwd), style: note),
         Text(where, style: note),
         if (grant != null) Text(_grant(strings, grant), style: note),
+        // 命令可能很长，写在按钮旁边才看得到。
+        if (incomplete)
+          Text(
+            strings.approvalIncomplete,
+            style: TextStyle(fontSize: 13.5, height: 1.4, fontWeight: FontWeight.w600, color: colors.error),
+          ),
         for (final option in ApprovalDecision.values)
           if (item.options.contains(option))
             ActionButton(
               strings.approvalOption(option.value),
               primary: option == ApprovalDecision.allowOnce,
               danger: option == ApprovalDecision.deny,
-              onPressed: submit == null
+              onPressed: submit == null || (incomplete && _allows(option))
                   ? null
                   : () => submit(DecideApproval(sessionId: sessionId, approvalId: item.id, decision: option)),
             ),
@@ -109,7 +121,7 @@ class ApprovalCard extends StatelessWidget {
     );
   }
 
-  /// 要批准的具体内容，全部列出，不折叠也不截断。
+  /// 要批准的具体内容，收到的全部列出，不折叠也不截断。
   List<Widget> _content(ToolItem? tool) {
     final diffs = item.diffs ?? tool?.content.whereType<DiffContent>().toList() ?? const [];
     final paths = [

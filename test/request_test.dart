@@ -120,6 +120,7 @@ void main() {
     double height = 2400,
     String? running = 't',
     Welcome host = welcome,
+    Snapshot? first,
   }) async {
     tester.view.physicalSize = Size(390 * 3, height * 3);
     addTearDown(tester.view.reset);
@@ -157,7 +158,12 @@ void main() {
               nameOf: (_) => null,
               child: switch (conversation.timeline) {
                 null => const SizedBox(),
-                final timeline => TimelineView(timeline, asked: conversation.batchLocked ? null : timeline.openBatch),
+                final timeline => TimelineView(
+                  timeline,
+                  asked: conversation.batchLocked ? null : timeline.openBatch,
+                  older: conversation.older,
+                  loadOlder: conversation.loadOlder,
+                ),
               },
             ),
           ),
@@ -169,7 +175,7 @@ void main() {
     link().receive(host);
     conversation.open();
     await settle(tester);
-    link().reply<GetSnapshot>(snapshot(1, items, running: running));
+    link().reply<GetSnapshot>(first ?? snapshot(1, items, running: running));
     await settle(tester);
     link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 1));
     await settle(tester);
@@ -402,6 +408,96 @@ void main() {
     });
   });
 
+  group('更早的内容里等处理的', () {
+    const hint = '来自更早的内容，还在等你处理';
+    final recent = [for (var i = 0; i < 30; i++) user('u$i', '第 $i 条')];
+
+    testWidgets('审批显示在末尾并写明来自更早的内容，翻到它那一页也不移走，允许后收起', (tester) async {
+      final tool = command('tool', 'git push', status: ItemStatus.pending, cwd: '/repo');
+      await open(
+        tester,
+        const [],
+        height: 800,
+        first: snapshot(1, recent, running: 't', before: 'u0', outside: [tool, approval('a')]),
+      );
+      expect(find.text(hint).hitTestable(), findsOneWidget);
+      expect(find.text('git push').hitTestable(), findsOneWidget);
+      expect(find.text('执行目录：/repo'), findsOneWidget);
+      final card = tester.getTopLeft(find.byType(RequestCard));
+      conversation.loadOlder();
+      await settle(tester);
+      link().reply<GetSnapshot>(snapshot(1, [tool, approval('a')]));
+      await settle(tester);
+      expect(tester.getTopLeft(find.byType(RequestCard)), card);
+      await tap(tester, '本次允许');
+      expect((sent<DecideApproval>().single.command as DecideApproval).approvalId, 'a');
+      await receive(tester, updated(2, approval('a', pending: false)));
+      expect(find.text(hint), findsNothing);
+      expect(find.byType(RequestCard), findsNothing);
+    });
+
+    testWidgets('提问和提问卡都能作答', (tester) async {
+      await open(
+        tester,
+        const [],
+        first: snapshot(1, [user('u', '最近')], before: 'u', outside: [_question('q'), batch('b')]),
+      );
+      expect(find.text(hint), findsNWidgets(2));
+      await tap(tester, '甲');
+      await tap(tester, '提交回答');
+      expect(answer().selected, ['1']);
+      await tap(tester, '全部按推荐');
+      expect((sent<SendTurn>().single.command as SendTurn).answers!.itemId, 'b');
+    });
+  });
+
+  group('内容被截短的审批', () {
+    const allows = ['本次允许', '本任务允许', '总是允许'];
+    const warning = '内容不全，请到电脑上查看完整内容';
+    final tool = command('tool', '… && rm -rf build', status: ItemStatus.pending);
+    final full = command('tool', 'git push && rm -rf build', status: ItemStatus.pending);
+
+    void expectAllowed(WidgetTester tester, bool allowed) {
+      expect(find.text(warning), allowed ? findsNothing : findsOneWidget);
+      expect([for (final label in allows) enabled(tester, label)], everyElement(allowed));
+      expect([
+        for (final label in ['拒绝', '取消']) enabled(tester, label),
+      ], everyElement(isTrue));
+    }
+
+    for (final outside in [false, true]) {
+      testWidgets('${outside ? '窗口外' : '窗口里'}的只能拒绝或取消，两条都收到完整内容后才能允许', (tester) async {
+        final items = [tool, approval('a')];
+        await open(
+          tester,
+          const [],
+          first: outside
+              ? snapshot(1, [user('u', '最近')], running: 't', before: 'u', outside: items, truncated: ['tool', 'a'])
+              : snapshot(1, items, running: 't', truncated: ['tool', 'a']),
+        );
+        expectAllowed(tester, false);
+        await tester.tap(find.text('本次允许'));
+        await settle(tester);
+        expect(sent<DecideApproval>(), isEmpty);
+        await receive(tester, updated(2, full));
+        expectAllowed(tester, false);
+        await receive(tester, updated(3, approval('a')));
+        expectAllowed(tester, true);
+      });
+    }
+
+    testWidgets('只有工具被截短时也不能允许，拒绝照常提交', (tester) async {
+      await open(
+        tester,
+        const [],
+        first: snapshot(1, [tool, approval('a')], running: 't', truncated: ['tool']),
+      );
+      expectAllowed(tester, false);
+      await tap(tester, '拒绝');
+      expect((sent<DecideApproval>().single.command as DecideApproval).decision, ApprovalDecision.deny);
+    });
+  });
+
   testWidgets('用户拒绝的操作写“已拒绝”，不算失败', (tester) async {
     await open(tester, [
       command('tool', 'git push', status: ItemStatus.failed),
@@ -457,21 +553,6 @@ void main() {
         'selected': ['1', '2'],
         'text': '还有丙',
       });
-    });
-
-    testWidgets('历史太长、重新打开时从头重放，不丢已填内容', (tester) async {
-      final question = _question('q', more: {'allowFreeText': true});
-      await open(tester, [question]);
-      await tester.enterText(find.byType(TextField), '草稿');
-      conversation.close();
-      conversation.open();
-      await settle(tester);
-      await fail<GetSnapshot>(tester, 'FrameTooLarge');
-      link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 2));
-      await settle(tester);
-      await receive(tester, added(1, user('u', '你好')));
-      await receive(tester, added(2, question));
-      expect(find.text('草稿'), findsOneWidget);
     });
 
     testWidgets('输入时列表移位，输入框不失去焦点', (tester) async {
@@ -829,7 +910,8 @@ void main() {
     });
 
     testWidgets('电脑不支持时只能看，写明要升级', (tester) async {
-      await open(tester, [batch('q')], running: null, host: oldWelcome);
+      const host = Welcome(versions: protocolVersions, version: 4, features: PeerFeatures(snapshotPaging: true));
+      await open(tester, [batch('q')], running: null, host: host);
       expect(find.textContaining('升级后才能'), findsOneWidget);
       expect(find.byType(ActionButton), findsNothing);
       await tap(tester, 'JSON');

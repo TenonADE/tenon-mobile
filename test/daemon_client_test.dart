@@ -72,6 +72,7 @@ void main() {
       'sessionCollaboration': true,
       'questionBatches': true,
       'sessionActivity': true,
+      'snapshotPaging': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);
@@ -244,7 +245,7 @@ void main() {
       expect(links.last.sent.whereType<Request>().where((item) => item.command is GetSnapshot), isEmpty);
     });
 
-    test('收到 SnapshotRequired 时重取快照，快照放不下就沿原位置续传', () async {
+    test('收到 SnapshotRequired 时只重取最近一段，从新的位置订阅', () async {
       final link = await subscribe();
       link.receive(
         const StreamData(
@@ -253,15 +254,20 @@ void main() {
         ),
       );
       await settle();
-      link.receive(
-        Error(
-          requestId: link.request<GetSnapshot>().requestId,
-          error: const CommandError(code: 'FrameTooLarge', message: ''),
-        ),
-      );
+      expect((link.request<GetSnapshot>().command as GetSnapshot).limit, DaemonClient.pageSize);
+      link.reply<GetSnapshot>(const Snapshot(sessionId: 's', cursor: 9000, entities: [], items: []));
       await settle();
-      expect((link.request<Subscribe>().command as Subscribe).cursor, 7);
-      expect(events, isEmpty);
+      expect(snapshots, [7, 9000]);
+      expect((link.request<Subscribe>().command as Subscribe).cursor, 9000);
+    });
+
+    test('电脑不支持分页时不取整份快照，也不订阅', () async {
+      client.start();
+      await settle();
+      links.last.receive(oldWelcome);
+      client.subscribe('s', onSnapshot: (_) => fail('不该收到'), onEvent: (_) => fail('不该收到'));
+      await settle();
+      expect(links.last.sent.whereType<Request>(), isEmpty);
     });
 
     test('取消后通知电脑，不再交付事件', () async {

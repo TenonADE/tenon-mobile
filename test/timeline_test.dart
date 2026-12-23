@@ -69,6 +69,127 @@ void main() {
     expect(timeline.activeTurnId, 't2');
   });
 
+  group('分页', () {
+    List<String> ids(Timeline timeline) => [for (final row in timeline.rows) row.id];
+
+    test('更早的一页接在前面，窗口外的条目移到页里的位置，手里的值和轮次不变', () {
+      final timeline = Timeline(
+        snapshot(5, [user('u9', '最近')], running: 't2', before: 'u9', outside: [agent('a1', '新的')]),
+      );
+      expect(ids(timeline), ['u9']);
+      timeline.prepend(
+        Snapshot(
+          sessionId: 's',
+          cursor: 9,
+          entities: [turn('t1', ExecutionStatus.failed)],
+          items: [user('u1', '更早'), agent('a1', '页里的'), user('u2', '再后')],
+          before: 'u1',
+        ),
+      );
+      expect(ids(timeline), ['u1', 'a1', 'u2', 'u9']);
+      expect(text(timeline, 'a1'), '新的');
+      expect(timeline.before, 'u1');
+      expect((timeline.activeTurnId, timeline.lastEnd), ('t2', null));
+      // 页的 cursor 不推进事件位置。
+      timeline.apply(delta(6, 'a1', '增量'));
+      expect(text(timeline, 'a1'), '新的增量');
+      timeline.prepend(snapshot(9, [user('u0', '开头')]));
+      expect(ids(timeline).first, 'u0');
+      expect(timeline.before, isNull);
+    });
+
+    test('手里没有的条目更新时不追加到末尾，陌生条目的增量忽略', () {
+      final timeline = Timeline(snapshot(0, [user('u9', '最近')], before: 'u9'));
+      timeline.apply(updated(1, agent('old', '改过', status: ItemStatus.completed)));
+      timeline.apply(delta(2, 'nobody', '丢掉'));
+      expect(ids(timeline), ['u9']);
+      timeline.apply(added(3, user('u10', '新来的')));
+      timeline.prepend(snapshot(0, [agent('old', '改之前', status: ItemStatus.completed)]));
+      expect(ids(timeline), ['old', 'u9', 'u10']);
+      expect(text(timeline, 'old'), '改过');
+    });
+
+    test('手里截短且已结束的换成页里完整的，没结束的不换', () {
+      final timeline = Timeline(
+        snapshot(
+          0,
+          [user('u9', '最近')],
+          before: 'u9',
+          outside: [
+            agent('ended', '尾', status: ItemStatus.completed),
+            agent('open', '尾'),
+          ],
+          truncated: ['ended', 'open'],
+        ),
+      );
+      timeline.prepend(snapshot(0, [agent('ended', '全文尾', status: ItemStatus.completed), agent('open', '全文尾')]));
+      expect(text(timeline, 'ended'), '全文尾');
+      expect(text(timeline, 'open'), '尾');
+    });
+
+    test('窗口外等用户处理的提到末尾并计入等待，处理后回到原位', () {
+      final timeline = Timeline(
+        snapshot(
+          0,
+          [user('u9', '最近')],
+          running: 't',
+          before: 'u9',
+          outside: [
+            command('tool', 'ls', status: ItemStatus.pending),
+            approval('a'),
+          ],
+        ),
+      );
+      expect(timeline.waiting, isTrue);
+      expect([for (final row in timeline.rows) (row.id, row.earlier)], [('u9', false), ('a', true)]);
+      expect(timeline.item('tool'), isA<ToolItem>());
+      // 翻到它那一页时仍留在末尾。
+      timeline.prepend(snapshot(0, [command('tool', 'ls', status: ItemStatus.pending), approval('a')], before: 'tool'));
+      expect(ids(timeline), ['tool', 'u9', 'a']);
+      expect(timeline.apply(updated(1, approval('a', pending: false))), isTrue);
+      expect(ids(timeline), ['tool', 'a', 'u9']);
+      expect(timeline.waiting, isFalse);
+      expect(timeline.denied(timeline.item('tool')!), isTrue);
+    });
+
+    test('审批在窗口外已拒绝时，窗口里晚到的工具仍算被拒绝', () {
+      final tool = command('tool', 'ls', status: ItemStatus.failed);
+      final timeline = Timeline(snapshot(0, [tool], before: 'tool', outside: [approval('a', pending: false)]));
+      expect(timeline.denied(tool), isTrue);
+      // 页里引用的工具已经在这一段里，不再记到窗口外。
+      timeline.prepend(snapshot(0, [approval('a', pending: false)], outside: [tool]));
+      expect(ids(timeline), ['a', 'tool']);
+    });
+
+    test('窗口外的提问卡恢复等待时显示出来', () {
+      final timeline = Timeline(snapshot(0, [user('u9', '最近')], before: 'u9'));
+      expect(timeline.apply(updated(1, batch('q'))), isTrue);
+      expect(timeline.openBatch!.id, 'q');
+      expect(ids(timeline), ['u9', 'q']);
+    });
+
+    test('两页交界处的步骤不合并，正在看的那一行不变', () {
+      final timeline = Timeline(snapshot(0, [command('c3', 'ls'), command('c4', 'ls')], before: 'c3'));
+      timeline.prepend(snapshot(0, [command('c1', 'ls'), command('c2', 'ls')]));
+      expect([for (final row in timeline.rows) row.entries.length], [2, 2]);
+      expect(ids(timeline), ['c1', 'c3']);
+    });
+
+    test('审批和它的工具都截短时，两条都收到完整更新才算完整，增量不算', () {
+      final timeline = Timeline(
+        snapshot(0, [command('tool', '尾', status: ItemStatus.running), approval('a')], truncated: ['tool', 'a']),
+      );
+      bool incomplete() => timeline.incomplete(timeline.item('a')! as ApprovalItem);
+      expect(incomplete(), isTrue);
+      timeline.apply(delta(1, 'tool', '更多', field: ItemDeltaField.output));
+      expect(incomplete(), isTrue);
+      timeline.apply(updated(2, approval('a')));
+      expect(incomplete(), isTrue);
+      timeline.apply(updated(3, command('tool', '全部', status: ItemStatus.running)));
+      expect(incomplete(), isFalse);
+    });
+  });
+
   test('截取末尾时不切开一个字符', () {
     expect(tail('ab🦊', 1), '');
     expect(tail('ab🦊', 2), '🦊');

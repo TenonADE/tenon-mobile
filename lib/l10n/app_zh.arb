@@ -664,5 +664,19 @@
   "removeBody": "在它的任务里写了还没发出的内容会丢失。\n\n这里只删除手机上的记录。要撤销这台手机的权限，请在那台电脑的 Tenon 设置里撤销配对。",
   "remove": "移除",
   "about": "关于",
-  "appVersion": "版本"
+  "appVersion": "版本",
+  "olderLoading": "正在加载更早的内容…",
+  "olderFailed": "更早的内容没有加载出来",
+  "retry": "重试",
+  "olderDone": "已到开头",
+  "fromEarlier": "来自更早的内容，还在等你处理",
+  "approvalIncomplete": "内容不全，请到电脑上查看完整内容",
+  "pagingUpgrade": "{name} 上的 Tenon 版本太旧，手机打不开这个任务。请升级那台电脑上的 Tenon。",
+  "@pagingUpgrade": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

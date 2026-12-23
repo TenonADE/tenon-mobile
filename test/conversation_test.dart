@@ -194,6 +194,97 @@ void main() {
     expect(conversation.running, isFalse);
   });
 
+  group('往前翻页', () {
+    GetSnapshot asked() => link().request<GetSnapshot>().command as GetSnapshot;
+    List<String> ids() => [for (final row in conversation.timeline!.rows) row.id];
+
+    Future<void> openPaged() async {
+      await open();
+      await receive(const SnapshotRequired(sessionId: 's', seq: 5));
+      link().reply<GetSnapshot>(snapshot(5, [user('u9', '最近')], before: 'u9'));
+      await settle();
+      link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 5));
+      await settle();
+      conversation.loadOlder();
+      await settle();
+    }
+
+    test('带上位置和条数，同一时间只取一页，期间的新事件照常处理，到开头后不再取', () async {
+      await openPaged();
+      expect((asked().limit, asked().before), (DaemonClient.pageSize, 'u9'));
+      conversation.loadOlder();
+      await settle();
+      final count = sent<GetSnapshot>().length;
+      await receive(added(6, user('u10', '新来的')));
+      link().reply<GetSnapshot>(snapshot(5, [user('u1', '更早')]));
+      await settle();
+      expect(sent<GetSnapshot>(), hasLength(count));
+      expect(ids(), ['u1', 'u9', 'u10']);
+      expect(conversation.older, OlderPage.idle);
+      conversation.loadOlder(retry: true);
+      await settle();
+      expect(sent<GetSnapshot>(), hasLength(count));
+    });
+
+    test('失败后不自动再取，点重试才取', () async {
+      await openPaged();
+      await fail<GetSnapshot>('InternalError');
+      expect(conversation.older, OlderPage.failed);
+      final count = sent<GetSnapshot>().length;
+      conversation.loadOlder();
+      await settle();
+      expect(sent<GetSnapshot>(), hasLength(count));
+      conversation.loadOlder(retry: true);
+      await settle();
+      link().reply<GetSnapshot>(snapshot(5, [user('u1', '更早')]));
+      await settle();
+      expect(ids(), ['u1', 'u9']);
+    });
+
+    test('途中断线时重连后接着取，不丢已有的内容', () async {
+      await openPaged();
+      await reconnect();
+      expect(conversation.older, OlderPage.loading);
+      expect(asked().before, 'u9');
+      expect((link().request<Subscribe>().command as Subscribe).cursor, 5);
+      link().reply<GetSnapshot>(snapshot(5, [user('u1', '更早')]));
+      await settle();
+      expect(ids(), ['u1', 'u9']);
+    });
+
+    test('途中重取了首屏时，迟到的一页作废，不影响新的翻页', () async {
+      await openPaged();
+      final stale = link().request<GetSnapshot>().requestId;
+      await receive(const SnapshotRequired(sessionId: 's', seq: 900));
+      expect((asked().limit, asked().before), (DaemonClient.pageSize, null));
+      link().reply<GetSnapshot>(snapshot(900, [user('u90', '更新的')], before: 'u90'));
+      await settle();
+      conversation.loadOlder();
+      await settle();
+      link().receive(Response(requestId: stale, result: snapshot(5, [user('u1', '更早')])));
+      await settle();
+      expect(ids(), ['u90']);
+      expect(conversation.older, OlderPage.loading);
+      link().reply<GetSnapshot>(snapshot(900, [user('u80', '中间')], before: 'u80'));
+      await settle();
+      expect(ids(), ['u80', 'u90']);
+    });
+
+    test('途中离开又回来时，迟到的一页作废', () async {
+      await openPaged();
+      final stale = link().request<GetSnapshot>().requestId;
+      conversation.close();
+      conversation.open();
+      await settle();
+      link().reply<GetSnapshot>(snapshot(5, [user('u9', '最近')], before: 'u9'));
+      await settle();
+      link().receive(Response(requestId: stale, result: snapshot(5, [user('u1', '更早')])));
+      await settle();
+      expect(ids(), ['u9']);
+      expect(conversation.older, OlderPage.idle);
+    });
+  });
+
   group('提问卡', () {
     final item = batch('q');
     final answered = batch(

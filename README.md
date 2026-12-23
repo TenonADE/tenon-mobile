@@ -16,13 +16,13 @@ Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。�
 | `lib/state/computer.dart` | 一台电脑的连接状态、项目、会话列表和活动摘要 |
 | `lib/state/needs_you.dart` | 所有电脑上等用户处理的会话和件数 |
 | `lib/state/session_groups.dart` | 列表的分组、父子层级和排序 |
-| `lib/state/timeline.dart` | 一个会话的条目，由快照和事件得出，负责增量合并和去重 |
-| `lib/state/conversation.dart` | 一个会话的输入内容，以及发送、插话、停止和断线后的核对 |
+| `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
+| `lib/state/conversation.dart` | 一个会话的输入内容，以及往前翻页、发送、插话、停止和断线后的核对 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
 | `lib/ui/home_page.dart` | 底部三个页签和角标。三页在 `sessions_page.dart`、`needs_you_page.dart`、`settings_page.dart` |
 | `lib/ui/session_page.dart` | 会话页：标题栏、消息流、输入框 |
-| `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动 |
+| `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
 | `lib/ui/theme.dart` | 主题：把颜色和圆角接到 Flutter |
 | `lib/ui/tokens.gen.dart` | 由 `../design`（`tenon-design` 仓库）的设计 token 生成，提交进仓库，不要手改 |
@@ -34,21 +34,30 @@ Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。�
 都通过 `Computer.client`：
 
 ```dart
-final snapshot = await computer.client.request<Snapshot>(GetSnapshot(sessionId: id));
+final projects = await computer.client.request<ListProjectsResult>(const ListProjects());
 
 final cancel = computer.client.subscribe(
   id,
-  onSnapshot: (snapshot) { /* 用快照重建状态 */ },
+  onSnapshot: (snapshot) { /* 用最近一段重建状态 */ },
   onEvent: (event) { /* 按顺序应用事件 */ },
 );
 ```
 
 - `request` 在电脑返回错误时抛出 `RequestFailed`，断线时抛出 `Disconnected`。断线时写操作可能已经执行。请求超过 1 MiB 时不会发出，以 `FrameTooLarge` 抛出 `RequestFailed`。
-- `subscribe` 自己处理额度、断线续传和 `SnapshotRequired`。`onSnapshot` 可能多次调用，每次都要整体替换状态。历史放不进一份快照时只有 `onEvent`。同一会话可以有多个订阅。
+- `subscribe` 自己处理额度、断线续传和 `SnapshotRequired`。快照只含最近一段，`onSnapshot` 可能多次调用，每次都要整体替换状态，已翻的页也作废。同一会话可以有多个订阅。
 - 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
 - 用到新能力时，在 `DaemonClient.features` 里声明，用 `client.supports((features) => features.某项)` 检查双方是否都支持。旧版电脑会忽略读不懂的字段，没协商到就不能发。
 
 会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后输入内容仍保留，App 退出后不保留，重新配对同一台电脑也不丢。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
+
+会话内容分页读取（`snapshotPaging`），合并规则见 `../protocol/docs/events.md` 的“分页”：
+
+- 打开时取最近 50 条，往前翻由 `Conversation.loadOlder()` 每次再取 50 条，同一时间只取一页。断线后接着取，重取过首屏时迟到的页作废。
+- 旧版电脑不能分页，会话页只提示升级那台电脑，不取整份历史。
+- 等用户处理的事如果来自没加载的更早内容，会提到消息流末尾并注明来源，处理完才回到原位。
+- 查条目用 `Timeline.item()`，它也包括没加载的那一段里仍要用到的条目。
+- 审批或它的工具被电脑截短时（`Timeline.incomplete()`），只能拒绝或取消，收到完整内容后才能允许。
+- 两页交界处的连续步骤分成两行显示，否则接上一页会改变正在看的那一行。
 
 处理审批、提问和派活授权都走 `Conversation.respond(itemId, command)`，填写内容放在 `Conversation.replyTo(itemId)`：
 

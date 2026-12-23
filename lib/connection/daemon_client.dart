@@ -65,7 +65,13 @@ class DaemonClient {
     sessionCollaboration: true,
     questionBatches: true,
     sessionActivity: true,
+    snapshotPaging: true,
   );
+
+  /// 打开会话和往前翻时一次取的条数。
+  ///
+  /// 手机一屏约十行，连续的工具调用还会合成一行，50 条约够翻几屏；通常几十 KB，慢网络也能很快打开。
+  static const pageSize = 50;
 
   /// 每条流的额度，用掉一半时补发。
   static const _creditWindow = 64;
@@ -133,6 +139,9 @@ class DaemonClient {
         when !supports((features) => features.questionBatches)) {
       throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'questionBatches'));
     }
+    if (command case GetSnapshot(limit: _?) when !supports((features) => features.snapshotPaging)) {
+      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'snapshotPaging'));
+    }
     requestId ??= newRequestId();
     try {
       _link!.send(Request(requestId: requestId, command: command));
@@ -145,9 +154,9 @@ class DaemonClient {
     return result;
   }
 
-  /// 订阅会话。先用 [onSnapshot] 给出当前状态，再按顺序交付之后的事件，断线重连后接着上次的位置继续。
+  /// 订阅会话。先用 [onSnapshot] 给出最近一段，再按顺序交付之后的事件，断线重连后接着上次的位置继续。
   ///
-  /// 历史太长、放不进一份快照时，改为从头逐条交付事件。返回取消订阅的函数。
+  /// 落后太多时会再次调用 [onSnapshot]，之前的内容全部作废。电脑不支持分页时什么也收不到。返回取消订阅的函数。
   void Function() subscribe(
     String sessionId, {
     required void Function(Snapshot snapshot) onSnapshot,
@@ -275,19 +284,12 @@ class DaemonClient {
     bool active() => _subscriptions.contains(subscription);
     try {
       if (subscription.needsSnapshot) {
-        try {
-          final snapshot = await request<Snapshot>(GetSnapshot(sessionId: sessionId));
-          if (!active()) return;
-          subscription.onSnapshot(snapshot);
-          subscription.cursor = snapshot.cursor;
-        } on RequestFailed catch (failure) {
-          if (failure.error case CommandError(code: 'FrameTooLarge')) {
-            // 快照放不进一帧，沿原来的位置逐条接收。
-          } else {
-            rethrow;
-          }
-        }
-        subscription.needsSnapshot = false;
+        final snapshot = await request<Snapshot>(GetSnapshot(sessionId: sessionId, limit: pageSize));
+        if (!active()) return;
+        subscription.onSnapshot(snapshot);
+        subscription
+          ..cursor = snapshot.cursor
+          ..needsSnapshot = false;
       }
       final Subscribed(:streamId) = await request(Subscribe(sessionId: sessionId, cursor: subscription.cursor));
       if (!active()) return _unsubscribe(streamId);
@@ -299,7 +301,7 @@ class DaemonClient {
     } on Disconnected {
       // 重连后会重新订阅。
     } on RequestFailed {
-      // 会话刚被删除，列表更新后会取消订阅。
+      // 会话刚被删除，列表更新后会取消订阅；或电脑不支持分页，界面会提示升级。
     }
   }
 
