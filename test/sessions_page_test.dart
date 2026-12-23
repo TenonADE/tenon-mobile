@@ -35,6 +35,7 @@ void main() {
     late FakeHost host;
     late Computers computers;
     late void Function(Message) push;
+    final credited = <String>{};
     var sessions = [
       session('a', '整理下载文件夹'),
       session('b', '写周报', projectId: 'tmp'),
@@ -57,6 +58,7 @@ void main() {
       host.onMessage = (message, send) {
         push = send;
         if (message is Hello) return send(const Welcome(versions: protocolVersions, version: 4));
+        if (message is Credit) credited.add(message.streamId);
         if (message is! Request) return;
         final result = switch (message.command) {
           ListProjects() => ListProjectsResult(
@@ -90,6 +92,8 @@ void main() {
     expect(find.text('还没开始'), findsOneWidget);
     expect(find.text('内部步骤'), findsNothing);
 
+    // 电脑收到额度后才推送，之前推的会被客户端当成未知的流丢弃。
+    await tester.runAsync(() => until(() => credited.contains('a')));
     push(
       const StreamData(
         streamId: 'a',
