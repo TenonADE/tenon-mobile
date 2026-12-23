@@ -58,7 +58,7 @@ void main() {
   testWidgets('往上翻时位置不动，点按钮回到底部继续跟随', (tester) async {
     final timeline = streaming();
     await show(tester, timeline);
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+    await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 400));
     await tester.pump(const Duration(seconds: 1));
     final anchor = find.text('第 50 条');
     final before = tester.getTopLeft(anchor);
@@ -137,7 +137,7 @@ void main() {
     expect(find.byTooltip('回到底部'), findsNothing);
   });
 
-  testWidgets('协议里的全部条目类型都能显示，审批和提问写明在电脑上处理', (tester) async {
+  testWidgets('协议里的全部条目类型都能显示', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 3000 * 3);
     addTearDown(tester.view.reset);
     const base = {'turnId': 't', 'status': 'completed'};
@@ -218,19 +218,23 @@ void main() {
       {
         ...base,
         'type': 'approval',
-        'status': 'pending',
+        'status': 'expired',
         'parentItemId': 'c',
         'prompt': '要运行命令吗？',
         'options': ['allowOnce', 'deny'],
       },
       {
         ...question,
-        'status': 'pending',
+        'status': 'answered',
         'options': [
           {'id': '1', 'label': '甲'},
         ],
         'allowFreeText': false,
         'secret': false,
+        'answer': {
+          'selected': ['1'],
+          'text': '',
+        },
       },
       {
         ...question,
@@ -252,11 +256,10 @@ void main() {
     for (final text in [
       '用户的话', '回复正文', '出了问题', '一条说明', '上下文已压缩', '第一步', '子助手 · 已完成 · 查资料', //
       '换了助手，对话从这里继续', '较早的对话已整理', '插件 git · 准备工作区 · 已完成', '提议的话题：缓存',
-      '话题结论：用内存', '交办 · 进行中 · 跑测试', '要运行命令吗？', '· 甲', '回答不显示在记录里',
+      '话题结论：用内存', '交办 · 进行中 · 跑测试', '已失效 · 要运行命令吗？', '甲', '回答不显示在记录里',
     ]) {
       expect(find.text(text, findRichText: true), findsWidgets, reason: text);
     }
-    expect(find.text('请在电脑上处理'), findsNWidgets(2));
     expect(find.textContaining('不该出现'), findsNothing);
     await tester.tap(find.text('编辑了 1 个文件'));
     await tester.pump();

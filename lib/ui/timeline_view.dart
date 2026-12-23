@@ -94,10 +94,13 @@ class TimelineViewState extends State<TimelineView> {
     // 排版途中不能重建，排版结束后还会收到 ScrollMetricsNotification。
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) return false;
     switch (notification) {
-      case ScrollUpdateNotification(depth: 0, :final metrics) when _splitId == null && !_short && metrics.pixels < 0:
+      // 自动滚动（例如露出输入框）的目标按原来的分界线计算，滚完才能移动分界线。
+      case ScrollUpdateNotification(depth: 0, :final metrics, dragDetails: _?) when _leavesBottom(metrics):
         _splitAbove(_upperList!.lastChild!);
       case ScrollEndNotification(depth: 0, :final metrics) when !metrics.outOfRange && metrics.extentAfter < 24:
         _reachedBottom();
+      case ScrollEndNotification(depth: 0, :final metrics) when _leavesBottom(metrics):
+        _splitAbove(_upperList!.lastChild!);
       case ScrollMetricsNotification(depth: 0, :final metrics) when !_scroll.position.isScrollingNotifier.value:
         _onResize(metrics);
       default:
@@ -105,6 +108,8 @@ class TimelineViewState extends State<TimelineView> {
     }
     return false;
   }
+
+  bool _leavesBottom(ScrollMetrics metrics) => _splitId == null && !_short && metrics.pixels < 0 && _upperList != null;
 
   void _onResize(ScrollMetrics metrics) {
     if (!_placed) setState(() => _placed = true);
@@ -123,7 +128,7 @@ class TimelineViewState extends State<TimelineView> {
   }
 
   void _reachedBottom() {
-    if (_splitId == null) return;
+    if (_splitId == null && _scroll.position.pixels >= 0) return;
     _moveSplit(null);
     _scroll.position.correctPixels(0);
   }
@@ -161,7 +166,7 @@ class TimelineViewState extends State<TimelineView> {
           onNotification: _onScroll,
           child: Opacity(
             opacity: _placed ? 1 : 0,
-            child: CustomScrollView(
+            child: _ScrollView(
               controller: _scroll,
               anchor: _short ? 0 : 1,
               center: _lower,
@@ -210,6 +215,42 @@ class TimelineViewState extends State<TimelineView> {
   Widget _row(TimelineRow row) => Padding(
     key: ValueKey(row.id),
     padding: const EdgeInsets.only(top: 12),
-    child: row.entries.isEmpty ? TurnStatus(widget.timeline) : ItemRow(row, widget.timeline),
+    // 分界线移动时整行跟着换列表，正在填写的输入框不会失去焦点。
+    child: row.entries.isEmpty
+        ? TurnStatus(widget.timeline)
+        : ItemRow(row, widget.timeline, key: GlobalObjectKey(row.entries.first)),
   );
+}
+
+/// Flutter 计算“滚到哪里能露出某个控件”时漏了 [anchor]，点输入框会跳出一整屏，这里补上。
+class _ScrollView extends CustomScrollView {
+  const _ScrollView({super.controller, super.anchor, super.center, super.slivers});
+
+  @override
+  Widget buildViewport(
+    BuildContext context,
+    ViewportOffset offset,
+    AxisDirection axisDirection,
+    List<Widget> slivers,
+  ) => _Viewport(axisDirection: axisDirection, offset: offset, anchor: anchor, center: center, slivers: slivers);
+}
+
+class _Viewport extends Viewport {
+  _Viewport({super.axisDirection, required super.offset, super.anchor, super.center, super.slivers});
+
+  @override
+  RenderViewport createRenderObject(BuildContext context) => _RenderViewport(
+    axisDirection: axisDirection,
+    crossAxisDirection: Viewport.getDefaultCrossAxisDirection(context, axisDirection),
+    anchor: anchor,
+    offset: offset,
+  );
+}
+
+class _RenderViewport extends RenderViewport {
+  _RenderViewport({super.axisDirection, required super.crossAxisDirection, required super.offset, super.anchor});
+
+  @override
+  double scrollOffsetOf(RenderSliver child, double scrollOffsetWithinChild) =>
+      super.scrollOffsetOf(child, scrollOffsetWithinChild) + anchor * size.height;
 }
