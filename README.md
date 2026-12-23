@@ -2,7 +2,7 @@
 
 Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
 
-现在能配对电脑、断线自动重连、查看各台电脑上的任务列表，进入会话看消息、发消息、插话和停止，处理审批、提问和派活授权。
+现在能配对电脑、断线自动重连、查看各台电脑上的任务列表，进入会话看消息、发消息、插话和停止，处理审批、提问和派活授权。助手自带的子助手可以点开查看，只能处理它的审批和提问，不能发消息。
 
 ## 目录
 
@@ -39,12 +39,12 @@ final cancel = computer.client.subscribe(
 );
 ```
 
-- `request` 在电脑返回错误时抛出 `RequestFailed`，断线时抛出 `Disconnected`。断线时写操作可能已经执行。
+- `request` 在电脑返回错误时抛出 `RequestFailed`，断线时抛出 `Disconnected`。断线时写操作可能已经执行。请求超过 1 MiB 时不会发出，以 `FrameTooLarge` 抛出 `RequestFailed`。
 - `subscribe` 自己处理额度、断线续传和 `SnapshotRequired`。`onSnapshot` 可能多次调用，每次都要整体替换状态。历史放不进一份快照时只有 `onEvent`。同一会话可以有多个订阅。
 - 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
 - 用到新能力时，在 `DaemonClient.features` 里声明。
 
-会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后输入内容仍保留，App 退出后不保留。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
+会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后输入内容仍保留，App 退出后不保留，重新配对同一台电脑也不丢。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
 
 处理审批、提问和派活授权都走 `Conversation.respond(itemId, command)`，填写内容放在 `Conversation.replyTo(itemId)`：
 
@@ -72,5 +72,6 @@ flutter run -d web-server --web-port 8080   # 打开 http://localhost:8080
 - 密钥和已配对电脑存在浏览器的 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。
 - 只能用 `localhost` 打开，其他 `http` 地址下浏览器不提供加密接口。
 - 浏览器不能发 WebSocket ping，网络悄悄断开时发现得比手机上慢。
+- 浏览器不能放弃还没连上的连接，拨号超时后要等浏览器自己结束。手机上会立即关闭。
 
 手机上的密钥存在 iOS Keychain 和 Android Keystore。Android 关闭了系统备份，换手机后需要重新配对。
