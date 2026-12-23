@@ -109,6 +109,8 @@ void main() {
     expect(find.text('写周报'), findsNothing);
 
     await tester.runAsync(() async {
+      // 新会话订阅完再断开，否则模拟的电脑会向已关闭的连接回复。
+      await until(() => credited.contains('d'));
       await host.close();
       await host.sockets.last.close();
     });
