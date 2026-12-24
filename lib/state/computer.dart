@@ -32,9 +32,9 @@ class Computer extends ChangeNotifier {
           net.Transport.direct => host.addresses.isEmpty ? null : dial(host.addresses, null),
           net.Transport.webrtc => switch (host.relay) {
             null => null,
-            HostRelay(:final url) => dialWebRtc(
+            final relay => dialWebRtc(
               () => identity.reconnect(host.deviceId, host.publicKey),
-              relayUrl: url,
+              relay: relay,
               exchange: client.openDirectChannel,
               cancelled: cancelled,
             ),

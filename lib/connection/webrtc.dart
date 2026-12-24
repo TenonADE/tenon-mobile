@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:tenon_protocol/connection.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'connection.dart';
 import 'dial.dart';
@@ -23,22 +24,23 @@ const _highWater = 256 * 1024;
 
 /// 协商一条 WebRTC 直连，打开后重新做加密握手。规则见 `../protocol/docs/connection.md` 的“WebRTC 直连”。
 ///
-/// [exchange] 把 offer 发给电脑并返回 answer。STUN 用 [relayUrl] 的主机名和约定的 3478 端口。
+/// [exchange] 把 offer 发给电脑并返回 answer。STUN 用 [relay] 的主机名和它的公网地址，端口固定为 3478。
 /// 不支持时抛出 [WebRtcUnsupported]，其余失败抛出 [DialFailure] 或 [ConnectionRejected]。
 /// 失败或 [cancelled] 完成时释放全部资源。offer、answer 和库的报错都可能带有地址，不转发也不记日志。
 Future<Link> dialWebRtc(
   ClientHandshake Function() startHandshake, {
-  required String relayUrl,
+  required HostRelay relay,
   required Future<String> Function(String offer) exchange,
   required Future<void> cancelled,
   Future<RTCPeerConnection> Function(Map<String, dynamic> configuration) create = createPeerConnection,
 }) async {
-  final host = Uri.parse(relayUrl).host;
+  final host = Uri.parse(relay.url).host;
   final RTCPeerConnection connection;
   try {
     connection = await create({
       'iceServers': [
-        {'urls': 'stun:${host.contains(':') ? '[$host]' : host}:3478'},
+        for (final address in {host.contains(':') ? '[$host]' : host, ?relay.stunAddress})
+          {'urls': 'stun:$address:3478'},
       ],
     });
   } catch (_) {

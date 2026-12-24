@@ -78,7 +78,8 @@ final cancel = computer.client.subscribe(
 
 - 先给直连 2 秒，没连上再协商。失败后隔 30 秒、1 分钟、2 分钟、5 分钟重试。回到前台立即试一次，电脑换了地址时重新协商。直连照常重试，成功时换到直连，放弃在建的协商。
 - 电脑回答不支持（`PeerUnsupported`）、加载不了（`DirectChannelUnavailable`），或手机自己加载不了时不再试，直到重新连上。
-- STUN 固定用 relay 的主机名加 UDP 3478，最多收集 3 秒，30 秒没打开就放弃。STUN 不通时仍会用本机地址试，打不通就继续用 relay。
+- STUN 同时用 relay 的主机名和它的公网地址（`stunAddress`，随 relay 一起推送和保存），端口固定为 UDP 3478。没有公网地址时只用主机名，两者相同时只传一个。只有公网地址变化时不重拨，下次协商用新的。
+- 最多收集 3 秒，30 秒没打开就放弃。STUN 不通时仍会用本机地址试，打不通就继续用 relay。
 - WebRTC 断开后，直连和 relay 立即同时拨。用上不满 1 分钟就断的，下次协商按上面的间隔继续拉长，避免来回切换。
 - 发送缓冲满 256 KiB 时暂停。收到不合规的分片就关闭。
 - 切换、断开、移除电脑、取代和超时都由 `webrtc.dart` 的 `close()` 释放 PeerConnection 和 DataChannel。

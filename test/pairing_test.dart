@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
@@ -303,6 +303,42 @@ void main() {
       await until(() => computer.client.transport == Transport.direct);
       expect(computer.status, ConnectionStatus.open);
       await until(() => relay.sockets.last.readyState != WebSocket.open);
+    });
+
+    test('relay 的公网地址随 relay 保存和替换，只有它变化时不重拨，下次协商 WebRTC 用新的', () async {
+      const channel = MethodChannel('FlutterWebRTC.Method');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      Object? iceServers;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'createPeerConnection') return null;
+        iceServers = ((call.arguments as Map)['configuration'] as Map)['iceServers'];
+        throw PlatformException(code: '测试到此为止');
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      HostRoutes routes(String? stunAddress) => HostRoutes(
+        addresses: const [],
+        relay: HostRelay(url: relay.route.url, routeId: relay.route.routeId, stunAddress: stunAddress),
+      );
+      relay.upstream = host.address;
+      answerHello(features: const PeerFeatures(hostRoutes: true, directChannel: true), routes: routes('203.0.113.1'));
+      final computer = await connected(host.link(addresses: []) + relay.query);
+      await until(() => computer.host.relay!.stunAddress == '203.0.113.1');
+      expect((await Vault().hosts()).single.relay!.stunAddress, '203.0.113.1');
+
+      final clients = relay.clients;
+      host.push(routes('203.0.113.2'));
+      await until(() => computer.host.relay!.stunAddress == '203.0.113.2');
+      expect(iceServers, isNull);
+      computer.client.retryNow();
+      await until(() => iceServers != null);
+      expect(iceServers, [
+        {'urls': 'stun:127.0.0.1:3478'},
+        {'urls': 'stun:203.0.113.2:3478'},
+      ]);
+      host.push(routes(null));
+      await until(() => computer.host.relay!.stunAddress == null);
+      expect((await Vault().hosts()).single.relay!.stunAddress, isNull);
+      expect((relay.clients, computer.client.transport), (clients, Transport.relay));
     });
 
     test('旧的保存内容没有 relay 也能读', () {

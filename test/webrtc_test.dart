@@ -20,12 +20,12 @@ void main() {
   Future<Link> dialPeer(
     FakePeer peer, {
     Uint8List? publicKey,
-    String relayUrl = 'wss://relay.example.com:8443',
+    HostRelay relay = const HostRelay(url: 'wss://relay.example.com:8443', routeId: 'rt'),
     Future<String> Function(String offer)? exchange,
     Future<void>? cancelled,
   }) => dialWebRtc(
     () => identity.reconnect('host', publicKey ?? publicKeyOf(generateSecretKey())),
-    relayUrl: relayUrl,
+    relay: relay,
     exchange: exchange ?? (_) async => 'answer',
     cancelled: cancelled ?? Completer<void>().future,
     create: peer.create,
@@ -47,17 +47,19 @@ void main() {
       return () => error;
     }
 
-    test('只要 DataChannel，STUN 用 relay 的主机名加 3478，发出收集好的 offer', () {
+    test('只要 DataChannel，STUN 用 relay 的主机名和公网地址，相同时只传一个，发出收集好的 offer', () {
       fakeAsync((clock) {
-        for (final (url, stun) in [
-          ('wss://relay.example.com:8443', 'stun:relay.example.com:3478'),
-          ('ws://[::1]:8787', 'stun:[::1]:3478'),
+        for (final (url, stunAddress, stun) in [
+          ('wss://relay.example.com:8443', null, ['stun:relay.example.com:3478']),
+          ('wss://relay.example.com:8443', '203.0.113.1', ['stun:relay.example.com:3478', 'stun:203.0.113.1:3478']),
+          ('wss://203.0.113.1', '203.0.113.1', ['stun:203.0.113.1:3478']),
+          ('ws://[::1]:8787', null, ['stun:[::1]:3478']),
         ]) {
           final peer = FakePeer();
           final offers = <String>[];
           dialPeer(
             peer,
-            relayUrl: url,
+            relay: HostRelay(url: url, routeId: 'rt', stunAddress: stunAddress),
             exchange: (offer) async {
               offers.add(offer);
               return 'answer';
@@ -66,7 +68,7 @@ void main() {
           clock.flushMicrotasks();
           expect(peer.configuration, {
             'iceServers': [
-              {'urls': stun},
+              for (final url in stun) {'urls': url},
             ],
           });
           expect(peer.offerConstraints, isEmpty);
@@ -128,7 +130,7 @@ void main() {
         final created = Completer<RTCPeerConnection>();
         dialWebRtc(
           () => fail('不该握手'),
-          relayUrl: 'wss://r',
+          relay: const HostRelay(url: 'wss://r', routeId: 'rt'),
           exchange: (_) async => fail('不该发出 offer'),
           cancelled: Future.value(),
           create: (_) => created.future,
@@ -161,7 +163,7 @@ void main() {
         Object? error;
         dialWebRtc(
           () => fail('不该握手'),
-          relayUrl: 'wss://r',
+          relay: const HostRelay(url: 'wss://r', routeId: 'rt'),
           exchange: (_) async => '',
           cancelled: Completer<void>().future,
           // 原生库的报错不是 Exception。
