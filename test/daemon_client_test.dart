@@ -369,6 +369,33 @@ void main() {
       expect((link.request<Subscribe>().command as Subscribe).cursor, 9000);
     });
 
+    test('重连后续传位置失效时重取首屏再订阅，仍失败就停下，不来回重试', () async {
+      final link = await subscribe();
+      link.drop();
+      await settle();
+      final next = links.last..receive(welcome);
+      await settle();
+      Future<void> refuse() async {
+        next.receive(
+          Error(
+            requestId: next.request<Subscribe>().requestId,
+            error: const CommandError(code: 'InvalidCursor', message: ''),
+          ),
+        );
+        await settle();
+      }
+
+      await refuse();
+      expect((next.request<GetSnapshot>().command as GetSnapshot).limit, DaemonClient.pageSize);
+      next.reply<GetSnapshot>(const Snapshot(sessionId: 's', cursor: 3, entities: [], items: []));
+      await settle();
+      expect(snapshots, [7, 3]);
+      expect((next.request<Subscribe>().command as Subscribe).cursor, 3);
+      final count = next.sent.length;
+      await refuse();
+      expect(next.sent, hasLength(count));
+    });
+
     test('电脑不支持分页时不取整份快照，也不订阅', () async {
       client.start();
       await settle();

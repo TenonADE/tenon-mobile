@@ -49,7 +49,7 @@ final cancel = computer.client.subscribe(
 ```
 
 - `request` 在电脑返回错误时抛出 `RequestFailed`，断线时抛出 `Disconnected`。断线时写操作可能已经执行。请求超过 1 MiB 时不会发出，以 `FrameTooLarge` 抛出 `RequestFailed`。
-- `subscribe` 自己处理额度、断线续传和 `SnapshotRequired`。快照只含最近一段，`onSnapshot` 可能多次调用，每次都要整体替换状态，已翻的页也作废。同一会话可以有多个订阅。
+- `subscribe` 自己处理额度、断线续传、`SnapshotRequired` 和续传位置失效（`InvalidCursor`，例如电脑恢复了旧数据）。快照只含最近一段，`onSnapshot` 可能多次调用，每次都要整体替换状态，已翻的页也作废。同一会话可以有多个订阅。
 - 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
 - 用到新能力时，在 `DaemonClient.features` 里声明，用 `client.supports((features) => features.某项)` 检查双方是否都支持。旧版电脑会忽略读不懂的字段，没协商到就不能发。
 

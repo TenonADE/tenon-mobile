@@ -327,6 +327,7 @@ class DaemonClient {
     // 从这里起只认新的流，旧连接上的不再交付。
     subscription.streamId = null;
     bool active() => connection == _current && _subscriptions.contains(subscription);
+    final resuming = !subscription.needsSnapshot;
     try {
       if (subscription.needsSnapshot) {
         final snapshot = await connection.request<Snapshot>(
@@ -352,7 +353,12 @@ class DaemonClient {
       connection.send(Credit(streamId: streamId, credit: _creditWindow));
     } on Disconnected {
       // 重连后会重新订阅。
-    } on RequestFailed {
+    } on RequestFailed catch (error) {
+      // 电脑恢复了旧数据，上次的位置比它现有的还新：重取首屏。刚取的首屏不会这样，所以只重取一次。
+      if (resuming && error.isCode('InvalidCursor') && active()) {
+        subscription.needsSnapshot = true;
+        return _open(subscription);
+      }
       // 会话刚被删除，列表更新后会取消订阅；或电脑不支持分页，界面会提示升级。
     }
   }
