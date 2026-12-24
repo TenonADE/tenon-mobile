@@ -153,6 +153,67 @@ void main() {
     expect(places(RecentRange.today)[TaskPlace.needsYou], ['waiting']);
   });
 
+  test('子任务要用户处理时单独进需要你，父任务留在自己的分区，提醒中的提前回来', () async {
+    desk
+      ..sessions = [
+        for (final id in ['root', 'boss', 'done', 'idle']) session(id, updatedAt: _at(days: -3)),
+        session('helper', parent: 'root', updatedAt: _at(days: -3)),
+        session('kid', updatedAt: _at(days: -3), more: _from('boss')),
+        session('broken', updatedAt: _at(days: -3), more: _from('done')),
+        session('top', more: _pin('global')),
+        session('below', parent: 'top'),
+        session('asleep', more: {'snoozedUntil': _at(hours: 5)}),
+        session('asked', parent: 'asleep'),
+        session('asleep2', more: {'snoozedUntil': _at(hours: 5)}),
+        session('failed', more: _from('asleep2')),
+        session('quiet', more: {'snoozedUntil': _at(hours: 5)}),
+      ]
+      ..activities = [
+        for (final id in ['helper', 'kid', 'below', 'asked']) activity(id, waiting: 1),
+      ];
+    await connect();
+    desk
+      ..push(activity('broken', status: ExecutionStatus.failed, updatedAt: _at(days: -2)))
+      ..push(activity('failed', status: ExecutionStatus.failed, updatedAt: _at()));
+    await until(() => computers.all.single.activityOf('failed')?.status == ExecutionStatus.failed);
+    final all = tasks();
+    final places = all.byActivity(RecentRange.today);
+    expect(places[TaskPlace.needsYou], isNull);
+    // 子任务在等也算还在进行，出错的不算。
+    expect(ids(places[TaskPlace.running]), unorderedEquals(['root', 'boss', 'asleep']));
+    expect(ids(places[TaskPlace.recent]), ['asleep2']);
+    expect(ids(places[TaskPlace.earlier]), unorderedEquals(['done', 'idle']));
+    expect(ids(all.pinned), ['top']);
+    expect(all.pinned.single.needsUser, isFalse);
+    expect(ids(all.snoozed), ['quiet']);
+    expect(
+      needsYou(all).map((entry) => entry.session.id),
+      unorderedEquals(['helper', 'kid', 'below', 'asked', 'broken', 'failed']),
+    );
+  });
+
+  test('看过的出错对话还有子任务在跑时归运行中，不管隔了几层', () async {
+    desk
+      ..sessions = [
+        for (final id in ['a', 'b', 'c']) session(id, updatedAt: _at(days: -3)),
+        session('a1', parent: 'a', updatedAt: _at(days: -3)),
+        session('b1', updatedAt: _at(days: -3), more: _from('b')),
+        session('b2', updatedAt: _at(days: -3), more: _from('b1')),
+        session('c1', updatedAt: _at(days: -3), more: _from('c')),
+      ]
+      ..activities = [
+        for (final id in ['a', 'b', 'b1', 'c']) activity(id, status: ExecutionStatus.failed),
+        for (final id in ['a1', 'b2']) activity(id, status: ExecutionStatus.running),
+        activity('c1', status: ExecutionStatus.completed),
+      ];
+    await connect();
+    final places = tasks().byActivity(RecentRange.today);
+    expect(ids(places[TaskPlace.running]), unorderedEquals(['a', 'b']));
+    expect(ids(places[TaskPlace.earlier]), ['c']);
+    // 行尾仍标出错。
+    expect(places[TaskPlace.running]!.map((task) => task.status), everyElement(TaskStatus.failed));
+  });
+
   test('看过的结果写到磁盘，重启后不会又成未读', () async {
     desk.sessions = [session('a')];
     await connect();

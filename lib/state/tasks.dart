@@ -73,27 +73,40 @@ class Task {
   };
 
   /// 还没到提醒时间。它或子对话要用户处理时提前回来。
-  bool get snoozed => _remindAt != null && !due && !needsUser && !waitingBelow;
+  bool get snoozed => _remindAt != null && !due && !needsUser && needBelow == null;
 
   ExecutionStatus? get _result => computer.activityOf(session.id)?.status;
 
-  bool get _waiting => computer.waitingIn(session.id);
+  bool get _waiting => (computer.activityOf(session.id)?.waitingCount ?? 0) > 0;
 
   /// 出错还没看过。总管派出的由总管处理，子助手的由上级处理。
   bool get failureUnseen => _result == ExecutionStatus.failed && !byAgent && !isSubagent && computer.unseen(session.id);
 
+  /// 自己要用户处理，子对话的不算，它们单独进“需要你”。
   bool get needsUser => _waiting || failureUnseen;
 
-  /// 子对话里有等用户处理的。收起时要在这一行标出来。
-  bool get waitingBelow => children.any((task) => task._waiting || task.waitingBelow);
+  /// 子对话里要用户处理的，取最要紧的状态，没有时为 null。收起时要在这一行标出来。
+  late final TaskStatus? needBelow = () {
+    final needs = [
+      for (final task in children) ...[
+        if (task._waiting) TaskStatus.waiting else if (task.failureUnseen) TaskStatus.failed,
+        ?task.needBelow,
+      ],
+    ];
+    return needs.contains(TaskStatus.waiting) ? TaskStatus.waiting : needs.firstOrNull;
+  }();
+
+  /// 自己或子对话还在进行，等用户处理的也算。
+  late final bool busy =
+      const {TaskStatus.waiting, TaskStatus.running, TaskStatus.background}.contains(status) ||
+      children.any((task) => task.busy);
 
   late final TaskStatus status = () {
     if (_waiting) return TaskStatus.waiting;
     if (_result == ExecutionStatus.running) return TaskStatus.running;
     if (_result == ExecutionStatus.failed) return TaskStatus.failed;
     if (due) return TaskStatus.unread;
-    const busy = {TaskStatus.waiting, TaskStatus.running, TaskStatus.background};
-    if ([...dispatched, ...children.where((task) => task.isSubagent)].any((task) => busy.contains(task.status))) {
+    if ([...dispatched, ...children.where((task) => task.isSubagent)].any((task) => task.busy)) {
       return TaskStatus.background;
     }
     if (_result == ExecutionStatus.completed && !isSubagent && computer.unseen(session.id)) return TaskStatus.unread;
@@ -274,7 +287,8 @@ class Tasks {
 
   /// 活动视图的分区。总管派出的不单独列出，提醒到期的除外。
   ///
-  /// 对话分组的成员整组放在最靠前的分区，要用户处理的仍按单个归类。
+  /// 对话分组的成员整组放在最靠前的分区，要用户处理的仍按单个归类。只看对话自己要不要处理，
+  /// 子对话要处理时父对话留在原来的分区。
   Map<TaskPlace, List<Task>> byActivity(RecentRange range) {
     final since = range.since(now).millisecondsSinceEpoch;
     final shown = others.where((task) => !task.byAgent || task.due);
@@ -296,12 +310,11 @@ class Tasks {
 
   static TaskPlace _placeOf(Task task, int since) {
     if (task.needsUser) return TaskPlace.needsYou;
-    if (task.due || task.status == TaskStatus.unread) return TaskPlace.review;
-    if (isRunning(task)) return TaskPlace.running;
+    if (task.due) return TaskPlace.review;
+    if (task.busy) return TaskPlace.running;
+    if (task.status == TaskStatus.unread) return TaskPlace.review;
     return task.latest >= since ? TaskPlace.recent : TaskPlace.earlier;
   }
-
-  static bool isRunning(Task task) => task.status == TaskStatus.running || task.status == TaskStatus.background;
 
   /// 分组排在没分组的前面，各自保持原来的顺序。
   static List<TaskBlock> blocks(List<Task> tasks) {

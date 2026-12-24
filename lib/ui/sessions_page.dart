@@ -171,8 +171,15 @@ class _SessionsPageState extends State<SessionsPage> {
         }),
       ),
       ..._section(
-        strings.runningCount(running.where(Tasks.isRunning).length),
-        _blocks(strings, running, x, (task, x, group) => _brief(strings, task, x, group), more: 'running'),
+        strings.runningCount(running.where((task) => task.busy).length),
+        _blocks(
+          strings,
+          running,
+          x,
+          (task, x, group) => _brief(strings, task, x, group),
+          more: 'running',
+          keepBusy: false,
+        ),
       ),
       ..._section(
         strings.recentRangeOption(_view.range.name),
@@ -380,7 +387,8 @@ class _SessionsPageState extends State<SessionsPage> {
 
   /// 对话分组在前，没分组的在后。[row] 画一个对话，分组在这里只有它一个成员时给出分组名。
   ///
-  /// [foldKey] 区分同一个分组在各处的收起状态。[more] 不为 null 时，超出的收在“再显示”里。
+  /// [foldKey] 区分同一个分组在各处的收起状态。[more] 不为 null 时，超出的收在“再显示”里，
+  /// [keepBusy] 为 true 时在进行和等处理的不收。
   List<Widget> _blocks(
     Strings strings,
     List<Task>? tasks,
@@ -388,11 +396,12 @@ class _SessionsPageState extends State<SessionsPage> {
     List<Widget> Function(Task task, double x, String? group) row, {
     String foldKey = 'activity',
     String? more,
+    bool keepBusy = true,
   }) {
     if (tasks == null) return const [];
     final blocks = Tasks.blocks(tasks);
     final expanded = _expanded.contains('more:$more');
-    final kept = more == null || expanded ? blocks : _limit(blocks, _visible);
+    final kept = more == null || expanded ? blocks : _limit(blocks, keepBusy: keepBusy);
     return [
       for (final (:groupId, :tasks) in kept)
         if (groupId == null)
@@ -414,12 +423,14 @@ class _SessionsPageState extends State<SessionsPage> {
     ];
   }
 
-  /// 没分组的只留前几条，在进行和等处理的始终显示。能收起的不足 2 条时全部显示。
-  static List<TaskBlock> _limit(List<TaskBlock> blocks, int count) {
+  /// 没分组的只留前几条。能收起的不足 2 条时全部显示。
+  static List<TaskBlock> _limit(List<TaskBlock> blocks, {required bool keepBusy}) {
     var singles = 0;
     final kept = [
       for (final block in blocks)
-        if (block.groupId != null || singles++ < count || Tasks.mostUrgent(block.tasks).index < TaskStatus.unread.index)
+        if (block.groupId != null ||
+            singles++ < _visible ||
+            (keepBusy && Tasks.mostUrgent(block.tasks).index < TaskStatus.unread.index))
           block,
     ];
     return blocks.length - kept.length < 2 ? blocks : kept;
@@ -501,7 +512,10 @@ class _SessionsPageState extends State<SessionsPage> {
     final colors = context.colors;
     final Task(:computer, :session, :children) = task;
     final open = _expanded.contains(session.id);
-    final status = !open && task.waitingBelow ? TaskStatus.waiting : task.status;
+    final status = switch (task.needBelow) {
+      final below? when !open && below.index < task.status.index => below,
+      _ => task.status,
+    };
     final unread = status == TaskStatus.unread;
     final title = titleOf(strings, task);
     final row = ListRow(

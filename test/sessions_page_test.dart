@@ -404,6 +404,48 @@ void main() {
     expect(computers.view.activity, isTrue);
   });
 
+  testWidgets('活动视图的“运行中”超过 5 条时收起其余，能收起的不足 2 条时全部显示；按文件夹时在跑的始终显示', (tester) async {
+    final desk = await start(tester);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    void run(int count) => desk
+      ..sessions = [for (var i = 1; i <= count; i++) session('s$i', title: '任务 $i', updatedAt: now - i * 1000)]
+      ..activities = [for (var i = 1; i <= count; i++) activity('s$i', status: ExecutionStatus.running)];
+    run(7);
+    await launch(tester, [desk]);
+    expect(find.textContaining('任务 '), findsNWidgets(7));
+    await tester.tapOn(find.byTooltip('活动视图'));
+    expect(find.text('运行中 7'), findsOneWidget);
+    expect(find.textContaining('任务 '), findsNWidgets(5));
+    expect(find.text('任务 6'), findsNothing);
+    await tester.tapOn(find.text('再显示 2 个'));
+    expect(find.textContaining('任务 '), findsNWidgets(7));
+    await tester.tapOn(find.text('收起'));
+    expect(find.textContaining('任务 '), findsNWidgets(5));
+
+    run(6);
+    desk.changeSessions(desk.sessions);
+    await tester.show(find.text('运行中 6'));
+    expect(find.textContaining('任务 '), findsNWidgets(6));
+    expect(find.textContaining('再显示'), findsNothing);
+  });
+
+  testWidgets('活动视图里，子任务要处理的父任务仍在列表里，收起时标出来', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..sessions = [session('a', title: '写周报'), session('b', title: '查数据', parent: 'a')]
+      ..activities = [activity('a', status: ExecutionStatus.running), activity('b', waiting: 1)];
+    await launch(tester, [desk]);
+    await tester.tapOn(find.byTooltip('活动视图'));
+    expect(find.text('1 件需要你'), findsOneWidget);
+    expect(find.text('运行中 1'), findsOneWidget);
+    expect(find.text('写周报'), findsOneWidget);
+    expect(mark('等你处理'), findsOneWidget);
+    expect(mark('进行中'), findsNothing);
+    await tester.tapOn(find.bySemanticsLabel('“写周报”的子任务'));
+    expect(mark('等你处理'), findsOneWidget);
+    expect(mark('进行中'), findsOneWidget);
+  });
+
   testWidgets('到了提醒时间自己回到原处，打开看过并返回后清除', (tester) async {
     final desk = await start(tester);
     desk
