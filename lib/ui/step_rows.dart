@@ -25,15 +25,18 @@ class StepsRow extends StatelessWidget {
     final colors = context.colors;
     final current = steps.where(_isRunning).lastOrNull;
     final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed && !timeline.denied(step)).length;
+    final foldId = 'steps:$id';
+    // 运行中显示的是当前一步，全文在下面那一步里。
+    final full = current == null && _isOpen(context, foldId);
     return _Fold(
-      id: 'steps:$id',
+      id: foldId,
       header: [
         if (current != null) const Spinner() else Icon(Icons.layers_outlined, size: 15, color: colors.textTertiary),
         Expanded(
           child: Text(
             current == null ? _summary(strings) : '${strings.stepKind(_kindOf(current).value)} ${stepDetail(current)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: full ? null : 1,
+            overflow: full ? null : TextOverflow.ellipsis,
             style: TextStyle(fontSize: 13, color: colors.textPrimary),
           ),
         ),
@@ -114,6 +117,8 @@ class _Step extends StatelessWidget {
     final failed = status == ItemStatus.failed && !denied;
     final diffs = step is ToolItem ? step.content.whereType<DiffContent>().toList() : const <DiffContent>[];
     final sections = _sections(strings, colors, step);
+    // 命令和思考展开后正文里就有全文，标题不重复。不能展开的直接显示全文。
+    final full = sections.isEmpty || (step is ToolItem && step.command == null && _isOpen(context, step.id));
     return _Fold(
       id: step.id,
       header: [
@@ -128,8 +133,8 @@ class _Step extends StatelessWidget {
         Expanded(
           child: Text(
             stepDetail(step),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: full ? null : 1,
+            overflow: full ? null : TextOverflow.ellipsis,
             style: kind == ToolKind.execute
                 ? monospace.copyWith(fontSize: 12, color: colors.textSecondary)
                 : TextStyle(fontSize: 13, color: colors.textSecondary),
@@ -189,6 +194,8 @@ class _Step extends StatelessWidget {
   };
 }
 
+bool _isOpen(BuildContext context, String id) => context.findAncestorStateOfType<TimelineViewState>()!.isOpen(id);
+
 /// 点一下展开的一块。[body] 为 null 时不能展开。
 class _Fold extends StatelessWidget {
   const _Fold({required this.id, required this.header, required this.body});
@@ -200,8 +207,7 @@ class _Fold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final view = context.findAncestorStateOfType<TimelineViewState>()!;
-    final open = body != null && view.isOpen(id);
+    final open = body != null && _isOpen(context, id);
     return Material(
       color: colors.sunken,
       clipBehavior: Clip.antiAlias,
@@ -215,7 +221,9 @@ class _Fold extends StatelessWidget {
           Semantics(
             expanded: body == null ? null : open,
             child: InkWell(
-              onTap: body == null ? null : () => view.toggle(context, id),
+              onTap: body == null
+                  ? null
+                  : () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 40),
                 child: Padding(

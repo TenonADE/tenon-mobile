@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
@@ -78,6 +79,44 @@ void main() {
     expect(find.text('第 20 段').hitTestable(), findsOneWidget);
     await grow(tester, timeline, 100);
     expect(find.text('第 119 段').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('步骤摘要收起时一行，展开后显示全文', (tester) async {
+    ToolItem tool(String id, ToolKind kind, String title, {Object? rawInput}) => ToolItem(
+      id: id,
+      turnId: 't',
+      status: ItemStatus.completed,
+      kind: kind,
+      title: title,
+      rawInput: rawInput,
+      locations: const [],
+      content: const [],
+    );
+    final title = '很长的工具标题' * 20;
+    final timeline = Timeline(
+      snapshot(0, [
+        command('c', 'ls ' * 100),
+        tool('r', ToolKind.read, 'Read'),
+        tool('s', ToolKind.search, 'Grep'),
+        tool('f', ToolKind.fetch, 'Fetch'),
+        tool('o', ToolKind.other, title, rawInput: {'a': 1}),
+      ]),
+    );
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    addTearDown(tester.view.reset);
+    await show(tester, timeline);
+    bool cut(Finder text) => tester.renderObject<RenderParagraph>(text).didExceedMaxLines;
+
+    final summary = find.textContaining('运行了 1 条命令');
+    expect(cut(summary), isTrue);
+    await tester.tap(summary);
+    await tester.pumpAndSettle();
+    expect(cut(summary), isFalse);
+
+    expect(cut(find.text(title)), isTrue);
+    await tester.tap(find.text(title));
+    await tester.pumpAndSettle();
+    expect(cut(find.text(title)), isFalse);
   });
 
   testWidgets('不满一屏时从顶部排起，展开超出一屏时标题不动，新内容超出后开始跟随', (tester) async {
