@@ -161,7 +161,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }
 
   List<Widget> _fields(Strings strings, {required bool enabled}) {
-    final NewTask(:runtimes, :loadError, :project, :runtime, :config) = _task;
+    final NewTask(:checking, :loadError, :project, :runtime, :config) = _task;
     final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
     Widget field(
       String label,
@@ -189,17 +189,17 @@ class _NewTaskPageState extends State<NewTaskPage> {
         strings.assistant,
         runtime != null
             ? _nameOf(runtime)
-            : runtimes == null && loadError == null
+            : checking
             ? strings.loadingAssistants
             : strings.notChosen,
         _runtimeOptions,
         detail: loadError != null
             ? strings.assistantsFailed('$loadError')
-            : runtimes != null && runtime == null
+            : runtime == null && !checking
             ? strings.noUsableAssistant
             : null,
         // 可能刚在电脑上装好或登录。
-        onOpen: _task.load,
+        onOpen: () => _task.load(recheck: true),
       ),
       if (runtime != null) ...[
         field(strings.model, _modelOf(runtime, config.modelId) ?? _defaultModel(strings, runtime), _modelOptions),

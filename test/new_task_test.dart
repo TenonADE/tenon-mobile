@@ -170,12 +170,54 @@ void main() {
     ];
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
+    desk.answer = (request) => switch (request.command) {
+      RefreshRuntime(:final runtimeId) => Response(
+        requestId: request.requestId,
+        result: desk.runtimes.firstWhere((item) => item.id == runtimeId),
+      ),
+      _ => null,
+    };
     await tester.tapOn(find.text('Pi'));
     expect(find.text('电脑上没有安装这个助手'), findsOneWidget);
     expect(find.textContaining('没有登录或登录已失效'), findsOneWidget);
     await tester.tap(find.text('Claude'));
     await tester.tap(find.text('Codex'));
     expect(task.runtime!.id, 'pi');
+  });
+
+  testWidgets('上次用的助手还在检测时等它的结果，点开列表时重新检测不能用的', (tester) async {
+    final desk = await start(tester);
+    void Function()? finish;
+    desk
+      ..runtimes = [
+        runtime('claude'),
+        runtime('codex', status: 'discovering'),
+        runtime('grok', status: 'not-logged-in'),
+      ]
+      ..sessions = [past('last', 1, runtimeId: 'codex')]
+      ..answer = (request) {
+        if (request.command case RefreshRuntime(:final runtimeId)) {
+          void reply() => desk.send(Response(requestId: request.requestId, result: runtime(runtimeId)));
+          if (runtimeId == 'grok') return Response(requestId: request.requestId, result: runtime('grok'));
+          finish = reply;
+          return const Pong();
+        }
+        return null;
+      };
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    await tester.waitFor(() => finish != null);
+    expect(task.runtime, isNull);
+    expect(find.text('正在读取…'), findsOneWidget);
+    expect(sent<RefreshRuntime>(desk), hasLength(1));
+    finish!();
+    await tester.show(find.text('Codex'));
+
+    desk.runtimes = [runtime('codex'), runtime('grok', status: 'not-logged-in')];
+    await tester.tapOn(find.text('Codex'));
+    await tester.waitFor(() => task.runtimes!.every(NewTask.usable));
+    await tester.tapOn(find.text('Grok'));
+    expect(task.runtime!.id, 'grok');
   });
 
   testWidgets('建好但没发出去时进入会话，文字留在输入框，再发不会重复建', (tester) async {

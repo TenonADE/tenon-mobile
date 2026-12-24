@@ -64,10 +64,19 @@ class NewTask extends ChangeNotifier {
 
   static bool usable(Runtime runtime) => (runtime.discoveryStatus ?? .ready) == .ready;
 
+  static bool _checking(Runtime runtime) => runtime.discoveryStatus == .discovering;
+
+  /// 还有助手在检测，结果出来前可能定不下默认用哪个。
+  bool get checking => runtimes?.any(_checking) ?? loadError == null;
+
+  /// 依次取选好的、上次用的、第一个能用的。排在前面的还在检测时先不定，免得换来换去。
   Runtime? get runtime {
-    final all = (runtimes ?? const <Runtime>[]).where(usable);
-    Runtime? find(String? id) => all.where((item) => item.id == id).firstOrNull;
-    return find(_runtimeId) ?? find(_last?.runtimeId) ?? all.firstOrNull;
+    final all = runtimes ?? const <Runtime>[];
+    final first = [
+      for (final id in [_runtimeId, _last?.runtimeId]) ...all.where((item) => item.id == id),
+      ...all,
+    ].where((item) => usable(item) || _checking(item)).firstOrNull;
+    return first != null && usable(first) ? first : null;
   }
 
   /// 只含和助手默认值不同的选择，省略的由助手决定。
@@ -109,20 +118,38 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 读取助手列表。打开新建页和选助手时各读一次，之后每次重连也读。
-  Future<void> load() async {
+  /// 读取助手列表，并等还在检测的出结果。打开新建页时读，之后每次重连也读。
+  ///
+  /// [recheck] 为 true 时让电脑重新检测不能用的助手，用户可能刚装好或登录。
+  Future<void> load({bool recheck = false}) async {
     _loaded = true;
     try {
       runtimes = (await _computer.client.request<ListRuntimesResult>(const ListRuntimes())).runtimes;
       loadError = null;
       // 选好的助手刚刚不能用了，模型和权限也一起作废。
       if (_runtimeId != null && runtime?.id != _runtimeId) _pick(null, null);
+      for (final runtime in runtimes!) {
+        if (_checking(runtime) || (recheck && !usable(runtime))) unawaited(_check(runtime.id));
+      }
     } on Disconnected {
       return;
     } on Exception catch (error) {
       loadError = error;
     }
     notifyListeners();
+  }
+
+  /// 已经在检测时，电脑会等那一次的结果。
+  Future<void> _check(String id) async {
+    try {
+      final next = await _computer.client.request<Runtime>(RefreshRuntime(runtimeId: id));
+      runtimes = [for (final item in runtimes!) item.id == id ? next : item];
+      notifyListeners();
+    } on Disconnected {
+      // 重连后会重新读取。
+    } on Exception catch (error) {
+      debugPrint('检测助手失败 $id: $error');
+    }
   }
 
   /// 电脑重新连上后调用。

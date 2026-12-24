@@ -40,9 +40,9 @@
     }
   },
   "noUsableAssistant": "这台电脑上没有能用的助手，点开看原因。",
-  "assistantDiscovering": "正在检测，稍后再打开看看",
+  "assistantDiscovering": "正在检测…",
   "assistantNotInstalled": "电脑上没有安装这个助手",
-  "assistantNotLoggedIn": "没有登录或登录已失效。请在电脑的终端里登录，再到桌面端的助手列表点“刷新”",
+  "assistantNotLoggedIn": "没有登录或登录已失效。请在电脑的终端里登录，再重新打开这里",
   "assistantUnavailable": "检测失败：{reason}",
   "@assistantUnavailable": {
     "placeholders": {
