@@ -269,42 +269,45 @@ class TimelineViewState extends State<TimelineView> {
             ),
           ),
         ),
-        if (widget.asked case final asked? when _askedSide != null)
-          Positioned(
-            left: 64,
-            right: 64,
-            bottom: 8,
-            child: Center(
-              child: ActionChip(
-                onPressed: () => _reveal(asked.id),
-                avatar: Icon(
-                  _askedSide == AxisDirection.up ? Icons.arrow_upward : Icons.arrow_downward,
-                  size: 16,
-                  color: colors.waiting,
+        // 两侧留空，不挡住步骤靠右的展开箭头。
+        Positioned(
+          left: 64,
+          right: 64,
+          bottom: 8,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 8,
+            children: [
+              if (widget.asked case final asked? when _askedSide != null)
+                Flexible(
+                  child: ActionChip(
+                    onPressed: () => _reveal(asked.id),
+                    avatar: Icon(
+                      _askedSide == AxisDirection.up ? Icons.arrow_upward : Icons.arrow_downward,
+                      size: 16,
+                      color: colors.waiting,
+                    ),
+                    label: Text(strings.batchWaiting(asked.questions.length)),
+                    labelStyle: TextStyle(fontSize: 12.5, color: colors.waiting),
+                    backgroundColor: colors.raised,
+                    side: BorderSide(color: colors.borderDefault),
+                    shape: const StadiumBorder(),
+                  ),
                 ),
-                label: Text(strings.batchWaiting(asked.questions.length)),
-                labelStyle: TextStyle(fontSize: 12.5, color: colors.waiting),
-                backgroundColor: colors.raised,
-                side: BorderSide(color: colors.borderDefault),
-                shape: const StadiumBorder(),
-              ),
-            ),
+              if (_splitId != null)
+                IconButton(
+                  onPressed: follow,
+                  tooltip: strings.toBottom,
+                  style: IconButton.styleFrom(
+                    backgroundColor: colors.raised,
+                    foregroundColor: colors.textSecondary,
+                    side: BorderSide(color: colors.borderDefault),
+                  ),
+                  icon: const Icon(Icons.arrow_downward, size: 18),
+                ),
+            ],
           ),
-        if (_splitId != null)
-          Positioned(
-            right: 16,
-            bottom: 8,
-            child: IconButton(
-              onPressed: follow,
-              tooltip: strings.toBottom,
-              style: IconButton.styleFrom(
-                backgroundColor: colors.raised,
-                foregroundColor: colors.textSecondary,
-                side: BorderSide(color: colors.borderDefault),
-              ),
-              icon: const Icon(Icons.arrow_downward, size: 18),
-            ),
-          ),
+        ),
       ],
     );
   }

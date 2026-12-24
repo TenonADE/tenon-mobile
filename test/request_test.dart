@@ -1029,6 +1029,9 @@ void main() {
       await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 1500));
       await tester.pumpAndSettle();
       expect(find.descendant(of: tip, matching: find.byIcon(Icons.arrow_downward)), findsOneWidget);
+      // 两个按钮并排，都点得到。
+      expect(tip.hitTestable(), findsOneWidget);
+      expect(find.byTooltip('回到底部').hitTestable(), findsOneWidget);
     });
 
     testWidgets('最后一条是提问卡时打开停在底部，新内容照常跟随', (tester) async {

@@ -81,6 +81,36 @@ void main() {
     expect(find.text('第 119 段').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('“回到底部”不挡步骤的展开箭头', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    addTearDown(tester.view.reset);
+    final timeline = Timeline(
+      snapshot(0, [
+        for (var i = 0; i < 40; i++) ...[user('u$i', '第 $i 条'), command('c$i', 'ls', output: '文件')],
+      ]),
+    );
+    await show(tester, timeline);
+    await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 1500));
+    await tester.pumpAndSettle();
+    final button = find.byTooltip('回到底部').hitTestable();
+    expect(button, findsOneWidget);
+
+    // 让一个箭头和按钮一样高。
+    final arrows = find.byIcon(Icons.expand_more);
+    final offset = tester.getCenter(button).dy - tester.getCenter(arrows.hitTestable().first).dy;
+    await tester.drag(find.bySubtype<CustomScrollView>(), Offset(0, offset), touchSlopY: 0);
+    await tester.pumpAndSettle();
+    final y = tester.getCenter(button).dy;
+    final arrow = List.generate(
+      arrows.evaluate().length,
+      (i) => tester.getCenter(arrows.at(i)),
+    ).firstWhere((center) => (center.dy - y).abs() < 2);
+    await tester.tapAt(arrow);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.expand_less), findsOneWidget);
+    expect(button, findsOneWidget);
+  });
+
   testWidgets('步骤摘要收起时一行，展开后显示全文', (tester) async {
     ToolItem tool(String id, ToolKind kind, String title, {Object? rawInput}) => ToolItem(
       id: id,
