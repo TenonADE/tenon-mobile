@@ -6,6 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'connection.dart';
 import 'dial.dart';
+import 'webrtc.dart';
 
 export 'connection.dart' show Disconnected, RequestFailed;
 
@@ -51,6 +52,7 @@ class DaemonClient {
     snapshotPaging: true,
     heartbeat: true,
     hostRoutes: true,
+    directChannel: true,
   );
 
   static const _relayDelays = [
@@ -68,6 +70,18 @@ class DaemonClient {
     Duration(minutes: 2),
     Duration(minutes: 5),
   ];
+
+  /// 用上 relay 后协商 WebRTC 的间隔。第一次留点时间给直连，它通常很快就有结果。
+  static const _webRtcDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 30),
+    Duration(minutes: 1),
+    Duration(minutes: 2),
+    Duration(minutes: 5),
+  ];
+
+  /// WebRTC 用满这么久才算稳定，之后断开不拉长下次协商的间隔。
+  static const _stableAfter = Duration(minutes: 1);
 
   /// relay 限流时至少隔这么久。
   static const _limitedDelay = Duration(minutes: 1);
@@ -101,6 +115,9 @@ class DaemonClient {
   /// 正在用的连接。
   Connection? _current;
 
+  /// 用上 WebRTC 后计时，到时算稳定。
+  Timer? _stable;
+
   /// 已被取代，等在途的请求结束后关闭的连接。
   final _replaced = <Connection>{};
 
@@ -120,7 +137,7 @@ class DaemonClient {
 
   /// 连不上的原因，连上后清空。有 relay 时以 relay 的为准，它能区分电脑在不在线。
   DialFailure? get failure => [
-    for (final transport in Transport.values.reversed)
+    for (final transport in [Transport.relay, Transport.direct])
       if (_dialers[transport]! case final dialer when dialer.available) dialer.failure,
   ].firstOrNull;
 
@@ -139,11 +156,24 @@ class DaemonClient {
     }
   }
 
-  /// 电脑换了直连地址，立即用新的试一次。
+  /// 电脑换了直连地址，立即用新的试一次，WebRTC 也重新协商。
   void addressesChanged() {
     if (transport == Transport.direct) return;
     _dialers[Transport.direct]!.reset();
     unawaited(_dial(Transport.direct));
+    final webRtc = _dialers[Transport.webrtc]!;
+    if (webRtc.dialing != null || (webRtc.retry?.isActive ?? false)) {
+      webRtc.reset();
+      _retryLater(Transport.webrtc);
+    }
+  }
+
+  /// 在正用着的 relay 连接上交换 WebRTC 的 offer 和 answer。换了途径就作废，不重发。
+  Future<String> openDirectChannel(String offer) async {
+    final connection = _current;
+    if (connection?.transport != Transport.relay) throw const Disconnected();
+    final result = await connection!.request<DirectChannelAnswer>(OpenDirectChannel(offer: offer), newRequestId());
+    return result.answer;
   }
 
   /// App 切到后台，停掉心跳。
@@ -168,6 +198,7 @@ class DaemonClient {
     for (final dialer in _dialers.values) {
       dialer.reset();
     }
+    _stable?.cancel();
     final open = [?_current, ..._replaced];
     _current = null;
     _replaced.clear();
@@ -220,10 +251,16 @@ class DaemonClient {
   /// 用一种途径拨号并协商，放弃它上一次的尝试。
   Future<void> _dial(Transport transport) async {
     final dialer = _dialers[transport]!..cancel();
-    final cancelled = dialer.dialing = Completer();
+    // WebRTC 要经 relay 协商，直连时用不着。
+    if (transport == Transport.webrtc &&
+        (this.transport != Transport.relay || !supports((features) => features.directChannel))) {
+      return;
+    }
+    final cancelled = Completer<void>();
     final dialed = dial(transport, cancelled.future);
     dialer.available = dialed != null;
     if (dialed == null) return;
+    dialer.dialing = cancelled;
     final Connection connection;
     try {
       final link = await dialed;
@@ -231,6 +268,8 @@ class DaemonClient {
       connection = await Connection.negotiate(link, transport, features);
     } on Exception catch (error) {
       if (cancelled.isCompleted) return;
+      dialer.dialing = null;
+      if (error is WebRtcUnsupported) return;
       if (error case ConnectionRejected(:final reason) when _current == null) {
         close();
         return onStatus(
@@ -251,6 +290,7 @@ class DaemonClient {
     final dialer = _dialers[transport]!;
     if (dialer.failure == DialFailure.relayUnsupported) return;
     final delays = switch (transport) {
+      Transport.webrtc => _webRtcDelays,
       _ when _current != null => _upgradeDelays,
       Transport.direct => retryDelays,
       Transport.relay => _relayDelays,
@@ -270,12 +310,15 @@ class DaemonClient {
     _current = next;
     _dialers[next.transport]!.dialing = null;
     for (final MapEntry(key: transport, value: dialer) in _dialers.entries) {
-      if (transport.index >= next.transport.index) {
-        dialer.reset();
-      } else {
-        // 更优的还在拨，之后按连上后的间隔重试。
-        dialer.attempt = 0;
-      }
+      // 更优的还在拨，之后按连上后的间隔重试。
+      if (transport.index >= next.transport.index) dialer.stop();
+      // WebRTC 刚用上就断的，次数留到下次协商，见 [_lost]。
+      if (transport != Transport.webrtc) dialer.attempt = 0;
+    }
+    _stable?.cancel();
+    if (next.transport == Transport.relay) _retryLater(Transport.webrtc);
+    if (next.transport == Transport.webrtc) {
+      _stable = Timer(_stableAfter, () => _dialers[Transport.webrtc]!.attempt = 0);
     }
     _hostFeatures = next.welcome.features ?? const PeerFeatures();
     _everOpened = true;
@@ -295,9 +338,13 @@ class DaemonClient {
   void _lost(Connection connection) {
     if (connection != _current) return;
     _current = null;
-    for (final transport in Transport.values) {
+    _stable?.cancel();
+    // WebRTC 断了，relay 多半还能用，不用等。其他途径断开可能是换了网络，再连上后重新协商 WebRTC。
+    final immediately = connection.transport == Transport.webrtc;
+    if (!immediately) _dialers[Transport.webrtc]!.reset();
+    for (final transport in [Transport.direct, Transport.relay]) {
       _dialers[transport]!.reset();
-      _retryLater(transport);
+      immediately ? unawaited(_dial(transport)) : _retryLater(transport);
     }
     _notifyWaiting();
   }
@@ -399,13 +446,18 @@ class _Dialer {
 
   void cancel() {
     retry?.cancel();
-    if (dialing case final dialing? when !dialing.isCompleted) dialing.complete();
+    dialing?.complete();
+    dialing = null;
+  }
+
+  void stop() {
+    cancel();
+    failure = null;
   }
 
   void reset() {
-    cancel();
+    stop();
     attempt = 0;
-    failure = null;
   }
 }
 

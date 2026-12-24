@@ -1,5 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- WebRTC 要知道有哪些网卡，换网络时才能及时发现。 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- flutter_webrtc 的音频依赖会带进这两项，只用 DataChannel，不需要。 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove"/>
     <!-- 密钥存放在本机 Keystore，备份到别的手机上也解不开。 -->
     <application
         android:label="Tenon"

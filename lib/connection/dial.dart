@@ -9,7 +9,13 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'socket.dart';
 
 /// 到电脑的途径，越靠前越优先。
-enum Transport { direct, relay }
+enum Transport {
+  direct,
+
+  /// 经 relay 协商出来的 WebRTC 直连。
+  webrtc,
+  relay,
+}
 
 /// 连不上的原因，越靠后越能说明问题。几个地址都失败时取最靠后的。
 enum DialFailure implements Exception {
@@ -34,7 +40,7 @@ enum DialFailure implements Exception {
 
 /// 已完成加密握手的连接。
 abstract interface class Link {
-  /// 直连用的地址，经 relay 时为 null。
+  /// 直连用的地址，经 relay 或 WebRTC 时为 null。
   String? get address;
 
   /// 解密后的 JSON 消息。出错或结束后连接作废，必须重新拨号。
@@ -110,7 +116,12 @@ Future<(HostHello, Link)> dial(
     await for (final socket in opened.stream) {
       if (released) break;
       try {
-        final result = await _handshake(socket, startHandshake());
+        final result = await handshake(
+          (incoming: socket.channel.stream, send: socket.channel.sink.add, close: () => socket.channel.sink.close()),
+          startHandshake(),
+          address: socket.address,
+          stopPing: socket.stopPing,
+        );
         sockets.remove(socket);
         return result;
       } on ConnectionRejected {
@@ -142,26 +153,36 @@ _Socket _open(Uri uri, {String? address, Iterable<String>? protocols}) {
   return (address: address, channel: channel, abort: abort, stopPing: stopPing);
 }
 
-Future<(HostHello, Link)> _handshake(_Socket socket, ClientHandshake handshake) async {
-  final incoming = StreamIterator(socket.channel.stream);
-  socket.channel.sink.add(handshake.firstMessage);
+/// 加密之下的通道，收发完整的二进制消息。
+typedef Wire = ({Stream<Object?> incoming, void Function(Uint8List message) send, void Function() close});
+
+/// 在刚打开的通道上完成加密握手。失败时由调用方关闭通道。
+Future<(HostHello, Link)> handshake(
+  Wire wire,
+  ClientHandshake handshake, {
+  String? address,
+  void Function()? stopPing,
+}) async {
+  final incoming = StreamIterator(wire.incoming);
+  wire.send(handshake.firstMessage);
   // 电脑只给已连上的连接 10 秒，等太久会耽误排在后面的。
   if (!await incoming.moveNext().timeout(const Duration(seconds: 5))) throw DialFailure.handshake;
   final (host, session) = handshake.finish(_binary(incoming.current));
-  return (host, _SecureLink(socket, incoming, session));
+  return (host, _SecureLink(wire, incoming, session, address, stopPing));
 }
 
 Uint8List _binary(Object? data) => data is Uint8List ? data : throw const FormatException('Expected a binary message');
 
 class _SecureLink implements Link {
-  _SecureLink(this._socket, this._incoming, this._session);
+  _SecureLink(this._wire, this._incoming, this._session, this.address, this._stopPing);
 
-  final _Socket _socket;
+  final Wire _wire;
   final StreamIterator<Object?> _incoming;
   final SecureSession _session;
+  final void Function()? _stopPing;
 
   @override
-  String? get address => _socket.address;
+  final String? address;
 
   @override
   late final Stream<Object?> messages = _read();
@@ -173,11 +194,11 @@ class _SecureLink implements Link {
   }
 
   @override
-  void send(Message message) => _socket.channel.sink.add(_session.seal(utf8.encode(jsonEncode(message.toJson()))));
+  void send(Message message) => _wire.send(_session.seal(utf8.encode(jsonEncode(message.toJson()))));
 
   @override
-  void stopPing() => _socket.stopPing();
+  void stopPing() => _stopPing?.call();
 
   @override
-  void close() => unawaited(_socket.channel.sink.close());
+  void close() => _wire.close();
 }

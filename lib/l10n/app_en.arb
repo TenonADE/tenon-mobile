@@ -207,6 +207,7 @@
   "itemCount": "{count, plural, one{1 item} other{{count} items}}",
   "activityUpgrade": "Tenon on {name} is too old to show task status or what needs you. Update it.",
   "stateDirect": "Connected directly",
+  "stateWebRtc": "Connected directly over WebRTC, not through the relay",
   "stateRelay": "Connected through the relay",
   "relayAddress": "Relay: {url}",
   "relayUnreachable": "Can't reach the computer directly or through the relay. Check this phone's network and that the relay is running.",

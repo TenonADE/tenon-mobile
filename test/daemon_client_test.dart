@@ -77,6 +77,7 @@ void main() {
       'snapshotPaging': true,
       'heartbeat': true,
       'hostRoutes': true,
+      'directChannel': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);

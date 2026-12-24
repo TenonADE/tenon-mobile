@@ -755,6 +755,7 @@
     }
   },
   "stateDirect": "已连接 · 直连",
+  "stateWebRtc": "已连接 · WebRTC 直连，不经过 relay",
   "stateRelay": "已连接 · 经 relay",
   "relayAddress": "relay：{url}",
   "@relayAddress": {

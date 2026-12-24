@@ -1,14 +1,15 @@
 # mobile
 
-Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连不通时走用户自建的 relay。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
+Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连不通时走用户自建的 relay，再尽量换成 WebRTC 直连。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
 
-底部有任务、需要你、设置三个页签。现在能配对和移除电脑、断线自动重连、在 relay 和直连之间切换、查看各台电脑上的任务列表和等你处理的事、新建任务，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。助手自带的子助手可以点开查看，只能处理它的审批和提问，不能发消息。
+底部有任务、需要你、设置三个页签。现在能配对和移除电脑、断线自动重连、在直连、WebRTC 和 relay 之间切换、查看各台电脑上的任务列表和等你处理的事、新建任务，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。助手自带的子助手可以点开查看，只能处理它的审批和提问，不能发消息。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
 | `lib/connection/dial.dart` | 同时连接多个地址和 relay，完成加密握手，返回一条 `Link`，失败时给出原因 |
+| `lib/connection/webrtc.dart` | 经 relay 协商 WebRTC 直连，在 DataChannel 上分片收发，返回一条 `Link` |
 | `lib/connection/connection.dart` | 一条连接：`Hello`/`Welcome`、请求与响应匹配、心跳 |
 | `lib/connection/daemon_client.dart` | 一台电脑的业务连接：各条途径的拨号和重试、换到更优的途径、会话订阅 |
 | `lib/connection/identity.dart` | 这台手机的长期身份 |
@@ -53,9 +54,9 @@ final cancel = computer.client.subscribe(
 - 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
 - 用到新能力时，在 `DaemonClient.features` 里声明，用 `client.supports((features) => features.某项)` 检查双方是否都支持。旧版电脑会忽略读不懂的字段，没协商到就不能发。
 
-## 直连和 relay
+## 直连、WebRTC 和 relay
 
-协议规则见 `../protocol/docs/connection.md` 的“经 relay 连接”“更新主机地址”和 `../relay/docs/protocol.md`。途径由 `Transport` 列出，越靠前越优先。
+协议规则见 `../protocol/docs/connection.md` 的“经 relay 连接”“WebRTC 直连”“更新主机地址”和 `../relay/docs/protocol.md`。途径由 `Transport` 列出，越靠前越优先。
 
 - 直连和 relay 同时拨，各按自己的间隔重试。先完成加密握手和 `Hello`/`Welcome` 的先用。先用上直连时放弃 relay。
 - 先用上 relay 时，直连继续拨，失败后隔 30 秒、1 分钟、2 分钟、5 分钟重试。App 回到前台或电脑换了地址时立即试一次。
@@ -70,6 +71,27 @@ final cancel = computer.client.subscribe(
 | 版本不支持（`4406`） | 提示更新，不再试 relay，直到重新配对或下次断线、重启 App |
 | 连接数已满（`4430`）或限流（HTTP `429`） | 提示稍后再试，隔 1 分钟重试，回到前台也不提前 |
 | 其他断开 | 按 1、2、5、10、30 秒重试 |
+
+### WebRTC
+
+用上 relay 且电脑支持 `directChannel` 时，在后台协商 WebRTC，成功后换过去，relay 随后断开。
+
+- 先给直连 2 秒，没连上再协商。失败后隔 30 秒、1 分钟、2 分钟、5 分钟重试。回到前台立即试一次，电脑换了地址时重新协商。直连照常重试，成功时换到直连，放弃在建的协商。
+- 电脑回答不支持（`PeerUnsupported`）、加载不了（`DirectChannelUnavailable`），或手机自己加载不了时不再试，直到重新连上。
+- STUN 固定用 relay 的主机名加 UDP 3478，最多收集 3 秒，30 秒没打开就放弃。STUN 不通时仍会用本机地址试，打不通就继续用 relay。
+- WebRTC 断开后，直连和 relay 立即同时拨。用上不满 1 分钟就断的，下次协商按上面的间隔继续拉长，避免来回切换。
+- 发送缓冲满 256 KiB 时暂停。收到不合规的分片就关闭。
+- 切换、断开、移除电脑、取代和超时都由 `webrtc.dart` 的 `close()` 释放 PeerConnection 和 DataChannel。
+- offer、answer 和候选地址含内外网地址，不显示，也不写日志。库的报错可能带有这些内容，只转成固定的失败原因。
+- 测试用 `test/fake_peer.dart` 代替 `flutter_webrtc`，超时和重试用假时钟。
+
+原生端：
+
+- 只用 DataChannel，不申请相机和麦克风权限。Android 需要 `ACCESS_NETWORK_STATE`，`flutter_webrtc` 的音频依赖带来的蓝牙和音频设置权限已在 `AndroidManifest.xml` 里去掉。
+- iOS 用 Swift Package Manager 集成，不需要 Podfile。局域网打洞沿用已有的本地网络权限说明。
+- 第三方许可证见 [NOTICE](NOTICE)。
+
+### 配对
 
 配对时直连和 relay 也同时拨，但逐个握手，因为邀请只能用一次。电脑收到首包就算用掉邀请，答复丢失后再试会得到“已用过”，这时改用手机的身份连一次，能连上就算配对成功。
 

@@ -7,6 +7,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import '../connection/dial.dart' as net;
 import '../connection/identity.dart';
+import '../connection/webrtc.dart';
 import 'conversation.dart';
 import 'drafts.dart';
 import 'new_task.dart';
@@ -29,6 +30,15 @@ class Computer extends ChangeNotifier {
 
         return switch (transport) {
           net.Transport.direct => host.addresses.isEmpty ? null : dial(host.addresses, null),
+          net.Transport.webrtc => switch (host.relay) {
+            null => null,
+            HostRelay(:final url) => dialWebRtc(
+              () => identity.reconnect(host.deviceId, host.publicKey),
+              relayUrl: url,
+              exchange: client.openDirectChannel,
+              cancelled: cancelled,
+            ),
+          },
           net.Transport.relay => host.relay == null ? null : dial(const [], host.relay),
         };
       },

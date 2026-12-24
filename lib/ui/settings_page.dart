@@ -124,6 +124,7 @@ class _ComputerRow extends StatelessWidget {
     final Computer(:host, :status, :error) = computer;
     final state = switch (status) {
       ConnectionStatus.open => switch (computer.client.transport) {
+        Transport.webrtc => strings.stateWebRtc,
         Transport.relay => strings.stateRelay,
         _ => strings.stateDirect,
       },
