@@ -219,7 +219,6 @@ class _NewTaskPageState extends State<NewTaskPage> {
   Future<void> _choose(String title, List<_Option> Function() options) => showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: context.colors.raised,
     builder: (context) => SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),

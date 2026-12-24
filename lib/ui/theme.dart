@@ -120,6 +120,7 @@ ThemeData tenonTheme(Brightness brightness) {
       onSurface: colors.textPrimary,
       error: colors.error,
     ),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: colors.raised),
     extensions: [colors],
   );
 }
