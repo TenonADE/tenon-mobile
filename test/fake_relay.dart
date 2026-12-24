@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -27,6 +28,9 @@ class FakeRelay {
   int clients = 0;
   final sockets = <WebSocket>[];
 
+  /// 最近一条连接上，电脑发往手机的转发。
+  late StreamSubscription<Object?> _replies;
+
   HostRelay get route => HostRelay(url: 'ws://127.0.0.1:${_server.port}', routeId: routeId);
 
   /// 接在邀请链接后面的参数。
@@ -48,7 +52,13 @@ class FakeRelay {
     sockets.add(phone);
     if (host == null) return phone.close(closeCode ?? 4404);
     phone.listen(host.add, onDone: host.close);
-    host.listen(phone.add, onDone: () => phone.close(4411));
+    _replies = host.listen(phone.add, onDone: () => phone.close(4411));
+  }
+
+  /// 断开手机最近的一条连接。电脑可能还在回复，先停掉转发，不能再往关闭的连接里写。
+  Future<void> drop() {
+    _replies.onData(null);
+    return sockets.last.close();
   }
 
   Future<void> close() => _server.close(force: true);

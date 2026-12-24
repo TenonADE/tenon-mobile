@@ -187,7 +187,7 @@ void main() {
     expect(find.textContaining('rt-'), findsNothing);
 
     relay.upstream = null;
-    await tester.runAsync(() => relay.sockets.last.close());
+    await tester.runAsync(relay.drop);
     await tester.show(find.textContaining('这台电脑不在线'));
     await tester.tapOn(tab('任务'));
     await tester.show(find.textContaining('这台电脑不在线'));
