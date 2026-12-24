@@ -56,7 +56,7 @@
   "incompatible": "{name} and this phone run incompatible versions. Update both.",
   "loadFailed": "Couldn't load tasks from {name}: {reason}",
   "pairTitle": "Connect a computer",
-  "pairSteps": "On your computer, open “Settings → Computers & network” in Tenon, allow other computers to connect or turn on the relay, then generate and copy an invitation link. Without the desktop app, run tenon lan enable or tenon relay enable, then tenon pair.",
+  "pairSteps": "On your computer, open “Settings → Computers & network” in Tenon, allow other devices to connect or turn on the relay, then generate and copy an invitation link. Without the desktop app, run tenon lan enable or tenon relay enable, then tenon pair.",
   "pairLinkLabel": "Invitation link",
   "pairLimits": "An invitation works once and expires after 5 minutes.",
   "pairGrants": "After pairing, this phone can",
