@@ -30,7 +30,7 @@ void main() {
   Finder tab(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
   Finder badge(String count) => find.descendant(of: find.byType(NavigationBar), matching: find.text(count));
 
-  testWidgets('角标是所有电脑的条目总数，从“需要你”直接进子助手的会话', (tester) async {
+  testWidgets('角标是所有电脑的条目总数，从“需要你”直接处理子助手的事，也能进它的会话', (tester) async {
     final desk = await start(tester);
     final other = await start(tester, name: '客厅的 Mac');
     desk
@@ -60,6 +60,9 @@ void main() {
     expect(find.text('写周报'), findsOneWidget);
 
     await tester.tapOn(find.text('子助手 · 查资料'));
+    await tester.show(find.text('本次允许'));
+    expect(find.byTooltip('返回'), findsNothing);
+    await tester.tapOn(find.text('打开任务'));
     await tester.show(find.text('本次允许'));
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.byType(TextField), findsNothing);

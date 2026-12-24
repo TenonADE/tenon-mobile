@@ -198,15 +198,16 @@ class DaemonClient {
     return result;
   }
 
-  /// 订阅会话。先用 [onSnapshot] 给出最近一段，再按顺序交付之后的事件，断线重连后接着上次的位置继续。
+  /// 订阅会话。先用 [onSnapshot] 给出最近 [limit] 条，再按顺序交付之后的事件，断线重连后接着上次的位置继续。
   ///
   /// 落后太多时会再次调用 [onSnapshot]，之前的内容全部作废。电脑不支持分页时什么也收不到。返回取消订阅的函数。
   void Function() subscribe(
     String sessionId, {
     required void Function(Snapshot snapshot) onSnapshot,
     required void Function(SessionEvent event) onEvent,
+    int limit = pageSize,
   }) {
-    final subscription = _Subscription(sessionId, onSnapshot, onEvent);
+    final subscription = _Subscription(sessionId, onSnapshot, onEvent, limit);
     _subscriptions.add(subscription);
     if (_ready) unawaited(_open(subscription));
     return () {
@@ -339,7 +340,7 @@ class DaemonClient {
     bool active() => _subscriptions.contains(subscription);
     try {
       if (subscription.needsSnapshot) {
-        final snapshot = await request<Snapshot>(GetSnapshot(sessionId: sessionId, limit: pageSize));
+        final snapshot = await request<Snapshot>(GetSnapshot(sessionId: sessionId, limit: subscription.limit));
         if (!active()) return;
         subscription.onSnapshot(snapshot);
         subscription
@@ -382,11 +383,12 @@ class DaemonClient {
 }
 
 class _Subscription {
-  _Subscription(this.sessionId, this.onSnapshot, this.onEvent);
+  _Subscription(this.sessionId, this.onSnapshot, this.onEvent, this.limit);
 
   final String sessionId;
   final void Function(Snapshot) onSnapshot;
   final void Function(SessionEvent) onEvent;
+  final int limit;
 
   bool needsSnapshot = true;
 

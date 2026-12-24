@@ -26,7 +26,8 @@ void main() {
   Computer computer() => computers.all.single;
   ExecutionStatus? status(String id) => computer().activityOf(id)?.status;
   List<(String, String, int)> needs() => [
-    for (final (computer: _, :session, :task, :count) in needsYou(computers.all)) (session.id, task.id, count),
+    for (final (computer: _, :session, :task, number: _, :count) in needsYou(computers.all))
+      (session.id, task.id, count),
   ];
 
   Future<void> connect() async {

@@ -351,7 +351,7 @@
   "steer": "插话",
   "stop": "停止",
   "sendInterrupted": "发送时连接断了，还不确定送到没有。连上后会自动核对，没送到就补发，不会发两次。",
-  "sendUnconfirmed": "不确定助手收到没有，内容还留着。请先看看上面的对话，再决定要不要重发。",
+  "sendUnconfirmed": "不确定助手收到没有，内容还留着。请先看看对话，再决定要不要重发。",
   "sendFailed": "没有发出去：{reason}",
   "@sendFailed": {
     "placeholders": {
@@ -687,6 +687,28 @@
   "@subagentOf": {
     "placeholders": {
       "task": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentNumbered": "子助手 {number} · {task}",
+  "@subagentNumbered": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "task": {
+        "type": "String"
+      }
+    }
+  },
+  "openTask": "打开任务",
+  "nothingLeft": "这里没有要处理的事了",
+  "taskGone": "这个任务已经删除或归档。",
+  "draftGoesAlong": "你在这个任务里写了还没发的话会和回答一起发出：{text}",
+  "@draftGoesAlong": {
+    "placeholders": {
+      "text": {
         "type": "String"
       }
     }

@@ -102,11 +102,7 @@ class ApprovalCard extends StatelessWidget {
         Text(where, style: note),
         if (grant != null) Text(_grant(strings, grant), style: note),
         // 命令可能很长，写在按钮旁边才看得到。
-        if (incomplete)
-          Text(
-            strings.approvalIncomplete,
-            style: TextStyle(fontSize: 13.5, height: 1.4, fontWeight: FontWeight.w600, color: colors.error),
-          ),
+        if (incomplete) const _Incomplete(),
         for (final option in ApprovalDecision.values)
           if (item.options.contains(option))
             ActionButton(
@@ -158,11 +154,25 @@ class ApprovalCard extends StatelessWidget {
   }
 }
 
+/// 内容被截短，不能允许。
+class _Incomplete extends StatelessWidget {
+  const _Incomplete();
+
+  @override
+  Widget build(BuildContext context) => Text(
+    Strings.of(context).approvalIncomplete,
+    style: TextStyle(fontSize: 13.5, height: 1.4, fontWeight: FontWeight.w600, color: context.colors.error),
+  );
+}
+
 /// 派活。要创建更高权限的任务时先由用户授权，其他时候只有一行状态。
 class DelegationCard extends StatelessWidget {
-  const DelegationCard(this.item, {super.key});
+  const DelegationCard(this.item, {super.key, required this.incomplete});
 
   final DelegationItem item;
+
+  /// 内容被截短，看不全就不能授权，只能拒绝。
+  final bool incomplete;
 
   @override
   Widget build(BuildContext context) {
@@ -195,12 +205,13 @@ class DelegationCard extends StatelessWidget {
       body: (_, submit) => [
         Text(strings.delegationMorePermission(mode(ask.parentMode), harness, mode(ask.requestedMode)), style: text),
         Text(task, style: text.copyWith(color: colors.textSecondary)),
+        if (incomplete) const _Incomplete(),
         for (final decision in DelegationDecision.values)
           ActionButton(
             strings.delegationOption(decision.value),
             primary: decision == DelegationDecision.allowOnce,
             danger: decision == DelegationDecision.deny,
-            onPressed: submit == null
+            onPressed: submit == null || (incomplete && decision != DelegationDecision.deny)
                 ? null
                 : () => submit(DecideDelegation(sessionId: sessionId, delegationId: delegation.id, decision: decision)),
           ),

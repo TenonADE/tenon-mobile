@@ -48,19 +48,10 @@ class _SessionPageState extends State<SessionPage> {
         children: [
           ListenableBuilder(listenable: widget.computer, builder: (context, _) => _header(context)),
           Expanded(
-            child: ListenableBuilder(
-              listenable: widget.computer,
-              builder: (context, child) => RequestScope(
-                conversation: _conversation,
-                online: _online,
-                where: _where(Strings.of(context)),
-                nameOf: widget.computer.nameOf,
-                child: widget.computer.outdated
-                    ? _Message(Strings.of(context).pagingUpgrade(widget.computer.host.name))
-                    : !_online && _conversation.timeline == null
-                    ? _Message(Strings.of(context).openOffline)
-                    : child!,
-              ),
+            child: SessionScope(
+              widget.computer,
+              widget.session,
+              _conversation,
               child: ListenableBuilder(
                 listenable: _conversation,
                 builder: (_, _) => switch (_conversation.timeline) {
@@ -83,7 +74,7 @@ class _SessionPageState extends State<SessionPage> {
               listenable: Listenable.merge([_conversation, _conversation.batch, widget.computer]),
               builder: (_, _) => _Composer(
                 _conversation,
-                online: _online,
+                online: widget.computer._usable,
                 onSend: () {
                   _timeline.currentState?.follow();
                   _conversation.send();
@@ -95,34 +86,12 @@ class _SessionPageState extends State<SessionPage> {
     ),
   );
 
-  bool get _online => widget.computer.status == ConnectionStatus.open && !widget.computer.outdated;
-
-  /// 标题可能在打开后才生成，取列表里最新的。
-  Session get _session =>
-      widget.computer.sessions?.where((item) => item.id == widget.session.id).firstOrNull ?? widget.session;
-
-  Project? get _project => widget.computer.projects
-      .where((item) => item.id == _session.projectId && item.kind != ProjectKind.scratch)
-      .firstOrNull;
-
-  /// 审批的内容在哪里执行。会话可以在这台电脑上，执行在另一台。
-  String _where(Strings strings) {
-    final computer = switch (_session.remote) {
-      null => widget.computer.host.name,
-      final remote => widget.computer.nameOf(remote.peerId) ?? strings.otherComputer,
-    };
-    return switch (_project) {
-      null => strings.approvalWhereComputer(computer),
-      final project => strings.approvalWhere(computer, project.name),
-    };
-  }
-
   Widget _header(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
     final computer = widget.computer;
-    final session = _session;
-    final project = _project;
+    final session = computer._latest(widget.session);
+    final project = computer._projectOf(session);
     final title = session.title ?? widget.title ?? '';
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -169,6 +138,57 @@ class _SessionPageState extends State<SessionPage> {
   }
 }
 
+extension on Computer {
+  /// 已连上，而且版本够新，取得到会话内容。
+  bool get _usable => status == ConnectionStatus.open && !outdated;
+
+  /// 标题可能在打开后才生成，取列表里最新的。
+  Session _latest(Session session) => sessions?.where((item) => item.id == session.id).firstOrNull ?? session;
+
+  Project? _projectOf(Session session) =>
+      projects.where((item) => item.id == session.projectId && item.kind != ProjectKind.scratch).firstOrNull;
+}
+
+/// 给里面的卡片提供会话信息。电脑版本太旧，或断线而手里没有内容时，只显示原因。
+class SessionScope extends StatelessWidget {
+  const SessionScope(this.computer, this.session, this.conversation, {super.key, required this.child});
+
+  final Computer computer;
+  final Session session;
+  final Conversation conversation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: computer,
+    builder: (context, child) => RequestScope(
+      conversation: conversation,
+      online: computer._usable,
+      where: _where(Strings.of(context)),
+      nameOf: computer.nameOf,
+      child: computer.outdated
+          ? _Message(Strings.of(context).pagingUpgrade(computer.host.name))
+          : !computer._usable && conversation.timeline == null
+          ? _Message(Strings.of(context).openOffline)
+          : child!,
+    ),
+    child: child,
+  );
+
+  /// 审批的内容在哪里执行。会话可以在这台电脑上，执行在另一台。
+  String _where(Strings strings) {
+    final session = computer._latest(this.session);
+    final name = switch (session.remote) {
+      null => computer.host.name,
+      final remote => computer.nameOf(remote.peerId) ?? strings.otherComputer,
+    };
+    return switch (computer._projectOf(session)) {
+      null => strings.approvalWhereComputer(name),
+      final project => strings.approvalWhere(name, project.name),
+    };
+  }
+}
+
 /// 没有内容可显示时的说明。
 class _Message extends StatelessWidget {
   const _Message(this.text);
@@ -199,30 +219,13 @@ class _Composer extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final Conversation(:running, :stopping, :sending, :interrupted, :failure, :timeline, :draft) = conversation;
-    final notice = interrupted
-        ? strings.sendInterrupted
-        : failure == null
-        ? null
-        : _describe(strings, failure);
+    final Conversation(:running, :stopping, :sending, :timeline, :draft) = conversation;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
         spacing: 6,
         children: [
-          if (notice != null)
-            Semantics(
-              liveRegion: true,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: interrupted ? colors.waitingSurface : colors.errorSurface,
-                  borderRadius: TenonRadius.xl,
-                ),
-                child: Text(notice, style: TextStyle(fontSize: 12.5, height: 1.4, color: colors.textPrimary)),
-              ),
-            ),
+          if (conversation.interrupted || conversation.failure != null) SendNotice(conversation),
           Container(
             padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
             decoration: BoxDecoration(
@@ -274,6 +277,35 @@ class _Composer extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 发送的结果还不确定，或者没有成功。
+class SendNotice extends StatelessWidget {
+  const SendNotice(this.conversation, {super.key});
+
+  final Conversation conversation;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final Conversation(:interrupted, :failure) = conversation;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: interrupted ? colors.waitingSurface : colors.errorSurface,
+          borderRadius: TenonRadius.xl,
+        ),
+        child: Text(
+          interrupted ? strings.sendInterrupted : _describe(strings, failure!),
+          style: TextStyle(fontSize: 12.5, height: 1.4, color: colors.textPrimary),
+        ),
       ),
     );
   }

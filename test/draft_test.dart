@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
@@ -28,28 +25,6 @@ void main() {
     return computers;
   }
 
-  /// 磁盘上这台电脑的草稿。计时可能走测试时钟或真实时钟，都等过了停顿时间再读。
-  Future<Object?> saved(WidgetTester tester) async {
-    await tester.pump(const Duration(milliseconds: 400));
-    final text = await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      return const FlutterSecureStorage().read(key: 'drafts');
-    });
-    final all = jsonDecode(text ?? '{}') as Map<String, Object?>;
-    return all.values.firstOrNull ?? const <String, Object?>{};
-  }
-
-  /// 断网，重连的请求一直没有回音。返回恢复的函数。
-  void Function() cut(FakeDesk desk) {
-    final answer = desk.host.onMessage;
-    desk.host.onMessage = (_, _) {};
-    desk.host.sockets.last.close();
-    return () {
-      desk.host.onMessage = answer;
-      desk.host.sockets.last.close();
-    };
-  }
-
   testWidgets('断网后列表和打开过的任务保留内容，能写不能发，恢复后更新', (tester) async {
     final desk = await start(tester);
     desk
@@ -58,7 +33,7 @@ void main() {
     await launch(tester, desk);
     await tester.tapOn(find.text('写周报'));
     await tester.show(find.text('第一版写好了'));
-    final restore = cut(desk);
+    final restore = desk.cut();
     await tester.show(find.textContaining('正在重连'));
     expect(find.text('第一版写好了'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '再短一点');
@@ -90,7 +65,7 @@ void main() {
     expect(find.text('再短一点'), findsOneWidget);
     expect(send().onPressed, isNotNull);
     expect(desk.commands.whereType<SendTurn>(), isEmpty);
-    expect(await saved(tester), {'a': '再短一点'});
+    expect(await tester.savedDrafts(), {'a': '再短一点'});
   });
 
   testWidgets('重启后草稿还在，发出后删除', (tester) async {
@@ -103,7 +78,7 @@ void main() {
     final first = await launch(tester, desk);
     first.all.single.newTask.text.text = '新任务的话';
     first.all.single.conversation('a').draft.text = '再短一点';
-    expect(await saved(tester), {'new': '新任务的话', 'a': '再短一点'});
+    expect(await tester.savedDrafts(), {'new': '新任务的话', 'a': '再短一点'});
     await tester.pumpWidget(const SizedBox());
 
     final again = (await tester.runAsync(Computers.load))!;
@@ -115,7 +90,7 @@ void main() {
     await tester.waitFor(() => again.all.single.conversation('a').canSend);
     await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => again.all.single.conversation('a').draft.text.isEmpty);
-    expect(await saved(tester), {'new': '新任务的话'});
+    expect(await tester.savedDrafts(), {'new': '新任务的话'});
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -129,15 +104,15 @@ void main() {
       computer.conversation(id).draft.text = '草稿 $id';
     }
     computer.newTask.text.text = '新任务的话';
-    expect(await saved(tester), hasLength(3));
+    expect(await tester.savedDrafts(), hasLength(3));
 
     desk.changeSessions([session('b', title: '订机票')]);
     await tester.waitFor(() => find.text('写周报').evaluate().isEmpty);
-    expect(await saved(tester), {'b': '草稿 b', 'new': '新任务的话'});
+    expect(await tester.savedDrafts(), {'b': '草稿 b', 'new': '新任务的话'});
     // 恢复归档后从空的开始。
     expect(computer.conversation('a').draft.text, isEmpty);
 
     await tester.runAsync(() => computers.remove(computer));
-    expect(await saved(tester), isEmpty);
+    expect(await tester.savedDrafts(), isEmpty);
   });
 }

@@ -87,8 +87,12 @@ class Timeline {
       _items.whereType<ApprovalItem>().where((approval) => approval.parentItemId == item.id).lastOrNull?.decision ==
       ApprovalDecision.deny;
 
-  /// 审批或它要确认的工具被截短了，用户可能只看到命令的末尾，不能允许。
-  bool incomplete(ApprovalItem item) => _truncated.contains(item.id) || _truncated.contains(item.parentItemId);
+  /// 等用户处理的条目，较早的在前。
+  Iterable<String> get waitingIds => _items.where(isWaiting).map((item) => item.id);
+
+  /// 审批、它要确认的工具或派活授权被截短了，用户可能只看到末尾，不能允许。
+  bool incomplete(SessionItem item) =>
+      _truncated.contains(item.id) || (item is ApprovalItem && _truncated.contains(item.parentItemId));
 
   List<TimelineRow> get rows => _rows ??= _group();
 
@@ -97,6 +101,16 @@ class Timeline {
     before = page.before;
     if (_entries.keys.firstOrNull case final first?) _pageStarts.add(first);
     _merge(page);
+  }
+
+  /// 用 [newer] 里的新状态更新两边都有的条目，例如在“需要你”里处理完的审批。
+  void refresh(Timeline newer) {
+    for (final item in newer._items) {
+      if (!newer._truncated.contains(item.id)) entry(item.id)?.value = item;
+    }
+    activeTurnId = newer.activeTurnId;
+    lastEnd = newer.lastEnd;
+    _rows = null;
   }
 
   /// 返回行的增减、轮次状态或等待处理的请求有没有变化。只有条目内容变化时返回 false，由 [Entry] 通知。

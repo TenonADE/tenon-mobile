@@ -1,29 +1,40 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_host.dart';
 
-Session session(String id, {String? title, String projectId = 'p', bool? pinned, String? parent, int? updatedAt}) =>
-    Session.fromJson({
-      'type': 'Session',
-      'id': id,
-      'projectId': projectId,
-      'runtimeId': 'r',
-      'title': ?title,
-      'kind': parent == null ? 'main' : 'subagent',
-      'readOnly': parent != null,
-      'canDelegate': parent == null,
-      'parentSessionId': ?parent,
-      'pinned': ?pinned,
-      'updatedAt': ?updatedAt,
-      'config': {'permissionMode': 'auto', 'planMode': false},
-    });
+Session session(
+  String id, {
+  String? title,
+  String projectId = 'p',
+  bool? pinned,
+  String? parent,
+  int? createdAt,
+  int? updatedAt,
+}) => Session.fromJson({
+  'type': 'Session',
+  'id': id,
+  'projectId': projectId,
+  'runtimeId': 'r',
+  'title': ?title,
+  'kind': parent == null ? 'main' : 'subagent',
+  'readOnly': parent != null,
+  'canDelegate': parent == null,
+  'parentSessionId': ?parent,
+  'pinned': ?pinned,
+  'createdAt': ?createdAt,
+  'updatedAt': ?updatedAt,
+  'config': {'permissionMode': 'auto', 'planMode': false},
+});
 
 ActivitySummary activity(String id, {ExecutionStatus? status, int waiting = 0, int? updatedAt}) =>
     ActivitySummary(sessionId: id, status: status, waitingCount: waiting, updatedAt: updatedAt);
@@ -80,6 +91,30 @@ class FakeDesk {
     send(const ListChanged(list: ListChangedList.sessions));
   }
 
+  /// 断网，重连的请求一直没有回音。返回恢复的函数。
+  void Function() cut() {
+    host.onMessage = (_, _) {};
+    host.sockets.last.close();
+    return () {
+      host.onMessage = _answer;
+      host.sockets.last.close();
+    };
+  }
+
+  /// 最近 [limit] 条，以及更早的里面还在等处理的。
+  Snapshot _snapshot(String sessionId, int limit) {
+    final all = items[sessionId] ?? const <SessionItem>[];
+    final start = max(0, all.length - limit);
+    return Snapshot(
+      sessionId: sessionId,
+      cursor: 1,
+      entities: const [],
+      items: all.sublist(start),
+      before: start == 0 ? null : all[start].toJson()['id']! as String,
+      outsideItems: start == 0 ? null : all.take(start).where(isWaiting).toList(),
+    );
+  }
+
   void _answer(Message message, void Function(Message) reply) {
     send = reply;
     if (message is Hello) {
@@ -118,12 +153,7 @@ class FakeDesk {
             ? [for (final Session(:id) in sessions) _activities[id] ?? ActivitySummary(sessionId: id, waitingCount: 0)]
             : null,
       ),
-      GetSnapshot(:final sessionId) => Snapshot(
-        sessionId: sessionId,
-        cursor: 1,
-        entities: const [],
-        items: items[sessionId] ?? const [],
-      ),
+      GetSnapshot(:final sessionId, :final limit) => _snapshot(sessionId, limit!),
       Subscribe(:final sessionId) => Subscribed(streamId: sessionId, highWater: 1),
       _ => const Ok(),
     };
@@ -175,6 +205,17 @@ extension RealSockets on WidgetTester {
     await tap(finder);
     await pump();
     await pump(const Duration(seconds: 1));
+  }
+
+  /// 磁盘上第一台电脑的草稿。计时可能走测试时钟或真实时钟，都等过了停顿时间再读。
+  Future<Object?> savedDrafts() async {
+    await pump(const Duration(milliseconds: 400));
+    final text = await runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      return const FlutterSecureStorage().read(key: 'drafts');
+    });
+    final all = jsonDecode(text ?? '{}') as Map<String, Object?>;
+    return all.values.firstOrNull ?? const <String, Object?>{};
   }
 
   Future<Computers> pairWith(List<FakeDesk> desks) async => (await runAsync(() async {

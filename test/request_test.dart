@@ -981,6 +981,25 @@ void main() {
     expect(find.byType(ActionButton), findsNothing);
   });
 
+  testWidgets('派活授权的内容被截短时只能拒绝，收到完整内容后才能授权', (tester) async {
+    await open(tester, const [], first: snapshot(1, [_delegation()], truncated: ['d-item']));
+    expect(find.text('内容不全，请到电脑上查看完整内容'), findsOneWidget);
+    expect(
+      [
+        for (final label in ['授权一次', '允许本任务', '拒绝']) enabled(tester, label),
+      ],
+      [false, false, true],
+    );
+    await tester.tap(find.text('授权一次'));
+    await settle(tester);
+    expect(sent<DecideDelegation>(), isEmpty);
+    await receive(tester, updated(2, _delegation()));
+    expect(find.text('内容不全，请到电脑上查看完整内容'), findsNothing);
+    await wait(tester);
+    await tap(tester, '授权一次');
+    expect((sent<DecideDelegation>().single.command as DecideDelegation).decision, DelegationDecision.allowOnce);
+  });
+
   testWidgets('不需要授权的派活只显示状态', (tester) async {
     await open(tester, [_delegation(decision: 'allowOnce')]);
     expect(find.byType(ActionButton), findsNothing);

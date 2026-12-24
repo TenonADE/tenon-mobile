@@ -53,7 +53,7 @@ class ItemRow extends StatelessWidget {
       QuestionItem() => QuestionCard(item),
       QuestionBatchItem() => QuestionBatchCard(item),
       SubagentItem() => _Subagent(item),
-      DelegationItem() => DelegationCard(item),
+      DelegationItem() => DelegationCard(item, incomplete: timeline.incomplete(item)),
       HandoffItem() => InfoLine(Icons.swap_horiz, strings.handoff),
       ContextRefreshItem(:final status) => InfoLine(
         Icons.layers_outlined,

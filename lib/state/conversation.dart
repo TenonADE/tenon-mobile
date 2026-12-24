@@ -69,14 +69,28 @@ class Conversation extends ChangeNotifier {
 
   bool get stopping => running && _stoppingTurnId == timeline!.activeTurnId;
 
-  /// 正开着，或有消息还没确认结果。
-  bool get inUse => _unsubscribe != null || sending;
+  /// 正在显示它的页面数。会话页退场的动画没放完时，可能又从“需要你”打开。
+  int _viewers = 0;
 
-  /// 连着时重新取快照，不先显示过时的状态。[offline] 为 true 时先显示上次的内容，连上后更新。
-  void open({bool offline = false}) {
-    if (!offline) timeline = null;
+  /// 这次打开时取的条数。
+  int _limit = DaemonClient.pageSize;
+
+  /// 会话页上次的内容，断线时先显示。
+  Timeline? _lastPage;
+
+  /// 正开着，或有消息还没确认结果。
+  bool get inUse => _viewers > 0 || sending;
+
+  /// 开始订阅，先取最近 [limit] 条。等用户处理的条目不论多早都会一起给出。
+  ///
+  /// 连着时重新取快照，不先显示过时的状态。[offline] 为 true 时先显示会话页上次的内容，连上后更新。
+  void open({int limit = DaemonClient.pageSize, bool offline = false}) {
+    if (_viewers++ > 0) return;
+    _limit = limit;
+    timeline = offline ? _lastPage : null;
     _unsubscribe = _client.subscribe(
       sessionId,
+      limit: limit,
       onSnapshot: (snapshot) {
         timeline = Timeline(snapshot);
         older = OlderPage.idle;
@@ -107,9 +121,14 @@ class Conversation extends ChangeNotifier {
   }
 
   void close() {
+    if (--_viewers > 0) return;
     _unsubscribe?.call();
     _unsubscribe = null;
     older = OlderPage.idle;
+    if (timeline case final timeline?) {
+      // “需要你”的弹层只取一条，不能盖掉会话页的整屏内容。
+      _limit < DaemonClient.pageSize ? _lastPage?.refresh(timeline) : _lastPage = timeline;
+    }
   }
 
   /// 取更早的一页，同一时间只取一页。失败后只有 [retry] 才再取，断线时等连上后接着取。
@@ -152,6 +171,9 @@ class Conversation extends ChangeNotifier {
   ///
   /// 卡片刚移位时不提交：连按两下时，第二下会落到补上来的另一张卡片上。
   Future<bool> respond(String itemId, Command command) async => !_justShifted && await replyTo(itemId).submit(command);
+
+  /// 界面自己移动了卡片，例如弹层刚滑出来。
+  void markShifted() => _shiftedAt = DateTime.now();
 
   bool get _justShifted {
     final shiftedAt = _shiftedAt;
