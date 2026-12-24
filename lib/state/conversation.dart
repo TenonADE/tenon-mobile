@@ -37,7 +37,7 @@ class Conversation extends ChangeNotifier {
   /// 提问卡填到一半的回答，和输入框里的话一起发出。卡片处理完才清空。
   final batch = ValueNotifier<BatchDraft?>(null);
 
-  /// 已发出、还没被拒绝的回答。卡片更新前不能再改，也不重复发。
+  /// 最近发出、没被拒绝的回答。卡片更新前不能再改，也不重复发。
   BatchDraft? _sentBatch;
 
   /// 为 null 表示还没读到。
@@ -97,7 +97,11 @@ class Conversation extends ChangeNotifier {
         // 快照里还在等，说明之前的结果没有生效，可以重新处理。
         _replies.removeWhere((id, reply) => reply.done || !_isPending(id));
         if (batch.value case final draft? when !_isPending(draft.itemId)) batch.value = null;
-        if (!sending) _sentBatch = null;
+        // 离开期间助手没收到、卡片又在等时，把交上去的回答填回来。
+        if (_sentBatch case final sent? when _isPending(sent.itemId)) {
+          batch.value ??= sent;
+          if (!sending) _sentBatch = null;
+        }
         notifyListeners();
       },
       onEvent: (event) {
@@ -276,7 +280,7 @@ class Conversation extends ChangeNotifier {
       if (command case SteerTurn(:final text, :final answers) when id == null && error.isCode('TurnNotActive')) {
         return _deliver(SendTurn(sessionId: sessionId, text: text, answers: answers));
       }
-      _sentBatch = null;
+      _unlockBatch();
       failure = ActionFailure(
         error: error.error,
         unconfirmed: command is SteerTurn && (error.isCode('SteerUnconfirmed') || error.isCode('InternalError')),
@@ -284,9 +288,14 @@ class Conversation extends ChangeNotifier {
     } on FormatException {
       // 电脑答复了，但这个版本读不懂。
       failure = const ActionFailure(unconfirmed: true);
-      _sentBatch = null;
+      _unlockBatch();
     }
     _outgoing = null;
     notifyListeners();
+  }
+
+  /// 没发成，回答可以再改。卡片已经更新过时留着交上去的，恢复等待后填回来。
+  void _unlockBatch() {
+    if (batch.value != null) _sentBatch = null;
   }
 }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/connection/identity.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
+import 'package:tenon_mobile/state/batch_draft.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/ui/request_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
@@ -880,6 +881,41 @@ void main() {
       }
       expect(find.byType(ActionButton), findsNothing);
     });
+
+    for (final rejected in [false, true]) {
+      testWidgets('回答${rejected ? '被拒绝' : '被接受'}前后离开，卡片恢复等待后重新打开时填回来', (tester) async {
+        await open(tester, [batch('q')], running: 't');
+        await tap(tester, 'JSON');
+        await tester.enterText(own.last, '财务');
+        await settle(tester);
+        await tap(tester, '发送');
+        final answered = batch(
+          'q',
+          status: QuestionBatchItemStatus.answered,
+          results: const [
+            BatchResult(option: 1),
+            BatchResult(text: '财务'),
+          ],
+        );
+        await receive(tester, updated(2, answered));
+        expect(conversation.batch.value, isNull);
+        await tester.pumpWidget(const SizedBox());
+        conversation.close();
+        if (rejected) {
+          await fail<SteerTurn>(tester, 'SteerUnconfirmed');
+        } else {
+          link().reply<SteerTurn>(turn('t', ExecutionStatus.running));
+        }
+        await settle(tester);
+
+        conversation.open();
+        link().reply<GetSnapshot>(snapshot(4, [batch('q')]));
+        await settle(tester);
+        final draft = conversation.batch.value!;
+        expect([for (final pick in draft.picks) (pick.choice, pick.text)], [(1, ''), (BatchPick.own, '财务')]);
+        expect(conversation.batchLocked, isFalse);
+      });
+    }
 
     testWidgets('全部答完和跳过的显示，回答不再重复画成消息', (tester) async {
       UserMessageItem reply(String id, {String? text}) => UserMessageItem(
