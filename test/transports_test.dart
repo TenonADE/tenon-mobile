@@ -86,6 +86,13 @@ void main() {
 
   int count(Transport transport) => calls[transport]!.length;
 
+  const beating = Welcome(
+    versions: protocolVersions,
+    version: 4,
+    features: PeerFeatures(directChannel: true, heartbeat: true),
+  );
+  int pings(FakeLink link) => link.sent.whereType<Ping>().length;
+
   group('拨号', () {
     test('两条路同时开始，直连先协商好就用直连，放弃 relay', () {
       run(() {
@@ -566,20 +573,14 @@ void main() {
       });
     });
 
-    test('在后台连上并升级时一直不做心跳，回到前台在新连接上开始，断了直连和 relay 都能恢复', () {
-      const beating = Welcome(
-        versions: protocolVersions,
-        version: 4,
-        features: PeerFeatures(directChannel: true, heartbeat: true),
-      );
+    test('在后台升级后不做心跳，回到前台在新连接上开始，断了直连和 relay 都能恢复', () {
       run(() {
-        client.pause();
         fail(direct, DialFailure.unreachable);
         final first = open(relay, host: beating);
         clock.elapse(beforeFirst);
+        client.pause();
         final next = open(webRtc, host: beating);
         clock.elapse(const Duration(minutes: 5));
-        int pings(FakeLink link) => link.sent.whereType<Ping>().length;
         expect((client.transport, pings(first), pings(next)), (webRtc, 0, 0));
 
         final before = (count(direct), count(relay));
@@ -594,6 +595,201 @@ void main() {
         final again = open(relay, host: beating);
         clock.elapse(const Duration(seconds: 15));
         expect((client.transport, pings(again)), (relay, 1));
+      });
+    });
+  });
+
+  group('手机的网络变了', () {
+    const settle = Duration(seconds: 1);
+
+    /// 通知后等到处理完。
+    void change() {
+      client.networkChanged();
+      clock.elapse(settle);
+    }
+
+    void failAll() {
+      for (final transport in [direct, relay]) {
+        if (!calls[transport]!.last._result.isCompleted) fail(transport, DialFailure.unreachable);
+      }
+    }
+
+    /// 一直连不上，直到两条路都退到最长的间隔，并且刚失败过一次。
+    void backedOff() {
+      for (var second = 0; second < 60; second++) {
+        failAll();
+        clock.elapse(const Duration(seconds: 1));
+      }
+      while (calls[relay]!.last._result.isCompleted) {
+        clock.elapse(const Duration(milliseconds: 100));
+      }
+      failAll();
+    }
+
+    test('等待重试时立即重试，间隔从头算。收不到通知时 relay 最多等 10 秒', () {
+      run(() {
+        backedOff();
+        var dials = count(relay);
+        clock.elapse(const Duration(milliseconds: 9900));
+        expect(count(relay), dials);
+        clock.elapse(const Duration(milliseconds: 100));
+        expect(count(relay), ++dials);
+
+        failAll();
+        final directs = count(direct);
+        change();
+        expect((count(direct), count(relay)), (directs + 1, ++dials));
+        failAll();
+        clock.elapse(const Duration(seconds: 1));
+        expect(count(relay), ++dials);
+        expect(count(direct), directs + 2);
+      });
+    });
+
+    test('在旧网络上还没拨完的放弃，立即重新拨', () {
+      run(() {
+        change();
+        expect((count(direct), count(relay)), (2, 2));
+        expect((calls[direct]!.first.abandoned, calls[relay]!.first.abandoned), (true, true));
+        open(relay);
+        expect(client.transport, relay);
+      });
+    });
+
+    test('短时间内的多次通知只拨一次，一直有通知也不会推迟', () {
+      run(() {
+        for (var i = 0; i < 9; i++) {
+          client.networkChanged();
+          clock.elapse(const Duration(milliseconds: 100));
+        }
+        expect(count(relay), 1);
+        clock.elapse(const Duration(milliseconds: 100));
+        expect(count(relay), 2);
+        clock.elapse(const Duration(seconds: 5));
+        expect(count(relay), 2);
+      });
+    });
+
+    test('被 relay 限流时仍等够 1 分钟，直连照常', () {
+      run(() {
+        fail(relay, DialFailure.relayLimited);
+        fail(direct, DialFailure.unreachable);
+        change();
+        expect((count(direct), count(relay)), (3, 1));
+        clock.elapse(const Duration(milliseconds: 58900));
+        expect(count(relay), 1);
+        clock.elapse(const Duration(milliseconds: 100));
+        expect(count(relay), 2);
+      });
+    });
+
+    test('连接还能用时不断开，在途的请求照常拿到结果', () {
+      run(() {
+        final link = open(direct, host: beating);
+        Turn? sent;
+        client.request<Turn>(const SendTurn(sessionId: 's', text: '你好')).then((turn) => sent = turn);
+        change();
+        expect(pings(link), 1);
+        link.receive(const Pong());
+        clock.elapse(const Duration(seconds: 40));
+        link.reply<SendTurn>(turnStarted(1).turn);
+        flush();
+        expect((sent?.id, link.closed), ('t1', false));
+        expect((count(direct), count(relay)), (1, 1));
+        expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.open]);
+      });
+    });
+
+    test('直连或 WebRTC 不通了，10 秒后断开，尽快回到 relay', () {
+      run(() {
+        final link = open(direct, host: beating);
+        change();
+        clock.elapse(const Duration(seconds: 10));
+        expect((link.closed, statuses.last), (true, ConnectionStatus.reconnecting));
+        clock.elapse(const Duration(seconds: 1));
+        open(relay, host: beating);
+        expect(client.transport, relay);
+      });
+      run(() {
+        fail(direct, DialFailure.unreachable);
+        open(relay, host: beating);
+        clock.elapse(const Duration(seconds: 2));
+        final link = open(webRtc, host: beating);
+        final directs = count(direct);
+        change();
+        expect((count(direct), count(relay)), (directs + 1, 1));
+        clock.elapse(const Duration(seconds: 10));
+        expect((link.closed, count(relay)), (true, 2));
+        // 才用了几秒，但不是它不稳定，新网络上照常很快再试。
+        open(relay, host: beating);
+        clock.elapse(const Duration(seconds: 2));
+        expect(count(webRtc), 2);
+      });
+    });
+
+    test('正在用 relay 时立即再试直连，随后重新协商 WebRTC，不等升级间隔', () {
+      run(() {
+        final link = open(relay, host: beating);
+        for (var second = 0; second < 1000; second++) {
+          for (final transport in [direct, webRtc]) {
+            if (calls[transport]!.lastOrNull?._result.isCompleted == false) fail(transport, DialFailure.unreachable);
+          }
+          link.receive(const Pong());
+          clock.elapse(const Duration(seconds: 1));
+        }
+        final before = (count(direct), count(webRtc));
+        change();
+        link.receive(const Pong());
+        expect(count(direct), before.$1 + 1);
+        clock.elapse(const Duration(seconds: 2));
+        expect(count(webRtc), before.$2 + 1);
+
+        // 协商到一半又换了网络。
+        change();
+        expect((calls[direct]!.last.abandoned, calls[webRtc]!.last.abandoned), (false, true));
+        clock.elapse(const Duration(seconds: 2));
+        expect((count(direct), count(webRtc)), (before.$1 + 2, before.$2 + 2));
+        expect((link.closed, count(relay)), (false, 1));
+      });
+    });
+
+    test('App 在后台时不拨号也不做心跳，回到前台立即处理', () {
+      run(() {
+        final link = open(relay, host: beating);
+        client.networkChanged();
+        client.pause();
+        change();
+        clock.elapse(const Duration(hours: 1));
+        expect((pings(link), count(direct), count(relay), count(webRtc)), (0, 1, 1, 0));
+        link.drop();
+        flush();
+        change();
+        clock.elapse(const Duration(hours: 1));
+        expect((count(direct), count(relay)), (1, 1));
+        client.resume();
+        expect((count(direct), count(relay)), (2, 2));
+      });
+      run(() {
+        final link = open(direct, host: beating);
+        client.pause();
+        clock.elapse(const Duration(minutes: 1));
+        client.resume();
+        expect(pings(link), 1);
+      });
+    });
+
+    test('在后台等够限流时间的，回到前台立即重试，没等够的继续等', () {
+      run(() {
+        fail(relay, DialFailure.relayLimited);
+        client.pause();
+        clock.elapse(const Duration(seconds: 30));
+        client.resume();
+        expect(count(relay), 1);
+        client.pause();
+        clock.elapse(const Duration(minutes: 1));
+        expect(count(relay), 1);
+        client.resume();
+        expect(count(relay), 2);
       });
     });
   });

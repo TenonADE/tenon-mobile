@@ -137,14 +137,21 @@ class Computers extends ChangeNotifier {
     await _save();
   }
 
-  /// App 回到前台时调用。
+  /// App 重新获得焦点时调用。
   void retryNow() {
     for (final computer in all) {
       computer.client.retryNow();
     }
   }
 
-  /// App 切到后台和重新可见时调用，停掉和恢复心跳，切走前存好草稿。
+  /// 手机的网络变化时调用，可以连续多次。
+  void networkChanged() {
+    for (final computer in all) {
+      computer.client.networkChanged();
+    }
+  }
+
+  /// App 切到后台和重新可见时调用，停掉和恢复拨号与心跳，切走前存好草稿。
   void pause() {
     _paused = true;
     _drafts.flush();

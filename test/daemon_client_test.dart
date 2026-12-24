@@ -283,11 +283,11 @@ void main() {
       });
     });
 
-    test('在后台重新连上时不计时，回到前台才开始', () {
+    test('切到后台时正在重连，连上后不计时，回到前台才开始', () {
       run((clock) {
-        client.pause();
         links.last.drop();
         clock.elapse(Duration.zero);
+        client.pause();
         links.last.receive(beating);
         clock.elapse(const Duration(minutes: 5));
         expect((links.length, links.last.pinging, pings()), (2, false, 0));

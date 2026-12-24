@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -162,8 +163,19 @@ class FakeDesk {
   }
 }
 
-/// 让测试里的连接走真实网络，并从空的存储开始。
+/// 向 App 通知手机换到了哪种网络。
+late MockStreamHandlerEventSink phoneNetwork;
+
+/// 让测试里的连接走真实网络，并从空的存储开始。手机一开始在 Wi-Fi 上。
 void useRealNetwork() {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockStreamHandler(
+    const EventChannel('dev.fluttercommunity.plus/connectivity_status'),
+    MockStreamHandler.inline(
+      onListen: (_, events) {
+        phoneNetwork = events..success(['wifi']);
+      },
+    ),
+  );
   // 测试环境默认拦截所有网络请求。
   HttpOverrides.global = null;
   FlutterSecureStorage.setMockInitialValues({});

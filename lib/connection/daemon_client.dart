@@ -59,8 +59,8 @@ class DaemonClient {
     Duration(seconds: 1),
     Duration(seconds: 2),
     Duration(seconds: 5),
+    // 不能再长：开着 VPN 或换到另一个 Wi-Fi 时，不一定收得到网络变化的通知，见 [networkChanged]。
     Duration(seconds: 10),
-    Duration(seconds: 30),
   ];
 
   /// 已经连上，再试更优途径的间隔。
@@ -85,6 +85,9 @@ class DaemonClient {
 
   /// relay 限流时至少隔这么久。
   static const _limitedDelay = Duration(minutes: 1);
+
+  /// 网络变化后等这么久再处理，期间的其他通知合并进来。
+  static const _settleDelay = Duration(seconds: 1);
 
   /// 打开会话和往前翻时一次取的条数。
   ///
@@ -125,8 +128,11 @@ class DaemonClient {
   var _hostFeatures = const PeerFeatures();
   bool _everOpened = false;
 
-  /// App 在后台，不做心跳。
+  /// App 在后台，不拨号也不做心跳。
   bool _paused = false;
+
+  /// 收到网络变化的通知，等着处理。
+  Timer? _settling;
   final _subscriptions = <_Subscription>{};
 
   /// 正在用的途径。
@@ -149,10 +155,10 @@ class DaemonClient {
     }
   }
 
-  /// 正在等待下次重试的立即重试，例如 App 回到前台。被 relay 限流的仍然等够时间。
+  /// 正在等待下次重试的立即重试。被 relay 限流的仍然等够时间。
   void retryNow() {
     for (final MapEntry(key: transport, value: dialer) in _dialers.entries) {
-      if ((dialer.retry?.isActive ?? false) && dialer.failure != DialFailure.relayLimited) unawaited(_dial(transport));
+      if (dialer.waiting && !dialer.limited) unawaited(_dial(transport));
     }
   }
 
@@ -161,11 +167,13 @@ class DaemonClient {
     if (transport == Transport.direct) return;
     _dialers[Transport.direct]!.reset();
     unawaited(_dial(Transport.direct));
-    final webRtc = _dialers[Transport.webrtc]!;
-    if (webRtc.dialing != null || (webRtc.retry?.isActive ?? false)) {
-      webRtc.reset();
-      _retryLater(Transport.webrtc);
-    }
+    _restart(Transport.webrtc);
+  }
+
+  /// 手机的网络变了，和回到前台一样处理。在后台时不管，回来时自然会处理。
+  void networkChanged() {
+    if (_paused || (_settling?.isActive ?? false)) return;
+    _settling = Timer(_settleDelay, resume);
   }
 
   /// 在正用着的 relay 连接上交换 WebRTC 的 offer 和 answer。换了途径就作废，不重发。
@@ -176,16 +184,21 @@ class DaemonClient {
     return result.answer;
   }
 
-  /// App 切到后台，停掉心跳。
+  /// App 切到后台，停掉心跳，不再开始新的拨号。
   void pause() {
     _paused = true;
+    _settling?.cancel();
     _current?.pause();
   }
 
-  /// App 回到前台，立即确认连接还在。
+  /// App 回到前台，或网络变了：立即确认连接还在，其他途径重新拨号，间隔从头算。
   void resume() {
     _paused = false;
     _current?.resume();
+    for (final MapEntry(key: transport, value: dialer) in _dialers.entries) {
+      dialer.attempt = 0;
+      if (!dialer.limited) _restart(transport);
+    }
   }
 
   /// 放弃现在的连接，立即重新连接，已经停止重试的也重新开始。
@@ -199,6 +212,7 @@ class DaemonClient {
       dialer.reset();
     }
     _stable?.cancel();
+    _settling?.cancel();
     final open = [?_current, ..._replaced];
     _current = null;
     _replaced.clear();
@@ -248,9 +262,22 @@ class DaemonClient {
 
   void _notifyWaiting() => onStatus(_everOpened ? ConnectionStatus.reconnecting : ConnectionStatus.connecting, null);
 
-  /// 用一种途径拨号并协商，放弃它上一次的尝试。
+  /// 正在拨或等着重试的从头来过，已经停下的不管。WebRTC 仍先给直连一点时间。
+  void _restart(Transport transport) {
+    final dialer = _dialers[transport]!;
+    if (dialer.dialing == null && !dialer.waiting) return;
+    if (transport != Transport.webrtc) return unawaited(_dial(transport));
+    dialer.reset();
+    _retryLater(transport);
+  }
+
+  /// 用一种途径拨号并协商，放弃它上一次的尝试。App 在后台时留到回来再拨。
   Future<void> _dial(Transport transport) async {
     final dialer = _dialers[transport]!..cancel();
+    if (_paused) {
+      dialer.waiting = true;
+      return;
+    }
     // WebRTC 要经 relay 协商，直连时用不着。
     if (transport == Transport.webrtc &&
         (this.transport != Transport.relay || !supports((features) => features.directChannel))) {
@@ -298,7 +325,9 @@ class DaemonClient {
     final delay = dialer.failure == DialFailure.relayLimited
         ? _limitedDelay
         : delays[min(dialer.attempt++, delays.length - 1)];
-    dialer.retry = Timer(delay, () => _dial(transport));
+    dialer
+      ..waiting = true
+      ..retry = Timer(delay, () => _dial(transport));
   }
 
   /// 换用刚协商好的 [next]，所有途径都从这里接上。
@@ -437,6 +466,9 @@ class _Dialer {
   Completer<void>? dialing;
   Timer? retry;
 
+  /// 等着下次拨号：[retry] 到时，或 App 回到前台。
+  bool waiting = false;
+
   /// 上次连上或断开后失败的次数。
   int attempt = 0;
 
@@ -444,8 +476,12 @@ class _Dialer {
   bool available = false;
   DialFailure? failure;
 
+  /// 被 relay 限流，还没等够时间。
+  bool get limited => failure == DialFailure.relayLimited && (retry?.isActive ?? false);
+
   void cancel() {
     retry?.cancel();
+    waiting = false;
     dialing?.complete();
     dialing = null;
   }

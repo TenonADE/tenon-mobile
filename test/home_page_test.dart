@@ -151,6 +151,20 @@ void main() {
     expect(find.text(address), findsOneWidget);
   });
 
+  testWidgets('手机换了网络就确认连接，刚打开 App 时的当前网络不算', (tester) async {
+    final desk = await start(tester)
+      ..heartbeat = true;
+    await launch(tester, [desk]);
+    await tester.waitFor(() => desk.commands.isNotEmpty);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    expect(desk.pings, 0);
+    phoneNetwork.success(['mobile']);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.waitFor(() => desk.pings == 1);
+  });
+
   testWidgets('设置里写明走直连还是 relay 和 relay 地址，不显示路由 ID，电脑离线时说明原因', (tester) async {
     final desk = await start(tester);
     final relay = (await tester.runAsync(FakeRelay.start))!..upstream = desk.host.address;
