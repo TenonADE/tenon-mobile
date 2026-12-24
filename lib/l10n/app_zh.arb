@@ -344,6 +344,8 @@
     }
   },
   "inputHint": "接着说点什么",
+  "inputHintOffline": "连上后才能发送，可以先写",
+  "openOffline": "连上后才能看到这个任务的内容。",
   "inputHintRunning": "想到什么直接说，助手马上调整",
   "send": "发送",
   "steer": "插话",

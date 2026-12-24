@@ -31,11 +31,12 @@ class PairedHost {
   Map<String, Object?> toJson() => {'deviceId': deviceId, 'name': name, 'publicKey': id, 'addresses': addresses};
 }
 
-/// 本机身份和已配对电脑，存放在系统的安全存储里。
+/// 本机身份、已配对电脑和没发出的草稿，存放在系统的安全存储里。
 class Vault {
   static const _storage = FlutterSecureStorage();
   static const _secretKey = 'secret-key';
   static const _hosts = 'hosts';
+  static const _drafts = 'drafts';
 
   Future<Identity> identity() async {
     if (await _storage.read(key: _secretKey) case final saved?) return Identity(base64.decode(saved));
@@ -50,4 +51,13 @@ class Vault {
   }
 
   Future<void> saveHosts(List<PairedHost> hosts) => _storage.write(key: _hosts, value: jsonEncode(hosts));
+
+  /// 各台电脑的草稿，见 `Drafts`。
+  Future<Map<String, Map<String, String>>> drafts() async {
+    final saved = jsonDecode(await _storage.read(key: _drafts) ?? '{}') as Map<String, Object?>;
+    return saved.map((hostId, drafts) => MapEntry(hostId, Map.from(drafts! as Map)));
+  }
+
+  Future<void> saveDrafts(Map<String, Map<String, String>> drafts) =>
+      _storage.write(key: _drafts, value: jsonEncode(drafts));
 }

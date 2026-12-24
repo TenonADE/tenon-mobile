@@ -26,13 +26,13 @@ enum OlderPage { idle, loading, failed }
 
 /// 一个会话的消息流、输入内容和发送状态。
 class Conversation extends ChangeNotifier {
-  Conversation(this._client, this.sessionId);
+  Conversation(this._client, this.sessionId, {TextEditingController? draft}) : draft = draft ?? TextEditingController();
 
   final DaemonClient _client;
   final String sessionId;
 
   /// 输入框里的内容。电脑确认收到后才清空。
-  final draft = TextEditingController();
+  final TextEditingController draft;
 
   /// 提问卡填到一半的回答，和输入框里的话一起发出。卡片处理完才清空。
   final batch = ValueNotifier<BatchDraft?>(null);
@@ -69,7 +69,12 @@ class Conversation extends ChangeNotifier {
 
   bool get stopping => running && _stoppingTurnId == timeline!.activeTurnId;
 
-  void open() {
+  /// 正开着，或有消息还没确认结果。
+  bool get inUse => _unsubscribe != null || sending;
+
+  /// 连着时重新取快照，不先显示过时的状态。[offline] 为 true 时先显示上次的内容，连上后更新。
+  void open({bool offline = false}) {
+    if (!offline) timeline = null;
     _unsubscribe = _client.subscribe(
       sessionId,
       onSnapshot: (snapshot) {
@@ -104,8 +109,6 @@ class Conversation extends ChangeNotifier {
   void close() {
     _unsubscribe?.call();
     _unsubscribe = null;
-    // 再次打开时重新取快照，不先显示过时的状态。
-    timeline = null;
     older = OlderPage.idle;
   }
 

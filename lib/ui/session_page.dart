@@ -32,7 +32,7 @@ class _SessionPageState extends State<SessionPage> {
   @override
   void initState() {
     super.initState();
-    _conversation.open();
+    _conversation.open(offline: widget.computer.status != ConnectionStatus.open);
   }
 
   @override
@@ -55,7 +55,11 @@ class _SessionPageState extends State<SessionPage> {
                 online: _online,
                 where: _where(Strings.of(context)),
                 nameOf: widget.computer.nameOf,
-                child: widget.computer.outdated ? _Outdated(widget.computer.host.name) : child!,
+                child: widget.computer.outdated
+                    ? _Message(Strings.of(context).pagingUpgrade(widget.computer.host.name))
+                    : !_online && _conversation.timeline == null
+                    ? _Message(Strings.of(context).openOffline)
+                    : child!,
               ),
               child: ListenableBuilder(
                 listenable: _conversation,
@@ -165,17 +169,18 @@ class _SessionPageState extends State<SessionPage> {
   }
 }
 
-class _Outdated extends StatelessWidget {
-  const _Outdated(this.name);
+/// 没有内容可显示时的说明。
+class _Message extends StatelessWidget {
+  const _Message(this.text);
 
-  final String name;
+  final String text;
 
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.all(32),
       child: Text(
-        Strings.of(context).pagingUpgrade(name),
+        text,
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 14, height: 1.5, color: context.colors.textSecondary),
       ),
@@ -238,7 +243,9 @@ class _Composer extends StatelessWidget {
                     maxLines: 5,
                     style: TextStyle(fontSize: 15, color: sending ? colors.textTertiary : colors.textPrimary),
                     decoration: InputDecoration(
-                      hintText: timeline?.openBatch != null
+                      hintText: !online
+                          ? strings.inputHintOffline
+                          : timeline?.openBatch != null
                           ? strings.inputHintBatch
                           : running
                           ? strings.inputHintRunning

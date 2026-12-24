@@ -10,12 +10,12 @@ import 'computer.dart';
 ///
 /// 没选过的项随时按项目上次的任务推出，不另外保存。
 class NewTask extends ChangeNotifier {
-  NewTask(this._computer);
+  NewTask(this._computer, this.text);
 
   final Computer _computer;
 
   /// 第一条消息。会话建好后转到会话的输入框，由会话发出。
-  final text = TextEditingController();
+  final TextEditingController text;
 
   /// 为 null 表示还没读到。
   List<Runtime>? runtimes;

@@ -11,7 +11,8 @@ Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。�
 | `lib/connection/dial.dart` | 同时连接多个地址，完成加密握手，返回一条 `Link` |
 | `lib/connection/daemon_client.dart` | 业务连接：`Hello`/`Welcome`、请求与响应匹配、会话订阅、心跳、自动重连 |
 | `lib/connection/identity.dart` | 这台手机的长期身份 |
-| `lib/state/vault.dart` | 身份和已配对电脑的保存 |
+| `lib/state/vault.dart` | 身份、已配对电脑和草稿的保存 |
+| `lib/state/drafts.dart` | 各台电脑上没发出的草稿，改动后自动写到磁盘 |
 | `lib/state/computers.dart` | 已配对的全部电脑，负责配对和移除 |
 | `lib/state/computer.dart` | 一台电脑的连接状态、项目、会话列表和活动摘要 |
 | `lib/state/needs_you.dart` | 所有电脑上等用户处理的会话和件数 |
@@ -52,7 +53,15 @@ final cancel = computer.client.subscribe(
 
 断线靠心跳发现（`heartbeat`），规则见 `../protocol/docs/compatibility.md` 的“心跳”：每 15 秒发 `Ping`，45 秒没收到任何消息就重连。App 切到后台停掉计时，回来立即发 `Ping`，10 秒没有回音就重连。旧版电脑不支持时仍用 WebSocket 自带的 ping。
 
-会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后输入内容仍保留，App 退出后不保留，重新配对同一台电脑也不丢。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
+会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后仍保留，重新配对同一台电脑也不丢。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
+
+断线和草稿：
+
+- 断线时任务列表和打开过的会话保留最后的内容，标出连不上，恢复后自动更新。这些内容只在内存里，重启 App 后要连上才能看。没打开过的会话断线时看不到内容。
+- 断线期间不能发送，可以继续写。不会在恢复后自动发出。
+- 输入框和新建页的文字由 `Drafts` 存进系统的安全存储，停下打字 300 毫秒后写入，切到后台时立即写。电脑确认收到后删除。
+- 会话从电脑的列表里消失（归档或移除项目）时删除它的草稿，移除电脑时删除那台电脑的全部草稿。
+- 提问卡、审批和表单填到一半的内容不写磁盘。
 
 会话内容分页读取（`snapshotPaging`），合并规则见 `../protocol/docs/events.md` 的“分页”：
 

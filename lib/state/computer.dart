@@ -9,12 +9,13 @@ import '../connection/daemon_client.dart';
 import '../connection/dial.dart' as net;
 import '../connection/identity.dart';
 import 'conversation.dart';
+import 'drafts.dart';
 import 'new_task.dart';
 import 'vault.dart';
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
 class Computer extends ChangeNotifier {
-  Computer(this.host, Identity identity, {required this.onRenamed, required this.nameOf}) {
+  Computer(this.host, Identity identity, this._drafts, {required this.onRenamed, required this.nameOf}) {
     client = DaemonClient(
       dial: (cancelled) async {
         final (_, link) = await net.dial(
@@ -44,6 +45,7 @@ class Computer extends ChangeNotifier {
   }
 
   PairedHost host;
+  final Drafts _drafts;
 
   /// 电脑改了名称，[host] 已更新，需要保存。
   final void Function() onRenamed;
@@ -71,7 +73,8 @@ class Computer extends ChangeNotifier {
   final _conversations = <String, Conversation>{};
 
   /// 新建页的状态。离开页面后仍保留。
-  late final newTask = NewTask(this);
+  late final newTask = NewTask(this, _drafts.controller(host.id, _newTask));
+  static const _newTask = 'new';
 
   late final _projects = _Refresh(() async {
     projects = (await client.request<ListProjectsResult>(const ListProjects(subscribe: true))).projects;
@@ -83,6 +86,10 @@ class Computer extends ChangeNotifier {
     for (final Session(:id, :parentSessionId) in result.sessions) {
       if (parentSessionId != null) (_subagents[parentSessionId] ??= []).add(id);
     }
+    // 会话归档或项目移除后不再列出，草稿一并删除。
+    final listed = {for (final session in result.sessions) session.id};
+    _conversations.removeWhere((id, conversation) => !listed.contains(id) && !conversation.inUse);
+    _drafts.prune(host.id, (id) => id == _newTask || listed.contains(id));
   }, _onRefreshed);
 
   /// 这台电脑能提供活动摘要。旧版不能，要升级才能看到任务状态。
@@ -115,7 +122,8 @@ class Computer extends ChangeNotifier {
   }
 
   /// 会话页的状态。离开页面后仍保留，没发出去的内容不会丢。
-  Conversation conversation(String sessionId) => _conversations[sessionId] ??= Conversation(client, sessionId);
+  Conversation conversation(String sessionId) =>
+      _conversations[sessionId] ??= Conversation(client, sessionId, draft: _drafts.controller(host.id, sessionId));
 
   @override
   void dispose() {

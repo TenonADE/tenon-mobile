@@ -7,6 +7,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/dial.dart';
 import '../connection/identity.dart';
 import 'computer.dart';
+import 'drafts.dart';
 import 'vault.dart';
 
 enum PairingFailure implements Exception {
@@ -26,17 +27,18 @@ enum PairingFailure implements Exception {
 
 /// 这台手机配对过的所有电脑。
 class Computers extends ChangeNotifier {
-  Computers._(this._vault, this._identity, List<PairedHost> hosts) {
+  Computers._(this._vault, this._identity, this._drafts, List<PairedHost> hosts) {
     all = [for (final host in hosts) _track(host)];
   }
 
   static Future<Computers> load() async {
     final vault = Vault();
-    return Computers._(vault, await vault.identity(), await vault.hosts());
+    return Computers._(vault, await vault.identity(), await Drafts.load(vault), await vault.hosts());
   }
 
   final Vault _vault;
   final Identity _identity;
+  final Drafts _drafts;
   late List<Computer> all;
 
   String? _nameOf(String peerId) => all
@@ -94,6 +96,7 @@ class Computers extends ChangeNotifier {
   Future<void> remove(Computer computer) async {
     all = [...all]..remove(computer);
     computer.dispose();
+    _drafts.forget(computer.host.id);
     notifyListeners();
     await _save();
   }
@@ -105,8 +108,9 @@ class Computers extends ChangeNotifier {
     }
   }
 
-  /// App 切到后台和重新可见时调用，停掉和恢复心跳。
+  /// App 切到后台和重新可见时调用，停掉和恢复心跳，切走前存好草稿。
   void pause() {
+    _drafts.flush();
     for (final computer in all) {
       computer.client.pause();
     }
@@ -123,11 +127,12 @@ class Computers extends ChangeNotifier {
     for (final computer in all) {
       computer.dispose();
     }
+    _drafts.flush();
     super.dispose();
   }
 
   Computer _track(PairedHost host) =>
-      Computer(host, _identity, onRenamed: _save, nameOf: _nameOf)..addListener(notifyListeners);
+      Computer(host, _identity, _drafts, onRenamed: _save, nameOf: _nameOf)..addListener(notifyListeners);
 
   Future<void> _save() => _vault.saveHosts([for (final computer in all) computer.host]);
 }
