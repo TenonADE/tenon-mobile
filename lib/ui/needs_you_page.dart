@@ -70,7 +70,7 @@ class _Entry extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final (:computer, :session, :task, :number, :count, :failed) = entry;
+    final (:computer, :session, :task, :number, :count, :failed, agent: _) = entry;
     final name = switch (task.title) {
       null || '' => strings.untitledTask,
       final title => title,

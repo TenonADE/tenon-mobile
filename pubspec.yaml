@@ -38,3 +38,30 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+  # Domo 的内置头像，从 ../design 复制。目录不递归，每个形象都要列出。
+  assets:
+    - assets/domo/manifest.json
+    - assets/domo/geo/arch/
+    - assets/domo/geo/aster/
+    - assets/domo/geo/bolt/
+    - assets/domo/geo/capsule/
+    - assets/domo/geo/cloud/
+    - assets/domo/geo/clover/
+    - assets/domo/geo/kite/
+    - assets/domo/geo/peak/
+    - assets/domo/geo/pebble/
+    - assets/domo/geo/square/
+    - assets/domo/geo/steps/
+    - assets/domo/geo/sun/
+    - assets/domo/wood/bunny/
+    - assets/domo/wood/castle/
+    - assets/domo/wood/cheeks/
+    - assets/domo/wood/crown/
+    - assets/domo/wood/knob/
+    - assets/domo/wood/leaves/
+    - assets/domo/wood/mushroom/
+    - assets/domo/wood/ram/
+    - assets/domo/wood/ray/
+    - assets/domo/wood/roof/
+    - assets/domo/wood/wedge/
+    - assets/domo/wood/wheels/

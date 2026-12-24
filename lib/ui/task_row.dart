@@ -17,7 +17,9 @@ const rowStep = 28.0;
 const rowHalf = 14.0;
 
 const _height = 44.0;
-const _icon = 18.0;
+
+/// 图标的边长，连线从它的中心出发。
+const rowIcon = 18.0;
 
 /// 任务页里的一行。电脑、项目、分组、对话和末尾各项都用它，[x] 是图标左缘。
 class ListRow extends StatelessWidget {
@@ -60,8 +62,8 @@ class ListRow extends StatelessWidget {
   final VoidCallback? toggle;
   final String? toggleLabel;
 
-  /// 从外到内各层连线，值为这一层后面还有没有同级。最后一项是自己这一层。
-  final List<bool> wires;
+  /// 从外到内各层连线，最后一项是自己这一层。
+  final List<RowWire> wires;
 
   /// 所在电脑离线。
   final bool dim;
@@ -93,15 +95,7 @@ class ListRow extends StatelessWidget {
             ],
           ),
         ),
-        // 字号调大时先缩短行尾的说明，给标题留出位置。
-        if (trailing.isNotEmpty)
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: trailing),
-            ),
-          ),
+        if (trailing.isNotEmpty) RowEnd(trailing),
       ],
     );
     if (subtitle != null) {
@@ -122,6 +116,57 @@ class ListRow extends StatelessWidget {
         ],
       );
     }
+    return RowFrame(
+      x: x,
+      padding: subtitle == null ? EdgeInsets.zero : const EdgeInsets.only(top: 10, bottom: 8),
+      open: open,
+      toggle: toggle,
+      toggleLabel: toggleLabel,
+      wires: wires,
+      dim: dim,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: line,
+    );
+  }
+}
+
+/// 一行的外框：左缘、点击、展开箭头、连线和离线时变淡。
+class RowFrame extends StatelessWidget {
+  const RowFrame({
+    required this.x,
+    required this.child,
+    super.key,
+    this.padding = EdgeInsets.zero,
+    this.open,
+    this.toggle,
+    this.toggleLabel,
+    this.toggleHeight = _height,
+    this.wires = const [],
+    this.dim = false,
+    this.onTap,
+    this.onLongPress,
+  });
+
+  final double x;
+  final Widget child;
+
+  /// 上下留的空。
+  final EdgeInsets padding;
+  final bool? open;
+  final VoidCallback? toggle;
+  final String? toggleLabel;
+
+  /// 箭头在顶部这么高的范围里居中，为 null 时在整行里居中。
+  final double? toggleHeight;
+  final List<RowWire> wires;
+  final bool dim;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
     Widget row = InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -129,9 +174,9 @@ class ListRow extends StatelessWidget {
         painter: wires.isEmpty ? null : _WirePainter(wires, x: x, arrow: toggle != null, color: colors.borderStrong),
         child: Container(
           constraints: const BoxConstraints(minHeight: _height),
-          padding: EdgeInsets.fromLTRB(x, subtitle == null ? 0 : 10, 16, subtitle == null ? 0 : 8),
+          padding: padding.copyWith(left: x, right: 16),
           alignment: Alignment.centerLeft,
-          child: line,
+          child: child,
         ),
       ),
     );
@@ -142,9 +187,10 @@ class ListRow extends StatelessWidget {
           Positioned(
             // 箭头在上一层图标的位置，第一层没有就靠边。点到自己的图标也算，箭头本身太窄。
             left: max(0, x - 33),
-            width: _icon + min(x, 33),
+            width: rowIcon + min(x, 33),
             top: 0,
-            height: _height,
+            height: toggleHeight,
+            bottom: toggleHeight == null ? 0 : null,
             child: Semantics(
               button: true,
               expanded: open,
@@ -171,11 +217,14 @@ class ListRow extends StatelessWidget {
   }
 }
 
+/// 一层连线：上一层图标中心的位置，以及这一层后面还有没有同级。
+typedef RowWire = ({double x, bool continues});
+
 /// 同一项目内父子对话之间的连线，从父对话的图标接到子对话的图标。
 class _WirePainter extends CustomPainter {
   const _WirePainter(this.wires, {required this.x, required this.arrow, required this.color});
 
-  final List<bool> wires;
+  final List<RowWire> wires;
   final double x;
 
   /// 这一行有展开箭头，正好在连线上，要断开让出位置。
@@ -188,8 +237,7 @@ class _WirePainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.25;
-    for (final (level, continues) in wires.indexed) {
-      final left = x - rowStep * (wires.length - level) + _icon / 2;
+    for (final (level, (x: left, :continues)) in wires.indexed) {
       final own = level == wires.length - 1;
       final middle = size.height / 2;
       if (own && arrow) {
@@ -216,24 +264,42 @@ class _WirePainter extends CustomPainter {
   bool shouldRepaint(_WirePainter old) => old.wires != wires || old.x != x || old.arrow != arrow || old.color != color;
 }
 
-/// 行尾的小字，放不下时截断。
-class RowNote extends StatelessWidget {
-  const RowNote(this.text, {super.key});
+/// 行尾的内容。字号调大时先缩短它，给标题留出位置。
+class RowEnd extends StatelessWidget {
+  const RowEnd(this.children, {super.key});
 
-  final String text;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Flexible(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 120),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12.5, color: context.colors.textTertiary),
-      ),
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+    child: Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: children),
     ),
   );
+}
+
+/// 行尾的小字，放不下时截断。[whole] 用于时间这样很短的，不和旁边的平分宽度，始终写全。
+class RowNote extends StatelessWidget {
+  const RowNote(this.text, {super.key, this.whole = false});
+
+  final String text;
+  final bool whole;
+
+  @override
+  Widget build(BuildContext context) {
+    final note = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 12.5, color: context.colors.textTertiary),
+    );
+    if (whole) return note;
+    return Flexible(
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 120), child: note),
+    );
+  }
 }
 
 /// 行尾的小图标，和状态点在同样大的格子里居中。
@@ -245,7 +311,7 @@ class RowMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: _icon,
+    width: rowIcon,
     child: Icon(icon, size: 14, semanticLabel: label, color: context.colors.textTertiary),
   );
 }
@@ -270,7 +336,7 @@ class StatusMark extends StatelessWidget {
     return Semantics(
       label: label,
       child: SizedBox(
-        width: _icon,
+        width: rowIcon,
         child: Center(heightFactor: 1, child: mark),
       ),
     );

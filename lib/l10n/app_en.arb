@@ -250,6 +250,7 @@
   "nothingArchived": "Nothing archived yet",
   "restore": "Restore",
   "restoreTask": "Restore “{name}”",
+  "topicCount": "{count, plural, one{1 topic} other{{count} topics}}",
   "dispatchedCount": "{count} dispatched",
   "dispatchedBy": "Dispatched by “{name}”",
   "dispatchedElsewhere": "Dispatched from another computer",

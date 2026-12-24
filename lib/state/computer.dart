@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -101,6 +102,10 @@ class Computer extends ChangeNotifier {
 
   /// 各会话最近的活动摘要。可能有不在列表里的，只按 [sessions] 里的会话取用。
   final _activities = <String, ActivitySummary>{};
+
+  /// 上传的头像，按图片 ID 查，和正在读取的图片 ID。
+  final _avatars = <String, Uint8List>{};
+  final _readingAvatars = <String>{};
   final _conversations = <String, Conversation>{};
 
   /// 新建页的状态。离开页面后仍保留。
@@ -122,6 +127,7 @@ class Computer extends ChangeNotifier {
     _conversations.removeWhere((id, conversation) => !listed.contains(id) && !conversation.inUse);
     _drafts.prune(host.id, (id) => id == _newTask || listed.contains(id));
     if (reportsActivity) _seen.listed(host.id, [for (final id in listed) ?_activities[id]]);
+    unawaited(_readAvatars());
   }, _onRefreshed);
 
   /// 这台电脑能提供活动摘要。旧版不能，要升级才能看到任务状态。
@@ -150,6 +156,12 @@ class Computer extends ChangeNotifier {
 
   /// 已连上，读取没有出错，也能提供任务状态。
   bool get healthy => status == ConnectionStatus.open && error == null && reportsActivity;
+
+  /// Domo 上传的头像，没有上传或还没读到时为 null。
+  Uint8List? avatarOf(Session session) => switch (session.superAgentSettings?.avatar) {
+    AvatarImage(:final id) => _avatars[id],
+    _ => null,
+  };
 
   /// 会话自身的活动摘要，不含子助手。断线期间是上次的，电脑不提供时为 null。
   ActivitySummary? activityOf(String sessionId) => reportsActivity ? _activities[sessionId] : null;
@@ -252,6 +264,33 @@ class Computer extends ChangeNotifier {
       notifyListeners();
     } on ParallelWaitError catch (error) {
       debugPrint('读取助手和插件失败: $error');
+    }
+  }
+
+  /// 读取列表里还没有的头像图片，删掉不再用的。没读到的下次读列表时再读。
+  Future<void> _readAvatars() async {
+    if (!client.supports((features) => features.sessionOrganization)) return;
+    final used = {
+      for (final session in sessions!)
+        if (session.superAgentSettings?.avatar case AvatarImage(:final id)) id: session.id,
+    };
+    _avatars.removeWhere((id, _) => !used.containsKey(id));
+    await [
+      for (final MapEntry(key: id, value: sessionId) in used.entries)
+        if (!_avatars.containsKey(id) && _readingAvatars.add(id)) _readAvatar(id, sessionId),
+    ].wait;
+  }
+
+  Future<void> _readAvatar(String id, String sessionId) async {
+    try {
+      final image = await client.request<AvatarData>(ReadAvatar(sessionId: sessionId));
+      // 读取前可能又换了，以返回的 ID 为准。
+      _avatars[image.id] = base64Decode(image.data);
+      notifyListeners();
+    } on Exception catch (error) {
+      debugPrint('读取头像失败: $error');
+    } finally {
+      _readingAvatars.remove(id);
     }
   }
 

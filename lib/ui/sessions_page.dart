@@ -7,7 +7,10 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/tasks.dart';
 import '../state/view_settings.dart';
+import 'agent_row.dart';
+import 'avatar_set.dart';
 import 'connection_notice.dart';
+import 'domo_avatar.dart';
 import 'harness_mark.dart';
 import 'new_task_page.dart';
 import 'place_icon.dart';
@@ -30,7 +33,7 @@ class SessionsPage extends StatefulWidget {
   final Computers computers;
   final Tasks tasks;
 
-  /// 等用户处理的件数，点那一行时调用 [onNeeds]。
+  /// 等用户处理的件数，不含标在自己那一行的 Domo。点那一行时调用 [onNeeds]。
   final int needs;
   final VoidCallback onNeeds;
 
@@ -137,7 +140,7 @@ class _SessionsPageState extends State<SessionsPage> {
 
   /// Domo、需要你、全局置顶，然后是跨电脑的项目分组和各台电脑。
   List<Widget> _byFolder(Strings strings) => [
-    for (final agent in _tasks.agents) ..._agent(strings, agent, rowStart),
+    for (final agent in _tasks.agents) ..._task(strings, agent, rowStart),
     ..._needs(strings),
     for (final task in _tasks.pinned) ..._task(strings, task, rowStart, note: folderName(strings, task), pinned: true),
     if (_tasks.spread case final groups when groups.isNotEmpty) ...[
@@ -152,7 +155,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final places = _tasks.byActivity(_view.range);
     final running = places[TaskPlace.running] ?? const <Task>[];
     return [
-      ..._section(strings.superAgents, [for (final agent in _tasks.agents) ..._agent(strings, agent, x)]),
+      ..._section(strings.superAgents, [for (final agent in _tasks.agents) ..._task(strings, agent, x)]),
       if (widget.needs > 0) const SizedBox(height: 16),
       ..._needs(strings),
       ..._section(strings.pinned, [
@@ -447,18 +450,6 @@ class _SessionsPageState extends State<SessionsPage> {
     ];
   }
 
-  /// Domo 一行，写明派出的件数和所在电脑。话题点箭头展开。
-  List<Widget> _agent(Strings strings, Task agent, double x) => _task(
-    strings,
-    agent,
-    x,
-    note: [
-      if (agent.dispatched.isNotEmpty) strings.dispatchedCount(agent.dispatched.length),
-      if (_many) agent.computer.host.name,
-    ].join(' · '),
-    time: false,
-  );
-
   /// 单行，行尾写项目名。
   List<Widget> _brief(Strings strings, Task task, double x) =>
       _task(strings, task, x, note: folderName(strings, task), time: false);
@@ -471,7 +462,7 @@ class _SessionsPageState extends State<SessionsPage> {
     timeAgo(strings, task.latest),
   ].join(' · ');
 
-  /// 一个对话和展开的子对话。行尾有状态就显示状态，没有才显示时间。[nested] 是挂在别的对话下面的，话题不画连线。
+  /// 一个对话或 Domo，以及展开的子对话。行尾有状态就显示状态，没有才显示时间。[nested] 是挂在别的对话下面的，话题不画连线。
   List<Widget> _task(
     Strings strings,
     Task task,
@@ -481,7 +472,7 @@ class _SessionsPageState extends State<SessionsPage> {
     bool time = true,
     bool pinned = false,
     bool nested = false,
-    List<bool> wires = const [],
+    List<RowWire> wires = const [],
   }) {
     final colors = context.colors;
     final Task(:computer, :session, :children) = task;
@@ -492,43 +483,79 @@ class _SessionsPageState extends State<SessionsPage> {
     };
     final unread = status == TaskStatus.unread;
     final title = titleOf(strings, task);
-    final row = ListRow(
-      x: x,
-      icon: task.isAgent
-          ? Icon(Icons.hub_outlined, size: 18, color: colors.textSecondary)
-          : HarnessMark(task.harness, dim: status == TaskStatus.idle),
-      title: title,
-      style: TextStyle(
-        fontSize: 15.5,
-        fontWeight: unread ? FontWeight.w600 : null,
-        color: unread ? colors.textPrimary : colors.textBody,
-      ),
-      subtitle: subtitle,
-      open: children.isEmpty ? null : open,
-      toggle: children.isEmpty ? null : () => _toggle(session.id),
-      toggleLabel: strings.childTasks(title),
-      wires: wires,
-      dim: computer.status != ConnectionStatus.open,
-      trailing: [
-        if (note != null && note.isNotEmpty) RowNote(note),
-        if (children.isNotEmpty && !open && !task.isAgent) RowNote('+${children.length}'),
-        if (session.delegatedFrom != null && !nested && !_view.activity)
-          RowMark(
-            task.byAgent ? Icons.hub_outlined : Icons.subdirectory_arrow_right,
-            label: dispatchedBy(strings, task),
-          ),
-        if (pinned) RowMark(Icons.push_pin_outlined, label: strings.pinned),
-        if (status != TaskStatus.idle)
-          StatusMark(status)
-        else if (time && !pinned && task.latest > 0)
-          RowNote(_shortAgo(task.latest)),
-      ],
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: task.isSubagent ? title : null)),
-      ),
-      onLongPress: TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null,
+    final toggle = children.isEmpty ? null : () => _toggle(session.id);
+    final dim = computer.status != ConnectionStatus.open;
+    void enter() => Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: task.isSubagent ? title : null)),
     );
+    final menu = TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
+    final end = [
+      if (status != TaskStatus.idle)
+        StatusMark(status)
+      else if (time && !pinned && task.latest > 0)
+        RowNote(_shortAgo(task.latest), whole: true),
+    ];
+    final row = task.isAgent
+        ? AgentRow(
+            x: x,
+            avatar: DomoAvatar(
+              session.superAgentSettings?.avatar,
+              id: session.id,
+              image: computer.avatarOf(session),
+              mood: switch (status) {
+                TaskStatus.waiting => AvatarMood.needs,
+                // 看过的出错不再提醒，收起时话题里没看过的也算。
+                TaskStatus.failed when task.failureUnseen || !open && task.needBelow != null => AvatarMood.error,
+                TaskStatus.running || TaskStatus.background => AvatarMood.working,
+                _ => AvatarMood.idle,
+              },
+            ),
+            name: title,
+            unread: unread,
+            trailing: [RowNote(computer.host.name), ...end],
+            text: computer.activityOf(session.id)?.text,
+            count: switch (children.where((child) => child.isTopic).length) {
+              0 when task.dispatched.isEmpty => null,
+              0 => strings.dispatchedCount(task.dispatched.length),
+              final topics => strings.topicCount(topics),
+            },
+            open: children.isEmpty ? null : open,
+            toggle: toggle,
+            toggleLabel: strings.childTasks(title),
+            dim: dim,
+            onTap: enter,
+            onLongPress: menu,
+          )
+        : ListRow(
+            x: x,
+            icon: HarnessMark(task.harness, dim: status == TaskStatus.idle),
+            title: title,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: unread ? FontWeight.w600 : null,
+              color: unread ? colors.textPrimary : colors.textBody,
+            ),
+            subtitle: subtitle,
+            open: children.isEmpty ? null : open,
+            toggle: toggle,
+            toggleLabel: strings.childTasks(title),
+            wires: wires,
+            dim: dim,
+            trailing: [
+              if (note != null && note.isNotEmpty) RowNote(note),
+              if (children.isNotEmpty && !open) RowNote('+${children.length}'),
+              if (session.delegatedFrom != null && !nested && !_view.activity)
+                RowMark(
+                  task.byAgent ? Icons.hub_outlined : Icons.subdirectory_arrow_right,
+                  label: dispatchedBy(strings, task),
+                ),
+              if (pinned) RowMark(Icons.push_pin_outlined, label: strings.pinned),
+              ...end,
+            ],
+            onTap: enter,
+            onLongPress: menu,
+          );
     // Domo 的子对话是话题，先只列几个，在进行和等处理的始终显示。
     final all = _expanded.contains('more:${session.id}');
     final shown = [
@@ -536,6 +563,8 @@ class _SessionsPageState extends State<SessionsPage> {
         if (!task.isAgent || all || index < _visibleTopics || Tasks.mostUrgent([child]).index < TaskStatus.unread.index)
           child,
     ];
+    final inner = x + (task.isAgent ? agentStep : rowStep);
+    final center = x + (task.isAgent ? DomoAvatar.size : rowIcon) / 2;
     return [
       if (!TaskMenus.editable(task))
         row
@@ -556,12 +585,12 @@ class _SessionsPageState extends State<SessionsPage> {
           ..._task(
             strings,
             child,
-            x + rowStep,
+            inner,
             nested: true,
-            wires: child.isTopic ? const [] : [...wires, child != shown.last],
+            wires: child.isTopic ? const [] : [...wires, (x: center, continues: child != shown.last)],
           ),
         if (task.isAgent && (all || shown.length < children.length))
-          _more(strings, 'more:${session.id}', children.length - shown.length, x + rowStep * 2),
+          _more(strings, 'more:${session.id}', children.length - shown.length, inner + rowStep),
       ],
     ];
   }

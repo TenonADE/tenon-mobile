@@ -1,9 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/ui/agent_row.dart';
+import 'package:tenon_mobile/ui/avatar_set.dart';
+import 'package:tenon_mobile/ui/domo_avatar.dart';
+import 'package:tenon_mobile/ui/harness_mark.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
+import 'package:tenon_mobile/ui/task_row.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
@@ -483,16 +489,7 @@ void main() {
     desk
       ..coordinator = 'lead'
       ..sessions = [
-        session(
-          'agent',
-          title: '管家',
-          projectId: 'tmp',
-          more: {
-            'plugins': [
-              {'pluginId': 'lead'},
-            ],
-          },
-        ),
+        domo('agent', title: '管家'),
         session('topic', title: '搬家', projectId: 'tmp', more: {'topicOf': 'agent'}),
         session(
           'job',
@@ -504,7 +501,7 @@ void main() {
         session('helper', title: '比较', parent: 'job'),
       ];
     await launch(tester, [desk]);
-    await tester.show(find.text('派出 1'));
+    await tester.show(find.text('1 个话题'));
     await tester.tapOn(find.bySemanticsLabel('“管家”的子任务'));
     await tester.tapOn(find.bySemanticsLabel('“查价格”的子任务'));
     for (final (title, items) in [
@@ -525,6 +522,180 @@ void main() {
     await tester.tapOn(find.byTooltip('活动视图'));
     await hold(tester, '比较');
     expect(sheet, findsNothing);
+  });
+
+  testWidgets('Domo 两行：名字、电脑名和状态，电脑给的文字和话题数，两种视图一样', (tester) async {
+    final desk = await start(tester);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家', updatedAt: now - 180000),
+        session('t1', title: '搬家', projectId: 'tmp', more: {'topicOf': 'agent'}),
+        session('t2', title: '装修', projectId: 'tmp', more: {'topicOf': 'agent'}),
+        domo('other', title: '发版', updatedAt: now - 200000),
+        session(
+          'job',
+          title: '打包',
+          more: {
+            'delegatedFrom': {'sessionId': 'other', 'delegationId': 'd'},
+          },
+        ),
+        domo('quiet', title: '新来的', updatedAt: now - 300000),
+      ]
+      ..activities = [activity('agent', status: ExecutionStatus.completed, updatedAt: now - 180000, text: '两边都谈好了')];
+    await launch(tester, [desk]);
+    await tester.show(find.text('两边都谈好了'));
+    Finder row(String title) => find.ancestor(of: find.text(title), matching: find.byType(AgentRow));
+    Finder inRow(String title, String text) => find.descendant(of: row(title), matching: find.text(text));
+    AvatarMood mood(String title) =>
+        tester.widget<DomoAvatar>(find.descendant(of: row(title), matching: find.byType(DomoAvatar))).mood;
+
+    void check() {
+      for (final title in ['管家', '发版', '新来的']) {
+        expect(inRow(title, '书房的 Mac'), findsOneWidget);
+        expect(mood(title), AvatarMood.idle);
+      }
+      expect(inRow('管家', '3m'), findsOneWidget);
+      expect(tester.getCenter(find.text('2 个话题')).dy, tester.getCenter(find.text('两边都谈好了')).dy);
+      expect(tester.getTopLeft(find.text('2 个话题')).dx, greaterThan(200));
+      // 电脑没给文字时，派出数写在第二行开头；什么都没有时名字和头像居中对齐。
+      expect(tester.getTopLeft(inRow('发版', '派出 1')).dx, tester.getTopLeft(find.text('发版')).dx);
+      expect(find.descendant(of: row('新来的'), matching: find.byType(Text)), findsNWidgets(3));
+      expect(
+        tester.getCenter(find.text('新来的')).dy,
+        moreOrLessEquals(tester.getCenter(find.descendant(of: row('新来的'), matching: find.byType(DomoAvatar))).dy),
+      );
+    }
+
+    check();
+    await tester.tapOn(find.byTooltip('活动视图'));
+    check();
+    await tester.tapOn(find.byTooltip('活动视图'));
+
+    // 话题的图标对齐 Domo 的名字。
+    await tester.tapOn(find.bySemanticsLabel('“管家”的子任务'));
+    final topic = find.ancestor(of: find.text('搬家'), matching: find.byType(ListRow));
+    expect(
+      tester.getTopLeft(find.descendant(of: topic, matching: find.byType(HarnessMark))).dx,
+      tester.getTopLeft(find.text('管家')).dx,
+    );
+  });
+
+  testWidgets('Domo 的头像和行尾状态一致：等处理、没看过的出错、在跑、后台、闲置，读屏能读到', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家'),
+        session(
+          'job',
+          title: '打包',
+          more: {
+            'delegatedFrom': {'sessionId': 'agent', 'delegationId': 'd'},
+          },
+        ),
+      ]
+      ..activities = [activity('agent', status: ExecutionStatus.failed, updatedAt: 1, text: '额度用完了')];
+    final computers = await launch(tester, [desk]);
+    await tester.show(find.text('额度用完了'));
+    final row = find.byType(AgentRow);
+    Finder own(String label) => find.descendant(of: row, matching: mark(label));
+    AvatarMood mood() => tester.widget<DomoAvatar>(find.byType(DomoAvatar)).mood;
+    // 第一次读到时已有的出错算看过。
+    expect((mood(), own('出错了').evaluate().length), (AvatarMood.idle, 1));
+
+    desk.push(activity('agent', status: ExecutionStatus.running, waiting: 1, updatedAt: 2, text: '要推送吗？'));
+    await tester.show(own('等你处理'));
+    expect(mood(), AvatarMood.needs);
+    expect(find.text('要推送吗？'), findsOneWidget);
+    desk.push(activity('agent', status: ExecutionStatus.running, updatedAt: 2));
+    await tester.show(own('进行中'));
+    expect(mood(), AvatarMood.working);
+    desk.push(activity('agent', status: ExecutionStatus.failed, updatedAt: 3));
+    await tester.show(own('出错了'));
+    expect(mood(), AvatarMood.error);
+    computers.all.single.leave('agent');
+    await tester.pump();
+    expect(mood(), AvatarMood.idle);
+    desk
+      ..push(activity('job', status: ExecutionStatus.running, updatedAt: 3))
+      ..push(activity('agent', status: ExecutionStatus.completed, updatedAt: 4));
+    await tester.show(own('后台进行中'));
+    expect(mood(), AvatarMood.working);
+  });
+
+  testWidgets('Domo 自己要处理的不计入任务页的“需要你”，仍计入页签；它的话题照常计入', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家'),
+        session('topic', title: '搬家', projectId: 'tmp', more: {'topicOf': 'agent'}),
+      ]
+      ..activities = [activity('agent', waiting: 2)];
+    await launch(tester, [desk]);
+    final bar = find.byType(NavigationBar);
+    await tester.show(find.descendant(of: bar, matching: find.text('2')));
+    expect(find.textContaining('件需要你'), findsNothing);
+    await tester.tapOn(find.byTooltip('活动视图'));
+    expect(find.textContaining('件需要你'), findsNothing);
+
+    desk.push(activity('topic', waiting: 1));
+    await tester.show(find.text('1 件需要你'));
+    expect(find.descendant(of: bar, matching: find.text('3')), findsOneWidget);
+    await tester.tapOn(find.descendant(of: bar, matching: find.text('需要你')));
+    expect(find.text('管家'), findsOneWidget);
+    expect(find.text('2 件'), findsOneWidget);
+    expect(find.text('搬家'), findsOneWidget);
+  });
+
+  testWidgets('上传的头像按图片 ID 只读一次，换了才重读；读不到时显示默认形象，下次再试', (tester) async {
+    final desk = await start(tester);
+    AvatarData image(String id) => AvatarData(id: id, mimeType: AvatarDataMimeType.imagePng, data: 'iVBORw0KGgo=');
+    Session agent(String id, String image) => domo(id, title: id, avatar: {'type': 'image', 'id': image});
+    desk
+      ..coordinator = 'lead'
+      ..avatars['a'] = image('one')
+      ..sessions = [agent('a', 'one'), agent('b', 'lost')];
+    await launch(tester, [desk]);
+    List<String> reads() => [
+      for (final command in desk.commands)
+        if (command case ReadAvatar(:final sessionId)) sessionId,
+    ];
+    Uint8List? shown(String id) =>
+        tester.widgetList<DomoAvatar>(find.byType(DomoAvatar)).firstWhere((avatar) => avatar.id == id).image;
+    await tester.waitFor(() => shown('a') != null && reads().length == 2);
+    expect(shown('b'), isNull);
+    expect(find.textContaining('No uploaded'), findsNothing);
+    final first = shown('a');
+
+    desk.changeSessions([agent('b', 'lost'), agent('a', 'one'), session('c', title: '新任务')]);
+    await tester.show(find.text('新任务'));
+    await tester.waitFor(() => reads().length == 3);
+    expect(reads().last, 'b');
+    expect(shown('a'), same(first));
+
+    desk.avatars['a'] = image('two');
+    desk.avatars['b'] = image('lost');
+    desk.changeSessions([agent('a', 'two'), agent('b', 'lost')]);
+    await tester.waitFor(() => reads().length == 5 && shown('a') != null && shown('b') != null);
+    expect(shown('a'), isNot(same(first)));
+  });
+
+  testWidgets('旧版电脑没有头像和第二行的文字，Domo 显示默认形象，不读图片', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..organizes = false
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家', avatar: {'type': 'image', 'id': 'x'}),
+      ];
+    await launch(tester, [desk]);
+    await tester.show(find.byType(AgentRow));
+    expect(find.descendant(of: find.byType(DomoAvatar), matching: find.byType(Image)), findsNWidgets(6));
+    expect(desk.commands.whereType<ReadAvatar>(), isEmpty);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('活动视图的开关重启后保留，“稍后提醒”和“更早”一次只展开一个，范围在设置里改', (tester) async {
@@ -686,8 +857,14 @@ void main() {
         ),
         session('c', title: '子助手做的事情也有很长的标题', parent: 'a', updatedAt: now),
         session('d', title: '到了提醒时间的任务', more: {'snoozedUntil': now - 1000}),
+        domo('agent', title: '名字很长很长的一个 Domo', updatedAt: now),
+        session('topic', title: '搬家', projectId: 'tmp', more: {'topicOf': 'agent'}),
       ]
-      ..activities = [activity('a', status: ExecutionStatus.running)];
+      ..coordinator = 'lead'
+      ..activities = [
+        activity('a', status: ExecutionStatus.running),
+        activity('agent', status: ExecutionStatus.running, text: '正在做的事情也写得很长很长很长'),
+      ];
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await launch(tester, [desk, other]);
@@ -695,6 +872,7 @@ void main() {
     await tester.pump();
     await tester.tapOn(find.byTooltip('活动视图'));
     await tester.tapOn(find.byTooltip('活动视图'));
+    expect(tester.getSize(find.textContaining('名字很长很长')).width, greaterThan(60));
     await tester.scrollUntilVisible(find.textContaining('一个标题很长'), 100, scrollable: find.byType(Scrollable).first);
     expect(tester.getSize(find.textContaining('一个标题很长')).width, greaterThan(60));
     await hold(tester, '一个标题很长很长的任务，说了好多好多事情');

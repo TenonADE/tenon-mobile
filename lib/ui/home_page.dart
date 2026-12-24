@@ -61,9 +61,13 @@ class _HomePageState extends State<HomePage> {
     _clock?.cancel();
     _clock = Timer(reminder < minute ? reminder : minute, _refresh);
     final entries = needsYou(tasks);
-    final count = entries.fold(0, (sum, entry) => sum + entry.count);
     final pages = [
-      SessionsPage(widget.computers, tasks, needs: count, onNeeds: () => setState(() => _tab = 1)),
+      SessionsPage(
+        widget.computers,
+        tasks,
+        needs: countNeeds(entries.where((entry) => !entry.agent)),
+        onNeeds: () => setState(() => _tab = 1),
+      ),
       NeedsYouPage(widget.computers, entries),
       SettingsPage(widget.computers),
     ];
@@ -111,7 +115,7 @@ class _HomePageState extends State<HomePage> {
             onDestinationSelected: (index) => setState(() => _tab = index),
             destinations: [
               tab(Icons.checklist, strings.tasks),
-              tab(Icons.notifications_none, strings.needsYou, badge: count),
+              tab(Icons.notifications_none, strings.needsYou, badge: countNeeds(entries)),
               tab(Icons.settings_outlined, strings.settings),
             ],
           ),

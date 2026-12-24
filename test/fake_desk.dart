@@ -39,8 +39,22 @@ Session session(
   ...more,
 });
 
-ActivitySummary activity(String id, {ExecutionStatus? status, int waiting = 0, int? updatedAt}) =>
-    ActivitySummary(sessionId: id, status: status, waitingCount: waiting, updatedAt: updatedAt);
+ActivitySummary activity(String id, {ExecutionStatus? status, int waiting = 0, int? updatedAt, String? text}) =>
+    ActivitySummary(sessionId: id, status: status, waitingCount: waiting, updatedAt: updatedAt, text: text);
+
+/// 一个 Domo，要把 [FakeDesk.coordinator] 设为 `lead`。
+Session domo(String id, {String? title, int? updatedAt, Map<String, Object?>? avatar}) => session(
+  id,
+  title: title,
+  projectId: 'tmp',
+  updatedAt: updatedAt,
+  more: {
+    'plugins': [
+      {'pluginId': 'lead'},
+    ],
+    if (avatar != null) 'superAgentSettings': {'avatar': avatar},
+  },
+);
 
 /// 测试用的电脑，带会话列表和活动摘要。
 class FakeDesk {
@@ -75,6 +89,9 @@ class FakeDesk {
 
   /// 能让会话成为 Domo 的插件。
   String? coordinator;
+
+  /// 各 Domo 上传的头像，按会话 ID 查。
+  final avatars = <String, AvatarData>{};
 
   /// 返回不为 null 时代替默认的回复。
   Message? Function(Request request)? answer;
@@ -157,7 +174,16 @@ class FakeDesk {
     if (message is! Request) return;
     commands.add(message.command);
     if (answer?.call(message) case final custom?) return reply(custom);
+    if (message.command case ReadAvatar(:final sessionId) when !avatars.containsKey(sessionId)) {
+      return reply(
+        Error(
+          requestId: message.requestId,
+          error: const CommandError(code: 'NotFound', message: 'No uploaded avatar'),
+        ),
+      );
+    }
     final result = switch (message.command) {
+      ReadAvatar(:final sessionId) => avatars[sessionId]!,
       ListProjects() => ListProjectsResult(projects: projects),
       ListPlugins() => PluginList(
         plugins: [

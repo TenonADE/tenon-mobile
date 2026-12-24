@@ -847,6 +847,14 @@
       }
     }
   },
+  "topicCount": "{count} 个话题",
+  "@topicCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "dispatchedCount": "派出 {count}",
   "@dispatchedCount": {
     "placeholders": {
