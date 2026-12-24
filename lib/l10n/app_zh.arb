@@ -163,7 +163,7 @@
     }
   },
   "pairTitle": "连接电脑",
-  "pairSteps": "在电脑上打开 Tenon 的“设置 → 电脑与内网”，允许其他设备连接或开启 relay，然后生成并复制邀请链接。没有桌面端时，先运行 tenon lan enable 或 tenon relay enable，再运行 tenon pair。",
+  "pairSteps": "在电脑上打开 Tenon 的“设置 → 电脑与连接”，允许其他设备连接或开启 relay，然后生成并复制邀请链接。没有桌面端时，先运行 tenon lan enable 或 tenon relay enable，再运行 tenon pair。",
   "pairLinkLabel": "邀请链接",
   "pairLimits": "邀请 5 分钟内有效，只能用一次。",
   "pairGrants": "配对后，这台手机可以",
