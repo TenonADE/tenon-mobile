@@ -194,7 +194,10 @@ class DaemonClient {
   /// App 回到前台，或网络变了：立即确认连接还在，其他途径重新拨号，间隔从头算。
   void resume() {
     _paused = false;
-    _current?.resume();
+    // 被取代的连接也可能悄悄断了，在途的请求要等它关闭才会在新连接上重发。
+    for (final connection in [?_current, ..._replaced]) {
+      connection.resume();
+    }
     for (final MapEntry(key: transport, value: dialer) in _dialers.entries) {
       dialer.attempt = 0;
       if (!dialer.limited) _restart(transport);

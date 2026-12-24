@@ -573,6 +573,35 @@ void main() {
       });
     });
 
+    test('在后台升级后，旧连接悄悄断了，回到前台能发现，在途的请求在新连接上重发', () {
+      run(() {
+        fail(direct, DialFailure.unreachable);
+        final old = open(relay, host: beating);
+        clock.elapse(beforeFirst);
+        Turn? sent;
+        client
+            .request<Turn>(
+              const SendTurn(sessionId: 's', text: '你好'),
+              requestId: 'a',
+            )
+            .then((turn) => sent = turn);
+        client.pause();
+        final next = open(webRtc, host: beating);
+        clock.elapse(const Duration(minutes: 5));
+        expect((client.transport, old.closed, pings(old)), (webRtc, false, 0));
+
+        client.resume();
+        next.receive(const Pong());
+        clock.elapse(const Duration(seconds: 10));
+        expect((old.closed, next.closed), (true, false));
+        expect(next.request<SendTurn>().requestId, 'a');
+        next.reply<SendTurn>(turnStarted(1).turn);
+        flush();
+        expect(sent?.id, 't1');
+        expect(statuses.last, ConnectionStatus.open);
+      });
+    });
+
     test('在后台升级后不做心跳，回到前台在新连接上开始，断了直连和 relay 都能恢复', () {
       run(() {
         fail(direct, DialFailure.unreachable);
