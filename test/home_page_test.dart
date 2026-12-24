@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/ui/task_row.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
@@ -78,15 +79,13 @@ void main() {
     expect(find.byType(Badge).evaluate().map((item) => (item.widget as Badge).isLabelVisible), everyElement(isFalse));
   });
 
-  testWidgets('切换页签和进出会话后，筛选和滚动位置不变', (tester) async {
+  testWidgets('切换页签和进出会话后，滚动位置不变', (tester) async {
     final desk = await start(tester);
-    final other = await start(tester, name: '客厅的 Mac');
     desk.sessions = [for (var i = 0; i < 40; i++) session('a$i', title: '任务 $i', updatedAt: 1000 - i)];
-    other.sessions = [session('b', title: '写周报')];
-    await launch(tester, [desk, other]);
+    await launch(tester, [desk]);
 
     await tester.show(find.text('任务 0'));
-    await tester.tapOn(find.widgetWithText(ChoiceChip, '书房的 Mac'));
+    await tester.tapOn(find.text('再显示 35 个'));
     await tester.drag(find.text('任务 5'), const Offset(0, -900));
     await tester.pump(const Duration(seconds: 1));
     double offset() => tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
@@ -100,9 +99,6 @@ void main() {
     await tester.tapOn(find.text('任务 20'));
     await tester.tapOn(find.byTooltip('返回'));
     expect(offset(), before);
-    await tester.drag(find.text('任务 20'), const Offset(0, 3000));
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('写周报'), findsNothing);
   });
 
   testWidgets('旧版电脑只显示任务，不显示状态，提示升级', (tester) async {
@@ -113,8 +109,8 @@ void main() {
     await launch(tester, [desk]);
 
     await tester.show(find.text('写周报'));
-    expect(find.text('刚刚'), findsOneWidget);
-    expect(find.text('还没开始'), findsNothing);
+    expect(find.text('1m'), findsOneWidget);
+    expect(find.byType(StatusMark), findsNothing);
     expect(find.textContaining('版本太旧'), findsOneWidget);
     await tester.tapOn(tab('需要你'));
     expect(find.textContaining('版本太旧'), findsOneWidget);
@@ -132,17 +128,19 @@ void main() {
       ..sessions = [session('b', title: '写周报')]
       ..activities = [activity('b', status: ExecutionStatus.running)];
     await launch(tester, [desk, other]);
-    await tester.waitFor(() => find.text('进行中').evaluate().length == 2);
+    await tester.waitFor(() => mark('进行中').evaluate().length == 2);
 
     final address = desk.host.address;
     await tester.runAsync(() async {
       await desk.host.close();
       await desk.host.sockets.last.close();
     });
-    await tester.show(find.text('进行中 · 连不上'));
+    await tester.show(find.text('离线'));
+    expect(mark('进行中'), findsNWidgets(2));
     expect(find.textContaining('和 书房的 Mac 的连接断开了'), findsOneWidget);
     other.push(activity('b', status: ExecutionStatus.completed));
-    await tester.show(find.text('已完成'));
+    await tester.show(mark('未读'));
+    expect(mark('进行中'), findsOneWidget);
 
     await tester.tapOn(tab('设置'));
     await tester.show(find.textContaining('连不上这台电脑'));
@@ -193,15 +191,13 @@ void main() {
     await tester.show(find.textContaining('这台电脑不在线'));
   });
 
-  testWidgets('移除电脑要确认，筛选回到全部，移除最后一台后进配对页', (tester) async {
+  testWidgets('移除电脑要确认，移除最后一台后进配对页', (tester) async {
     final desk = await start(tester);
     final other = await start(tester, name: '客厅的 Mac');
     desk.sessions = [session('a', title: '查资料')];
     other.sessions = [session('b', title: '写周报')];
     final computers = await launch(tester, [desk, other]);
     await tester.show(find.text('写周报'));
-    await tester.tapOn(find.widgetWithText(ChoiceChip, '书房的 Mac'));
-    expect(find.text('写周报'), findsNothing);
 
     await tester.tapOn(tab('设置'));
     await tester.tapOn(find.byTooltip('移除 书房的 Mac'));
@@ -215,6 +211,7 @@ void main() {
     expect(computers.all.single.host.name, '客厅的 Mac');
     await tester.tapOn(tab('任务'));
     expect(find.text('写周报'), findsOneWidget);
+    expect(find.text('查资料'), findsNothing);
 
     await tester.tapOn(tab('设置'));
     await tester.tapOn(find.text('添加电脑'));

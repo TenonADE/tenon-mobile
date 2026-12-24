@@ -42,46 +42,52 @@ class _SessionPageState extends State<SessionPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Column(
-        children: [
-          ListenableBuilder(listenable: widget.computer, builder: (context, _) => _header(context)),
-          Expanded(
-            child: SessionScope(
-              widget.computer,
-              widget.session,
-              _conversation,
-              child: ListenableBuilder(
-                listenable: _conversation,
-                builder: (_, _) => switch (_conversation.timeline) {
-                  null => const Center(child: CircularProgressIndicator()),
-                  final timeline => TimelineView(
-                    timeline,
-                    key: _timeline,
-                    asked: _conversation.batchLocked ? null : timeline.openBatch,
-                    older: _conversation.older,
-                    loadOlder: _conversation.loadOlder,
-                  ),
-                },
-              ),
-            ),
-          ),
-          if (widget.session.readOnly)
-            const SizedBox(height: 12)
-          else
-            ListenableBuilder(
-              listenable: Listenable.merge([_conversation, _conversation.batch, widget.computer]),
-              builder: (_, _) => _Composer(
+  Widget build(BuildContext context) => PopScope(
+    // 没看到内容的不算看过。
+    onPopInvokedWithResult: (popped, _) {
+      if (popped && _conversation.timeline != null) widget.computer.leave(widget.session.id);
+    },
+    child: Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            ListenableBuilder(listenable: widget.computer, builder: (context, _) => _header(context)),
+            Expanded(
+              child: SessionScope(
+                widget.computer,
+                widget.session,
                 _conversation,
-                online: widget.computer._usable,
-                onSend: () {
-                  _timeline.currentState?.follow();
-                  _conversation.send();
-                },
+                child: ListenableBuilder(
+                  listenable: _conversation,
+                  builder: (_, _) => switch (_conversation.timeline) {
+                    null => const Center(child: CircularProgressIndicator()),
+                    final timeline => TimelineView(
+                      timeline,
+                      key: _timeline,
+                      asked: _conversation.batchLocked ? null : timeline.openBatch,
+                      older: _conversation.older,
+                      loadOlder: _conversation.loadOlder,
+                    ),
+                  },
+                ),
               ),
             ),
-        ],
+            if (widget.session.readOnly)
+              const SizedBox(height: 12)
+            else
+              ListenableBuilder(
+                listenable: Listenable.merge([_conversation, _conversation.batch, widget.computer]),
+                builder: (_, _) => _Composer(
+                  _conversation,
+                  online: widget.computer._usable,
+                  onSend: () {
+                    _timeline.currentState?.follow();
+                    _conversation.send();
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     ),
   );

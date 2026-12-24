@@ -11,11 +11,19 @@ import '../connection/webrtc.dart';
 import 'conversation.dart';
 import 'drafts.dart';
 import 'new_task.dart';
+import 'seen.dart';
 import 'vault.dart';
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
 class Computer extends ChangeNotifier {
-  Computer(this.host, Identity identity, this._drafts, {required this.onHostChanged, required this.nameOf}) {
+  Computer(
+    this.host,
+    Identity identity,
+    this._drafts,
+    this._seen, {
+    required this.onHostChanged,
+    required this.nameOf,
+  }) {
     client = DaemonClient(
       dial: (transport, cancelled) {
         Future<net.Link> dial(List<String> addresses, HostRelay? relay) async {
@@ -59,6 +67,7 @@ class Computer extends ChangeNotifier {
 
   PairedHost host;
   final Drafts _drafts;
+  final Seen _seen;
 
   /// 电脑改了名称或地址，[host] 已更新，需要保存。
   final void Function() onHostChanged;
@@ -71,6 +80,15 @@ class Computer extends ChangeNotifier {
 
   ConnectionStatus status = ConnectionStatus.connecting;
   List<Project> projects = const [];
+
+  /// 用户给这台电脑选的图标。
+  DisplayIcon? icon;
+
+  /// 各助手的名称，按 Runtime ID 查。
+  Map<String, String> harnesses = const {};
+
+  /// 能让会话成为总管的插件。
+  Set<String> _coordinators = const {};
 
   /// 为 null 表示还没读到过列表。
   List<Session>? sessions;
@@ -103,6 +121,7 @@ class Computer extends ChangeNotifier {
     final listed = {for (final session in result.sessions) session.id};
     _conversations.removeWhere((id, conversation) => !listed.contains(id) && !conversation.inUse);
     _drafts.prune(host.id, (id) => id == _newTask || listed.contains(id));
+    if (reportsActivity) _seen.listed(host.id, [for (final id in listed) ?_activities[id]]);
   }, _onRefreshed);
 
   /// 这台电脑能提供活动摘要。旧版不能，要升级才能看到任务状态。
@@ -110,6 +129,15 @@ class Computer extends ChangeNotifier {
 
   /// 连上了，但版本太旧，手机打不开它的任务。
   bool get outdated => status == ConnectionStatus.open && !client.supports((features) => features.snapshotPaging);
+
+  /// 现在能改名和归档。
+  bool get manageable => status == ConnectionStatus.open && client.supports((features) => features.sessionManagement);
+
+  /// 现在能用三种置顶、稍后提醒和分组。旧版只有全局置顶，不能试发，它会返回成功但不保存。
+  bool get organizable => manageable && client.supports((features) => features.sessionOrganization);
+
+  /// 会话绑定了协调插件，是总管。
+  bool coordinates(Session session) => session.plugins?.any((item) => _coordinators.contains(item.pluginId)) ?? false;
 
   /// 还没读到列表，也没有失败。
   bool get loading => sessions == null && error == null;
@@ -123,6 +151,27 @@ class Computer extends ChangeNotifier {
   /// 这个会话或它的子助手在等用户处理，子助手可以有多层。
   bool waitingIn(String sessionId) =>
       (activityOf(sessionId)?.waitingCount ?? 0) > 0 || (_subagents[sessionId] ?? const []).any(waitingIn);
+
+  /// 最近一轮的状态和用户上次离开时不同。
+  bool unseen(String sessionId) => switch (activityOf(sessionId)) {
+    null => false,
+    final activity => !_seen.contains(host.id, activity),
+  };
+
+  /// 用户看过会话并离开：记下看到的结果，到期的提醒也不再需要。
+  void leave(String sessionId) {
+    markSeen(activityOf(sessionId));
+    final until = sessions?.where((session) => session.id == sessionId).firstOrNull?.snoozedUntil;
+    if (until != null && until <= DateTime.now().millisecondsSinceEpoch && organizable) {
+      // 没清掉时仍算到期，下次看过再清。
+      client.request<Session>(UpdateSession(sessionId: sessionId, snoozedUntil: const Nullable(null))).ignore();
+    }
+    notifyListeners();
+  }
+
+  void markSeen(ActivitySummary? activity) {
+    if (activity != null) _seen.add(host.id, activity);
+  }
 
   /// 轮次起止不触发列表更新，要从摘要里取。
   int activeAt(Session session) =>
@@ -160,11 +209,14 @@ class Computer extends ChangeNotifier {
     // 换了途径，请求没有中断，只有按连接订阅的列表要重读。
     final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
+    if (device != null) icon = device.icon;
     if (device != null && device.name != host.name) {
       host = host.renamed(device.name);
       onHostChanged();
     }
     if (next == ConnectionStatus.open) {
+      // 先于会话列表，免得总管先当成普通任务显示。
+      if (!switched) unawaited(_readLabels());
       _projects.run();
       _sessions.run();
       if (!switched) {
@@ -175,6 +227,26 @@ class Computer extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  /// 读取助手名称和协调插件。没读到时只影响图标和总管的位置。
+  Future<void> _readLabels() async {
+    try {
+      final (plugins, runtimes) = await (
+        client.supports((features) => features.plugins)
+            ? client.request<PluginList>(const ListPlugins())
+            : Future.value(const PluginList(plugins: [])),
+        client.request<ListRuntimesResult>(const ListRuntimes()),
+      ).wait;
+      _coordinators = {
+        for (final PluginInfo(:manifest) in plugins.plugins)
+          if (manifest.contributes.coordinator ?? false) manifest.id,
+      };
+      harnesses = {for (final Runtime(:id, :harness) in runtimes.runtimes) id: harness};
+      notifyListeners();
+    } on ParallelWaitError catch (error) {
+      debugPrint('读取助手和插件失败: $error');
+    }
   }
 
   void _onRefreshed(String? failure) {

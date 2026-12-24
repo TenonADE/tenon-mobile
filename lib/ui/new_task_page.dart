@@ -18,22 +18,26 @@ typedef _Option = ({String title, String? detail, bool selected, bool danger, Vo
 
 /// 新建任务：写第一条消息，选在哪里、由谁、怎么做。
 class NewTaskPage extends StatefulWidget {
-  const NewTaskPage(this.computers, {super.key, this.hostId});
+  const NewTaskPage(this.computers, {super.key, this.computer, this.projectId, this.group});
 
   final Computers computers;
 
-  /// 任务页正在看的电脑，没有筛选时为 null。
-  final String? hostId;
+  /// 先选好的电脑和它上面的项目。
+  final Computer? computer;
+  final String? projectId;
+
+  /// 建好后加入的对话分组。
+  final Group? group;
 
   @override
   State<NewTaskPage> createState() => _NewTaskPageState();
 }
 
 class _NewTaskPageState extends State<NewTaskPage> {
-  /// 依次取：正在看的，写到一半的，第一台连着的。
+  /// 依次取：先选好的，写到一半的，第一台连着的。
   late Computer _computer = () {
     final all = widget.computers.all;
-    return all.where((item) => item.host.id == widget.hostId).firstOrNull ??
+    return widget.computer ??
         all.where((item) => item.newTask.text.text.isNotEmpty).firstOrNull ??
         all.where((item) => item.status == ConnectionStatus.open).firstOrNull ??
         all.first;
@@ -45,6 +49,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
   void initState() {
     super.initState();
     _task.load();
+    if (widget.projectId case final id?) _task.pickProject(id);
     // 上次离开时还没建完。
     if (_task.starting case final starting?) _enter(starting);
   }
@@ -131,6 +136,14 @@ class _NewTaskPageState extends State<NewTaskPage> {
                           ),
                         ),
                       ),
+                      if (widget.group case Group(:final name) when _computer.organizable)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                          child: Text(
+                            strings.groupJoins(name),
+                            style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
+                          ),
+                        ),
                       Section(children: _fields(strings, enabled: !starting)),
                       if (_computer.status == ConnectionStatus.open && _computer.sessions != null && projects.isEmpty)
                         Padding(
@@ -146,7 +159,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: FilledButton(
-                    onPressed: ready ? () => _enter(_task.start()) : null,
+                    onPressed: ready ? () => _enter(_task.start(group: widget.group)) : null,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
                       shape: const RoundedRectangleBorder(borderRadius: TenonRadius.xl),

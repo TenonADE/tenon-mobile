@@ -9,7 +9,7 @@ import 'section.dart';
 import 'session_page.dart';
 import 'theme.dart';
 
-/// 所有电脑上等用户处理的任务和子助手，点开在弹层里处理。
+/// 所有电脑上等用户处理的任务和子助手，点开在弹层里处理。出错还没看过的直接进会话。
 class NeedsYouPage extends StatelessWidget {
   const NeedsYouPage(this.computers, this.entries, {super.key});
 
@@ -53,6 +53,10 @@ class _Entry extends StatelessWidget {
     final navigator = Navigator.of(context);
     final computer = entry.computer;
     final session = entry.session;
+    if (entry.failed) {
+      await navigator.push(MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: title)));
+      return;
+    }
     // 要处理的条目不论多早都会一起给出，别的内容用不上，取一条就够。
     final conversation = computer.conversation(session.id)..open(limit: 1);
     final enter = await showNeedsYouSheet(context, computer, session, conversation, title: title);
@@ -66,7 +70,7 @@ class _Entry extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final (:computer, :session, :task, :number, :count) = entry;
+    final (:computer, :session, :task, :number, :count, :failed) = entry;
     final name = switch (task.title) {
       null || '' => strings.untitledTask,
       final title => title,
@@ -84,7 +88,7 @@ class _Entry extends StatelessWidget {
         child: Row(
           spacing: 10,
           children: [
-            Dot(colors.waitingDot),
+            Dot(failed ? colors.error : colors.waitingDot),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,7 +109,10 @@ class _Entry extends StatelessWidget {
                 ],
               ),
             ),
-            Text(strings.itemCount(count), style: TextStyle(fontSize: 12, color: colors.waiting)),
+            Text(
+              failed ? strings.statusFailed : strings.itemCount(count),
+              style: TextStyle(fontSize: 12, color: failed ? colors.error : colors.waiting),
+            ),
             Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
           ],
         ),

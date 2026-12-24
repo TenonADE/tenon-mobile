@@ -43,7 +43,7 @@ void main() {
 
     // 离开再回来，内容和草稿都在。
     await tester.tapOn(find.byTooltip('返回'));
-    expect(find.text('还没开始 · 连不上'), findsNWidgets(2));
+    expect(find.text('离线'), findsOneWidget);
     await tester.tapOn(find.text('写周报'));
     expect(find.text('第一版写好了'), findsOneWidget);
     expect(find.text('再短一点'), findsOneWidget);

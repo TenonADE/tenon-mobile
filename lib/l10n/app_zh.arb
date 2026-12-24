@@ -3,10 +3,8 @@
   "tasks": "任务",
   "addComputer": "添加电脑",
   "back": "返回",
-  "allComputers": "全部电脑",
   "pinned": "置顶",
   "noProject": "无项目",
-  "otherProject": "其他",
   "untitledTask": "未命名任务",
   "noTasks": "还没有任务",
   "noTasksHint": "点右上角的加号新建。在电脑上开始的任务也会显示在这里。",
@@ -103,22 +101,11 @@
       }
     }
   },
-  "statusNotStarted": "还没开始",
   "statusRunning": "进行中",
   "statusWaiting": "等你处理",
-  "statusCompleted": "已完成",
   "statusFailed": "出错了",
-  "statusCancelled": "已停下",
-  "statusOffline": "连不上",
+  "statusOffline": "离线",
   "justNow": "刚刚",
-  "connected": "已连接 {name}",
-  "@connected": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "connecting": "正在连接 {name}…",
   "@connecting": {
     "placeholders": {
@@ -809,5 +796,199 @@
         "type": "String"
       }
     }
-  }
+  },
+  "search": "搜索",
+  "activityView": "活动视图",
+  "superAgents": "总管",
+  "needsCount": "{count} 件需要你",
+  "@needsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statusBackground": "后台进行中",
+  "statusUnread": "未读",
+  "linkDirect": "直连",
+  "linkWebRtc": "WebRTC 直连",
+  "linkRelay": "经 relay",
+  "toReview": "待查看",
+  "runningCount": "运行中 {count}",
+  "@runningCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "recentRange": "最近范围",
+  "recentRangeOption": "{range, select, today{今天} hours12{最近 12 小时} hours24{最近 24 小时} other{最近 48 小时}}",
+  "@recentRangeOption": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "earlier": "更早",
+  "appearance": "外观",
+  "archivedTasks": "已归档",
+  "searchTasksHint": "搜索标题、项目或电脑",
+  "searchArchivedHint": "搜索已归档",
+  "nothingFound": "没有找到，换个词试试",
+  "nothingArchived": "还没有归档的任务",
+  "restore": "恢复",
+  "restoreTask": "恢复“{name}”",
+  "@restoreTask": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dispatchedCount": "派出 {count}",
+  "@dispatchedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dispatchedBy": "由“{name}”派出",
+  "@dispatchedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dispatchedElsewhere": "由其他电脑上的任务派出",
+  "childTasks": "“{name}”的子任务",
+  "@childTasks": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "subagentName": "子助手",
+  "subagentNumber": "子助手 {number}",
+  "@subagentNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "showMore": "再显示 {count} 个",
+  "@showMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "showLess": "收起",
+  "rename": "改名",
+  "renameOne": "{name} 改名",
+  "@renameOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskName": "任务名称",
+  "projectName": "项目名称",
+  "save": "保存",
+  "pin": "置顶",
+  "unpin": "取消置顶",
+  "pinGlobal": "全局",
+  "pinOnDevice": "在 {name}",
+  "@pinOnDevice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pinInProject": "在 {name}",
+  "@pinInProject": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "snooze": "稍后提醒",
+  "snoozeCancel": "取消提醒",
+  "snoozeHour": "1 小时后",
+  "snoozeTonight": "今晚",
+  "snoozeTomorrow": "明天早上",
+  "snoozeMonday": "下周一早上",
+  "snoozeCustom": "自选时间…",
+  "snoozePast": "这个时间已经过去了，请选以后的。",
+  "snoozeDue": "提醒时间到了",
+  "tomorrowAt": "明天 {time}",
+  "@tomorrowAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "chatGroup": "对话分组",
+  "projectGroup": "项目分组",
+  "groupCreate": "新建分组…",
+  "groupCreateTitle": "新建分组",
+  "groupRename": "分组改名",
+  "groupName": "分组名称",
+  "groupLeave": "移出分组",
+  "groupAway": "另有 {count} 个在：{places}",
+  "@groupAway": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "places": {
+        "type": "String"
+      }
+    }
+  },
+  "groupNewTask": "在分组里新建对话",
+  "groupJoins": "建好后加入“{name}”分组",
+  "@groupJoins": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupPin": "全部全局置顶",
+  "groupSnooze": "全部稍后提醒",
+  "groupArchive": "全部归档",
+  "groupDissolve": "解散分组",
+  "archive": "归档",
+  "archiveBusy": "还在进行中，先停下再归档。",
+  "changeFailed": "没有改成：{reason}",
+  "@changeFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "changeInterrupted": "连接断了，还不确定改好没有。连上后请再看一眼。",
+  "removeProject": "移除项目",
+  "removeProjectTitle": "移除项目“{name}”？",
+  "@removeProjectTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeProjectBody": "不会删除文件夹里的任何文件。它的任务会从列表里隐藏，在电脑上重新添加这个文件夹就能找回来。",
+  "removeProjectBusy": "项目里还有任务在进行，或在等你处理。先停下或处理完，再移除。"
 }

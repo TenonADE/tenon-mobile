@@ -3,6 +3,7 @@ import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/needs_you.dart';
+import 'package:tenon_mobile/state/tasks.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
@@ -26,7 +27,7 @@ void main() {
   Computer computer() => computers.all.single;
   ExecutionStatus? status(String id) => computer().activityOf(id)?.status;
   List<(String, String, int)> needs() => [
-    for (final (computer: _, :session, :task, number: _, :count) in needsYou(computers.all))
+    for (final (computer: _, :session, :task, number: _, :count, failed: _) in needsYou(Tasks(computers.all)))
       (session.id, task.id, count),
   ];
 

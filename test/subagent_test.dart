@@ -45,8 +45,9 @@ void main() {
     final computers = await tester.pairWith([desk]);
     await tester.pumpWidget(TenonApp(computers));
 
-    await tester.show(find.text('等你处理'));
-    expect(find.text('进行中'), findsOneWidget);
+    // 收起时在主任务这一行标出来。
+    await tester.show(mark('等你处理'));
+    expect(mark('进行中'), findsOneWidget);
     await tester.tapOn(find.text('主任务'));
     expect(find.byType(TextField), findsOneWidget);
     await tester.show(find.text('子助手 · 已完成 · 不在列表里'));

@@ -54,12 +54,14 @@ class PairedHost {
   };
 }
 
-/// 本机身份、已配对电脑和没发出的草稿，存放在系统的安全存储里。
+/// 本机身份、已配对电脑、没发出的草稿、看过的结果和任务页的显示设置，存放在系统的安全存储里。
 class Vault {
   static const _storage = FlutterSecureStorage();
   static const _secretKey = 'secret-key';
   static const _hosts = 'hosts';
   static const _drafts = 'drafts';
+  static const _seen = 'seen';
+  static const _view = 'view';
 
   Future<Identity> identity() async {
     if (await _storage.read(key: _secretKey) case final saved?) return Identity(base64.decode(saved));
@@ -76,11 +78,25 @@ class Vault {
   Future<void> saveHosts(List<PairedHost> hosts) => _storage.write(key: _hosts, value: jsonEncode(hosts));
 
   /// 各台电脑的草稿，见 `Drafts`。
-  Future<Map<String, Map<String, String>>> drafts() async {
-    final saved = jsonDecode(await _storage.read(key: _drafts) ?? '{}') as Map<String, Object?>;
-    return saved.map((hostId, drafts) => MapEntry(hostId, Map.from(drafts! as Map)));
-  }
+  Future<Map<String, Map<String, String>>> drafts() => _byHost(_drafts);
 
   Future<void> saveDrafts(Map<String, Map<String, String>> drafts) =>
       _storage.write(key: _drafts, value: jsonEncode(drafts));
+
+  /// 各台电脑上看过的结果，见 `Seen`。
+  Future<Map<String, Map<String, String>>> seen() => _byHost(_seen);
+
+  Future<void> saveSeen(Map<String, Map<String, String>> seen) => _storage.write(key: _seen, value: jsonEncode(seen));
+
+  /// 任务页的显示设置，见 `ViewSettings`。
+  Future<Map<String, Object?>> view() async =>
+      jsonDecode(await _storage.read(key: _view) ?? '{}') as Map<String, Object?>;
+
+  Future<void> saveView(Map<String, Object?> view) => _storage.write(key: _view, value: jsonEncode(view));
+
+  /// 按电脑和会话分开保存的文字。
+  static Future<Map<String, Map<String, String>>> _byHost(String key) async {
+    final saved = jsonDecode(await _storage.read(key: key) ?? '{}') as Map<String, Object?>;
+    return saved.map((hostId, values) => MapEntry(hostId, Map.from(values! as Map)));
+  }
 }

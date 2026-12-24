@@ -7,12 +7,14 @@ import '../connection/dial.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import '../state/tasks.dart';
+import 'action_sheet.dart';
 import 'connection_notice.dart';
 import 'pair_page.dart';
 import 'section.dart';
 import 'theme.dart';
 
-/// 已配对的电脑和 App 版本。
+/// 已配对的电脑、任务页的显示设置和 App 版本。
 class SettingsPage extends StatefulWidget {
   const SettingsPage(this.computers, {super.key});
 
@@ -56,6 +58,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
+    final view = widget.computers.view;
     final label = TextStyle(fontSize: 14.5, color: colors.textPrimary);
     return Scaffold(
       body: SafeArea(
@@ -77,6 +80,35 @@ class _SettingsPageState extends State<SettingsPage> {
                       children: [
                         Icon(Icons.add_to_queue, size: 18, color: colors.accent),
                         Expanded(child: Text(strings.addComputer, style: label)),
+                        Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Section(
+              title: strings.appearance,
+              children: [
+                InkWell(
+                  onTap: () => showActionSheet(context, strings.recentRange, [
+                    for (final range in RecentRange.values)
+                      SheetItem(
+                        strings.recentRangeOption(range.name),
+                        checked: range == view.range,
+                        onTap: () => view.range = range,
+                      ),
+                  ]),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(child: Text(strings.recentRange, style: label)),
+                        Text(
+                          strings.recentRangeOption(view.range.name),
+                          style: TextStyle(fontSize: 13, color: colors.textTertiary),
+                        ),
                         Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
                       ],
                     ),

@@ -1,0 +1,53 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'tasks.dart';
+import 'vault.dart';
+
+/// 任务页在这台手机上的显示设置，改动后立即写到磁盘。
+class ViewSettings extends ChangeNotifier {
+  ViewSettings._(this._vault, Map<String, Object?> saved)
+    : _activity = saved['activity'] == true,
+      _range = RecentRange.values.asNameMap()[saved['range']] ?? RecentRange.today,
+      _folded = {...?(saved['folded'] as List?)?.cast<String>()};
+
+  static Future<ViewSettings> load(Vault vault) async => ViewSettings._(vault, await vault.view());
+
+  final Vault _vault;
+  bool _activity;
+  RecentRange _range;
+  final Set<String> _folded;
+
+  /// 显示活动视图，否则按文件夹。
+  bool get activity => _activity;
+  set activity(bool value) {
+    _activity = value;
+    _save();
+  }
+
+  RecentRange get range => _range;
+  set range(RecentRange value) {
+    _range = value;
+    _save();
+  }
+
+  /// 收起的电脑、项目和分组。
+  bool folded(String key) => _folded.contains(key);
+
+  void toggle(String key) {
+    if (!_folded.remove(key)) _folded.add(key);
+    _save();
+  }
+
+  void _save() {
+    unawaited(
+      _vault.saveView({
+        'activity': _activity,
+        'range': _range.name,
+        'folded': [..._folded],
+      }),
+    );
+    notifyListeners();
+  }
+}

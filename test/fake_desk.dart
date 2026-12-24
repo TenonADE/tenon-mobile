@@ -21,6 +21,7 @@ Session session(
   String? parent,
   int? createdAt,
   int? updatedAt,
+  Map<String, Object?> more = const {},
 }) => Session.fromJson({
   'type': 'Session',
   'id': id,
@@ -35,6 +36,7 @@ Session session(
   'createdAt': ?createdAt,
   'updatedAt': ?updatedAt,
   'config': {'permissionMode': 'auto', 'planMode': false},
+  ...more,
 });
 
 ActivitySummary activity(String id, {ExecutionStatus? status, int waiting = 0, int? updatedAt}) =>
@@ -59,10 +61,20 @@ class FakeDesk {
   /// 为 false 时模拟不能分页的旧版电脑。
   bool paging = true;
 
+  /// 为 false 时模拟没有三种置顶、稍后提醒和分组的旧版电脑。
+  bool organizes = true;
+
   bool heartbeat = false;
   int pings = 0;
 
+  List<Project> projects = const [
+    Project(id: 'p', deviceId: 'host', name: 'tenon', path: '/tenon'),
+    Project(id: 'tmp', deviceId: 'host', name: 'tmp', path: '/tmp', kind: ProjectKind.scratch),
+  ];
   List<Runtime> runtimes = [];
+
+  /// 能让会话成为总管的插件。
+  String? coordinator;
 
   /// 返回不为 null 时代替默认的回复。
   Message? Function(Request request)? answer;
@@ -124,6 +136,11 @@ class FakeDesk {
           versions: protocolVersions,
           version: 4,
           features: PeerFeatures(
+            sessionManagement: true,
+            sessionOrganization: organizes,
+            projectRemoval: true,
+            displaySettings: true,
+            plugins: true,
             questionBatches: true,
             sessionActivity: reportsActivity,
             snapshotPaging: paging,
@@ -141,21 +158,40 @@ class FakeDesk {
     commands.add(message.command);
     if (answer?.call(message) case final custom?) return reply(custom);
     final result = switch (message.command) {
-      ListProjects() => const ListProjectsResult(
-        projects: [
-          Project(id: 'p', deviceId: 'host', name: 'tenon', path: '/tenon'),
-          Project(id: 'tmp', deviceId: 'host', name: 'tmp', path: '/tmp', kind: ProjectKind.scratch),
+      ListProjects() => ListProjectsResult(projects: projects),
+      ListPlugins() => PluginList(
+        plugins: [
+          if (coordinator case final id?)
+            PluginInfo.fromJson({
+              'type': 'PluginInfo',
+              'manifest': {
+                'id': id,
+                'name': id,
+                'version': '1.0.0',
+                'api': 1,
+                'entry': 'index.js',
+                'contributes': {'coordinator': true},
+              },
+              'enabled': true,
+              'peer': false,
+              'status': 'running',
+            }),
         ],
       ),
       ListRuntimes() => ListRuntimesResult(runtimes: runtimes),
-      ListSessions() => ListSessionsResult(
-        sessions: sessions,
+      ListSessions(:final includeArchived) => ListSessionsResult(
+        sessions: [
+          for (final session in sessions)
+            if ((includeArchived ?? false) || !(session.archived ?? false)) session,
+        ],
         activities: reportsActivity
             ? [for (final Session(:id) in sessions) _activities[id] ?? ActivitySummary(sessionId: id, waitingCount: 0)]
             : null,
       ),
       GetSnapshot(:final sessionId, :final limit) => _snapshot(sessionId, limit!),
       Subscribe(:final sessionId) => Subscribed(streamId: sessionId, highWater: 1),
+      UpdateSession(:final sessionId) => sessions.firstWhere((session) => session.id == sessionId),
+      UpdateProject(:final projectId) => projects.firstWhere((project) => project.id == projectId),
       _ => const Ok(),
     };
     reply(Response(requestId: message.requestId, result: result));
@@ -187,6 +223,10 @@ void useRealNetwork() {
     buildSignature: '',
   );
 }
+
+/// 行尾状态为 [label] 的标记。
+Finder mark(String label) =>
+    find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == label, description: label);
 
 extension RealSockets on WidgetTester {
   /// 中文界面，390×844。

@@ -70,7 +70,11 @@ void main() {
     await settle();
     final hello = links.single.sent.single as Hello;
     expect(hello.features!.toJson(), {
+      'plugins': true,
+      'displaySettings': true,
+      'projectRemoval': true,
       'sessionManagement': true,
+      'sessionOrganization': true,
       'sessionCollaboration': true,
       'questionBatches': true,
       'sessionActivity': true,

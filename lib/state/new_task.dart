@@ -217,13 +217,15 @@ class NewTask extends ChangeNotifier {
   }
 
   /// 建好会话并发出第一条消息。没建成时文字留在 [text]，建成后就算没发出去也在会话的输入框里。
-  Future<Session?> start() {
-    starting ??= _start();
+  ///
+  /// [group] 是建好后加入的对话分组。
+  Future<Session?> start({Group? group}) {
+    starting ??= _start(group);
     notifyListeners();
     return starting!;
   }
 
-  Future<Session?> _start() async {
+  Future<Session?> _start(Group? group) async {
     final message = text.text.trim();
     final config = this.config;
     final command = CreateSession(
@@ -254,6 +256,14 @@ class NewTask extends ChangeNotifier {
       }
     }
     unawaited(_computer.conversation(session.id).sendFirst(message));
+    if (group != null && _computer.organizable) {
+      final join = UpdateSession(sessionId: session.id, group: Nullable(group));
+      unawaited(
+        _computer.client
+            .request<Session>(join)
+            .then<void>((_) {}, onError: (Object error) => debugPrint('加入分组失败: $error')),
+      );
+    }
     text.clear();
     starting = null;
     _pick(null, null);

@@ -9,10 +9,12 @@ class TenonColors extends ThemeExtension<TenonColors> {
     required this.raised,
     required this.sunken,
     required this.textPrimary,
+    required this.textBody,
     required this.textSecondary,
     required this.textTertiary,
     required this.borderSubtle,
     required this.borderDefault,
+    required this.borderStrong,
     required this.accent,
     required this.accentText,
     required this.waiting,
@@ -24,6 +26,8 @@ class TenonColors extends ThemeExtension<TenonColors> {
     required this.success,
     required this.interrupted,
     required this.starting,
+    required this.background,
+    required this.unread,
   });
 
   static const light = TenonColors._(
@@ -31,10 +35,12 @@ class TenonColors extends ThemeExtension<TenonColors> {
     raised: LightTokens.surfaceRaised,
     sunken: LightTokens.surfaceSunken,
     textPrimary: LightTokens.textPrimary,
+    textBody: LightTokens.textBody,
     textSecondary: LightTokens.textSecondary,
     textTertiary: LightTokens.textTertiary,
     borderSubtle: LightTokens.borderSubtle,
     borderDefault: LightTokens.borderDefault,
+    borderStrong: LightTokens.borderStrong,
     accent: LightTokens.accentDefault,
     accentText: LightTokens.accentText,
     waiting: LightTokens.statusWaiting,
@@ -46,6 +52,8 @@ class TenonColors extends ThemeExtension<TenonColors> {
     success: LightTokens.statusSuccess,
     interrupted: LightTokens.statusInterrupted,
     starting: LightTokens.statusStarting,
+    background: LightTokens.statusBackground,
+    unread: LightTokens.statusUnread,
   );
 
   static const dark = TenonColors._(
@@ -53,10 +61,12 @@ class TenonColors extends ThemeExtension<TenonColors> {
     raised: DarkTokens.surfaceRaised,
     sunken: DarkTokens.surfaceSunken,
     textPrimary: DarkTokens.textPrimary,
+    textBody: DarkTokens.textBody,
     textSecondary: DarkTokens.textSecondary,
     textTertiary: DarkTokens.textTertiary,
     borderSubtle: DarkTokens.borderSubtle,
     borderDefault: DarkTokens.borderDefault,
+    borderStrong: DarkTokens.borderStrong,
     accent: DarkTokens.accentDefault,
     accentText: DarkTokens.accentText,
     waiting: DarkTokens.statusWaiting,
@@ -68,16 +78,20 @@ class TenonColors extends ThemeExtension<TenonColors> {
     success: DarkTokens.statusSuccess,
     interrupted: DarkTokens.statusInterrupted,
     starting: DarkTokens.statusStarting,
+    background: DarkTokens.statusBackground,
+    unread: DarkTokens.statusUnread,
   );
 
   final Color app;
   final Color raised;
   final Color sunken;
   final Color textPrimary;
+  final Color textBody;
   final Color textSecondary;
   final Color textTertiary;
   final Color borderSubtle;
   final Color borderDefault;
+  final Color borderStrong;
   final Color accent;
   final Color accentText;
   final Color waiting;
@@ -89,6 +103,8 @@ class TenonColors extends ThemeExtension<TenonColors> {
   final Color success;
   final Color interrupted;
   final Color starting;
+  final Color background;
+  final Color unread;
 
   @override
   TenonColors copyWith() => this;

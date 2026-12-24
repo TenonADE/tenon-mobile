@@ -155,6 +155,46 @@ void main() {
     expect(computers.all.single.newTask.text.text, isEmpty);
   });
 
+  testWidgets('从分组的菜单新建，沿用那里的电脑和项目，建好后加入分组', (tester) async {
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    Session member(String id) => session(
+      id,
+      title: id,
+      more: {
+        'group': {'id': 'g', 'name': '出差', 'updatedAt': 1},
+      },
+    );
+    other
+      ..projects = [
+        const Project(id: 'first', deviceId: 'host', name: 'first', path: '/first'),
+        const Project(id: 'p', deviceId: 'host', name: 'travel', path: '/p'),
+      ]
+      ..sessions = [member('a'), member('b')]
+      ..answer = (request) => switch (request.command) {
+        CreateSession() || UpdateSession() => Response(requestId: request.requestId, result: session('new')),
+        SendTurn() => Response(requestId: request.requestId, result: turn('t', ExecutionStatus.running)),
+        _ => null,
+      };
+    final computers = await launch(tester, [desk, other]);
+    await tester.show(find.text('出差'));
+    await tester.longPress(find.text('出差'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapOn(find.text('在分组里新建对话'));
+    await tester.waitFor(() => computers.all.last.newTask.runtimes != null);
+    await tester.enterText(find.byType(TextField), '订酒店');
+    await tester.pump();
+    await tester.tapOn(find.text('开始'));
+    await tester.waitFor(() => sent<UpdateSession>(other).isNotEmpty);
+    expect(sent<CreateSession>(other).single.projectId, 'p');
+    expect(sent<UpdateSession>(other).single.toJson(), {
+      'type': 'UpdateSession',
+      'sessionId': 'new',
+      'group': {'id': 'g', 'name': '出差'},
+    });
+    expect(sent<CreateSession>(desk), isEmpty);
+  });
+
   testWidgets('英文标签不在单词中间折行，各行的值左对齐，放大字体和粗体文字时也一样', (tester) async {
     final desk = await start(tester);
     desk.sessions = [

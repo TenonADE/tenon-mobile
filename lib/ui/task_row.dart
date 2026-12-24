@@ -1,0 +1,334 @@
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/strings.dart';
+import '../state/tasks.dart';
+import 'connection_notice.dart';
+import 'theme.dart';
+
+/// 任务页第一层图标的左缘。
+const rowStart = 16.0;
+
+/// 图标到同行文字的距离，也是下一层的缩进：下一层的图标对齐上一层的文字。
+const rowStep = 28.0;
+
+/// 没有图标的标题只让里面的内容缩进半层。
+const rowHalf = 14.0;
+
+const _height = 44.0;
+const _icon = 18.0;
+
+/// 任务页里的一行。电脑、项目、分组、对话和末尾各项都用它，[x] 是图标左缘。
+class ListRow extends StatelessWidget {
+  const ListRow({
+    required this.x,
+    required this.icon,
+    required this.title,
+    required this.style,
+    super.key,
+    this.after,
+    this.trailing = const [],
+    this.subtitle,
+    this.open,
+    this.arrow = true,
+    this.toggle,
+    this.toggleLabel,
+    this.wires = const [],
+    this.dim = false,
+    this.onTap,
+    this.onLongPress,
+  });
+
+  final double x;
+  final Widget icon;
+  final String title;
+  final TextStyle style;
+
+  /// 紧跟在标题后面的内容。
+  final Widget? after;
+  final List<Widget> trailing;
+  final String? subtitle;
+
+  /// 能展开的行是否展开着，其他行为 null。
+  final bool? open;
+
+  /// 收起时在标题后面显示箭头。分组的箭头已经在图标的位置。
+  final bool arrow;
+
+  /// 展开子对话，不为 null 时在图标前面放箭头。
+  final VoidCallback? toggle;
+  final String? toggleLabel;
+
+  /// 从外到内各层连线，值为这一层后面还有没有同级。最后一项是自己这一层。
+  final List<bool> wires;
+
+  /// 所在电脑离线。
+  final bool dim;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final subtitle = this.subtitle;
+    Widget line = Row(
+      children: [
+        SizedBox(
+          width: rowStep,
+          child: Align(alignment: Alignment.centerLeft, heightFactor: 1, child: icon),
+        ),
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+              ),
+              ?after,
+              if (open == false && arrow && toggle == null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
+                ),
+            ],
+          ),
+        ),
+        // 字号调大时先缩短行尾的说明，给标题留出位置。
+        if (trailing.isNotEmpty)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: trailing),
+            ),
+          ),
+      ],
+    );
+    if (subtitle != null) {
+      line = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 1,
+        children: [
+          line,
+          Padding(
+            padding: const EdgeInsets.only(left: rowStep),
+            child: Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.5, color: colors.textTertiary),
+            ),
+          ),
+        ],
+      );
+    }
+    Widget row = InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: CustomPaint(
+        painter: wires.isEmpty ? null : _WirePainter(wires, x: x, arrow: toggle != null, color: colors.borderStrong),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: _height),
+          padding: EdgeInsets.fromLTRB(x, subtitle == null ? 0 : 10, 16, subtitle == null ? 0 : 8),
+          alignment: Alignment.centerLeft,
+          child: line,
+        ),
+      ),
+    );
+    if (toggle case final toggle?) {
+      row = Stack(
+        children: [
+          row,
+          Positioned(
+            // 箭头在上一层图标的位置，第一层没有就靠边。点到自己的图标也算，箭头本身太窄。
+            left: max(0, x - 33),
+            width: _icon + min(x, 33),
+            top: 0,
+            height: _height,
+            child: Semantics(
+              button: true,
+              expanded: open,
+              label: toggleLabel,
+              child: InkResponse(
+                onTap: toggle,
+                radius: 18,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(left: (x - 27).clamp(0, 6)),
+                    child: Icon(open! ? Icons.expand_more : Icons.chevron_right, size: 16, color: colors.textTertiary),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    } else if (open != null) {
+      row = Semantics(expanded: open, child: row);
+    }
+    return dim ? Opacity(opacity: 0.5, child: row) : row;
+  }
+}
+
+/// 同一项目内父子对话之间的连线，从父对话的图标接到子对话的图标。
+class _WirePainter extends CustomPainter {
+  const _WirePainter(this.wires, {required this.x, required this.arrow, required this.color});
+
+  final List<bool> wires;
+  final double x;
+
+  /// 这一行有展开箭头，正好在连线上，要断开让出位置。
+  final bool arrow;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.25;
+    for (final (level, continues) in wires.indexed) {
+      final left = x - rowStep * (wires.length - level) + _icon / 2;
+      final own = level == wires.length - 1;
+      final middle = size.height / 2;
+      if (own && arrow) {
+        canvas
+          ..drawLine(Offset(left, 0), Offset(left, middle - 9), paint)
+          ..drawLine(Offset(left + 9, middle), Offset(x - 4, middle), paint);
+        if (continues) canvas.drawLine(Offset(left, middle + 9), Offset(left, size.height), paint);
+        continue;
+      }
+      if (continues) canvas.drawLine(Offset(left, 0), Offset(left, size.height), paint);
+      if (!own) continue;
+      canvas.drawPath(
+        Path()
+          ..moveTo(left, 0)
+          ..lineTo(left, middle - 6)
+          ..quadraticBezierTo(left, middle, left + 6, middle)
+          ..lineTo(x - 4, middle),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WirePainter old) => old.wires != wires || old.x != x || old.arrow != arrow || old.color != color;
+}
+
+/// 行尾的小字，放不下时截断。
+class RowNote extends StatelessWidget {
+  const RowNote(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Flexible(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 120),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12.5, color: context.colors.textTertiary),
+      ),
+    ),
+  );
+}
+
+/// 行尾的小图标，和状态点在同样大的格子里居中。
+class RowMark extends StatelessWidget {
+  const RowMark(this.icon, {super.key, this.label});
+
+  final IconData icon;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: _icon,
+    child: Icon(icon, size: 14, semanticLabel: label, color: context.colors.textTertiary),
+  );
+}
+
+/// 行尾的状态，没有状态时不要放。
+class StatusMark extends StatelessWidget {
+  const StatusMark(this.status, {super.key}) : assert(status != TaskStatus.idle, '没有状态时不显示');
+
+  final TaskStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final (label, mark) = switch (status) {
+      TaskStatus.waiting => (strings.statusWaiting, Dot(colors.waitingDot)),
+      TaskStatus.failed => (strings.statusFailed, Icon(Icons.error_outline, size: 16, color: colors.error)),
+      TaskStatus.running => (strings.statusRunning, _Hop(colors.running)),
+      TaskStatus.background => (strings.statusBackground, _Hop(colors.background)),
+      TaskStatus.unread || TaskStatus.idle => (strings.statusUnread, Dot(colors.unread)),
+    };
+    return Semantics(
+      label: label,
+      child: SizedBox(
+        width: _icon,
+        child: Center(heightFactor: 1, child: mark),
+      ),
+    );
+  }
+}
+
+/// 进行中的三个点，依次跳动。
+class _Hop extends StatefulWidget {
+  const _Hop(this.color);
+
+  final Color color;
+
+  @override
+  State<_Hop> createState() => _HopState();
+}
+
+class _HopState extends State<_Hop> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 系统里关了动画时不动。
+    MediaQuery.disableAnimationsOf(context) ? _controller.stop() : _controller.repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(size: const Size(17, 8), painter: _HopPainter(_controller, widget.color)),
+  );
+}
+
+class _HopPainter extends CustomPainter {
+  _HopPainter(this.animation, this.color) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < 3; i++) {
+      // 每个点在前 60% 的时间里起落一次，后一个比前一个晚一点。
+      final phase = (animation.value - 0.13 * i) % 1;
+      final lift = phase < 0.6 ? 1 - (phase / 0.3 - 1).abs() : 0.0;
+      canvas.drawCircle(
+        Offset(2 + 6.5 * i, size.height / 2 + 1 - 2 * lift),
+        2,
+        Paint()..color = color.withValues(alpha: color.a * (0.35 + 0.65 * lift)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HopPainter old) => old.color != color;
+}

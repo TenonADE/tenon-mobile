@@ -8,7 +8,10 @@ import '../connection/dial.dart';
 import '../connection/identity.dart';
 import 'computer.dart';
 import 'drafts.dart';
+import 'seen.dart';
+import 'tasks.dart';
 import 'vault.dart';
+import 'view_settings.dart';
 
 enum PairingFailure implements Exception {
   /// 链接不完整或格式不对。
@@ -33,18 +36,30 @@ enum PairingFailure implements Exception {
 
 /// 这台手机配对过的所有电脑。
 class Computers extends ChangeNotifier {
-  Computers._(this._vault, this._identity, this._drafts, List<PairedHost> hosts) {
+  Computers._(this._vault, this._identity, this._drafts, this._seen, this.view, List<PairedHost> hosts) {
+    view.addListener(notifyListeners);
     all = [for (final host in hosts) _track(host)];
   }
 
   static Future<Computers> load() async {
     final vault = Vault();
-    return Computers._(vault, await vault.identity(), await Drafts.load(vault), await vault.hosts());
+    return Computers._(
+      vault,
+      await vault.identity(),
+      await Drafts.load(vault),
+      await Seen.load(vault),
+      await ViewSettings.load(vault),
+      await vault.hosts(),
+    );
   }
 
   final Vault _vault;
   final Identity _identity;
   final Drafts _drafts;
+  final Seen _seen;
+
+  /// 任务页的显示设置，改动时也会通知。
+  final ViewSettings view;
   late List<Computer> all;
 
   /// App 在后台。这时配对完成的电脑也不做心跳。
@@ -133,6 +148,7 @@ class Computers extends ChangeNotifier {
     all = [...all]..remove(computer);
     computer.dispose();
     _drafts.forget(computer.host.id);
+    _seen.forget(computer.host.id);
     notifyListeners();
     await _save();
   }
@@ -177,11 +193,44 @@ class Computers extends ChangeNotifier {
   }
 
   Computer _track(PairedHost host) {
-    final computer = Computer(host, _identity, _drafts, onHostChanged: _save, nameOf: _nameOf)
-      ..addListener(notifyListeners);
+    final computer = Computer(host, _identity, _drafts, _seen, onHostChanged: _save, nameOf: _nameOf)
+      ..addListener(() {
+        _alignGroups();
+        notifyListeners();
+      });
     if (_paused) computer.client.pause();
     return computer;
   }
+
+  /// 给对话分组改名，[name] 为 null 时解散。成员可能都已归档，所以发给每一台已连接的电脑。
+  Future<void> updateGroup(String groupId, String? name) => Future.wait([
+    for (final computer in all)
+      if (computer.organizable) _updateGroup(computer, groupId, name),
+  ]);
+
+  /// 改名时离线的电脑还是旧名字，读到它的列表后改正。没改成时，下次有列表更新再试。
+  void _alignGroups() {
+    final lists = [for (final computer in all) computer.sessions];
+    if (listEquals(lists, _aligned)) return;
+    _aligned = lists;
+    final groups = chatGroups(all);
+    for (final computer in all) {
+      if (!computer.organizable) continue;
+      final outdated = {
+        for (final Session(:group) in computer.sessions ?? const <Session>[])
+          if (group != null && group.name != groups[group.id]!.name) group.id,
+      };
+      for (final id in outdated) {
+        _updateGroup(computer, id, groups[id]!.name).ignore();
+      }
+    }
+  }
+
+  /// 上次核对分组名字时各台电脑的列表。
+  List<List<Session>?>? _aligned;
+
+  static Future<void> _updateGroup(Computer computer, String groupId, String? name) =>
+      computer.client.request<Ok>(UpdateGroup(list: UpdateGroupList.sessions, groupId: groupId, name: Nullable(name)));
 
   Future<void> _save() => _vault.saveHosts([for (final computer in all) computer.host]);
 }

@@ -1,14 +1,17 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/needs_you.dart';
+import '../state/tasks.dart';
 import 'needs_you_page.dart';
 import 'sessions_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 
-/// 底部三个页签。切换时各页都留着，滚动位置和筛选不变。
+/// 底部三个页签。切换时各页都留着，滚动位置和展开的内容不变。
 class HomePage extends StatefulWidget {
   const HomePage(this.computers, {super.key});
 
@@ -24,8 +27,24 @@ class _HomePageState extends State<HomePage> {
   /// 每页各用一个，否则在 iOS 上点状态栏会让三页一起回到顶部。
   final _scrolls = [ScrollController(), ScrollController(), ScrollController()];
 
+  /// 下一次重新归类：每分钟一次，让相对时间和“今天”跟着走，有提醒先到期就提前。电脑不通知提醒到期。
+  Timer? _clock;
+
+  /// App 在后台时计时会停，回来后立即重新归类。
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onShow: _refresh);
+  }
+
+  void _refresh() => setState(() {});
+
   @override
   void dispose() {
+    _clock?.cancel();
+    _lifecycle.dispose();
     for (final scroll in _scrolls) {
       scroll.dispose();
     }
@@ -36,10 +55,15 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final entries = needsYou(widget.computers.all);
+    final tasks = Tasks(widget.computers.all);
+    const minute = Duration(minutes: 1);
+    final reminder = tasks.nextReminder?.difference(tasks.now) ?? minute;
+    _clock?.cancel();
+    _clock = Timer(reminder < minute ? reminder : minute, _refresh);
+    final entries = needsYou(tasks);
     final count = entries.fold(0, (sum, entry) => sum + entry.count);
     final pages = [
-      SessionsPage(widget.computers),
+      SessionsPage(widget.computers, tasks, needs: count, onNeeds: () => setState(() => _tab = 1)),
       NeedsYouPage(widget.computers, entries),
       SettingsPage(widget.computers),
     ];
@@ -57,7 +81,11 @@ class _HomePageState extends State<HomePage> {
       body: IndexedStack(
         index: _tab,
         children: [
-          for (final (index, page) in pages.indexed) PrimaryScrollController(controller: _scrolls[index], child: page),
+          for (final (index, page) in pages.indexed)
+            TickerMode(
+              enabled: index == _tab,
+              child: PrimaryScrollController(controller: _scrolls[index], child: page),
+            ),
         ],
       ),
       bottomNavigationBar: DecoratedBox(

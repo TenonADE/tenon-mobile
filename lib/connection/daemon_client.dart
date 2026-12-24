@@ -53,6 +53,10 @@ class DaemonClient {
     heartbeat: true,
     hostRoutes: true,
     directChannel: true,
+    plugins: true,
+    displaySettings: true,
+    projectRemoval: true,
+    sessionOrganization: true,
   );
 
   static const _relayDelays = [
