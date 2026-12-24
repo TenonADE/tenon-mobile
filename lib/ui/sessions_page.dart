@@ -8,6 +8,7 @@ import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/session_groups.dart';
 import 'connection_notice.dart';
+import 'new_task_page.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'theme.dart';
@@ -58,7 +59,19 @@ class _SessionsPageState extends State<SessionsPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            PageTitle(strings.tasks),
+            Row(
+              children: [
+                Expanded(child: PageTitle(strings.tasks)),
+                IconButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(builder: (_) => NewTaskPage(widget.computers, hostId: filter)),
+                  ),
+                  tooltip: strings.newTask,
+                  icon: Icon(Icons.add, size: 24, color: context.colors.accent),
+                ),
+              ],
+            ),
             if (many) _filters(strings, filter),
             for (final computer in shown)
               if (!many || !computer.healthy) ConnectionNotice(computer),

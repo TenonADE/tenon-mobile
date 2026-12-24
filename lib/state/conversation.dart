@@ -109,9 +109,6 @@ class Conversation extends ChangeNotifier {
     older = OlderPage.idle;
   }
 
-  /// 电脑能不能分段给出会话内容。不能就打不开，要升级那台电脑。
-  bool get supportsPaging => _client.supports((features) => features.snapshotPaging);
-
   /// 取更早的一页，同一时间只取一页。失败后只有 [retry] 才再取，断线时等连上后接着取。
   Future<void> loadOlder({bool retry = false}) async {
     if (timeline?.before == null || older == OlderPage.loading || (older == OlderPage.failed && !retry)) return;
@@ -202,6 +199,12 @@ class Conversation extends ChangeNotifier {
       null => SendTurn(sessionId: sessionId, text: text, answers: answers),
       final turnId => SteerTurn(sessionId: sessionId, turnId: turnId, text: text, answers: answers),
     });
+  }
+
+  /// 会话刚建好，还没读到内容，直接作为第一轮发出。
+  Future<void> sendFirst(String text) {
+    draft.text = text;
+    return _deliver(SendTurn(sessionId: sessionId, text: text));
   }
 
   /// 重新连上后，用同一个请求 ID 再发一次来核对结果，电脑不会执行两次。没取完的一页也重取。

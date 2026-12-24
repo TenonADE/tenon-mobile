@@ -55,7 +55,7 @@ class _SessionPageState extends State<SessionPage> {
                 online: _online,
                 where: _where(Strings.of(context)),
                 nameOf: widget.computer.nameOf,
-                child: _outdated ? _Outdated(widget.computer.host.name) : child!,
+                child: widget.computer.outdated ? _Outdated(widget.computer.host.name) : child!,
               ),
               child: ListenableBuilder(
                 listenable: _conversation,
@@ -91,10 +91,7 @@ class _SessionPageState extends State<SessionPage> {
     ),
   );
 
-  /// 连上了，但电脑版本太旧，取不到内容。
-  bool get _outdated => widget.computer.status == ConnectionStatus.open && !_conversation.supportsPaging;
-
-  bool get _online => widget.computer.status == ConnectionStatus.open && !_outdated;
+  bool get _online => widget.computer.status == ConnectionStatus.open && !widget.computer.outdated;
 
   /// 标题可能在打开后才生成，取列表里最新的。
   Session get _session =>

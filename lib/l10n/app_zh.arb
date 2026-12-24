@@ -9,7 +9,75 @@
   "otherProject": "其他",
   "untitledTask": "未命名任务",
   "noTasks": "还没有任务",
-  "noTasksHint": "在电脑上开始的任务会显示在这里。",
+  "noTasksHint": "点右上角的加号新建。在电脑上开始的任务也会显示在这里。",
+  "newTask": "新任务",
+  "newTaskHint": "想让助手做什么？",
+  "newTaskStart": "开始",
+  "newTaskStarting": "正在开始…",
+  "newTaskFailed": "没有建成：{reason}",
+  "@newTaskFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "newTaskInterrupted": "新建时断线了。连上后会先核对，不会建出两个任务。",
+  "computer": "电脑",
+  "project": "项目",
+  "assistant": "助手",
+  "model": "模型",
+  "permission": "权限",
+  "notChosen": "还没有可选的",
+  "noProjectsHint": "这台电脑上还没有项目，请先在电脑上添加。",
+  "loadingAssistants": "正在读取…",
+  "assistantsFailed": "没能读取这台电脑上的助手：{reason}",
+  "@assistantsFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "noUsableAssistant": "这台电脑上没有能用的助手，点开看原因。",
+  "assistantDiscovering": "正在检测，稍后再打开看看",
+  "assistantNotInstalled": "电脑上没有安装这个助手",
+  "assistantNotLoggedIn": "没有登录或登录已失效。请在电脑的终端里登录，再到桌面端的助手列表点“刷新”",
+  "assistantUnavailable": "检测失败：{reason}",
+  "@assistantUnavailable": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "defaultModel": "默认模型",
+  "defaultModelNamed": "默认（{name}）",
+  "@defaultModelNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "defaultModelHint": "由助手自己决定",
+  "permissionDefault": "跟随默认",
+  "permissionDefaultHint": "现在是“{mode}”",
+  "@permissionDefaultHint": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "permissionHint": "{mode, select, approval_required{只读操作直接做，改文件和运行命令都先问你} auto_accept_edits{改文件直接做，运行命令先问你} auto{助手自己判断，有把握的命令和改动直接做，拿不准再问你} full_access{改文件、运行任何命令都直接做，不再问你} other{沿用你在电脑上给这个助手设好的方式}}",
+  "@permissionHint": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
   "statusNotStarted": "还没开始",
   "statusRunning": "进行中",
   "statusWaiting": "等你处理",

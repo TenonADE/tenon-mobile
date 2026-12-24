@@ -9,6 +9,7 @@ import '../connection/daemon_client.dart';
 import '../connection/dial.dart' as net;
 import '../connection/identity.dart';
 import 'conversation.dart';
+import 'new_task.dart';
 import 'vault.dart';
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
@@ -69,6 +70,9 @@ class Computer extends ChangeNotifier {
   final _activities = <String, ActivitySummary>{};
   final _conversations = <String, Conversation>{};
 
+  /// 新建页的状态。离开页面后仍保留。
+  late final newTask = NewTask(this);
+
   late final _projects = _Refresh(() async {
     projects = (await client.request<ListProjectsResult>(const ListProjects(subscribe: true))).projects;
   }, _onRefreshed);
@@ -83,6 +87,9 @@ class Computer extends ChangeNotifier {
 
   /// 这台电脑能提供活动摘要。旧版不能，要升级才能看到任务状态。
   bool get reportsActivity => client.supports((features) => features.sessionActivity);
+
+  /// 连上了，但版本太旧，手机打不开它的任务。
+  bool get outdated => status == ConnectionStatus.open && !client.supports((features) => features.snapshotPaging);
 
   /// 还没读到列表，也没有失败。
   bool get loading => sessions == null && error == null;
@@ -128,6 +135,7 @@ class Computer extends ChangeNotifier {
       for (final conversation in _conversations.values) {
         conversation.confirm();
       }
+      newTask.connected();
     }
     notifyListeners();
   }

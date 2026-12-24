@@ -50,6 +50,11 @@ class FakeDesk {
   bool heartbeat = false;
   int pings = 0;
 
+  List<Runtime> runtimes = [];
+
+  /// 返回不为 null 时代替默认的回复。
+  Message? Function(Request request)? answer;
+
   /// 不为 null 时，列表响应发出后立即调用。
   void Function()? afterList;
   final commands = <Command>[];
@@ -98,6 +103,7 @@ class FakeDesk {
     if (message is Credit) credited.add(message.streamId);
     if (message is! Request) return;
     commands.add(message.command);
+    if (answer?.call(message) case final custom?) return reply(custom);
     final result = switch (message.command) {
       ListProjects() => const ListProjectsResult(
         projects: [
@@ -105,6 +111,7 @@ class FakeDesk {
           Project(id: 'tmp', deviceId: 'host', name: 'tmp', path: '/tmp', kind: ProjectKind.scratch),
         ],
       ),
+      ListRuntimes() => ListRuntimesResult(runtimes: runtimes),
       ListSessions() => ListSessionsResult(
         sessions: sessions,
         activities: reportsActivity

@@ -1,0 +1,178 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
+
+import '../connection/daemon_client.dart';
+import 'computer.dart';
+
+/// 在一台电脑上新建任务：第一条消息、各项选择，以及创建途中断线后的核对。
+///
+/// 没选过的项随时按项目上次的任务推出，不另外保存。
+class NewTask extends ChangeNotifier {
+  NewTask(this._computer);
+
+  final Computer _computer;
+
+  /// 第一条消息。会话建好后转到会话的输入框，由会话发出。
+  final text = TextEditingController();
+
+  /// 为 null 表示还没读到。
+  List<Runtime>? runtimes;
+
+  /// 读取助手失败的原因。
+  Object? loadError;
+
+  /// 没建成的原因。
+  Object? failure;
+
+  /// 创建途中断线，不知道建成没有，连上后会核对。
+  bool interrupted = false;
+
+  /// 正在创建，完成时给出会话，没建成时为 null。
+  Future<Session?>? starting;
+
+  bool _loaded = false;
+  Completer<void>? _reconnected;
+
+  String? _projectId;
+  String? _runtimeId;
+  SessionConfig? _config;
+
+  List<Project> get projects => [
+    for (final project in _computer.projects)
+      if (project.kind != ProjectKind.scratch) project,
+  ];
+
+  Project? get project => projects.where((item) => item.id == _projectId).firstOrNull ?? projects.firstOrNull;
+
+  /// 用户在这个项目里最近新建的任务。派出的任务、话题和在其他电脑上运行的不算。
+  Session? get _last {
+    final projectId = project?.id;
+    final own = [
+      for (final session in _computer.sessions ?? const <Session>[])
+        if (session.projectId == projectId &&
+            session.kind == SessionKind.main &&
+            session.delegatedFrom == null &&
+            session.topicOf == null &&
+            session.remote == null)
+          session,
+    ];
+    if (own.isEmpty) return null;
+    return own.reduce((a, b) => (b.createdAt ?? 0) > (a.createdAt ?? 0) ? b : a);
+  }
+
+  static bool usable(Runtime runtime) => (runtime.discoveryStatus ?? .ready) == .ready;
+
+  Runtime? get runtime {
+    final all = (runtimes ?? const <Runtime>[]).where(usable);
+    Runtime? find(String? id) => all.where((item) => item.id == id).firstOrNull;
+    return find(_runtimeId) ?? find(_last?.runtimeId) ?? all.firstOrNull;
+  }
+
+  /// 只含和助手默认值不同的选择，省略的由助手决定。
+  SessionConfig get config {
+    if (_config case final picked?) return picked;
+    final last = _last;
+    final runtime = this.runtime;
+    if (last == null || runtime == null || last.runtimeId != runtime.id) return const SessionConfig();
+    final SessionConfig(:modelId, :permissionMode) = last.config;
+    final Runtime(:models, :capabilities) = runtime;
+    // 上次放得比默认更开的，这次要重新选。不知道默认是哪一档时按最低的比。
+    final limit = capabilities.defaultPermissionMode ?? PermissionMode.approvalRequired;
+    return SessionConfig(
+      modelId: models.any((model) => model.id == modelId) ? modelId : null,
+      permissionMode: capabilities.permissionModes.contains(permissionMode) && permissionMode!.index <= limit.index
+          ? permissionMode
+          : null,
+    );
+  }
+
+  void pickProject(String id) {
+    _projectId = id;
+    notifyListeners();
+  }
+
+  void pickRuntime(String id) {
+    if (id != runtime?.id) _pick(id, const SessionConfig());
+  }
+
+  void pickModel(String? id) => _pick(runtime!.id, SessionConfig(modelId: id, permissionMode: config.permissionMode));
+
+  void pickMode(PermissionMode? mode) =>
+      _pick(runtime!.id, SessionConfig(modelId: config.modelId, permissionMode: mode));
+
+  /// 模型和权限是对着某个助手选的，一起记住。
+  void _pick(String? runtimeId, SessionConfig? config) {
+    _runtimeId = runtimeId;
+    _config = config;
+    notifyListeners();
+  }
+
+  /// 读取助手列表。打开新建页和选助手时各读一次，之后每次重连也读。
+  Future<void> load() async {
+    _loaded = true;
+    try {
+      runtimes = (await _computer.client.request<ListRuntimesResult>(const ListRuntimes())).runtimes;
+      loadError = null;
+      // 选好的助手刚刚不能用了，模型和权限也一起作废。
+      if (_runtimeId != null && runtime?.id != _runtimeId) _pick(null, null);
+    } on Disconnected {
+      return;
+    } on Exception catch (error) {
+      loadError = error;
+    }
+    notifyListeners();
+  }
+
+  /// 电脑重新连上后调用。
+  void connected() {
+    if (_loaded) unawaited(load());
+    _reconnected?.complete();
+    _reconnected = null;
+  }
+
+  /// 建好会话并发出第一条消息。没建成时文字留在 [text]，建成后就算没发出去也在会话的输入框里。
+  Future<Session?> start() {
+    starting ??= _start();
+    notifyListeners();
+    return starting!;
+  }
+
+  Future<Session?> _start() async {
+    final message = text.text.trim();
+    final config = this.config;
+    final command = CreateSession(
+      projectId: project!.id,
+      runtimeId: runtime!.id,
+      config: config.toJson().isEmpty ? null : config,
+    );
+    // 断线后用同一个请求 ID 核对，电脑不会建两次。
+    final requestId = newRequestId();
+    failure = null;
+    Session? session;
+    while (session == null) {
+      try {
+        session = await _computer.client.request<Session>(command, requestId: requestId);
+      } on Disconnected {
+        interrupted = true;
+        notifyListeners();
+        await (_reconnected = Completer()).future;
+        interrupted = false;
+        notifyListeners();
+      } on Exception catch (error) {
+        failure = error;
+        starting = null;
+        notifyListeners();
+        // 可能是助手刚退出登录，更新可选的助手。
+        unawaited(load());
+        return null;
+      }
+    }
+    unawaited(_computer.conversation(session.id).sendFirst(message));
+    text.clear();
+    starting = null;
+    _pick(null, null);
+    return session;
+  }
+}
