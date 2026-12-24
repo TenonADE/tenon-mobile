@@ -70,7 +70,7 @@ final cancel = computer.client.subscribe(
 - 旧版电脑不能分页，会话页只提示升级那台电脑，不取整份历史。
 - 等用户处理的事如果来自没加载的更早内容，会提到消息流末尾并注明来源，处理完才回到原位。
 - 查条目用 `Timeline.item()`，它也包括没加载的那一段里仍要用到的条目。
-- 审批、它的工具或派活授权被电脑截短时（`Timeline.incomplete()`），只能拒绝或取消，收到完整内容后才能允许。
+- 审批、它的工具或派活授权被电脑截短时（`Timeline.incomplete()`），只能拒绝或取消，收到完整内容后才能允许。只是 diff 标了 `truncated` 时仍可允许，提示在按钮上方再写一次。
 - 两页交界处的连续步骤分成两行显示，否则接上一页会改变正在看的那一行。
 
 处理审批、提问和派活授权都走 `Conversation.respond(itemId, command)`，填写内容放在 `Conversation.replyTo(itemId)`：

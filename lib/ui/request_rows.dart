@@ -102,7 +102,10 @@ class ApprovalCard extends StatelessWidget {
         Text(where, style: note),
         if (grant != null) Text(_grant(strings, grant), style: note),
         // 命令可能很长，写在按钮旁边才看得到。
-        if (incomplete) const _Incomplete(),
+        if (incomplete)
+          const _Incomplete()
+        else if (_diffs(tool).any((diff) => diff.truncated))
+          Text(strings.diffTruncated, style: note),
         for (final option in ApprovalDecision.values)
           if (item.options.contains(option))
             ActionButton(
@@ -117,9 +120,11 @@ class ApprovalCard extends StatelessWidget {
     );
   }
 
+  List<DiffContent> _diffs(ToolItem? tool) => item.diffs ?? tool?.content.whereType<DiffContent>().toList() ?? const [];
+
   /// 要批准的具体内容，收到的全部列出，不折叠也不截断。
   List<Widget> _content(ToolItem? tool) {
-    final diffs = item.diffs ?? tool?.content.whereType<DiffContent>().toList() ?? const [];
+    final diffs = _diffs(tool);
     final paths = [
       for (final ToolLocation(:path, :line) in tool?.locations ?? const <ToolLocation>[])
         if (!diffs.any((diff) => diff.path == path)) line == null ? path : '$path:$line',

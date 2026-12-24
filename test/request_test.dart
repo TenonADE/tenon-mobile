@@ -302,6 +302,37 @@ void main() {
       expect(find.text('执行目录：/repo'), findsOneWidget);
     });
 
+    testWidgets('改动只显示了一部分时，允许按钮上方再提示一次，仍可允许', (tester) async {
+      final diff = {
+        'type': 'diff',
+        'path': '/work/a.dart',
+        'oldText': '',
+        'newText': '新的一行',
+        'hunks': <Object>[],
+        'additions': 900,
+        'deletions': 0,
+      };
+      await open(tester, [
+        _approval(
+          'a',
+          more: {
+            'diffs': [
+              {...diff, 'truncated': true},
+              {...diff, 'path': '/work/b.dart', 'truncated': false},
+            ],
+          },
+        ),
+      ]);
+      final note = find.text('改动太大，只显示一部分。');
+      expect(note, findsNWidgets(2));
+      // 后一份在所有改动下面、按钮上面。
+      final last = tester.getTopLeft(note.last).dy;
+      expect(last, greaterThan(tester.getTopLeft(find.textContaining('b.dart')).dy));
+      expect(last, lessThan(tester.getTopLeft(find.text('本次允许')).dy));
+      await tap(tester, '本次允许');
+      expect((sent<DecideApproval>().single.command as DecideApproval).decision, ApprovalDecision.allowOnce);
+    });
+
     testWidgets('连点只提交一次，结果到达前不能再点', (tester) async {
       await open(tester, [_approval('a')]);
       await tester.tap(find.text('本次允许'));
