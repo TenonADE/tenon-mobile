@@ -52,7 +52,7 @@ final cancel = computer.client.subscribe(
 - 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
 - 用到新能力时，在 `DaemonClient.features` 里声明，用 `client.supports((features) => features.某项)` 检查双方是否都支持。旧版电脑会忽略读不懂的字段，没协商到就不能发。
 
-断线靠心跳发现（`heartbeat`），规则见 `../protocol/docs/compatibility.md` 的“心跳”：每 15 秒发 `Ping`，45 秒没收到任何消息就重连。App 切到后台停掉计时，回来立即发 `Ping`，10 秒没有回音就重连。旧版电脑不支持时仍用 WebSocket 自带的 ping。
+断线靠心跳发现（`heartbeat`），规则见 `../protocol/docs/compatibility.md` 的“心跳”：每 15 秒发 `Ping`，45 秒没收到任何消息就重连。App 切到后台停掉计时，这时配对完成的新连接也不计时，回来立即发 `Ping`，10 秒没有回音就重连。旧版电脑不支持时仍用 WebSocket 自带的 ping。
 
 会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后仍保留，重新配对同一台电脑也不丢。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
 

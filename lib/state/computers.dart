@@ -41,6 +41,9 @@ class Computers extends ChangeNotifier {
   final Drafts _drafts;
   late List<Computer> all;
 
+  /// App 在后台。这时配对完成的电脑也不做心跳。
+  bool _paused = false;
+
   String? _nameOf(String peerId) => all
       .where((computer) => base64Url.encode(computer.host.publicKey).replaceAll('=', '') == peerId)
       .firstOrNull
@@ -110,6 +113,7 @@ class Computers extends ChangeNotifier {
 
   /// App 切到后台和重新可见时调用，停掉和恢复心跳，切走前存好草稿。
   void pause() {
+    _paused = true;
     _drafts.flush();
     for (final computer in all) {
       computer.client.pause();
@@ -117,6 +121,7 @@ class Computers extends ChangeNotifier {
   }
 
   void resume() {
+    _paused = false;
     for (final computer in all) {
       computer.client.resume();
     }
@@ -131,8 +136,12 @@ class Computers extends ChangeNotifier {
     super.dispose();
   }
 
-  Computer _track(PairedHost host) =>
-      Computer(host, _identity, _drafts, onRenamed: _save, nameOf: _nameOf)..addListener(notifyListeners);
+  Computer _track(PairedHost host) {
+    final computer = Computer(host, _identity, _drafts, onRenamed: _save, nameOf: _nameOf)
+      ..addListener(notifyListeners);
+    if (_paused) computer.client.pause();
+    return computer;
+  }
 
   Future<void> _save() => _vault.saveHosts([for (final computer in all) computer.host]);
 }

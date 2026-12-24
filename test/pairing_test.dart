@@ -45,6 +45,35 @@ void main() {
     expect(host.clients.toSet().single, matches(RegExp(r'^mobile-[0-9a-f]{24}$')));
   });
 
+  test('App 在后台时配对完成的电脑不做心跳，回到前台再开始', () async {
+    var pings = 0;
+    host.onMessage = (message, send) {
+      if (message is Hello) {
+        send(const Welcome(versions: protocolVersions, version: 4, features: PeerFeatures(heartbeat: true)));
+      }
+      if (message is Ping) pings++;
+    };
+    // 心跳是唯一的周期计时。
+    var heartbeats = 0;
+    final counting = ZoneSpecification(
+      createPeriodicTimer: (_, parent, zone, period, run) {
+        heartbeats++;
+        return parent.createPeriodicTimer(zone, period, run);
+      },
+    );
+    await runZoned(() async {
+      final pairing = computers.pair(host.link());
+      computers.pause();
+      await pairing;
+      final computer = computers.all.single;
+      await until(() => computer.status == ConnectionStatus.open);
+      expect(heartbeats, 0);
+      computers.resume();
+      expect(heartbeats, 1);
+      await until(() => pings == 1);
+    }, zoneSpecification: counting);
+  });
+
   test('多个地址同时可用时，只有一条连接使用邀请', () async {
     final port = host.address.split(':').last;
     // 占用端口但不应答的地址不能拖住其他地址。
