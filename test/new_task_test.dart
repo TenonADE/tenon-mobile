@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
@@ -152,6 +153,37 @@ void main() {
     expect((sent<SendTurn>(desk).single.sessionId, sent<SendTurn>(desk).single.text), ('new', '写周报'));
     await tester.waitFor(() => computers.all.single.conversation('new').draft.text.isEmpty);
     expect(computers.all.single.newTask.text.text, isEmpty);
+  });
+
+  testWidgets('英文标签不在单词中间折行，各行的值左对齐，放大字体和粗体文字时也一样', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [
+      past('last', 1, config: {'modelId': 'deep'}),
+    ];
+    final computers = await launch(tester, [desk]);
+    tester.platformDispatcher.localesTestValue = const [Locale('en')];
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pump();
+    await tester.tapOn(find.byTooltip('New task'));
+    await tester.waitFor(() => computers.all.single.newTask.runtimes != null);
+
+    for (final (scale, bold) in [(1.0, false), (1.0, true), (1.5, false), (2.0, true)]) {
+      tester.platformDispatcher
+        ..textScaleFactorTestValue = scale
+        ..accessibilityFeaturesTestValue = FakeAccessibilityFeatures(boldText: bold);
+      await tester.pumpAndSettle();
+      for (final label in ['Project', 'Assistant', 'Model', 'Thinking depth', 'Permission']) {
+        final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+        for (final word in RegExp(r'\w+').allMatches(label)) {
+          final boxes = paragraph.getBoxesForSelection(TextSelection(baseOffset: word.start, extentOffset: word.end));
+          expect(boxes.map((box) => box.top).toSet(), hasLength(1), reason: '$label $scale $bold');
+        }
+      }
+      final lefts = {
+        for (final value in ['Claude', 'DEEP', 'Auto-accept edits']) tester.getTopLeft(find.text(value)).dx,
+      };
+      expect(lefts, hasLength(1));
+    }
   });
 
   testWidgets('上次用了比默认更高的权限时回到默认，要用得重新选', (tester) async {

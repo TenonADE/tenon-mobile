@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -164,6 +166,16 @@ class _NewTaskPageState extends State<NewTaskPage> {
     final NewTask(:checking, :loadError, :project, :runtime, :model, :config) = _task;
     final plan = config.planMode == true;
     final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
+    final modelOptions = model?.optionDescriptors ?? const <ModelOptionDescriptor>[];
+    String labelOf(ModelOptionDescriptor option) => strings.modelOption(_optionKey(option), option.label);
+    final labels = [
+      strings.computer,
+      strings.project,
+      strings.assistant,
+      strings.model,
+      ...modelOptions.map(labelOf),
+      strings.permission,
+    ];
     Widget field(
       String label,
       String value,
@@ -173,6 +185,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       VoidCallback? onOpen,
     }) => _Field(
       label: label,
+      labels: labels,
       value: value,
       detail: detail,
       danger: danger,
@@ -204,12 +217,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
       ),
       if (runtime != null) ...[
         field(strings.model, _modelOf(runtime, config.modelId) ?? _defaultModel(strings, runtime), _modelOptions),
-        for (final option in model?.optionDescriptors ?? const <ModelOptionDescriptor>[])
-          field(
-            strings.modelOption(_optionKey(option), option.label),
-            _valueOf(strings, option, config),
-            (strings) => _valueOptions(strings, option),
-          ),
+        for (final option in modelOptions)
+          field(labelOf(option), _valueOf(strings, option, config), (strings) => _valueOptions(strings, option)),
         if (runtime.capabilities case RuntimeCapabilities(:final permissionModes, :final planMode)
             when permissionModes.isNotEmpty || planMode)
           field(
@@ -440,17 +449,47 @@ class _Notice extends StatelessWidget {
 
 /// 一项选择的当前值，点开换。
 class _Field extends StatelessWidget {
-  const _Field({required this.label, required this.value, required this.onTap, this.detail, this.danger = false});
+  const _Field({
+    required this.label,
+    required this.labels,
+    required this.value,
+    required this.onTap,
+    this.detail,
+    this.danger = false,
+  });
 
   final String label;
+
+  /// 各行的标签。标签列放得下其中最长的单词，各行的值才能对齐。
+  final List<String> labels;
   final String value;
   final String? detail;
   final bool danger;
   final VoidCallback? onTap;
 
+  double _labelWidth(BuildContext context, TextStyle style) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final painter = TextPainter(textDirection: Directionality.of(context), textScaler: scaler);
+    var width = scaler.scale(64);
+    for (final label in labels) {
+      painter
+        ..text = TextSpan(text: label, style: style)
+        ..layout();
+      width = max(width, painter.minIntrinsicWidth);
+    }
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final labelStyle = DefaultTextStyle.of(context).style.copyWith(
+      fontSize: 13,
+      color: colors.textTertiary,
+      // 系统开了粗体文字时 Text 会自动加粗，量宽度时要一致。
+      fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+    );
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -459,8 +498,8 @@ class _Field extends StatelessWidget {
           spacing: 12,
           children: [
             SizedBox(
-              width: 64,
-              child: Text(label, style: TextStyle(fontSize: 13, color: colors.textTertiary)),
+              width: _labelWidth(context, labelStyle),
+              child: Text(label, style: labelStyle),
             ),
             Expanded(
               child: Column(
