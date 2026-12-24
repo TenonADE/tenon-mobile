@@ -125,8 +125,12 @@ class _SessionsPageState extends State<SessionsPage> {
                         strings.noTasksHint,
                         loading: computers.any((computer) => computer.loading),
                       )
-                    else
+                    else ...[
+                      // 两种视图共用，切换时不移位。
+                      for (final agent in _tasks.agents) ..._task(strings, agent, rowStart),
+                      ..._needs(strings),
                       ...activity ? _byActivity(strings) : _byFolder(strings),
+                    ],
                     ..._footer(strings),
                   ],
                 ),
@@ -138,10 +142,8 @@ class _SessionsPageState extends State<SessionsPage> {
     );
   }
 
-  /// Domo、需要你、全局置顶，然后是跨电脑的项目分组和各台电脑。
+  /// 全局置顶，然后是跨电脑的项目分组和各台电脑。
   List<Widget> _byFolder(Strings strings) => [
-    for (final agent in _tasks.agents) ..._task(strings, agent, rowStart),
-    ..._needs(strings),
     for (final task in _tasks.pinned) ..._task(strings, task, rowStart, note: folderName(strings, task), pinned: true),
     if (_tasks.spread case final groups when groups.isNotEmpty) ...[
       const SizedBox(height: 16),
@@ -155,9 +157,6 @@ class _SessionsPageState extends State<SessionsPage> {
     final places = _tasks.byActivity(_view.range);
     final running = places[TaskPlace.running] ?? const <Task>[];
     return [
-      ..._section(strings.superAgents, [for (final agent in _tasks.agents) ..._task(strings, agent, x)]),
-      if (widget.needs > 0) const SizedBox(height: 16),
-      ..._needs(strings),
       ..._section(strings.pinned, [
         for (final task in _tasks.pinned)
           if (!task.needsUser) ..._task(strings, task, x, note: folderName(strings, task)),

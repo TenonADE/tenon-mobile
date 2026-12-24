@@ -230,7 +230,6 @@
   "pagingUpgrade": "Tenon on {name} is too old for this phone to open the task. Update Tenon on that computer.",
   "search": "Search",
   "activityView": "Activity view",
-  "superAgents": "Domo",
   "needsCount": "{count, plural, =1{1 item needs you} other{{count} items need you}}",
   "statusBackground": "Working in background",
   "statusUnread": "Unread",

@@ -799,7 +799,6 @@
   },
   "search": "搜索",
   "activityView": "活动视图",
-  "superAgents": "Domo",
   "needsCount": "{count} 件需要你",
   "@needsCount": {
     "placeholders": {

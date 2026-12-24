@@ -517,9 +517,6 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
     }
-    await tester.tapOn(find.byTooltip('活动视图'));
-    expect(find.text('Domo'), findsOneWidget);
-    await tester.tapOn(find.byTooltip('活动视图'));
     await hold(tester, '比较');
     expect(sheet, findsNothing);
   });
@@ -568,9 +565,17 @@ void main() {
       );
     }
 
+    List<Rect> places() => [
+      for (final element in find.byType(AgentRow).evaluate()) tester.getRect(find.byWidget(element.widget)),
+    ];
+
     check();
+    final before = places();
+    expect(before, hasLength(3));
     await tester.tapOn(find.byTooltip('活动视图'));
     check();
+    // 切换视图时不移位，上面也没有小标题。
+    expect(places(), before);
     await tester.tapOn(find.byTooltip('活动视图'));
 
     // 话题的图标对齐 Domo 的名字。
