@@ -161,7 +161,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }
 
   List<Widget> _fields(Strings strings, {required bool enabled}) {
-    final NewTask(:checking, :loadError, :project, :runtime, :config) = _task;
+    final NewTask(:checking, :loadError, :project, :runtime, :model, :config) = _task;
+    final plan = config.planMode == true;
     final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
     Widget field(
       String label,
@@ -203,13 +204,20 @@ class _NewTaskPageState extends State<NewTaskPage> {
       ),
       if (runtime != null) ...[
         field(strings.model, _modelOf(runtime, config.modelId) ?? _defaultModel(strings, runtime), _modelOptions),
-        if (runtime.capabilities.permissionModes.isNotEmpty)
+        for (final option in model?.optionDescriptors ?? const <ModelOptionDescriptor>[])
+          field(
+            strings.modelOption(_optionKey(option), option.label),
+            _valueOf(strings, option, config),
+            (strings) => _valueOptions(strings, option),
+          ),
+        if (runtime.capabilities case RuntimeCapabilities(:final permissionModes, :final planMode)
+            when permissionModes.isNotEmpty || planMode)
           field(
             strings.permission,
-            _modeName(strings, mode),
+            plan ? strings.permissionMode(_plan) : _modeName(strings, mode),
             _modeOptions,
-            detail: _modeHint(strings, mode),
-            danger: mode == PermissionMode.fullAccess,
+            detail: plan ? strings.permissionHint(_plan) : _modeHint(strings, mode),
+            danger: !plan && mode == PermissionMode.fullAccess,
           ),
       ],
     ];
@@ -310,18 +318,37 @@ class _NewTaskPageState extends State<NewTaskPage> {
     ];
   }
 
+  /// 一个模型选项的各个取值。助手没说默认是哪个时，多一项“默认”。
+  List<_Option> _valueOptions(Strings strings, ModelOptionDescriptor option) {
+    final value = _task.config.options?[option.id];
+    _Option row(String title, Object? next, {required bool selected}) =>
+        (title: title, detail: null, selected: selected, danger: false, onTap: () => _task.pickOption(option.id, next));
+    return switch (option) {
+      SelectOptionDescriptor(:final options, :final defaultValue) => [
+        if (defaultValue == null) row(strings.optionDefault, null, selected: value == null),
+        for (final choice in options)
+          row(_choiceName(strings, option, choice), choice.id, selected: choice.id == (value ?? defaultValue)),
+      ],
+      BooleanOptionDescriptor(:final defaultValue) => [
+        for (final on in [true, false])
+          row(on ? strings.optionOn : strings.optionOff, on, selected: on == (value ?? defaultValue ?? false)),
+      ],
+    };
+  }
+
   List<_Option> _modeOptions(Strings strings) {
     final runtime = _task.runtime;
     if (runtime == null) return const [];
+    final plan = _task.config.planMode == true;
     final picked = _task.config.permissionMode;
-    final RuntimeCapabilities(:permissionModes, :defaultPermissionMode) = runtime.capabilities;
+    final RuntimeCapabilities(:permissionModes, :defaultPermissionMode, :planMode) = runtime.capabilities;
     return [
       (
         title: strings.permissionDefault,
         detail: defaultPermissionMode == null
             ? _modeHint(strings, null)
             : strings.permissionDefaultHint(_modeName(strings, defaultPermissionMode)),
-        selected: picked == null,
+        selected: !plan && picked == null,
         danger: false,
         onTap: () => _task.pickMode(null),
       ),
@@ -329,9 +356,17 @@ class _NewTaskPageState extends State<NewTaskPage> {
         (
           title: _modeName(strings, mode),
           detail: _modeHint(strings, mode),
-          selected: mode == picked,
+          selected: !plan && mode == picked,
           danger: mode == PermissionMode.fullAccess,
           onTap: () => _task.pickMode(mode),
+        ),
+      if (planMode)
+        (
+          title: strings.permissionMode(_plan),
+          detail: strings.permissionHint(_plan),
+          selected: plan,
+          danger: false,
+          onTap: _task.pickPlan,
         ),
     ];
   }
@@ -345,6 +380,31 @@ class _NewTaskPageState extends State<NewTaskPage> {
     null => strings.defaultModel,
     final name => strings.defaultModelNamed(name),
   };
+
+  /// 各助手给深度起的编号不同，取值是同一套英文词。
+  static String _optionKey(ModelOptionDescriptor option) =>
+      const {'thinking', 'reasoning_effort'}.contains(option.id) ? 'effort' : option.id;
+
+  static String _choiceName(Strings strings, SelectOptionDescriptor option, ModelOptionChoice choice) =>
+      _optionKey(option) == 'effort' ? strings.effort(choice.id, choice.label) : choice.label;
+
+  /// 一个模型选项现在的取值。
+  static String _valueOf(Strings strings, ModelOptionDescriptor option, SessionConfig config) {
+    final value = config.options?[option.id];
+    return switch (option) {
+      SelectOptionDescriptor(:final options, :final defaultValue) => switch (options
+          .where((choice) => choice.id == (value ?? defaultValue))
+          .firstOrNull) {
+        null => strings.optionDefault,
+        final choice => _choiceName(strings, option, choice),
+      },
+      BooleanOptionDescriptor(:final defaultValue) =>
+        (value ?? defaultValue) == true ? strings.optionOn : strings.optionOff,
+    };
+  }
+
+  /// 计划模式在权限文案里的名字。
+  static const _plan = 'plan';
 
   static String _modeName(Strings strings, PermissionMode? mode) => strings.permissionMode(_key(mode));
 

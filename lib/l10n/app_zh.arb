@@ -61,6 +61,31 @@
     }
   },
   "defaultModelHint": "由助手自己决定",
+  "modelOption": "{id, select, effort{思考深度} fast{快速模式} serviceTier{速度} other{{label}}}",
+  "@modelOption": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "effort": "{id, select, none{不思考} minimal{极低} low{低} medium{中} high{高} xhigh{很高} max{最高} other{{label}}}",
+  "@effort": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "optionDefault": "默认",
+  "optionOn": "开启",
+  "optionOff": "关闭",
   "permissionDefault": "跟随默认",
   "permissionDefaultHint": "现在是“{mode}”",
   "@permissionDefaultHint": {
@@ -70,7 +95,7 @@
       }
     }
   },
-  "permissionHint": "{mode, select, approval_required{只读操作直接做，改文件和运行命令都先问你} auto_accept_edits{改文件直接做，运行命令先问你} auto{助手自己判断，有把握的命令和改动直接做，拿不准再问你} full_access{改文件、运行任何命令都直接做，不再问你} other{沿用你在电脑上给这个助手设好的方式}}",
+  "permissionHint": "{mode, select, approval_required{只读操作直接做，改文件和运行命令都先问你} auto_accept_edits{改文件直接做，运行命令先问你} auto{助手自己判断，有把握的命令和改动直接做，拿不准再问你} full_access{改文件、运行任何命令都直接做，不再问你} plan{先给方案，你同意后再动手} other{沿用你在电脑上给这个助手设好的方式}}",
   "@permissionHint": {
     "placeholders": {
       "mode": {
@@ -594,7 +619,7 @@
       }
     }
   },
-  "permissionMode": "{mode, select, approval_required{需要审批} auto_accept_edits{自动接受编辑} auto{自动} full_access{完全访问} other{助手默认}}",
+  "permissionMode": "{mode, select, approval_required{需要审批} auto_accept_edits{自动接受编辑} auto{自动} full_access{完全访问} plan{计划模式} other{助手默认}}",
   "@permissionMode": {
     "placeholders": {
       "mode": {

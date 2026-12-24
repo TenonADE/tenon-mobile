@@ -10,12 +10,22 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import 'fake_desk.dart';
 import 'items.dart';
 
+Map<String, Object?> _effort(List<String> ids) => {
+  'type': 'select',
+  'id': 'effort',
+  'label': 'Reasoning effort',
+  'options': [
+    for (final id in ids) {'id': id, 'label': id},
+  ],
+};
+
 Runtime runtime(
   String id, {
   String? harness,
   String? status,
   List<String> modes = const ['approval-required', 'auto-accept-edits', 'auto', 'full-access'],
   String? defaultMode = 'auto-accept-edits',
+  bool planMode = false,
 }) => Runtime.fromJson({
   'type': 'Runtime',
   'id': id,
@@ -26,6 +36,24 @@ Runtime runtime(
   'defaultModelId': 'small',
   'models': [
     for (final model in ['small', 'big']) {'id': model, 'label': model.toUpperCase(), 'optionDescriptors': <Object>[]},
+    {
+      'id': 'deep',
+      'label': 'DEEP',
+      'optionDescriptors': [
+        _effort(['low', 'high', 'max']),
+        {'type': 'boolean', 'id': 'fast', 'label': 'Fast mode'},
+      ],
+    },
+    {
+      'id': 'wide',
+      'label': 'WIDE',
+      'optionDescriptors': [
+        {
+          ..._effort(['low', 'high']),
+          'defaultValue': 'low',
+        },
+      ],
+    },
   ],
   'capabilities': {
     for (final name in [
@@ -39,13 +67,13 @@ Runtime runtime(
       'usageReport',
       'reasoning',
       'plan',
-      'planMode',
       'subagents',
       'fork',
       'contextCompaction',
       'imageInput',
     ])
       name: false,
+    'planMode': planMode,
     'permissionModes': modes,
     'defaultPermissionMode': ?defaultMode,
   },
@@ -146,6 +174,112 @@ void main() {
     // 换助手后不带过去。
     task.pickRuntime('codex');
     expect(task.config.toJson(), isEmpty);
+  });
+
+  testWidgets('选了模型才能调它的选项，换模型时保留两边都有的取值', (tester) async {
+    final desk = await start(tester);
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    await tester.show(find.text('默认（SMALL）'));
+    expect(find.text('思考深度'), findsNothing);
+
+    await tester.tapOn(find.text('默认（SMALL）'));
+    await tester.tapOn(find.text('DEEP'));
+    await tester.tapOn(find.text('思考深度'));
+    expect(find.text('最高'), findsOneWidget);
+    await tester.tapOn(find.text('高'));
+    await tester.tapOn(find.text('快速模式'));
+    await tester.tapOn(find.text('开启'));
+    expect(task.config.toJson(), {
+      'modelId': 'deep',
+      'options': {'effort': 'high', 'fast': true},
+    });
+
+    await tester.tapOn(find.text('DEEP'));
+    await tester.tapOn(find.text('WIDE'));
+    expect(find.text('快速模式'), findsNothing);
+    expect(task.config.toJson(), {
+      'modelId': 'wide',
+      'options': {'effort': 'high'},
+    });
+    // 助手说明了默认值，不再列“默认”。
+    await tester.tapOn(find.text('思考深度'));
+    expect(find.text('默认'), findsNothing);
+    await tester.tapOn(find.text('低'));
+
+    task
+      ..pickModel('deep')
+      ..pickOption('effort', 'max')
+      ..pickModel('wide');
+    expect(task.config.toJson(), {'modelId': 'wide'});
+    await tester.pump();
+    expect(find.text('低'), findsOneWidget);
+    task
+      ..pickModel('deep')
+      ..pickOption('effort', 'max')
+      ..pickOption('effort', null);
+    expect(task.config.toJson(), {'modelId': 'deep'});
+    task
+      ..pickOption('effort', 'max')
+      ..pickModel(null);
+    expect(task.config.toJson(), isEmpty);
+  });
+
+  testWidgets('沿用上次的模型选项和计划模式，不再有的取值不带', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..runtimes = [runtime('claude', planMode: true), runtime('codex')]
+      ..sessions = [
+        past(
+          'last',
+          1,
+          config: {
+            'modelId': 'deep',
+            'options': {'effort': 'max', 'fast': 'gone', 'other': true},
+            'permissionMode': 'approval-required',
+            'planMode': true,
+          },
+        ),
+      ]
+      ..answer = (request) =>
+          request.command is CreateSession ? Response(requestId: request.requestId, result: session('new')) : null;
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    await tester.show(find.text('最高'));
+    expect(find.text('计划模式'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '写周报');
+    await tester.pump();
+    await tester.tapOn(find.text('开始'));
+    await tester.waitFor(() => sent<CreateSession>(desk).isNotEmpty);
+    expect(sent<CreateSession>(desk).single.config!.toJson(), {
+      'modelId': 'deep',
+      'options': {'effort': 'max'},
+      'permissionMode': 'approval-required',
+      'planMode': true,
+    });
+    expect(task.runtime!.id, 'claude');
+  });
+
+  testWidgets('计划模式和权限一起选，保留原来的权限；不支持的助手不列出', (tester) async {
+    final desk = await start(tester);
+    desk.runtimes = [runtime('claude', planMode: true), runtime('codex')];
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    task.pickMode(PermissionMode.auto);
+    await tester.pump();
+    await tester.tapOn(find.text('自动'));
+    await tester.tapOn(find.text('计划模式'));
+    expect(task.config.toJson(), {'permissionMode': 'auto', 'planMode': true});
+    expect(find.text('先给方案，你同意后再动手'), findsOneWidget);
+    await tester.tapOn(find.text('计划模式'));
+    await tester.tapOn(find.text('需要审批'));
+    expect(task.config.toJson(), {'permissionMode': 'approval-required'});
+
+    task.pickRuntime('codex');
+    await tester.pump();
+    await tester.tapOn(find.text('自动接受编辑'));
+    expect(find.text('完全访问'), findsOneWidget);
+    expect(find.text('计划模式'), findsNothing);
   });
 
   testWidgets('不知道默认权限时，不沿用上次放开的权限', (tester) async {

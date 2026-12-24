@@ -85,16 +85,39 @@ class NewTask extends ChangeNotifier {
     final last = _last;
     final runtime = this.runtime;
     if (last == null || runtime == null || last.runtimeId != runtime.id) return const SessionConfig();
-    final SessionConfig(:modelId, :permissionMode) = last.config;
-    final Runtime(:models, :capabilities) = runtime;
+    final SessionConfig(:modelId, :options, :permissionMode, :planMode) = last.config;
+    final Runtime(:capabilities) = runtime;
+    final model = _find(runtime, modelId);
     // 上次放得比默认更开的，这次要重新选。不知道默认是哪一档时按最低的比。
     final limit = capabilities.defaultPermissionMode ?? PermissionMode.approvalRequired;
     return SessionConfig(
-      modelId: models.any((model) => model.id == modelId) ? modelId : null,
+      modelId: model?.id,
+      options: _fit(options, model),
       permissionMode: capabilities.permissionModes.contains(permissionMode) && permissionMode!.index <= limit.index
           ? permissionMode
           : null,
+      planMode: capabilities.planMode && planMode == true ? true : null,
     );
+  }
+
+  /// 选中的模型。用助手默认的模型时为 null，这时不能调模型选项。
+  RuntimeModel? get model => _find(runtime, config.modelId);
+
+  static RuntimeModel? _find(Runtime? runtime, String? id) =>
+      runtime?.models.where((model) => model.id == id).firstOrNull;
+
+  /// 只留 [model] 也有的选项和取值。
+  static Map<String, Object?>? _fit(Map<String, Object?>? options, RuntimeModel? model) {
+    final kept = {
+      for (final option in model?.optionDescriptors ?? const <ModelOptionDescriptor>[])
+        if (options?[option.id] case final value?)
+          if (switch (option) {
+            SelectOptionDescriptor(:final options) => options.any((choice) => choice.id == value),
+            BooleanOptionDescriptor() => value is bool,
+          })
+            option.id: value,
+    };
+    return kept.isEmpty ? null : kept;
   }
 
   void pickProject(String id) {
@@ -106,12 +129,46 @@ class NewTask extends ChangeNotifier {
     if (id != runtime?.id) _pick(id, const SessionConfig());
   }
 
-  void pickModel(String? id) => _pick(runtime!.id, SessionConfig(modelId: id, permissionMode: config.permissionMode));
+  void pickModel(String? id) {
+    final SessionConfig(:options, :permissionMode, :planMode) = config;
+    _pick(
+      runtime!.id,
+      SessionConfig(
+        modelId: id,
+        options: _fit(options, _find(runtime, id)),
+        permissionMode: permissionMode,
+        planMode: planMode,
+      ),
+    );
+  }
+
+  /// 改一个模型选项，[value] 为 null 时恢复默认。
+  void pickOption(String id, Object? value) {
+    final SessionConfig(:modelId, :options, :permissionMode, :planMode) = config;
+    _pick(
+      runtime!.id,
+      SessionConfig(
+        modelId: modelId,
+        options: _fit({...?options, id: value}, model),
+        permissionMode: permissionMode,
+        planMode: planMode,
+      ),
+    );
+  }
 
   void pickMode(PermissionMode? mode) =>
-      _pick(runtime!.id, SessionConfig(modelId: config.modelId, permissionMode: mode));
+      _pick(runtime!.id, SessionConfig(modelId: config.modelId, options: config.options, permissionMode: mode));
 
-  /// 模型和权限是对着某个助手选的，一起记住。
+  /// 原来的权限留着，同意方案后电脑会恢复它。
+  void pickPlan() {
+    final SessionConfig(:modelId, :options, :permissionMode) = config;
+    _pick(
+      runtime!.id,
+      SessionConfig(modelId: modelId, options: options, permissionMode: permissionMode, planMode: true),
+    );
+  }
+
+  /// 模型、选项和权限是对着某个助手选的，一起记住。
   void _pick(String? runtimeId, SessionConfig? config) {
     _runtimeId = runtimeId;
     _config = config;
