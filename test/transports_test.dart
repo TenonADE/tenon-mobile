@@ -565,5 +565,36 @@ void main() {
         expect(count(webRtc), ++dials);
       });
     });
+
+    test('在后台连上并升级时一直不做心跳，回到前台在新连接上开始，断了直连和 relay 都能恢复', () {
+      const beating = Welcome(
+        versions: protocolVersions,
+        version: 4,
+        features: PeerFeatures(directChannel: true, heartbeat: true),
+      );
+      run(() {
+        client.pause();
+        fail(direct, DialFailure.unreachable);
+        final first = open(relay, host: beating);
+        clock.elapse(beforeFirst);
+        final next = open(webRtc, host: beating);
+        clock.elapse(const Duration(minutes: 5));
+        int pings(FakeLink link) => link.sent.whereType<Ping>().length;
+        expect((client.transport, pings(first), pings(next)), (webRtc, 0, 0));
+
+        final before = (count(direct), count(relay));
+        client
+          ..resume()
+          ..retryNow();
+        expect(pings(next), 1);
+        clock.elapse(const Duration(seconds: 10));
+        expect((next.closed, statuses.last), (true, ConnectionStatus.reconnecting));
+        expect(count(direct), greaterThan(before.$1));
+        expect(count(relay), before.$2 + 1);
+        final again = open(relay, host: beating);
+        clock.elapse(const Duration(seconds: 15));
+        expect((client.transport, pings(again)), (relay, 1));
+      });
+    });
   });
 }
