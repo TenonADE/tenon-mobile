@@ -18,6 +18,13 @@ Map<String, Object?> _pin(String scope, [int at = 1]) => {
 Map<String, Object?> _group(String id, {String? name, int updatedAt = 1}) => {
   'group': {'id': id, 'name': name ?? id, 'updatedAt': updatedAt},
 };
+Project _project(String id, {String? name, String? group, String? groupName, int updatedAt = 1}) => Project(
+  id: id,
+  deviceId: 'host',
+  name: name ?? id,
+  path: '/$id',
+  group: group == null ? null : SavedGroup(id: group, name: groupName ?? group, updatedAt: updatedAt),
+);
 Map<String, Object?> _from(String sessionId, {String? peerId}) => {
   'delegatedFrom': {'sessionId': sessionId, 'delegationId': 'd-$sessionId', 'peerId': ?peerId},
 };
@@ -80,7 +87,7 @@ void main() {
   });
 
   test('同一仓库的 worktree 归到主工作树，只有同一文件夹里派出的挂在上级下面', () async {
-    Project project(String id, {String? repository, bool worktree = false, Group? group}) => Project(
+    Project project(String id, {String? repository, bool worktree = false, SavedGroup? group}) => Project(
       id: id,
       deviceId: 'host',
       name: id,
@@ -96,7 +103,7 @@ void main() {
         project('main', repository: 'r'),
         project(
           'else',
-          group: const Group(id: 'g', name: '工作'),
+          group: const SavedGroup(id: 'g', name: '工作', updatedAt: 1),
         ),
       ]
       ..sessions = [
@@ -113,9 +120,9 @@ void main() {
     expect(ids(folders.single.tasks), ['a']);
     expect(ids(folders.single.tasks.single.children), unorderedEquals(['same', 'helper']));
     expect(folders.single.tasks.single.branch, 'b-main');
-    expect(groups.keys, ['g']);
-    expect(ids(groups['g']!.single.tasks), ['away']);
-    expect(groups['g']!.single.tasks.single.dispatcher!.session.id, 'a');
+    expect((groups.single.id, groups.single.name), ('g', '工作'));
+    expect(ids(groups.single.folders.single.tasks), ['away']);
+    expect(groups.single.folders.single.tasks.single.dispatcher!.session.id, 'a');
   });
 
   test('活动视图按需要你、待查看、运行中、最近、更早归类，范围可以换', () async {
@@ -263,42 +270,184 @@ void main() {
     expect(sent<UpdateSession>().single.toJson(), {'type': 'UpdateSession', 'sessionId': 'due', 'snoozedUntil': null});
   });
 
-  test('活动视图里分组整组放到最靠前的分区，要用户处理的单独列出', () async {
+  test('活动视图里同组的对话各自归类', () async {
     desk
       ..sessions = [
         for (final id in ['run', 'old', 'ask']) session(id, updatedAt: _at(days: -3), more: _group('g')),
       ]
       ..activities = [activity('run', status: ExecutionStatus.running), activity('ask', waiting: 1)];
     await connect();
+    expect(tasks().byActivity(RecentRange.today).map((place, tasks) => MapEntry(place, ids(tasks))), {
+      TaskPlace.needsYou: ['ask'],
+      TaskPlace.running: ['run'],
+      TaskPlace.earlier: ['old'],
+    });
+  });
+
+  test('被中断的对话不等它派到别处的任务，没中断的算有后台工作', () async {
+    desk
+      ..projects = [_project('p'), _project('q')]
+      ..sessions = [
+        for (final id in ['stopped', 'done']) session(id, updatedAt: _at(hours: -1)),
+        session('a', projectId: 'q', more: _from('stopped')),
+        session('b', projectId: 'q', more: _from('done')),
+      ]
+      ..activities = [
+        activity('stopped', status: ExecutionStatus.cancelled),
+        activity('done', status: ExecutionStatus.completed),
+        for (final id in ['a', 'b']) activity(id, status: ExecutionStatus.running),
+      ];
+    await connect();
     final places = tasks().byActivity(RecentRange.today);
-    expect(ids(places[TaskPlace.needsYou]), ['ask']);
-    expect(ids(places[TaskPlace.running]), unorderedEquals(['run', 'old']));
-    expect(places[TaskPlace.earlier], isNull);
-    expect(Tasks.blocks(places[TaskPlace.running]!).single.groupId, 'g');
+    expect(ids(places[TaskPlace.running]), unorderedEquals(['a', 'b', 'done']));
+    expect(ids(places[TaskPlace.recent]), ['stopped']);
+    expect(places[TaskPlace.recent]!.single.status, TaskStatus.idle);
+  });
+
+  test('收起时只标没看过的出错，提醒到期的出错对话显示未读', () async {
+    desk
+      ..sessions = [
+        session('a'),
+        session('due', more: {'snoozedUntil': _at(minutes: -1)}),
+      ]
+      ..activities = [
+        for (final id in ['a', 'due']) activity(id, status: ExecutionStatus.failed, updatedAt: _at(hours: -1)),
+      ];
+    await connect();
+    Task find(String id) => tasks().all.firstWhere((task) => task.session.id == id);
+    expect(find('a').status, TaskStatus.failed);
+    expect(Tasks.mostUrgent([find('a')]), TaskStatus.idle);
+    expect(find('due').status, TaskStatus.unread);
+    expect(Tasks.mostUrgent([find('a'), find('due')]), TaskStatus.unread);
+
+    desk.push(activity('a', status: ExecutionStatus.failed, updatedAt: _at()));
+    await until(() => computers.all.single.unseen('a'));
+    expect(Tasks.mostUrgent([find('a')]), TaskStatus.failed);
+  });
+
+  test('项目分组的成员在不同电脑时放在各台电脑上面，不在电脑下重复，同一台的留在那台', () async {
+    desk.projects = [_project('p', group: 'both'), _project('q', group: 'own'), _project('r')];
+    other.projects = [_project('s', group: 'both')];
+    await connect([desk, other]);
+    final all = tasks();
+    List<String> names(Iterable<Folder> folders) => [for (final folder in folders) folder.project!.id];
+    expect(all.spread.map((group) => (group.id, names(group.folders).join())), [('both', 'ps')]);
+    final first = all.on(computers.all.first);
+    expect(first.groups.map((group) => (group.id, names(group.folders).join())), [('own', 'q')]);
+    expect(names(first.folders), ['r']);
+    final last = all.on(computers.all.last);
+    expect(last.groups, isEmpty);
+    expect(last.folders, isEmpty);
+  });
+
+  test('对话分组放在能装下全部成员的一层，暂时装不下时各项目列出自己的', () async {
+    desk
+      ..projects = [_project('p', group: 'w'), _project('q', group: 'w'), _project('r')]
+      ..sessions = [
+        session('p1', updatedAt: 9, more: _group('same')),
+        session('p2', updatedAt: 8, more: _group('same')),
+        session('p3', updatedAt: 7, more: _group('cross')),
+        session('q1', projectId: 'q', updatedAt: 6, more: _group('cross')),
+        session('p4', updatedAt: 5, more: _group('split')),
+        session('r1', projectId: 'r', updatedAt: 4, more: _group('split')),
+        // 别的成员置顶到了别处，分组仍在能装下它们的一层。
+        session('p5', updatedAt: 3, more: {..._group('pinned'), ..._pin('global')}),
+        session('q2', projectId: 'q', updatedAt: 2, more: _group('pinned')),
+      ];
+    await connect();
+    final all = tasks();
+    final (pins: _, :groups, :folders) = all.on(computers.all.single);
+    List<(String, String)> listed(Iterable<ChatGroup> chats) => [
+      for (final chat in chats) (chat.id, ids(chat.tasks).join(' ')),
+    ];
+    expect(listed(groups.single.chats), [('cross', 'p3 q1'), ('pinned', 'q2')]);
+    final [p, q] = groups.single.folders;
+    expect(listed(p.chats), [('same', 'p1 p2'), ('split', 'p4')]);
+    expect(p.tasks, isEmpty);
+    expect(q.all, isEmpty);
+    expect(q.moved, isTrue);
+    expect(listed(folders.single.chats), [('split', 'r1')]);
+
+    // 连上另一台后才知道还有成员在那里的项目，分组移到项目分组下面。
+    other
+      ..projects = [_project('o', group: 'w')]
+      ..sessions = [session('o1', projectId: 'o', more: _group('same'))];
+    await connect([other]);
+    expect(listed(tasks().spread.single.chats).map((chat) => chat.$1), unorderedEquals(['same', 'cross', 'pinned']));
+  });
+
+  test('只能加入同一个项目或同一个项目分组里的对话分组；离开项目分组时算出要退出的对话', () async {
+    desk
+      ..projects = [_project('p', group: 'w'), _project('q', group: 'w'), _project('r'), _project('s', group: 'v')]
+      ..sessions = [
+        session('p1', more: _group('same')),
+        session('p2', more: _group('cross')),
+        session('q1', projectId: 'q', more: _group('cross')),
+        session('r1', projectId: 'r', more: _group('alone')),
+        // 本来就不在一起的，和项目分组无关。
+        session('p3', more: _group('split')),
+        session('r2', projectId: 'r', more: _group('split')),
+      ];
+    await connect();
+    final all = tasks();
+    Folder folder(String id) => all.folderOf(computers.all.single, id);
+    List<String> open(String project, {Task? moving}) => [
+      for (final id in all.chats.keys)
+        if (all.accepts(id, folder(project), moving: moving)) id,
+    ];
+    expect(open('p'), unorderedEquals(['same', 'cross']));
+    expect(open('q'), unorderedEquals(['same', 'cross']));
+    expect(open('r'), ['alone']);
+    expect(open('s'), isEmpty);
+    // 组里只有它自己时，它现在在哪里不影响。
+    expect(open('s', moving: all.chats['alone']!.tasks.single), ['alone']);
+
+    expect(ids(all.leaving([folder('p')])), ['p2']);
+    expect(ids(all.leaving([folder('p'), folder('q')])), unorderedEquals(['p2', 'q1']));
+    expect(all.leaving([folder('r')]), isEmpty);
   });
 
   test('跨电脑分组名字不同时取最后改的，改正其余电脑，改名和解散发给每一台', () async {
-    desk.sessions = [session('a', more: _group('g', name: '旧名', updatedAt: 1))];
-    other.sessions = [session('b', more: _group('g', name: '新名', updatedAt: 2))];
+    desk
+      ..projects = [_project('p', group: 'w', groupName: '新项目组', updatedAt: 2)]
+      ..sessions = [session('a', more: _group('g', name: '旧名', updatedAt: 1))];
+    other
+      ..projects = [_project('q', group: 'w', groupName: '旧项目组', updatedAt: 1)]
+      ..sessions = [
+        session(
+          'b',
+          projectId: 'q',
+          more: _group('g', name: '新名', updatedAt: 2),
+        ),
+      ];
     await connect([desk, other]);
-    expect(tasks().groups['g']!.name, '新名');
-    expect(ids(tasks().members('g')), ['a', 'b']);
-    await until(() => sent<UpdateGroup>().isNotEmpty);
-    expect(sent<UpdateGroup>().single.toJson(), {
-      'type': 'UpdateGroup',
-      'list': 'sessions',
-      'groupId': 'g',
-      'name': '新名',
-    });
-    expect(sent<UpdateGroup>(other), isEmpty);
+    expect(tasks().chats['g']!.name, '新名');
+    expect(ids(tasks().chats['g']!.tasks), ['a', 'b']);
+    expect(tasks().spread.single.name, '新项目组');
+    await until(() => sent<UpdateGroup>().isNotEmpty && sent<UpdateGroup>(other).isNotEmpty);
+    expect(
+      sent<UpdateGroup>().map((command) => command.toJson()),
+      everyElement({'type': 'UpdateGroup', 'list': 'sessions', 'groupId': 'g', 'name': '新名'}),
+    );
+    expect(
+      sent<UpdateGroup>(other).map((command) => command.toJson()),
+      everyElement({'type': 'UpdateGroup', 'list': 'projects', 'groupId': 'w', 'name': '新项目组'}),
+    );
 
-    await computers.updateGroup('g', null);
-    for (final desk in [desk, other]) {
-      expect(sent<UpdateGroup>(desk).last.toJson()['name'], isNull);
+    for (final (list, id) in [(UpdateGroupList.sessions, 'g'), (UpdateGroupList.projects, 'w')]) {
+      await computers.updateGroup(list, id, null);
+      for (final desk in [desk, other]) {
+        expect(sent<UpdateGroup>(desk).last.toJson(), {
+          'type': 'UpdateGroup',
+          'list': list.value,
+          'groupId': id,
+          'name': null,
+        });
+      }
     }
   });
 
-  test('总管和它的话题不进项目，派出的显示在自己的项目里，不能分组', () async {
+  test('Domo 和它的话题不进项目，也不能分组，派出的显示在自己的项目里，可以分组', () async {
     desk
       ..coordinator = 'lead'
       ..sessions = [
@@ -326,8 +475,11 @@ void main() {
     expect(ids(all.agents.firstWhere((task) => task.session.id == 'agent').children), ['topic']);
     final (pins: _, groups: _, :folders) = all.on(computers.all.single);
     expect(ids(folders.single.tasks), unorderedEquals(['job', 'remote']));
-    expect(folders.single.tasks.map((task) => task.groupable), everyElement(isFalse));
-    // 总管派出的出错由总管处理。
+    expect([
+      for (final task in all.all)
+        if (task.groupable) task.session.id,
+    ], unorderedEquals(['job', 'remote']));
+    // Domo 派出的出错由 Domo 处理。
     expect(needsYou(all), isEmpty);
   });
 

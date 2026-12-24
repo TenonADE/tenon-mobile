@@ -73,7 +73,7 @@ class FakeDesk {
   ];
   List<Runtime> runtimes = [];
 
-  /// 能让会话成为总管的插件。
+  /// 能让会话成为 Domo 的插件。
   String? coordinator;
 
   /// 返回不为 null 时代替默认的回复。

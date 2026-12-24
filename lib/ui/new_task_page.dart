@@ -8,6 +8,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/new_task.dart';
+import '../state/tasks.dart';
 import 'connection_notice.dart';
 import 'section.dart';
 import 'session_page.dart';
@@ -44,6 +45,12 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }();
 
   NewTask get _task => _computer.newTask;
+
+  /// 选的项目和 [NewTaskPage.group] 的成员不在一起时不能加入。
+  bool get _joins {
+    final tasks = Tasks(widget.computers.all);
+    return tasks.accepts(widget.group!.id, tasks.folderOf(_computer, _task.project?.id));
+  }
 
   @override
   void initState() {
@@ -140,7 +147,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
                           child: Text(
-                            strings.groupJoins(name),
+                            _joins ? strings.groupJoins(name) : strings.groupJoinsNot(name),
                             style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
                           ),
                         ),
@@ -159,7 +166,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: FilledButton(
-                    onPressed: ready ? () => _enter(_task.start(group: widget.group)) : null,
+                    onPressed: ready
+                        ? () => _enter(_task.start(group: widget.group != null && _joins ? widget.group : null))
+                        : null,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
                       shape: const RoundedRectangleBorder(borderRadius: TenonRadius.xl),

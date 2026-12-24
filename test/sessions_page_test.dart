@@ -56,6 +56,20 @@ void main() {
   Future<void> tapOpened(WidgetTester tester, String title) =>
       tester.tapAt(Offset(120, tester.getCenter(find.text(title)).dy));
 
+  Project project(String id, {String? group, String name = '工作'}) => Project(
+    id: id,
+    deviceId: 'host',
+    name: id,
+    path: '/$id',
+    group: group == null ? null : SavedGroup(id: group, name: name, updatedAt: 1),
+  );
+  Map<String, Object?> chats(String id, String name) => {
+    'group': {'id': id, 'name': name, 'updatedAt': 1},
+  };
+
+  /// 从上到下第一次出现的位置。
+  double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text).first).dy;
+
   final sheet = find.byType(BottomSheet);
   Finder inSheet(String text) => find.descendant(of: sheet, matching: find.text(text));
 
@@ -202,7 +216,7 @@ void main() {
     expect(at.difference(DateTime.now()).inMinutes, inInclusiveRange(57, 60));
   });
 
-  testWidgets('长按分组：改名、新建对话、解散；项目分组的新建和改名', (tester) async {
+  testWidgets('长按分组：改名、归档、解散；项目分组的新建和改名', (tester) async {
     final desk = await start(tester);
     Map<String, Object?> group(String id, String name) => {
       'group': {'id': id, 'name': name, 'updatedAt': 1},
@@ -214,7 +228,7 @@ void main() {
     ];
     await launch(tester, [desk]);
     await tester.show(find.text('订机票'));
-    // “无项目”里只有一个成员，分组名写在行尾。
+    // 不同项目又不在同一个项目分组，各列各的，只有一个成员时也有标题。
     expect(find.text('出差'), findsNWidgets(2));
 
     Future<void> holdGroup() async {
@@ -225,6 +239,8 @@ void main() {
 
     await holdGroup();
     expect(inSheet('另有 1 个在：无项目'), findsOneWidget);
+    // 成员不在一起，新建的加不进来。
+    expect(inSheet('在分组里新建对话'), findsNothing);
     await tester.tapOn(inSheet('改名'));
     await tester.enterText(find.byType(TextField), '去北京');
     await tester.tapOn(find.text('保存'));
@@ -238,11 +254,6 @@ void main() {
       for (final id in ['a', 'b', 'c']) {'sessionId': id, 'archived': true},
       {'list': 'sessions', 'groupId': 'g', 'name': null},
     ]);
-
-    await holdGroup();
-    await tester.tapOn(inSheet('在分组里新建对话'));
-    expect(find.text('建好后加入“出差”分组'), findsOneWidget);
-    await tester.tapOn(find.byTooltip('返回'));
 
     await hold(tester, 'tenon');
     await tester.tapOn(inSheet('项目分组'));
@@ -259,7 +270,7 @@ void main() {
         deviceId: 'host',
         name: 'tenon',
         path: '/tenon',
-        group: Group(id: 'w', name: '工作'),
+        group: SavedGroup(id: 'w', name: '工作', updatedAt: 1),
       ),
     ];
     desk.send(const ListChanged(list: ListChangedList.projects));
@@ -267,6 +278,148 @@ void main() {
     await tester.tapOn(inSheet('解散分组'));
     await tester.waitFor(() => updates(desk).length == 7);
     expect(updates(desk).last, {'list': 'projects', 'groupId': 'w', 'name': null});
+  });
+
+  testWidgets('跨电脑的项目分组在各台电脑上面，标明电脑；加入其他电脑上的分组，改名发给每一台', (tester) async {
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    desk
+      ..projects = [project('app', group: 'w'), project('site')]
+      ..sessions = [session('a', title: '改登录页', projectId: 'app', more: chats('g', '登录'))];
+    other
+      ..projects = [project('server', group: 'w')]
+      ..sessions = [session('b', title: '改登录接口', projectId: 'server', more: chats('g', '登录'))];
+    await launch(tester, [desk, other]);
+    await tester.show(find.text('server'));
+    expect(find.text('app'), findsOneWidget);
+    // 项目分组、对话分组、成员，然后是项目，最后是电脑。
+    final order = ['工作', '登录', 'app', 'site'].map((text) => top(tester, text)).toList();
+    expect(order, [...order]..sort());
+    expect(find.text('app · 书房的 Mac'), findsOneWidget);
+    expect(find.text('server · 客厅的 Mac'), findsOneWidget);
+    // 项目行尾和电脑那一行各一次。
+    expect(find.text('客厅的 Mac'), findsNWidgets(2));
+
+    await hold(tester, 'site');
+    await tester.tapOn(inSheet('项目分组'));
+    await tester.tapOn(inSheet('工作'));
+    await hold(tester, '工作');
+    await tester.tapOn(inSheet('改名'));
+    await tester.enterText(find.byType(TextField), '新产品');
+    await tester.tapOn(find.text('保存'));
+    await tester.waitFor(() => updates(desk).length == 2 && updates(other).isNotEmpty);
+    final rename = {'list': 'projects', 'groupId': 'w', 'name': '新产品'};
+    expect(updates(desk), [
+      {
+        'projectId': 'site',
+        'group': {'id': 'w', 'name': '工作'},
+      },
+      rename,
+    ]);
+    expect(updates(other), [rename]);
+  });
+
+  testWidgets('加入分组只列出同一个项目或项目分组里的，没有可选时说明原因', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..projects = [project('app', group: 'w'), project('server', group: 'w'), project('site')]
+      ..sessions = [
+        session('a', title: '改登录页', projectId: 'app', more: chats('g', '登录')),
+        session('b', title: '改接口', projectId: 'server'),
+        session('c', title: '写文案', projectId: 'site'),
+      ];
+    await launch(tester, [desk]);
+    await hold(tester, '写文案');
+    await tester.tapOn(inSheet('对话分组'));
+    expect(inSheet('登录'), findsNothing);
+    expect(find.textContaining('先把这两个项目放进同一个项目分组'), findsOneWidget);
+    expect(inSheet('新建分组…'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    await hold(tester, '改接口');
+    await tester.tapOn(inSheet('对话分组'));
+    expect(find.textContaining('先把这两个项目放进同一个项目分组'), findsNothing);
+    await tester.tapOn(inSheet('登录'));
+    await tester.waitFor(() => updates(desk).isNotEmpty);
+    expect(updates(desk).single, {
+      'sessionId': 'b',
+      'group': {'id': 'g', 'name': '登录'},
+    });
+  });
+
+  testWidgets('项目离开项目分组前确认有几个对话退出跨项目的分组，退出后才改项目', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..projects = [project('app', group: 'w'), project('server', group: 'w')]
+      ..sessions = [
+        session('a', title: '改登录页', projectId: 'app', more: chats('g', '登录')),
+        session('b', title: '改接口', projectId: 'server', more: chats('g', '登录')),
+        session('c', title: '调颜色', projectId: 'app', more: chats('h', '界面')),
+      ];
+    await launch(tester, [desk]);
+    Future<void> leave() async {
+      await hold(tester, 'app');
+      await tester.tapOn(inSheet('项目分组'));
+      await tester.tapOn(inSheet('移出分组'));
+      expect(find.text('把“app”移出项目分组？'), findsOneWidget);
+      expect(find.textContaining('有 1 个对话'), findsOneWidget);
+    }
+
+    await leave();
+    await tester.tapOn(find.text('取消'));
+    expect(updates(desk), isEmpty);
+    // 有对话没退成时，项目留在原来的分组。
+    desk.answer = (request) => request.command is UpdateSession
+        ? Error(
+            requestId: request.requestId,
+            error: const CommandError(code: 'Forbidden', message: '不行'),
+          )
+        : null;
+    await leave();
+    await tester.tapOn(find.text('移出分组'));
+    await tester.show(find.textContaining('没有改成'));
+    expect(updates(desk).map((update) => update.keys.first), ['sessionId']);
+    desk
+      ..answer = null
+      ..commands.clear();
+    await leave();
+    await tester.tapOn(find.text('移出分组'));
+    await tester.waitFor(() => updates(desk).length == 2);
+    expect(updates(desk), [
+      {'sessionId': 'a', 'group': null},
+      {'projectId': 'app', 'group': null},
+    ]);
+
+    desk.commands.clear();
+    await hold(tester, '工作');
+    await tester.tapOn(inSheet('解散分组'));
+    expect(find.text('解散“工作”？'), findsOneWidget);
+    expect(find.textContaining('有 2 个对话'), findsOneWidget);
+    await tester.tapOn(find.text('解散'));
+    await tester.waitFor(() => updates(desk).length == 3);
+    expect(updates(desk), [
+      {'sessionId': 'a', 'group': null},
+      {'sessionId': 'b', 'group': null},
+      {'list': 'projects', 'groupId': 'w', 'name': null},
+    ]);
+  });
+
+  testWidgets('按文件夹超过 5 条时，看过的出错对话可以收起，在跑的始终显示', (tester) async {
+    final desk = await start(tester);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    desk
+      ..sessions = [for (var i = 1; i <= 8; i++) session('s$i', title: '任务 $i', updatedAt: now - i * 1000)]
+      ..activities = [activity('s7', status: ExecutionStatus.failed), activity('s8', status: ExecutionStatus.running)];
+    await launch(tester, [desk]);
+    expect(find.text('任务 7'), findsNothing);
+    expect(find.text('任务 8'), findsOneWidget);
+    await tester.tapOn(find.text('再显示 2 个'));
+    expect(mark('出错了'), findsOneWidget);
+    await tester.tapOn(find.text('tenon'));
+    expect(mark('出错了'), findsNothing);
+    expect(mark('进行中'), findsOneWidget);
   });
 
   testWidgets('左滑对话出现稍后提醒和归档，同时只滑开一行，点这一行只收起', (tester) async {
@@ -325,7 +478,7 @@ void main() {
     expect(inSheet('项目分组'), findsNothing);
   });
 
-  testWidgets('总管和话题没有提醒和分组，总管派出的没有分组，子助手没有菜单', (tester) async {
+  testWidgets('Domo 和话题没有提醒和分组，Domo 派出的有，子助手没有菜单', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'
@@ -357,7 +510,7 @@ void main() {
     for (final (title, items) in [
       ('管家', ['改名', '归档']),
       ('搬家', ['改名', '归档']),
-      ('查价格', ['改名', '置顶', '稍后提醒', '归档']),
+      ('查价格', ['改名', '置顶', '稍后提醒', '对话分组', '归档']),
     ]) {
       await hold(tester, title);
       for (final text in ['改名', '置顶', '稍后提醒', '对话分组', '归档']) {
@@ -367,6 +520,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
     }
+    await tester.tapOn(find.byTooltip('活动视图'));
+    expect(find.text('Domo'), findsOneWidget);
+    await tester.tapOn(find.byTooltip('活动视图'));
     await hold(tester, '比较');
     expect(sheet, findsNothing);
   });
@@ -381,6 +537,9 @@ void main() {
         session('old', title: '上周的事', updatedAt: ago(const Duration(days: 7))),
         session('yesterday', title: '四十小时前', updatedAt: ago(const Duration(hours: 40))),
         session('later', title: '回头再看', more: {'snoozedUntil': now.millisecondsSinceEpoch + 7200000}),
+        // 活动视图不显示分组。
+        for (final id in ['m', 'n'])
+          session(id, title: '同组 $id', updatedAt: ago(Duration.zero), more: chats('g', '出差')),
       ]
       ..activities = [activity('run', status: ExecutionStatus.running)];
     final computers = await launch(tester, [desk]);
@@ -388,6 +547,8 @@ void main() {
     await tester.tapOn(find.byTooltip('活动视图'));
     expect(find.text('运行中 1'), findsOneWidget);
     expect(find.text('四十小时前'), findsNothing);
+    expect(find.textContaining('同组'), findsNWidgets(2));
+    expect(find.text('出差'), findsNothing);
 
     await tester.tapOn(find.text('更早'));
     expect(find.text('上周的事'), findsOneWidget);

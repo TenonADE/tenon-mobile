@@ -11,6 +11,7 @@ class SheetItem {
     this.checked = false,
     this.divided = false,
     this.items,
+    this.detail,
     this.onTap,
   });
 
@@ -24,6 +25,9 @@ class SheetItem {
   /// 上面有一条分隔线。
   final bool divided;
   final List<SheetItem>? items;
+
+  /// 点开后写在标题下面的说明。
+  final String? detail;
   final VoidCallback? onTap;
 }
 
@@ -76,7 +80,7 @@ class _ActionSheetState extends State<_ActionSheet> {
               style: small.copyWith(fontWeight: FontWeight.w500),
             ),
           ),
-          if (widget.detail case final detail? when _opened == null)
+          if (_opened == null ? widget.detail : _opened!.detail case final detail?)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
               child: Text(detail, style: small),

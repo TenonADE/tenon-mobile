@@ -42,7 +42,7 @@ class _SessionsPageState extends State<SessionsPage> {
   /// 列表先显示这么多条，其余点“再显示”。
   static const _visible = 5;
 
-  /// 总管的话题先显示这么多个。
+  /// Domo 的话题先显示这么多个。
   static const _visibleTopics = 3;
 
   /// 展开了子对话的对话，和点过“再显示”的列表。
@@ -135,18 +135,22 @@ class _SessionsPageState extends State<SessionsPage> {
     );
   }
 
-  /// 总管、需要你、全局置顶，然后是各台电脑。
+  /// Domo、需要你、全局置顶，然后是跨电脑的项目分组和各台电脑。
   List<Widget> _byFolder(Strings strings) => [
     for (final agent in _tasks.agents) ..._agent(strings, agent, rowStart),
     ..._needs(strings),
     for (final task in _tasks.pinned) ..._task(strings, task, rowStart, note: folderName(strings, task), pinned: true),
+    if (_tasks.spread case final groups when groups.isNotEmpty) ...[
+      const SizedBox(height: 16),
+      for (final group in groups) ..._projectGroup(strings, group),
+    ],
     for (final computer in _tasks.computers) ..._computer(strings, computer),
   ];
 
   List<Widget> _byActivity(Strings strings) {
     const x = rowStart + rowHalf;
     final places = _tasks.byActivity(_view.range);
-    final running = places[TaskPlace.running] ?? const [];
+    final running = places[TaskPlace.running] ?? const <Task>[];
     return [
       ..._section(strings.superAgents, [for (final agent in _tasks.agents) ..._agent(strings, agent, x)]),
       if (widget.needs > 0) const SizedBox(height: 16),
@@ -155,36 +159,23 @@ class _SessionsPageState extends State<SessionsPage> {
         for (final task in _tasks.pinned)
           if (!task.needsUser) ..._task(strings, task, x, note: folderName(strings, task)),
       ]),
-      ..._section(
-        strings.toReview,
-        _blocks(strings, places[TaskPlace.review], x, (task, x, group) {
-          final due = task.due;
-          if (!due && task.status != TaskStatus.unread) return _brief(strings, task, x, group);
-          return _task(
+      ..._section(strings.toReview, [
+        for (final task in places[TaskPlace.review] ?? const <Task>[])
+          ..._task(
             strings,
             task,
             x,
-            note: group,
             time: false,
-            subtitle: due ? '${strings.snoozeDue} · ${folderName(strings, task)}' : _where(strings, task),
-          );
-        }),
-      ),
+            subtitle: task.due ? '${strings.snoozeDue} · ${folderName(strings, task)}' : _where(strings, task),
+          ),
+      ]),
       ..._section(
-        strings.runningCount(running.where((task) => task.busy).length),
-        _blocks(
-          strings,
-          running,
-          x,
-          (task, x, group) => _brief(strings, task, x, group),
-          more: 'running',
-          keepBusy: false,
-        ),
+        strings.runningCount(running.length),
+        _limited(strings, running, 'running', x, (task) => _brief(strings, task, x)),
       ),
-      ..._section(
-        strings.recentRangeOption(_view.range.name),
-        _blocks(strings, places[TaskPlace.recent], x, (task, x, group) => _brief(strings, task, x, group)),
-      ),
+      ..._section(strings.recentRangeOption(_view.range.name), [
+        for (final task in places[TaskPlace.recent] ?? const <Task>[]) ..._brief(strings, task, x),
+      ]),
     ];
   }
 
@@ -239,12 +230,7 @@ class _SessionsPageState extends State<SessionsPage> {
         ];
       }),
       ...item(_Foot.earlier, Icons.schedule, strings.earlier, earlier, () {
-        return _blocks(
-          strings,
-          earlier,
-          x,
-          (task, x, group) => _task(strings, task, x, note: group ?? folderName(strings, task)),
-        );
+        return [for (final task in earlier) ..._task(strings, task, x, note: folderName(strings, task))];
       }),
       ListRow(
         x: rowStart,
@@ -282,10 +268,8 @@ class _SessionsPageState extends State<SessionsPage> {
     final (:pins, :groups, :folders) = _tasks.on(computer);
     final urgent = Tasks.mostUrgent([
       ...pins,
-      for (final folder in [...groups.values.expand((folders) => folders), ...folders]) ...[
-        ...folder.pins,
-        ...folder.tasks,
-      ],
+      for (final group in groups) ...group.all,
+      for (final folder in folders) ...folder.all,
     ]);
     return [
       const SizedBox(height: 24),
@@ -312,42 +296,47 @@ class _SessionsPageState extends State<SessionsPage> {
       ),
       if (open) ...[
         for (final task in pins) ..._task(strings, task, rowStart, note: folderName(strings, task), pinned: true),
-        for (final folders in groups.values) ..._projectGroup(strings, computer, folders),
+        for (final group in groups) ..._projectGroup(strings, group),
         if (pins.isNotEmpty || groups.isNotEmpty) const SizedBox(height: 8),
         ..._folders(strings, folders, rowStart),
       ],
     ];
   }
 
-  List<Widget> _projectGroup(Strings strings, Computer computer, List<Folder> folders) {
-    final group = folders.first.group!;
+  /// 项目分组，先是成员在不同项目里的对话分组，然后是各个项目。
+  List<Widget> _projectGroup(Strings strings, ProjectGroup group) {
+    const x = rowStart + rowHalf;
+    final key = 'group:${group.id}';
+    final computers = {for (final folder in group.folders) folder.computer};
     return _group(
-      key: '${computer.host.id}/group:${group.id}',
+      key: key,
       name: group.name,
-      count: folders.length,
-      tasks: [
-        for (final folder in folders) ...[...folder.pins, ...folder.tasks],
-      ],
+      count: group.folders.length,
+      tasks: group.all,
       x: rowStart,
-      dim: computer.status != ConnectionStatus.open,
-      onLongPress: computer.organizable ? () => _menus.projectGroup(computer, group) : null,
-      rows: () => _folders(strings, folders, rowStart + rowHalf),
+      dim: computers.every((computer) => computer.status != ConnectionStatus.open),
+      onLongPress: computers.any((computer) => computer.organizable) ? () => _menus.projectGroup(group) : null,
+      rows: () => [
+        for (final chat in group.chats) ..._chatGroup(strings, chat, key, x, placed: true),
+        ..._folders(strings, group.folders, x, spread: group.spread),
+      ],
     );
   }
 
   /// 展开的项目后面留空。
-  List<Widget> _folders(Strings strings, List<Folder> folders, double x) => [
+  List<Widget> _folders(Strings strings, List<Folder> folders, double x, {bool spread = false}) => [
     for (final folder in folders) ...[
-      ..._folder(strings, folder, x),
+      ..._folder(strings, folder, x, spread: spread),
       if (folder != folders.last && !_view.folded(folder.key)) const SizedBox(height: 10),
     ],
   ];
 
-  List<Widget> _folder(Strings strings, Folder folder, double x) {
-    final Folder(:computer, :project, :pins, :tasks, :key) = folder;
+  /// [spread] 是所在分组跨了电脑，行尾写明在哪台。
+  List<Widget> _folder(Strings strings, Folder folder, double x, {required bool spread}) {
+    final Folder(:computer, :project, :pins, :chats, :tasks, :key) = folder;
     final open = !_view.folded(key);
-    final urgent = Tasks.mostUrgent([...pins, ...tasks]);
-    const inner = rowStep;
+    final urgent = Tasks.mostUrgent(folder.all);
+    final inner = x + rowStep;
     return [
       ListRow(
         x: x,
@@ -356,21 +345,16 @@ class _SessionsPageState extends State<SessionsPage> {
         style: TextStyle(fontSize: 15.5, color: context.colors.textPrimary),
         open: open,
         dim: computer.status != ConnectionStatus.open,
-        trailing: [if (!open && urgent != TaskStatus.idle) StatusMark(urgent)],
+        trailing: [if (spread) RowNote(computer.host.name), if (!open && urgent != TaskStatus.idle) StatusMark(urgent)],
         onTap: () => _view.toggle(key),
         onLongPress: _menus.folder(folder),
       ),
       if (open) ...[
-        for (final task in pins) ..._task(strings, task, x + inner, pinned: true),
-        ..._blocks(
-          strings,
-          tasks,
-          x + inner,
-          (task, x, group) => _task(strings, task, x, note: group),
-          foldKey: key,
-          more: key,
-        ),
-        if (pins.isEmpty && tasks.isEmpty && !folder.moved) _hint(strings.noTasks, x + inner + rowStep),
+        for (final task in pins) ..._task(strings, task, inner, pinned: true),
+        for (final chat in chats) ..._chatGroup(strings, chat, key, inner),
+        // 在进行和等处理的不收起。
+        ..._limited(strings, tasks, key, inner, (task) => _task(strings, task, inner), keep: (task) => task.busy),
+        if (folder.all.isEmpty && !folder.moved) _hint(strings.noTasks, inner + rowStep),
       ],
     ];
   }
@@ -385,55 +369,45 @@ class _SessionsPageState extends State<SessionsPage> {
     ),
   );
 
-  /// 对话分组在前，没分组的在后。[row] 画一个对话，分组在这里只有它一个成员时给出分组名。
-  ///
-  /// [foldKey] 区分同一个分组在各处的收起状态。[more] 不为 null 时，超出的收在“再显示”里，
-  /// [keepBusy] 为 true 时在进行和等处理的不收。
-  List<Widget> _blocks(
-    Strings strings,
-    List<Task>? tasks,
-    double x,
-    List<Widget> Function(Task task, double x, String? group) row, {
-    String foldKey = 'activity',
-    String? more,
-    bool keepBusy = true,
-  }) {
-    if (tasks == null) return const [];
-    final blocks = Tasks.blocks(tasks);
-    final expanded = _expanded.contains('more:$more');
-    final kept = more == null || expanded ? blocks : _limit(blocks, keepBusy: keepBusy);
-    return [
-      for (final (:groupId, :tasks) in kept)
-        if (groupId == null)
-          ...row(tasks.single, x, null)
-        else if (tasks.length == 1)
-          ...row(tasks.single, x, _tasks.groups[groupId]!.name)
-        else
-          ..._group(
-            key: '$foldKey/chats:$groupId',
-            name: _tasks.groups[groupId]!.name,
-            count: tasks.length,
-            tasks: tasks,
-            x: x,
-            onLongPress: tasks.any((task) => task.computer.organizable) ? () => _menus.chatGroup(groupId, tasks) : null,
-            rows: () => [for (final task in tasks) ...row(task, x + rowHalf, null)],
-          ),
-      if (more != null && (expanded || kept.length < blocks.length))
-        _more(strings, 'more:$more', blocks.length - kept.length, x + rowStep),
-    ];
-  }
+  /// 对话分组在一处的几个成员。[place] 区分同一个分组在各处的收起状态，[placed] 为 true 时成员在不同项目里，
+  /// 第二行写明项目和电脑，行尾放不下。
+  List<Widget> _chatGroup(Strings strings, ChatGroup chat, String place, double x, {bool placed = false}) => _group(
+    key: '$place/chats:${chat.id}',
+    name: chat.name,
+    count: chat.tasks.length,
+    tasks: chat.tasks,
+    x: x,
+    onLongPress: chat.tasks.any((task) => task.computer.organizable) ? () => _menus.chatGroup(chat) : null,
+    rows: () => [
+      for (final task in chat.tasks)
+        ..._task(
+          strings,
+          task,
+          x + rowHalf,
+          subtitle: placed ? '${folderName(strings, task)} · ${task.computer.host.name}' : null,
+        ),
+    ],
+  );
 
-  /// 没分组的只留前几条。能收起的不足 2 条时全部显示。
-  static List<TaskBlock> _limit(List<TaskBlock> blocks, {required bool keepBusy}) {
-    var singles = 0;
+  /// 只先列前几条，其余收在“再显示”里，[keep] 选出始终显示的。能收起的不足 2 条时全部显示。
+  List<Widget> _limited(
+    Strings strings,
+    List<Task> tasks,
+    String key,
+    double x,
+    List<Widget> Function(Task task) row, {
+    bool Function(Task task)? keep,
+  }) {
+    final more = 'more:$key';
     final kept = [
-      for (final block in blocks)
-        if (block.groupId != null ||
-            singles++ < _visible ||
-            (keepBusy && Tasks.mostUrgent(block.tasks).index < TaskStatus.unread.index))
-          block,
+      for (final (index, task) in tasks.indexed)
+        if (index < _visible || (keep?.call(task) ?? false)) task,
     ];
-    return blocks.length - kept.length < 2 ? blocks : kept;
+    final hidden = tasks.length - kept.length;
+    return [
+      for (final task in hidden < 2 || _expanded.contains(more) ? tasks : kept) ...row(task),
+      if (hidden >= 2) _more(strings, more, hidden, x + rowStep),
+    ];
   }
 
   Widget _more(Strings strings, String key, int hidden, double x) =>
@@ -473,7 +447,7 @@ class _SessionsPageState extends State<SessionsPage> {
     ];
   }
 
-  /// 总管一行，写明派出的件数和所在电脑。话题点箭头展开。
+  /// Domo 一行，写明派出的件数和所在电脑。话题点箭头展开。
   List<Widget> _agent(Strings strings, Task agent, double x) => _task(
     strings,
     agent,
@@ -485,9 +459,9 @@ class _SessionsPageState extends State<SessionsPage> {
     time: false,
   );
 
-  /// 单行，行尾写项目或分组名。
-  List<Widget> _brief(Strings strings, Task task, double x, String? group) =>
-      _task(strings, task, x, note: group ?? folderName(strings, task), time: false);
+  /// 单行，行尾写项目名。
+  List<Widget> _brief(Strings strings, Task task, double x) =>
+      _task(strings, task, x, note: folderName(strings, task), time: false);
 
   /// 项目、分支、电脑和时间。
   String _where(Strings strings, Task task) => [
@@ -555,7 +529,7 @@ class _SessionsPageState extends State<SessionsPage> {
       ),
       onLongPress: TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null,
     );
-    // 总管的子对话是话题，先只列几个，在进行和等处理的始终显示。
+    // Domo 的子对话是话题，先只列几个，在进行和等处理的始终显示。
     final all = _expanded.contains('more:${session.id}');
     final shown = [
       for (final (index, child) in children.indexed)

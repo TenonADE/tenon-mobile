@@ -33,7 +33,7 @@ class Task {
   final Computer computer;
   final Session session;
 
-  /// 总管。解绑后还带着话题的也算。
+  /// 是 Domo。解绑后还带着话题的也算。
   final bool isAgent;
 
   /// 派出它的对话。不是派出的，或查不到派出方时为 null。
@@ -42,7 +42,7 @@ class Task {
   /// 它派出的对话，可能在其他项目或其他电脑上。
   final dispatched = <Task>[];
 
-  /// 挂在它下面的：原生子助手、同一项目内派出的子对话、总管的话题。
+  /// 挂在它下面的：原生子助手、同一项目内派出的子对话、Domo 的话题。
   final children = <Task>[];
 
   /// 原生子助手所属的任务，其他对话是它自己。
@@ -59,8 +59,8 @@ class Task {
   SessionPin? get pin =>
       session.pin ?? (session.pinned ?? false ? const SessionPin(scope: PinScope.global, at: 0) : null);
 
-  /// 从其他电脑派来的，分不清是不是总管派出的，也不能分组。
-  bool get groupable => !isAgent && !isTopic && !byAgent && session.delegatedFrom?.peerId == null;
+  /// 能进对话分组。
+  bool get groupable => !isAgent && !isTopic && !isSubagent;
 
   String? get groupId => groupable ? session.group?.id : null;
 
@@ -79,7 +79,7 @@ class Task {
 
   bool get _waiting => (computer.activityOf(session.id)?.waitingCount ?? 0) > 0;
 
-  /// 出错还没看过。总管派出的由总管处理，子助手的由上级处理。
+  /// 出错还没看过。Domo 派出的由 Domo 处理，子助手的由上级处理。
   bool get failureUnseen => _result == ExecutionStatus.failed && !byAgent && !isSubagent && computer.unseen(session.id);
 
   /// 自己要用户处理，子对话的不算，它们单独进“需要你”。
@@ -104,8 +104,10 @@ class Task {
   late final TaskStatus status = () {
     if (_waiting) return TaskStatus.waiting;
     if (_result == ExecutionStatus.running) return TaskStatus.running;
-    if (_result == ExecutionStatus.failed) return TaskStatus.failed;
     if (due) return TaskStatus.unread;
+    if (_result == ExecutionStatus.failed) return TaskStatus.failed;
+    // 被中断的不等它派到别处的任务。
+    if (_result == ExecutionStatus.cancelled) return TaskStatus.idle;
     if ([...dispatched, ...children.where((task) => task.isSubagent)].any((task) => task.busy)) {
       return TaskStatus.background;
     }
@@ -116,8 +118,11 @@ class Task {
   /// 最近活动的时间，子对话的也算。
   late final int latest = children.map((task) => task.latest).fold(computer.activeAt(session), max);
 
-  /// 所在项目。同一仓库的几个 worktree 用主工作树代表，“无项目”和找不到项目时为 null。
-  Project? get project => _tasks._folders[computer]![session.projectId];
+  /// 所在的项目，找不到时算“无项目”。
+  late final Folder folder = _tasks.folderOf(computer, session.projectId);
+
+  /// 代表所在项目的那一个，“无项目”时为 null。
+  Project? get project => folder.project;
 
   /// 工作区游离在某次提交上时没有分支，不能把项目的分支当作它的。
   String? get branch => session.workspace == null
@@ -130,34 +135,61 @@ class Task {
       : _tasks.computers.map((item) => item.harnesses[session.runtimeId]).nonNulls.firstOrNull;
 }
 
-/// 一个对话，或一个对话分组在这个位置的几个成员。
-typedef TaskBlock = ({String? groupId, List<Task> tasks});
+/// 对话分组，[tasks] 是全部成员，或在某一处列出的几个。
+typedef ChatGroup = ({String id, String name, List<Task> tasks});
 
-/// 任务页里的一个项目，[projects] 是同一仓库的几个 worktree，代表它的在最前。“无项目”没有。
+/// 任务页里的一个项目，或一台电脑的“无项目”。
 class Folder {
-  Folder(this.computer, this.projects);
+  Folder(this.computer);
 
   final Computer computer;
-  final List<Project> projects;
+
+  /// 同一仓库的几个 worktree 归到一起，代表它们的在最前。“无项目”没有。
+  final projects = <Project>[];
   final pins = <Task>[];
+  final chats = <ChatGroup>[];
+
+  /// 没置顶也没分组的。
   final tasks = <Task>[];
 
-  /// 有对话显示在别处：置顶或稍后提醒。
+  /// 有对话显示在别处：置顶、稍后提醒或跨项目的对话分组。
   bool moved = false;
 
   Project? get project => projects.firstOrNull;
-  Group? get group => projects.map((project) => project.group).nonNulls.firstOrNull;
+  SavedGroup? get group => projects.map((project) => project.group).nonNulls.firstOrNull;
   String get key => '${computer.host.id}/${project?.id ?? ''}';
+
+  /// 这里列出的全部对话。
+  List<Task> get all => [...pins, for (final chat in chats) ...chat.tasks, ...tasks];
+}
+
+/// 项目分组，成员可以在不同电脑上。
+class ProjectGroup {
+  ProjectGroup(this.id, this.name);
+
+  final String id;
+  final String name;
+  final folders = <Folder>[];
+
+  /// 成员在不同项目里的对话分组。
+  final chats = <ChatGroup>[];
+
+  /// 成员在不同电脑上，要放在各台电脑的上面。
+  bool get spread => folders.any((folder) => folder.computer != folders.first.computer);
+
+  /// 这里列出的全部对话。
+  List<Task> get all => [for (final chat in chats) ...chat.tasks, for (final folder in folders) ...folder.all];
 }
 
 /// 一台电脑下面的内容。
-typedef ComputerTasks = ({List<Task> pins, Map<String, List<Folder>> groups, List<Folder> folders});
+typedef ComputerTasks = ({List<Task> pins, List<ProjectGroup> groups, List<Folder> folders});
 
 /// 各台电脑上的对话在 [now] 这一刻的归类。两种视图共用，每个顶层对话只归到一处。
 class Tasks {
   Tasks(Iterable<Computer> computers, {DateTime? now}) : computers = [...computers], now = now ?? DateTime.now() {
     for (final computer in this.computers) {
-      _folders[computer] = _foldersOf(computer.projects);
+      _folders[computer] = _foldersOf(computer);
+      _scratch[computer] = Folder(computer);
       final sessions = computer.sessions ?? const <Session>[];
       final mains = {for (final session in sessions) ?session.topicOf};
       for (final session in sessions) {
@@ -184,7 +216,7 @@ class Tasks {
       from?.dispatched.add(task);
       final parent = topicOf != null
           ? _byId[topicOf]
-          : from != null && !from.isAgent && from.computer == task.computer && from.project == task.project
+          : from != null && !from.isAgent && from.computer == task.computer && from.folder == task.folder
           ? from
           : null;
       parent == null || task.isAgent ? top.add(task) : parent.children.add(task);
@@ -210,12 +242,69 @@ class Tasks {
     }
     snoozed.sort((a, b) => a.session.snoozedUntil!.compareTo(b.session.snoozedUntil!));
     pinned.sort(_byPin);
+    _arrange();
+  }
+
+  /// 按文件夹时各放在哪里。对话分组放在能装下全部成员的一层，装不下时各项目分别列出自己的。
+  void _arrange() {
+    final names = savedGroups(computers, UpdateGroupList.projects);
+    for (final folder in _folders.values.expand((folders) => folders.values.toSet())) {
+      if (folder.group case SavedGroup(:final id)) {
+        (projectGroups[id] ??= ProjectGroup(id, names[id]!.name)).folders.add(folder);
+      }
+    }
+    final grouped = <String, List<Task>>{};
+    for (final task in others) {
+      final Task(:folder, :groupId) = task;
+      switch (task.pin?.scope) {
+        case PinScope.device:
+          (_pins[task.computer] ??= [])
+            ..add(task)
+            ..sort(_byPin);
+          folder.moved = true;
+        case PinScope.project:
+          folder.pins
+            ..add(task)
+            ..sort(_byPin);
+        case _ when groupId != null:
+          (grouped[groupId] ??= []).add(task);
+        case _:
+          folder.tasks.add(task);
+      }
+    }
+    for (final task in [...pinned, ...snoozed]) {
+      task.folder.moved = true;
+    }
+    for (final MapEntry(key: id, value: shown) in grouped.entries) {
+      final chat = chats[id]!;
+      if (_spanOf(chat) case final group?) {
+        group.chats.add((id: id, name: chat.name, tasks: shown));
+        for (final task in shown) {
+          task.folder.moved = true;
+        }
+        continue;
+      }
+      for (final folder in {for (final task in shown) task.folder}) {
+        folder.chats.add((
+          id: id,
+          name: chat.name,
+          tasks: [
+            for (final task in shown)
+              if (task.folder == folder) task,
+          ],
+        ));
+      }
+    }
   }
 
   final List<Computer> computers;
   final DateTime now;
   final _byId = <String, Task>{};
-  final _folders = <Computer, Map<String, Project>>{};
+
+  /// 各台电脑上的项目，按项目 ID 查。同一仓库的几个 worktree 是同一个。
+  final _folders = <Computer, Map<String, Folder>>{};
+  final _scratch = <Computer, Folder>{};
+  final _pins = <Computer, List<Task>>{};
 
   Iterable<Task> get all => _byId.values;
 
@@ -230,14 +319,50 @@ class Tasks {
   /// 其余的顶层对话，最近活动的在前。
   final others = <Task>[];
 
-  /// 现有的对话分组和名字。
-  late final Map<String, SessionGroup> groups = chatGroups(computers);
+  /// 现有的对话分组和它们的全部成员，不管显示在哪里。
+  late final Map<String, ChatGroup> chats = () {
+    final names = savedGroups(computers, UpdateGroupList.sessions);
+    final chats = <String, ChatGroup>{};
+    for (final task in all) {
+      if (task.groupId case final id?) (chats[id] ??= (id: id, name: names[id]!.name, tasks: [])).tasks.add(task);
+    }
+    return chats;
+  }();
 
-  /// 一个对话分组的全部成员。
-  List<Task> members(String groupId) => [
-    for (final task in all)
-      if (task.groupId == groupId) task,
+  /// 现有的项目分组。
+  final projectGroups = <String, ProjectGroup>{};
+
+  /// 成员在同一个项目，或都在同一个项目分组里，才能归到一组。
+  static bool _together(Set<Folder> folders) =>
+      folders.length < 2 ||
+      switch ({for (final folder in folders) folder.group?.id}.toList()) {
+        [_?] => true,
+        _ => false,
+      };
+
+  /// [folder] 里的对话能不能加入一个对话分组。[moving] 是要换过去的那个对话，它现在在哪里不算。
+  bool accepts(String groupId, Folder folder, {Task? moving}) => _together({
+    folder,
+    for (final task in chats[groupId]?.tasks ?? const <Task>[])
+      if (task != moving) task.folder,
+  });
+
+  /// 成员在不同项目、但都在同一个项目分组里时，返回那个项目分组。
+  ProjectGroup? _spanOf(ChatGroup chat) {
+    final folders = {for (final task in chat.tasks) task.folder};
+    return folders.length > 1 && _together(folders) ? projectGroups[folders.first.group!.id] : null;
+  }
+
+  /// [folders] 离开现在的项目分组后，要退出跨项目的对话分组的对话。
+  List<Task> leaving(Iterable<Folder> folders) => [
+    for (final chat in chats.values)
+      if (_spanOf(chat) != null)
+        for (final task in chat.tasks)
+          if (folders.contains(task.folder)) task,
   ];
+
+  /// 一台电脑上的一个项目，没登记时是“无项目”。
+  Folder folderOf(Computer computer, String? projectId) => _folders[computer]![projectId] ?? _scratch[computer]!;
 
   /// 下一次有提醒到期的时间。
   DateTime? get nextReminder => switch ([for (final task in snoozed) task.session.snoozedUntil!]) {
@@ -245,67 +370,29 @@ class Tasks {
     [final first, ...] => DateTime.fromMillisecondsSinceEpoch(first),
   };
 
-  /// 按文件夹时一台电脑下面的内容。项目按电脑给的顺序，“无项目”在最后。
-  ComputerTasks on(Computer computer) {
-    final folders = <String?, Folder>{};
-    for (final project in computer.projects) {
-      final main = _folders[computer]![project.id];
-      if (main == null) continue;
-      final folder = folders[main.id] ??= Folder(computer, []);
-      project == main ? folder.projects.insert(0, project) : folder.projects.add(project);
-    }
-    Folder of(Task task) => folders[task.project?.id] ??= Folder(computer, []);
-    final pins = <Task>[];
-    for (final task in others.where((task) => task.computer == computer)) {
-      switch (task.pin?.scope) {
-        case PinScope.device:
-          pins.add(task);
-          of(task).moved = true;
-        case PinScope.project:
-          of(task).pins.add(task);
-        case _:
-          of(task).tasks.add(task);
-      }
-    }
-    for (final task in [...pinned, ...snoozed]) {
-      // 只为标记，不能因此多出一个空的“无项目”。
-      if (task.computer == computer) folders[task.project?.id]?.moved = true;
-    }
-    if (folders[null] case final scratch? when scratch.pins.isEmpty && scratch.tasks.isEmpty) folders.remove(null);
-    final groups = <String, List<Folder>>{};
-    for (final folder in folders.values) {
-      folder.pins.sort(_byPin);
-      if (folder.group case final group?) (groups[group.id] ??= []).add(folder);
-    }
-    final scratch = folders.remove(null);
-    return (
-      pins: pins..sort(_byPin),
-      groups: groups,
-      folders: [...folders.values.where((folder) => folder.group == null), ?scratch],
-    );
-  }
+  /// 按文件夹时放在各台电脑上面的项目分组。
+  List<ProjectGroup> get spread => [...projectGroups.values.where((group) => group.spread)];
 
-  /// 活动视图的分区。总管派出的不单独列出，提醒到期的除外。
+  /// 按文件夹时一台电脑下面的内容。项目按电脑给的顺序，“无项目”在最后，没有对话时不列。
+  ComputerTasks on(Computer computer) => (
+    pins: _pins[computer] ?? const [],
+    groups: [...projectGroups.values.where((group) => !group.spread && group.folders.first.computer == computer)],
+    folders: [
+      ..._folders[computer]!.values.toSet().where((folder) => folder.group == null),
+      if (_scratch[computer]! case final scratch when scratch.all.isNotEmpty) scratch,
+    ],
+  );
+
+  /// 活动视图的分区。每个对话单独归类，不看分组。Domo 派出的不单独列出，提醒到期的除外。
   ///
-  /// 对话分组的成员整组放在最靠前的分区，要用户处理的仍按单个归类。只看对话自己要不要处理，
-  /// 子对话要处理时父对话留在原来的分区。
+  /// 只看对话自己要不要处理，子对话要处理时父对话留在原来的分区。
   Map<TaskPlace, List<Task>> byActivity(RecentRange range) {
     final since = range.since(now).millisecondsSinceEpoch;
-    final shown = others.where((task) => !task.byAgent || task.due);
-    final places = {for (final task in shown) task: _placeOf(task, since)};
-    final groupPlaces = <String, TaskPlace>{};
-    for (final MapEntry(key: task, value: place) in places.entries) {
-      if (place == TaskPlace.needsYou) continue;
-      if (task.groupId case final id?) {
-        groupPlaces.update(id, (known) => place.index < known.index ? place : known, ifAbsent: () => place);
-      }
+    final places = <TaskPlace, List<Task>>{};
+    for (final task in others) {
+      if (!task.byAgent || task.due) (places[_placeOf(task, since)] ??= []).add(task);
     }
-    final result = <TaskPlace, List<Task>>{};
-    for (final MapEntry(key: task, value: own) in places.entries) {
-      final place = own == TaskPlace.needsYou ? own : groupPlaces[task.groupId] ?? own;
-      (result[place] ??= []).add(task);
-    }
-    return result;
+    return places;
   }
 
   static TaskPlace _placeOf(Task task, int since) {
@@ -316,23 +403,14 @@ class Tasks {
     return task.latest >= since ? TaskPlace.recent : TaskPlace.earlier;
   }
 
-  /// 分组排在没分组的前面，各自保持原来的顺序。
-  static List<TaskBlock> blocks(List<Task> tasks) {
-    final groups = <String, List<Task>>{};
-    for (final task in tasks) {
-      if (task.groupId case final id?) (groups[id] ??= []).add(task);
-    }
-    return [
-      for (final MapEntry(key: id, value: tasks) in groups.entries) (groupId: id, tasks: tasks),
-      for (final task in tasks)
-        if (task.groupId == null) (groupId: null, tasks: [task]),
-    ];
-  }
-
-  /// 收起时要让人看到的状态。子助手只看要不要用户处理。
+  /// 收起时要让人看到的状态。看过的出错不算，子助手只看要不要用户处理。
   static TaskStatus mostUrgent(Iterable<Task> tasks) => tasks.fold(TaskStatus.idle, (known, task) {
     final below = mostUrgent(task.children);
-    final own = task.isSubagent && task.status != TaskStatus.waiting ? TaskStatus.idle : task.status;
+    final own = switch (task.status) {
+      TaskStatus.failed when !task.failureUnseen => TaskStatus.idle,
+      final status when task.isSubagent && status != TaskStatus.waiting => TaskStatus.idle,
+      final status => status,
+    };
     return TaskStatus.values[[known.index, below.index, own.index].reduce(min)];
   });
 
@@ -340,28 +418,26 @@ class Tasks {
 
   static int _byPin(Task a, Task b) => b.pin!.at.compareTo(a.pin!.at);
 
-  /// 各个项目由谁代表：同一仓库的几个 worktree 归到主工作树，没登记主工作树时归到第一个。不含“无项目”。
-  static Map<String, Project> _foldersOf(List<Project> projects) {
-    final mains = <String, Project>{};
-    for (final project in projects) {
-      if (project.repository case final repository?) {
-        if (!repository.worktree || !mains.containsKey(repository.id)) mains[repository.id] = project;
-      }
+  /// 同一仓库的几个 worktree 由主工作树代表，没登记主工作树时是第一个。不含“无项目”。
+  static Map<String, Folder> _foldersOf(Computer computer) {
+    final repositories = <String, Folder>{};
+    final folders = <String, Folder>{};
+    for (final project in computer.projects) {
+      if (project.kind == ProjectKind.scratch) continue;
+      final repository = project.repository;
+      final folder = repository == null ? Folder(computer) : repositories[repository.id] ??= Folder(computer);
+      folder.projects.insert(repository?.worktree ?? true ? folder.projects.length : 0, project);
+      folders[project.id] = folder;
     }
-    return {
-      for (final project in projects)
-        if (project.kind != ProjectKind.scratch) project.id: mains[project.repository?.id] ?? project,
-    };
+    return folders;
   }
 }
 
-/// 各台电脑上现有的对话分组。名字不同时取最后改的。
-Map<String, SessionGroup> chatGroups(Iterable<Computer> computers) {
-  final groups = <String, SessionGroup>{};
-  for (final computer in computers) {
-    for (final Session(:group) in computer.sessions ?? const <Session>[]) {
-      if (group != null && group.updatedAt > (groups[group.id]?.updatedAt ?? -1)) groups[group.id] = group;
-    }
+/// 各台电脑上现有的项目分组或对话分组。名字不同时取最后改的。
+Map<String, SavedGroup> savedGroups(Iterable<Computer> computers, UpdateGroupList list) {
+  final groups = <String, SavedGroup>{};
+  for (final group in computers.expand((computer) => computer.groupsIn(list))) {
+    if (group.updatedAt > (groups[group.id]?.updatedAt ?? -1)) groups[group.id] = group;
   }
   return groups;
 }

@@ -202,35 +202,39 @@ class Computers extends ChangeNotifier {
     return computer;
   }
 
-  /// 给对话分组改名，[name] 为 null 时解散。成员可能都已归档，所以发给每一台已连接的电脑。
-  Future<void> updateGroup(String groupId, String? name) => Future.wait([
+  /// 给项目分组或对话分组改名，[name] 为 null 时解散。成员可能都已移除或归档，所以发给每一台已连接的电脑。
+  Future<void> updateGroup(UpdateGroupList list, String groupId, String? name) => Future.wait([
     for (final computer in all)
-      if (computer.organizable) _updateGroup(computer, groupId, name),
+      if (computer.organizable) _updateGroup(computer, list, groupId, name),
   ]);
 
   /// 改名时离线的电脑还是旧名字，读到它的列表后改正。没改成时，下次有列表更新再试。
   void _alignGroups() {
-    final lists = [for (final computer in all) computer.sessions];
+    final lists = [
+      for (final computer in all) ...[computer.projects, computer.sessions],
+    ];
     if (listEquals(lists, _aligned)) return;
     _aligned = lists;
-    final groups = chatGroups(all);
-    for (final computer in all) {
-      if (!computer.organizable) continue;
-      final outdated = {
-        for (final Session(:group) in computer.sessions ?? const <Session>[])
-          if (group != null && group.name != groups[group.id]!.name) group.id,
-      };
-      for (final id in outdated) {
-        _updateGroup(computer, id, groups[id]!.name).ignore();
+    for (final list in UpdateGroupList.values) {
+      final groups = savedGroups(all, list);
+      for (final computer in all) {
+        if (!computer.organizable) continue;
+        final outdated = {
+          for (final SavedGroup(:id, :name) in computer.groupsIn(list))
+            if (name != groups[id]!.name) id,
+        };
+        for (final id in outdated) {
+          _updateGroup(computer, list, id, groups[id]!.name).ignore();
+        }
       }
     }
   }
 
-  /// 上次核对分组名字时各台电脑的列表。
-  List<List<Session>?>? _aligned;
+  /// 上次核对分组名字时各台电脑的项目和会话列表。
+  List<Object?>? _aligned;
 
-  static Future<void> _updateGroup(Computer computer, String groupId, String? name) =>
-      computer.client.request<Ok>(UpdateGroup(list: UpdateGroupList.sessions, groupId: groupId, name: Nullable(name)));
+  static Future<void> _updateGroup(Computer computer, UpdateGroupList list, String groupId, String? name) =>
+      computer.client.request<Ok>(UpdateGroup(list: list, groupId: groupId, name: Nullable(name)));
 
   Future<void> _save() => _vault.saveHosts([for (final computer in all) computer.host]);
 }

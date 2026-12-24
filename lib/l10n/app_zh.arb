@@ -155,8 +155,8 @@
   "pairLimits": "邀请 5 分钟内有效，只能用一次。",
   "pairGrants": "配对后，这台手机可以",
   "pairGrantTasks": "查看和操作这台电脑上的任务，派新任务",
-  "pairGrantProjects": "添加项目、创建总管",
-  "pairGrantReach": "通过它的总管，使用它能连接的其他电脑",
+  "pairGrantProjects": "添加项目、创建 Domo",
+  "pairGrantReach": "通过它的 Domo，使用它能连接的其他电脑",
   "pairDenies": "不能替它发邀请、管理设备、安装插件或读取密钥。电脑不能反过来操作这台手机。你可以随时在电脑的设置里撤销。",
   "pairSubmit": "配对并连接",
   "pairBusy": "正在配对…",
@@ -799,7 +799,7 @@
   },
   "search": "搜索",
   "activityView": "活动视图",
-  "superAgents": "总管",
+  "superAgents": "Domo",
   "needsCount": "{count} 件需要你",
   "@needsCount": {
     "placeholders": {
@@ -962,6 +962,52 @@
     "placeholders": {
       "name": {
         "type": "String"
+      }
+    }
+  },
+  "groupJoinsNot": "不会加入“{name}”分组：它的对话在别的项目里，要先把这几个项目放进同一个项目分组",
+  "@groupJoinsNot": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatGroupNone": "没有别的分组可选。不同项目的对话要归到一组，先把这两个项目放进同一个项目分组。",
+  "projectMove": "换分组",
+  "projectMoveTitle": "把“{name}”换到“{group}”？",
+  "@projectMoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "projectLeaveTitle": "把“{name}”移出项目分组？",
+  "@projectLeaveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "dissolve": "解散",
+  "dissolveTitle": "解散“{name}”？",
+  "@dissolveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatsLeave": "有 {count} 个对话和其他项目的对话在同一个分组里，会退出那个分组。对话本身不受影响。",
+  "@chatsLeave": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },

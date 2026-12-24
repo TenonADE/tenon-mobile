@@ -195,6 +195,45 @@ void main() {
     expect(sent<CreateSession>(desk), isEmpty);
   });
 
+  testWidgets('从分组新建时换到别的项目，写明不会加入，建好后也不加', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..projects = const [
+        Project(id: 'p', deviceId: 'host', name: 'travel', path: '/p'),
+        Project(id: 'q', deviceId: 'host', name: 'home', path: '/q'),
+      ]
+      ..sessions = [
+        session(
+          'a',
+          title: '订机票',
+          more: {
+            'group': {'id': 'g', 'name': '出差', 'updatedAt': 1},
+          },
+        ),
+      ]
+      ..answer = (request) => switch (request.command) {
+        CreateSession() => Response(requestId: request.requestId, result: session('new')),
+        SendTurn() => Response(requestId: request.requestId, result: turn('t', ExecutionStatus.running)),
+        _ => null,
+      };
+    final computers = await launch(tester, [desk]);
+    await tester.show(find.text('出差'));
+    await tester.longPress(find.text('出差'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapOn(find.text('在分组里新建对话'));
+    await tester.waitFor(() => computers.all.single.newTask.runtimes != null);
+    expect(find.text('建好后加入“出差”分组'), findsOneWidget);
+    await tester.tapOn(find.text('travel'));
+    await tester.tapOn(find.text('home'));
+    expect(find.textContaining('不会加入“出差”分组'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '买菜');
+    await tester.pump();
+    await tester.tapOn(find.text('开始'));
+    await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
+    expect(sent<CreateSession>(desk).single.projectId, 'q');
+    expect(sent<UpdateSession>(desk), isEmpty);
+  });
+
   testWidgets('英文标签不在单词中间折行，各行的值左对齐，放大字体和粗体文字时也一样', (tester) async {
     final desk = await start(tester);
     desk.sessions = [

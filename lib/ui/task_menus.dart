@@ -61,14 +61,16 @@ class TaskMenus {
           else
             SheetItem(_strings.snooze, icon: Icons.alarm, items: _snoozeItems([task])),
           if (task.groupable)
-            SheetItem(
+            _groupItem(
               _strings.chatGroup,
-              icon: Icons.forum_outlined,
-              items: _groupItems(
-                {for (final MapEntry(:key, :value) in tasks.groups.entries) key: value.name},
-                task.groupId,
-                (group) => _apply([_update(task, UpdateSession(sessionId: session.id, group: Nullable(group)))]),
-              ),
+              Icons.forum_outlined,
+              {
+                for (final ChatGroup(:id, :name) in tasks.chats.values)
+                  if (id == task.groupId || tasks.accepts(id, task.folder, moving: task)) id: name,
+              },
+              task.groupId,
+              (group) => _apply([_join(task, group)]),
+              none: _strings.chatGroupNone,
             ),
         ],
         SheetItem(_strings.archive, icon: Icons.archive_outlined, divided: true, onTap: () => archive([task])),
@@ -76,19 +78,19 @@ class TaskMenus {
     );
   }
 
-  /// 对话分组。[shown] 是这个位置列出的成员，新建对话时沿用第一个的电脑和项目。
-  void chatGroup(String id, List<Task> shown) {
-    final name = tasks.groups[id]!.name;
-    final all = tasks.members(id);
+  /// 对话分组在一处列出的成员，新建对话时沿用第一个连着的电脑和项目。
+  void chatGroup(ChatGroup shown) {
+    final (:id, :name, tasks: _) = shown;
+    final all = tasks.chats[id]!.tasks;
     final members = [
       for (final task in all)
         if (task.computer.organizable) task,
     ];
     final away = [
       for (final task in all)
-        if (!shown.contains(task)) task,
+        if (!shown.tasks.contains(task)) task,
     ];
-    final first = shown.first;
+    final first = shown.tasks.firstWhere((task) => task.computer.organizable);
     showActionSheet(
       context,
       name,
@@ -105,21 +107,22 @@ class TaskMenus {
               }.join(_strings.listSeparator),
             ),
       [
-        SheetItem(
-          _strings.groupNewTask,
-          icon: Icons.add,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => NewTaskPage(
-                computers,
-                computer: first.computer,
-                projectId: first.project?.id,
-                group: Group(id: id, name: name),
+        if (tasks.accepts(id, first.folder))
+          SheetItem(
+            _strings.groupNewTask,
+            icon: Icons.add,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => NewTaskPage(
+                  computers,
+                  computer: first.computer,
+                  projectId: first.project?.id,
+                  group: Group(id: id, name: name),
+                ),
               ),
             ),
           ),
-        ),
         SheetItem(
           _strings.rename,
           icon: Icons.edit_outlined,
@@ -127,7 +130,7 @@ class TaskMenus {
             _strings.groupRename,
             _strings.groupName,
             name,
-            (name) => _apply([computers.updateGroup(id, name)]),
+            (name) => _apply([computers.updateGroup(UpdateGroupList.sessions, id, name)]),
           ),
         ),
         SheetItem(
@@ -141,7 +144,7 @@ class TaskMenus {
           _strings.groupDissolve,
           icon: Icons.layers_clear_outlined,
           divided: true,
-          onTap: () => _apply([computers.updateGroup(id, null)]),
+          onTap: () => _apply([computers.updateGroup(UpdateGroupList.sessions, id, null)]),
         ),
       ],
     );
@@ -166,20 +169,12 @@ class TaskMenus {
             ),
           ),
       if (computer.organizable)
-        SheetItem(
+        _groupItem(
           _strings.projectGroup,
-          icon: Icons.folder_copy_outlined,
-          items: _groupItems(
-            {
-              for (final Project(:group) in computer.projects)
-                if (group != null) group.id: group.name,
-            },
-            folder.group?.id,
-            (group) => _apply([
-              for (final Project(:id) in projects)
-                computer.client.request<Project>(UpdateProject(projectId: id, group: Nullable(group))),
-            ]),
-          ),
+          Icons.folder_copy_outlined,
+          {for (final ProjectGroup(:id, :name) in tasks.projectGroups.values) id: name},
+          folder.group?.id,
+          (group) => _regroup(folder, group),
         ),
       if (computer.client.supports((features) => features.projectRemoval))
         for (final project in projects)
@@ -193,18 +188,52 @@ class TaskMenus {
     return items.isEmpty ? null : () => showActionSheet(context, folder.project!.name, items);
   }
 
-  void projectGroup(Computer computer, Group group) {
-    Future<void> update(String? name) => _apply([
-      computer.client.request<Ok>(UpdateGroup(list: UpdateGroupList.projects, groupId: group.id, name: Nullable(name))),
-    ]);
-    showActionSheet(context, group.name, [
+  void projectGroup(ProjectGroup group) {
+    final ProjectGroup(:id, :name, :folders) = group;
+    Future<void> update(String? name) => computers.updateGroup(UpdateGroupList.projects, id, name);
+    showActionSheet(context, name, [
       SheetItem(
         _strings.rename,
         icon: Icons.edit_outlined,
-        onTap: () => _rename(_strings.groupRename, _strings.groupName, group.name, update),
+        onTap: () => _rename(_strings.groupRename, _strings.groupName, name, (name) => _apply([update(name)])),
       ),
-      SheetItem(_strings.groupDissolve, icon: Icons.layers_clear_outlined, divided: true, onTap: () => update(null)),
+      SheetItem(
+        _strings.groupDissolve,
+        icon: Icons.layers_clear_outlined,
+        divided: true,
+        onTap: () => _leaveThen(
+          // 离线的电脑收不到解散，留着自己的成员。
+          tasks.leaving(folders.where((folder) => folder.computer.organizable)),
+          _strings.dissolveTitle(name),
+          _strings.dissolve,
+          () => [update(null)],
+        ),
+      ),
     ]);
+  }
+
+  /// 把一个项目换到 [group]，为 null 时移出。
+  Future<void> _regroup(Folder folder, Group? group) {
+    final Folder(:computer, :project, :projects, group: current) = folder;
+    final name = project!.name;
+    return _leaveThen(
+      current?.id == group?.id ? const [] : tasks.leaving([folder]),
+      group == null ? _strings.projectLeaveTitle(name) : _strings.projectMoveTitle(name, group.name),
+      group == null ? _strings.groupLeave : _strings.projectMove,
+      () => [
+        for (final Project(:id) in projects)
+          computer.client.request<Project>(UpdateProject(projectId: id, group: Nullable(group))),
+      ],
+    );
+  }
+
+  /// 确认后先让 [leaving] 退出对话分组，都成功了再做 [change]。没有要退出的就直接做。
+  Future<void> _leaveThen(List<Task> leaving, String title, String action, List<Future<void>> Function() change) async {
+    if (leaving.isNotEmpty) {
+      if (!await _confirm(title, _strings.chatsLeave(leaving.length), action)) return;
+      if (!await _apply([for (final task in leaving) _join(task, null)])) return;
+    }
+    await _apply(change());
   }
 
   /// 左滑“稍后提醒”，直接选时间。
@@ -246,27 +275,43 @@ class TaskMenus {
     ];
   }
 
-  /// 换到 [groups] 里的一个、新建和移出。[groups] 是分组 ID 和名字。
-  List<SheetItem> _groupItems(Map<String, String> groups, String? current, void Function(Group? group) join) => [
-    for (final MapEntry(key: id, value: name) in groups.entries)
+  /// 换到 [groups] 里的一个、新建和移出。[groups] 是分组 ID 和名字，没有别的可选时写明 [none]。
+  SheetItem _groupItem(
+    String label,
+    IconData icon,
+    Map<String, String> groups,
+    String? current,
+    void Function(Group? group) join, {
+    String? none,
+  }) => SheetItem(
+    label,
+    icon: icon,
+    detail: groups.keys.every((id) => id == current) ? none : null,
+    items: [
+      for (final MapEntry(key: id, value: name) in groups.entries)
+        SheetItem(
+          name,
+          checked: id == current,
+          onTap: () => join(Group(id: id, name: name)),
+        ),
       SheetItem(
-        name,
-        checked: id == current,
-        onTap: () => join(Group(id: id, name: name)),
+        _strings.groupCreate,
+        icon: Icons.add,
+        divided: groups.isNotEmpty,
+        onTap: () => _rename(
+          _strings.groupCreateTitle,
+          _strings.groupName,
+          null,
+          (name) => join(Group(id: _newGroupId(), name: name)),
+        ),
       ),
-    SheetItem(
-      _strings.groupCreate,
-      icon: Icons.add,
-      divided: groups.isNotEmpty,
-      onTap: () => _rename(
-        _strings.groupCreateTitle,
-        _strings.groupName,
-        null,
-        (name) => join(Group(id: _newGroupId(), name: name)),
-      ),
-    ),
-    if (current != null) SheetItem(_strings.groupLeave, icon: Icons.remove, onTap: () => join(null)),
-  ];
+      if (current != null) SheetItem(_strings.groupLeave, icon: Icons.remove, onTap: () => join(null)),
+    ],
+  );
+
+  /// 加入对话分组，[group] 为 null 时退出。
+  Future<void> _join(Task task, Group? group) =>
+      _update(task, UpdateSession(sessionId: task.session.id, group: Nullable(group)));
 
   Future<void> _pin(Task task, PinScope? scope) =>
       _update(task, UpdateSession(sessionId: task.session.id, pin: Nullable(scope)));
@@ -279,15 +324,20 @@ class TaskMenus {
   static Future<void> _update(Task task, UpdateSession command) => task.computer.client.request<Session>(command);
 
   Future<void> _remove(Computer computer, Project project) async {
+    if (await _confirm(_strings.removeProjectTitle(project.name), _strings.removeProjectBody, _strings.remove)) {
+      await _apply([
+        computer.client.request<Ok>(RemoveProject(projectId: project.id)),
+      ], busy: _strings.removeProjectBusy);
+    }
+  }
+
+  Future<bool> _confirm(String title, String body, String action) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: context.colors.raised,
-        title: Text(_strings.removeProjectTitle(project.name), style: const TextStyle(fontSize: 17)),
-        content: Text(
-          _strings.removeProjectBody,
-          style: TextStyle(fontSize: 13.5, height: 1.6, color: context.colors.textSecondary),
-        ),
+        title: Text(title, style: const TextStyle(fontSize: 17)),
+        content: Text(body, style: TextStyle(fontSize: 13.5, height: 1.6, color: context.colors.textSecondary)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -296,16 +346,12 @@ class TaskMenus {
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(foregroundColor: context.colors.error),
-            child: Text(_strings.remove),
+            child: Text(action),
           ),
         ],
       ),
     );
-    if (confirmed ?? false) {
-      await _apply([
-        computer.client.request<Ok>(RemoveProject(projectId: project.id)),
-      ], busy: _strings.removeProjectBusy);
-    }
+    return confirmed ?? false;
   }
 
   /// 输入名字，没改或取消时不调用 [onSave]。
@@ -314,10 +360,11 @@ class TaskMenus {
     if (name != null && name != current && context.mounted) onSave(name);
   }
 
-  /// 等修改都有结果，没成功时提示。界面随电脑推送的列表更新。[busy] 是还在进行时的说明。
-  Future<void> _apply(List<Future<void>> changes, {String? busy}) async {
+  /// 等修改都有结果，返回是否都成功，没成功时提示。界面随电脑推送的列表更新。[busy] 是还在进行时的说明。
+  Future<bool> _apply(List<Future<void>> changes, {String? busy}) async {
     try {
       await changes.wait;
+      return true;
     } on ParallelWaitError<List<void>, List<AsyncError?>> catch (failures) {
       final error = failures.errors.nonNulls.first.error;
       _tell(switch (error) {
@@ -325,6 +372,7 @@ class TaskMenus {
         RequestFailed() when busy != null && error.isCode('SessionBusy') => busy,
         _ => _strings.changeFailed('$error'),
       });
+      return false;
     }
   }
 

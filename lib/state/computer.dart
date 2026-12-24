@@ -87,7 +87,7 @@ class Computer extends ChangeNotifier {
   /// 各助手的名称，按 Runtime ID 查。
   Map<String, String> harnesses = const {};
 
-  /// 能让会话成为总管的插件。
+  /// 能让会话成为 Domo 的插件。
   Set<String> _coordinators = const {};
 
   /// 为 null 表示还没读到过列表。
@@ -136,7 +136,13 @@ class Computer extends ChangeNotifier {
   /// 现在能用三种置顶、稍后提醒和分组。旧版只有全局置顶，不能试发，它会返回成功但不保存。
   bool get organizable => manageable && client.supports((features) => features.sessionOrganization);
 
-  /// 会话绑定了协调插件，是总管。
+  /// 项目或对话的分组，几个成员同组时重复给出。
+  Iterable<SavedGroup> groupsIn(UpdateGroupList list) => switch (list) {
+    UpdateGroupList.projects => projects.map((project) => project.group),
+    UpdateGroupList.sessions => (sessions ?? const <Session>[]).map((session) => session.group),
+  }.nonNulls;
+
+  /// 会话绑定了协调插件，是 Domo。
   bool coordinates(Session session) => session.plugins?.any((item) => _coordinators.contains(item.pluginId)) ?? false;
 
   /// 还没读到列表，也没有失败。
@@ -215,7 +221,7 @@ class Computer extends ChangeNotifier {
       onHostChanged();
     }
     if (next == ConnectionStatus.open) {
-      // 先于会话列表，免得总管先当成普通任务显示。
+      // 先于会话列表，免得 Domo 先当成普通任务显示。
       if (!switched) unawaited(_readLabels());
       _projects.run();
       _sessions.run();
@@ -229,7 +235,7 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 读取助手名称和协调插件。没读到时只影响图标和总管的位置。
+  /// 读取助手名称和协调插件。没读到时只影响图标和 Domo 的位置。
   Future<void> _readLabels() async {
     try {
       final (plugins, runtimes) = await (
