@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../connection/daemon_client.dart';
+import '../connection/dial.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import 'theme.dart';
@@ -9,6 +10,15 @@ Color connectionColor(TenonColors colors, ConnectionStatus status) => switch (st
   ConnectionStatus.open => colors.success,
   ConnectionStatus.connecting || ConnectionStatus.reconnecting => colors.waitingDot,
   ConnectionStatus.untrusted || ConnectionStatus.incompatible => colors.error,
+};
+
+/// 有 relay 时连不上的原因，其他原因为 null。
+String? relayProblem(Strings strings, DialFailure? failure) => switch (failure) {
+  DialFailure.relayUnreachable => strings.relayUnreachable,
+  DialFailure.relayLimited => strings.relayLimited,
+  DialFailure.relayUnsupported => strings.relayUnsupported,
+  DialFailure.offline => strings.computerOffline,
+  DialFailure.unreachable || DialFailure.handshake || null => null,
 };
 
 class Dot extends StatelessWidget {
@@ -39,11 +49,12 @@ class ConnectionNotice extends StatelessWidget {
     final colors = context.colors;
     final Computer(:status, :error, :healthy) = computer;
     final name = computer.host.name;
+    final problem = relayProblem(strings, computer.client.failure);
     final text = switch (status) {
       ConnectionStatus.open when error != null => strings.loadFailed(name, error),
       ConnectionStatus.open => healthy ? strings.connected(name) : strings.activityUpgrade(name),
-      ConnectionStatus.connecting => strings.connecting(name),
-      ConnectionStatus.reconnecting => strings.reconnecting(name),
+      ConnectionStatus.connecting => [strings.connecting(name), ?problem].join('\n'),
+      ConnectionStatus.reconnecting => [strings.reconnecting(name), ?problem].join('\n'),
       ConnectionStatus.untrusted => strings.untrusted(name),
       ConnectionStatus.incompatible => strings.incompatible(name),
     };

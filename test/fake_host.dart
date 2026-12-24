@@ -34,6 +34,10 @@ class FakeHost {
   /// 不为 null 时用它拒绝握手。
   ConnectionRejectReason? reject;
 
+  /// 收到配对首包后照常登记，但答复送不到就断开，之后同一份邀请算用过。
+  bool loseReply = false;
+  bool _inviteUsed = false;
+
   /// 登记过的客户端 ID。
   final clients = <String>[];
   final sockets = <WebSocket>[];
@@ -54,6 +58,7 @@ class FakeHost {
   Future<void> _serve(WebSocket socket) async {
     sockets.add(socket);
     CipherState? receive;
+    late void Function(Message) answer;
     await for (final data in socket) {
       final bytes = data as Uint8List;
       if (receive == null) {
@@ -65,7 +70,12 @@ class FakeHost {
         } on NoiseProtocolException {
           return socket.close();
         }
-        final reason = reject;
+        final paired = bytes[1] == 1;
+        final reason = paired && _inviteUsed ? ConnectionRejectReason.pairingUsed : reject;
+        if (paired && loseReply && !_inviteUsed) {
+          _inviteUsed = true;
+          return socket.close();
+        }
         final (reply, send, opened) = responder.reply(
           reason == null ? HostHello(deviceId: 'host', name: _name) : ConnectionReject(reason: reason),
         );
@@ -73,14 +83,17 @@ class FakeHost {
         if (reason != null) return socket.close();
         clients.add(responder.hello.clientId);
         receive = opened;
-        _reply = (message) => socket.add(encodeRecord(utf8.encode(jsonEncode(message.toJson())), send));
+        _reply = answer = (message) => socket.add(encodeRecord(utf8.encode(jsonEncode(message.toJson())), send));
       } else {
-        onMessage?.call(decodeMessage(jsonDecode(utf8.decode(decodeRecord(bytes, receive))))!, _reply);
+        onMessage?.call(decodeMessage(jsonDecode(utf8.decode(decodeRecord(bytes, receive))))!, answer);
       }
     }
   }
 
   late void Function(Message) _reply;
+
+  /// 在最近一条连接上推送。
+  void push(Message message) => _reply(message);
 }
 
 /// 等到 [ready] 成立，最多 5 秒。

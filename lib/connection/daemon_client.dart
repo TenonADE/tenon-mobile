@@ -4,7 +4,10 @@ import 'dart:math';
 import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import 'connection.dart';
 import 'dial.dart';
+
+export 'connection.dart' show Disconnected, RequestFailed;
 
 enum ConnectionStatus {
   connecting,
@@ -20,36 +23,16 @@ enum ConnectionStatus {
   incompatible,
 }
 
-/// 请求发出前或等待结果时连接断开。写操作可能已经执行。
-class Disconnected implements Exception {
-  const Disconnected();
-}
-
-/// 电脑返回的错误。
-class RequestFailed implements Exception {
-  const RequestFailed(this.error);
-
-  final ProtocolError error;
-
-  bool isCode(String code) => switch (error) {
-    CommandError(code: final actual) => actual == code,
-    UnsupportedCapability() => false,
-  };
-
-  @override
-  String toString() => switch (error) {
-    CommandError(:final code, :final message) => '$code: $message',
-    UnsupportedCapability(:final capability, :final message) => message ?? capability.value,
-  };
-}
-
-/// 与一台电脑的业务连接：握手、收发命令、订阅会话，断线后自动重连并从断点续传。
+/// 与一台电脑的业务连接：收发命令、订阅会话，断线后自动重连并从断点续传。
+///
+/// 各条途径同时拨号，先协商好的先用，之后换到更优的那条，见 [_adopt]。
 class DaemonClient {
   DaemonClient({
     required this.dial,
     required this.onStatus,
     required this.onListChanged,
     required this.onActivities,
+    required this.onRoutes,
     this.retryDelays = const [
       Duration(milliseconds: 250),
       Duration(milliseconds: 500),
@@ -67,12 +50,27 @@ class DaemonClient {
     sessionActivity: true,
     snapshotPaging: true,
     heartbeat: true,
+    hostRoutes: true,
   );
 
-  /// 心跳的时间由协议规定，见 `../protocol/docs/compatibility.md` 的“心跳”。
-  static const _pingInterval = Duration(seconds: 15);
-  static const _silenceLimit = Duration(seconds: 45);
-  static const _resumeLimit = Duration(seconds: 10);
+  static const _relayDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+    Duration(seconds: 30),
+  ];
+
+  /// 已经连上，再试更优途径的间隔。
+  static const _upgradeDelays = [
+    Duration(seconds: 30),
+    Duration(minutes: 1),
+    Duration(minutes: 2),
+    Duration(minutes: 5),
+  ];
+
+  /// relay 限流时至少隔这么久。
+  static const _limitedDelay = Duration(minutes: 1);
 
   /// 打开会话和往前翻时一次取的条数。
   ///
@@ -82,91 +80,100 @@ class DaemonClient {
   /// 每条流的额度，用掉一半时补发。
   static const _creditWindow = 64;
 
-  /// 建立连接。[cancelled] 完成时放弃，结果不再使用。
-  final Future<Link> Function(Future<void> cancelled) dial;
+  /// 用一种途径建立连接。没有这种途径时返回 null，[cancelled] 完成时放弃，结果不再使用。
+  final Future<Link>? Function(Transport transport, Future<void> cancelled) dial;
+
+  /// 状态变化时调用。换到更优的途径后会再次以 `open` 调用，按连接订阅的列表要重新读取。
   final void Function(ConnectionStatus status, Device? device) onStatus;
   final void Function(ListChangedList list) onListChanged;
 
   /// 会话活动摘要，来自读取的列表和之后的推送。按到达顺序同步调用，紧跟在列表后面的推送不会被旧值盖掉。
   final void Function(List<ActivitySummary> activities) onActivities;
 
-  /// 第 n 次重连前的等待时间，超出后取最后一项。
+  /// 电脑推送的最新地址，要立即保存。
+  final void Function(HostRoutes routes) onRoutes;
+
+  /// 直连第 n 次重试前的等待时间，超出后取最后一项。
   final List<Duration> retryDelays;
 
-  /// 最近一次拨号，完成后它的结果作废。
-  var _dialing = Completer<void>();
-  Link? _link;
-  bool _ready = false;
+  final _dialers = {for (final transport in Transport.values) transport: _Dialer()};
+
+  /// 正在用的连接。
+  Connection? _current;
+
+  /// 已被取代，等在途的请求结束后关闭的连接。
+  final _replaced = <Connection>{};
 
   /// 电脑在握手时声明的能力，断线期间保留上次的。
   var _hostFeatures = const PeerFeatures();
   bool _everOpened = false;
-  int _attempt = 0;
-  Timer? _retry;
-
-  /// 定时发 `Ping`。
-  Timer? _ping;
-
-  /// 到时还没收到任何消息就算断线，收到时重新计时。
-  Timer? _silence;
 
   /// App 在后台，不做心跳。
   bool _paused = false;
-
-  /// 最近一次拨号失败的原因，连上后清空。
-  DialFailure? failure;
-  final _pending = <String, Completer<CommandResult>>{};
   final _subscriptions = <_Subscription>{};
 
-  void start() => unawaited(_connect());
+  /// 正在用的途径。
+  Transport? get transport => _current?.transport;
 
-  /// 正在等待下次重连时立即重试，例如 App 回到前台。
-  void retryNow() {
-    if (_retry?.isActive ?? false) {
-      _retry!.cancel();
-      start();
+  /// 正在用的直连地址。
+  String? get address => _current?.address;
+
+  /// 连不上的原因，连上后清空。有 relay 时以 relay 的为准，它能区分电脑在不在线。
+  DialFailure? get failure => [
+    for (final transport in Transport.values.reversed)
+      if (_dialers[transport]! case final dialer when dialer.available) dialer.failure,
+  ].firstOrNull;
+
+  /// 所有途径同时开始拨号。
+  void start() {
+    _notifyWaiting();
+    for (final transport in Transport.values) {
+      unawaited(_dial(transport));
     }
+  }
+
+  /// 正在等待下次重试的立即重试，例如 App 回到前台。被 relay 限流的仍然等够时间。
+  void retryNow() {
+    for (final MapEntry(key: transport, value: dialer) in _dialers.entries) {
+      if ((dialer.retry?.isActive ?? false) && dialer.failure != DialFailure.relayLimited) unawaited(_dial(transport));
+    }
+  }
+
+  /// 电脑换了直连地址，立即用新的试一次。
+  void addressesChanged() {
+    if (transport == Transport.direct) return;
+    _dialers[Transport.direct]!.reset();
+    unawaited(_dial(Transport.direct));
   }
 
   /// App 切到后台，停掉心跳。
   void pause() {
     _paused = true;
-    _stopHeartbeat();
+    _current?.pause();
   }
 
   /// App 回到前台，立即确认连接还在。
   void resume() {
     _paused = false;
-    if (!_ready) return;
-    _startHeartbeat(_resumeLimit);
-    if (_ping != null) _sendPing();
+    _current?.resume();
   }
-
-  void _startHeartbeat(Duration limit) {
-    if (_paused || !supports((features) => features.heartbeat)) return;
-    _stopHeartbeat();
-    _ping = Timer.periodic(_pingInterval, (_) => _sendPing());
-    _silence = Timer(limit, _lost);
-  }
-
-  void _stopHeartbeat() {
-    _ping?.cancel();
-    _silence?.cancel();
-    _ping = _silence = null;
-  }
-
-  void _sendPing() => _link!.send(const Ping());
 
   /// 放弃现在的连接，立即重新连接，已经停止重试的也重新开始。
   void reconnect() {
     close();
-    _attempt = 0;
     start();
   }
 
   void close() {
-    _retry?.cancel();
-    _disconnect();
+    for (final dialer in _dialers.values) {
+      dialer.reset();
+    }
+    final open = [?_current, ..._replaced];
+    _current = null;
+    _replaced.clear();
+    for (final connection in open) {
+      connection.close();
+    }
   }
 
   /// 双方都声明了某项能力，例如 `supports((features) => features.questionBatches)`。
@@ -177,25 +184,17 @@ class DaemonClient {
   ///
   /// 断线后不知道写操作有没有执行时，用同一个 [requestId] 重发，电脑不会执行两次。
   Future<T> request<T extends CommandResult>(Command command, {String? requestId}) async {
-    if (!_ready) throw const Disconnected();
-    // 旧版会忽略读不懂的字段，把消息当成没带回答，不能试发。
-    if (command case SendTurn(answers: _?) || SteerTurn(answers: _?)
-        when !supports((features) => features.questionBatches)) {
-      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'questionBatches'));
-    }
-    if (command case GetSnapshot(limit: _?) when !supports((features) => features.snapshotPaging)) {
-      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'snapshotPaging'));
-    }
     requestId ??= newRequestId();
-    try {
-      _link!.send(Request(requestId: requestId, command: command));
-    } on NoiseProtocolException {
-      // 超过一帧的上限，没有发出。电脑存不下时也返回这个错误码。
-      throw const RequestFailed(CommandError(code: 'FrameTooLarge', message: 'Message exceeds 1 MiB'));
+    while (true) {
+      final connection = _current;
+      if (connection == null) throw const Disconnected();
+      try {
+        return await connection.request(command, requestId);
+      } on Disconnected {
+        // 换了途径，旧连接没等到结果就断了：在新连接上重发。
+        if (_current == null || _current == connection) rethrow;
+      }
     }
-    final result = await (_pending[requestId] = Completer()).future;
-    if (result is! T) throw FormatException('Expected $T, got ${result.runtimeType}');
-    return result;
   }
 
   /// 订阅会话。先用 [onSnapshot] 给出最近 [limit] 条，再按顺序交付之后的事件，断线重连后接着上次的位置继续。
@@ -209,106 +208,112 @@ class DaemonClient {
   }) {
     final subscription = _Subscription(sessionId, onSnapshot, onEvent, limit);
     _subscriptions.add(subscription);
-    if (_ready) unawaited(_open(subscription));
+    if (_current != null) unawaited(_open(subscription));
     return () {
       _subscriptions.remove(subscription);
       if (subscription.streamId case final streamId?) _unsubscribe(streamId);
     };
   }
 
-  Future<void> _connect() async {
-    onStatus(_everOpened ? ConnectionStatus.reconnecting : ConnectionStatus.connecting, null);
-    final dialing = _dialing = Completer();
-    final Link link;
+  void _notifyWaiting() => onStatus(_everOpened ? ConnectionStatus.reconnecting : ConnectionStatus.connecting, null);
+
+  /// 用一种途径拨号并协商，放弃它上一次的尝试。
+  Future<void> _dial(Transport transport) async {
+    final dialer = _dialers[transport]!..cancel();
+    final cancelled = dialer.dialing = Completer();
+    final dialed = dial(transport, cancelled.future);
+    dialer.available = dialed != null;
+    if (dialed == null) return;
+    final Connection connection;
     try {
-      link = await dial(dialing.future);
-    } on ConnectionRejected catch (error) {
-      if (dialing.isCompleted) return;
-      return onStatus(
-        error.reason == ConnectionRejectReason.version ? ConnectionStatus.incompatible : ConnectionStatus.untrusted,
-        null,
-      );
-    } on DialFailure catch (error) {
-      if (dialing.isCompleted) return;
-      failure = error;
-      return _retryLater();
-    }
-    if (dialing.isCompleted) return link.close();
-    _link = link;
-    void ended() {
-      if (_link == link) _lost();
-    }
-
-    link.messages.listen(
-      (json) {
-        if (_link == link) _receive(json);
-      },
-      onError: (_) => ended(),
-      onDone: ended,
-      cancelOnError: true,
-    );
-    link.send(const Hello(versions: protocolVersions, features: features));
-  }
-
-  void _lost() {
-    _disconnect();
-    _retryLater();
-  }
-
-  void _retryLater() {
-    onStatus(_everOpened ? ConnectionStatus.reconnecting : ConnectionStatus.connecting, null);
-    _retry = Timer(retryDelays[min(_attempt++, retryDelays.length - 1)], start);
-  }
-
-  void _disconnect() {
-    if (!_dialing.isCompleted) _dialing.complete();
-    // 关闭时可能立即收到断开通知，先清空，免得当成意外断线去重连。
-    final link = _link;
-    _link = null;
-    link?.close();
-    _ready = false;
-    _stopHeartbeat();
-    final pending = _pending.values.toList();
-    _pending.clear();
-    for (final completer in pending) {
-      completer.completeError(const Disconnected());
-    }
-    for (final subscription in _subscriptions) {
-      subscription.streamId = null;
-    }
-  }
-
-  void _receive(Object? json) {
-    // 读不懂的消息也证明电脑还在。
-    if (_silence != null) {
-      _silence!.cancel();
-      _silence = Timer(_silenceLimit, _lost);
-    }
-    Message? message;
-    FormatException? malformed;
-    try {
-      message = decodeMessage(json);
-    } on FormatException catch (error) {
-      malformed = error;
-    }
-    if (message == null) {
-      // 按兼容规则跳过读不懂的消息，但等着它的请求必须结束。
-      if (json case {'requestId': final String requestId}) {
-        _pending.remove(requestId)?.completeError(malformed ?? const FormatException('Unknown response'));
+      final link = await dialed;
+      unawaited(cancelled.future.then((_) => link.close()));
+      connection = await Connection.negotiate(link, transport, features);
+    } on Exception catch (error) {
+      if (cancelled.isCompleted) return;
+      if (error case ConnectionRejected(:final reason) when _current == null) {
+        close();
+        return onStatus(
+          reason == ConnectionRejectReason.version ? ConnectionStatus.incompatible : ConnectionStatus.untrusted,
+          null,
+        );
       }
+      dialer.failure = error is DialFailure ? error : DialFailure.handshake;
+      _retryLater(transport);
+      if (_current == null) _notifyWaiting();
       return;
     }
-    if (!_ready) return _finishHello(message);
+    if (cancelled.isCompleted) return connection.close();
+    _adopt(connection);
+  }
+
+  void _retryLater(Transport transport) {
+    final dialer = _dialers[transport]!;
+    if (dialer.failure == DialFailure.relayUnsupported) return;
+    final delays = switch (transport) {
+      _ when _current != null => _upgradeDelays,
+      Transport.direct => retryDelays,
+      Transport.relay => _relayDelays,
+    };
+    final delay = dialer.failure == DialFailure.relayLimited
+        ? _limitedDelay
+        : delays[min(dialer.attempt++, delays.length - 1)];
+    dialer.retry = Timer(delay, () => _dial(transport));
+  }
+
+  /// 换用刚协商好的 [next]，所有途径都从这里接上。
+  ///
+  /// [next] 是第一条，或比正在用的更优，因为连上后只有更优的途径还在拨号。
+  /// 新请求和订阅立即转到 [next]，订阅从处理到的位置接上。旧连接只等在途的请求，全部结束后关闭。
+  void _adopt(Connection next) {
+    final old = _current;
+    _current = next;
+    _dialers[next.transport]!.dialing = null;
+    for (final MapEntry(key: transport, value: dialer) in _dialers.entries) {
+      if (transport.index >= next.transport.index) {
+        dialer.reset();
+      } else {
+        // 更优的还在拨，之后按连上后的间隔重试。
+        dialer.attempt = 0;
+      }
+    }
+    _hostFeatures = next.welcome.features ?? const PeerFeatures();
+    _everOpened = true;
+    next.listen(paused: _paused, onMessage: (message) => _receive(next, message), onLost: () => _lost(next));
+    final subscribed = Future.wait([for (final subscription in _subscriptions) _open(subscription)]);
+    onStatus(ConnectionStatus.open, next.welcome.device);
+    if (old != null) unawaited(_retire(old, subscribed));
+  }
+
+  Future<void> _retire(Connection old, Future<void> subscribed) async {
+    _replaced.add(old);
+    await subscribed;
+    await old.drain();
+    _replaced.remove(old);
+  }
+
+  void _lost(Connection connection) {
+    if (connection != _current) return;
+    _current = null;
+    for (final transport in Transport.values) {
+      _dialers[transport]!.reset();
+      _retryLater(transport);
+    }
+    _notifyWaiting();
+  }
+
+  void _receive(Connection connection, Message message) {
+    // 换掉的连接只等响应。它的推送在新连接上会重新得到，迟到的旧值不能盖掉新的。
+    if (connection != _current) return;
     switch (message) {
-      case Response(:final requestId, :final result):
-        if (result case ListSessionsResult(:final activities?)) onActivities(activities);
-        _pending.remove(requestId)?.complete(result);
-      case Error(:final requestId, :final error):
-        _pending.remove(requestId)?.completeError(RequestFailed(error));
+      case Response(result: ListSessionsResult(:final activities?)):
+        onActivities(activities);
       case ListChanged(:final list):
         onListChanged(list);
       case ActivityUpdated(:final activity):
         onActivities([activity]);
+      case HostRoutes():
+        onRoutes(message);
       case StreamData(:final streamId, :final event):
         _deliver(streamId, event);
       default:
@@ -316,44 +321,35 @@ class DaemonClient {
     }
   }
 
-  void _finishHello(Message message) {
-    if (message is! Welcome || message.version != negotiateVersion(protocolVersions, message.versions)) {
-      // 版本不兼容，重试也不会变。
-      _disconnect();
-      return onStatus(ConnectionStatus.incompatible, null);
-    }
-    _ready = true;
-    _hostFeatures = message.features ?? const PeerFeatures();
-    _everOpened = true;
-    _attempt = 0;
-    failure = null;
-    if (supports((features) => features.heartbeat)) _link!.stopPing();
-    _startHeartbeat(_silenceLimit);
-    for (final subscription in _subscriptions) {
-      unawaited(_open(subscription));
-    }
-    onStatus(ConnectionStatus.open, message.device);
-  }
-
   Future<void> _open(_Subscription subscription) async {
+    final connection = _current!;
     final sessionId = subscription.sessionId;
-    bool active() => _subscriptions.contains(subscription);
+    // 从这里起只认新的流，旧连接上的不再交付。
+    subscription.streamId = null;
+    bool active() => connection == _current && _subscriptions.contains(subscription);
     try {
       if (subscription.needsSnapshot) {
-        final snapshot = await request<Snapshot>(GetSnapshot(sessionId: sessionId, limit: subscription.limit));
+        final snapshot = await connection.request<Snapshot>(
+          GetSnapshot(sessionId: sessionId, limit: subscription.limit),
+          newRequestId(),
+        );
         if (!active()) return;
         subscription.onSnapshot(snapshot);
         subscription
           ..cursor = snapshot.cursor
           ..needsSnapshot = false;
       }
-      final Subscribed(:streamId) = await request(Subscribe(sessionId: sessionId, cursor: subscription.cursor));
+      final Subscribed(:streamId) = await connection.request(
+        Subscribe(sessionId: sessionId, cursor: subscription.cursor),
+        newRequestId(),
+      );
+      if (connection != _current) return;
       if (!active()) return _unsubscribe(streamId);
       subscription
         ..streamId = streamId
         ..consumed = 0;
       // 每条流的初始额度是 0。
-      _link?.send(Credit(streamId: streamId, credit: _creditWindow));
+      connection.send(Credit(streamId: streamId, credit: _creditWindow));
     } on Disconnected {
       // 重连后会重新订阅。
     } on RequestFailed {
@@ -374,12 +370,37 @@ class DaemonClient {
     subscription.onEvent(event);
     subscription.cursor = event.seq;
     if (++subscription.consumed >= _creditWindow ~/ 2) {
-      _link?.send(Credit(streamId: streamId, credit: subscription.consumed));
+      _current?.send(Credit(streamId: streamId, credit: subscription.consumed));
       subscription.consumed = 0;
     }
   }
 
-  void _unsubscribe(String streamId) => request<Ok>(Unsubscribe(streamId: streamId)).ignore();
+  void _unsubscribe(String streamId) => _current?.request<Ok>(Unsubscribe(streamId: streamId), newRequestId()).ignore();
+}
+
+/// 一种途径的拨号和重试。
+class _Dialer {
+  /// 正在进行的拨号，完成它就是放弃。连上后清空，此后由 [Connection] 负责关闭。
+  Completer<void>? dialing;
+  Timer? retry;
+
+  /// 上次连上或断开后失败的次数。
+  int attempt = 0;
+
+  /// 有没有这种途径。
+  bool available = false;
+  DialFailure? failure;
+
+  void cancel() {
+    retry?.cancel();
+    if (dialing case final dialing? when !dialing.isCompleted) dialing.complete();
+  }
+
+  void reset() {
+    cancel();
+    attempt = 0;
+    failure = null;
+  }
 }
 
 class _Subscription {

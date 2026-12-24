@@ -128,15 +128,16 @@ void main() {
     links = [];
     online = ValueNotifier(false);
     client = DaemonClient(
-      dial: (_) async {
+      dial: directOnly(() async {
         links.add(FakeLink());
         return links.last;
-      },
+      }),
       // 与 Computer 一致。
       onStatus: (status, _) {
         online.value = status == ConnectionStatus.open;
         if (online.value) conversation.confirm();
       },
+      onRoutes: (_) {},
       onListChanged: (_) {},
       onActivities: (_) {},
       retryDelays: const [Duration.zero],
@@ -429,6 +430,9 @@ void main() {
       await drop(tester);
       expect(enabled(tester, '本次允许'), isFalse);
       expect(find.text('连上电脑后才能提交。'), findsOneWidget);
+      // 正在重连，停下它的计时。
+      client.close();
+      await settle(tester);
     });
 
     testWidgets('提交失败时说明原因，可以再试', (tester) async {

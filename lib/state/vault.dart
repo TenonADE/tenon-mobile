@@ -3,18 +3,29 @@ import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tenon_protocol/connection.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/identity.dart';
 
-/// 已配对的电脑。[publicKey] 是信任的依据，名称和地址只用于显示和连接。
+/// 已配对的电脑。[publicKey] 是信任的依据，名称、地址和 relay 只用于显示和连接。
 class PairedHost {
-  const PairedHost({required this.deviceId, required this.name, required this.publicKey, required this.addresses});
+  const PairedHost({
+    required this.deviceId,
+    required this.name,
+    required this.publicKey,
+    required this.addresses,
+    this.relay,
+  });
 
   factory PairedHost.fromJson(Map<String, Object?> json) => PairedHost(
     deviceId: json['deviceId']! as String,
     name: json['name']! as String,
     publicKey: base64.decode(json['publicKey']! as String),
     addresses: (json['addresses']! as List).cast(),
+    relay: switch (json['relay']) {
+      null => null,
+      final relay => HostRelay.fromJson(relay),
+    },
   );
 
   final String deviceId;
@@ -22,13 +33,25 @@ class PairedHost {
   final Uint8List publicKey;
   final List<String> addresses;
 
+  /// 其中的 `routeId` 不显示，也不写日志。
+  final HostRelay? relay;
+
   /// 在本机列表里区分电脑。
   String get id => base64.encode(publicKey);
 
   PairedHost renamed(String name) =>
-      PairedHost(deviceId: deviceId, name: name, publicKey: publicKey, addresses: addresses);
+      PairedHost(deviceId: deviceId, name: name, publicKey: publicKey, addresses: addresses, relay: relay);
 
-  Map<String, Object?> toJson() => {'deviceId': deviceId, 'name': name, 'publicKey': id, 'addresses': addresses};
+  PairedHost moved(List<String> addresses, HostRelay? relay) =>
+      PairedHost(deviceId: deviceId, name: name, publicKey: publicKey, addresses: addresses, relay: relay);
+
+  Map<String, Object?> toJson() => {
+    'deviceId': deviceId,
+    'name': name,
+    'publicKey': id,
+    'addresses': addresses,
+    'relay': ?relay?.toJson(),
+  };
 }
 
 /// 本机身份、已配对电脑和没发出的草稿，存放在系统的安全存储里。

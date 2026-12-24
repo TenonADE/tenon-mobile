@@ -8,16 +8,35 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'socket.dart';
 
+/// 到电脑的途径，越靠前越优先。
+enum Transport { direct, relay }
+
+/// 连不上的原因，越靠后越能说明问题。几个地址都失败时取最靠后的。
 enum DialFailure implements Exception {
   /// 所有地址都连不上。
   unreachable,
 
-  /// 有地址能连上，但没有完成握手。邀请被替换、密钥不对时电脑会直接断开。
+  /// 连不上 relay。
+  relayUnreachable,
+
+  /// relay 的连接太多或太频繁，至少隔 1 分钟再试。浏览器分不清是不是连不上，也算在内。
+  relayLimited,
+
+  /// relay 不支持这个版本，重试也不会变。
+  relayUnsupported,
+
+  /// relay 能连上，但电脑不在线或没有应答。
+  offline,
+
+  /// 能连上，但没有完成握手。邀请被替换、密钥不对时电脑会直接断开。
   handshake,
 }
 
 /// 已完成加密握手的连接。
 abstract interface class Link {
+  /// 直连用的地址，经 relay 时为 null。
+  String? get address;
+
   /// 解密后的 JSON 消息。出错或结束后连接作废，必须重新拨号。
   Stream<Object?> get messages;
   void send(Message message);
@@ -27,7 +46,7 @@ abstract interface class Link {
   void close();
 }
 
-/// 同时连接所有地址，按连上的先后逐个握手，返回第一条握手成功的连接。
+/// 同时连接所有地址和 [relay]，按连上的先后逐个握手，返回第一条握手成功的连接。
 ///
 /// 握手不能并行：同一份邀请只能用一次，后到的那条会被当成重复使用。
 /// 电脑明确拒绝时抛出 [ConnectionRejected]，其余失败抛出 [DialFailure]。
@@ -35,11 +54,17 @@ abstract interface class Link {
 Future<(HostHello, Link)> dial(
   Iterable<String> addresses,
   ClientHandshake Function() startHandshake, {
+  HostRelay? relay,
   Future<void>? cancelled,
 }) async {
   final opened = StreamController<_Socket>();
   final sockets = <_Socket>{};
   var released = false;
+  var failure = DialFailure.unreachable;
+
+  void failed(DialFailure next) {
+    if (next.index > failure.index) failure = next;
+  }
 
   void release() {
     released = true;
@@ -49,21 +74,38 @@ Future<(HostHello, Link)> dial(
     }
   }
 
-  Future<void> connect(String address) async {
-    final socket = openSocket(Uri.parse('ws://$address'));
+  Future<void> connect(_Socket socket, Duration timeout, DialFailure Function(Exception) explain) async {
     sockets.add(socket);
     try {
-      await socket.channel.ready.timeout(const Duration(seconds: 5));
+      await socket.channel.ready.timeout(timeout);
       opened.add(socket);
-    } on Exception {
+    } on Exception catch (error) {
       // 其他地址可能还能连上，全部失败时由下面统一报告。
+      failed(explain(error));
       socket.abort();
     }
   }
 
   unawaited(cancelled?.then((_) => release()));
-  unawaited(Future.wait(addresses.toSet().map(connect)).whenComplete(opened.close));
-  var failure = DialFailure.unreachable;
+  unawaited(
+    Future.wait([
+      for (final address in addresses.toSet())
+        connect(
+          _open(Uri.parse('ws://$address'), address: address),
+          const Duration(seconds: 5),
+          (_) => DialFailure.unreachable,
+        ),
+      if (relay != null)
+        connect(
+          _open(Uri.parse('${relay.url}/client'), protocols: ['tenon-relay.v1', relay.routeId]),
+          // relay 最多等电脑 10 秒，之后才给出原因。
+          const Duration(seconds: 15),
+          (error) => error is WebSocketChannelException && isRateLimited(error)
+              ? DialFailure.relayLimited
+              : DialFailure.relayUnreachable,
+        ),
+    ]).whenComplete(opened.close),
+  );
   try {
     await for (final socket in opened.stream) {
       if (released) break;
@@ -74,7 +116,7 @@ Future<(HostHello, Link)> dial(
       } on ConnectionRejected {
         rethrow;
       } on Exception {
-        failure = DialFailure.handshake;
+        failed(_closeReason(socket.channel.closeCode));
         // 其他地址可能还要等几秒，这条先释放。
         unawaited(socket.channel.sink.close());
       }
@@ -85,12 +127,26 @@ Future<(HostHello, Link)> dial(
   }
 }
 
-typedef _Socket = ({WebSocketChannel channel, void Function() abort, void Function() stopPing});
+/// relay 拒绝时也会先打开连接，再给出关闭码。关闭码见 `../relay/docs/protocol.md`。
+DialFailure _closeReason(int? code) => switch (code) {
+  4404 || 4408 => DialFailure.offline,
+  4406 => DialFailure.relayUnsupported,
+  4430 => DialFailure.relayLimited,
+  _ => DialFailure.handshake,
+};
+
+typedef _Socket = ({String? address, WebSocketChannel channel, void Function() abort, void Function() stopPing});
+
+_Socket _open(Uri uri, {String? address, Iterable<String>? protocols}) {
+  final (:channel, :abort, :stopPing) = openSocket(uri, protocols: protocols);
+  return (address: address, channel: channel, abort: abort, stopPing: stopPing);
+}
 
 Future<(HostHello, Link)> _handshake(_Socket socket, ClientHandshake handshake) async {
   final incoming = StreamIterator(socket.channel.stream);
   socket.channel.sink.add(handshake.firstMessage);
-  if (!await incoming.moveNext().timeout(const Duration(seconds: 10))) throw DialFailure.handshake;
+  // 电脑只给已连上的连接 10 秒，等太久会耽误排在后面的。
+  if (!await incoming.moveNext().timeout(const Duration(seconds: 5))) throw DialFailure.handshake;
   final (host, session) = handshake.finish(_binary(incoming.current));
   return (host, _SecureLink(socket, incoming, session));
 }
@@ -103,6 +159,9 @@ class _SecureLink implements Link {
   final _Socket _socket;
   final StreamIterator<Object?> _incoming;
   final SecureSession _session;
+
+  @override
+  String? get address => _socket.address;
 
   @override
   late final Stream<Object?> messages = _read();

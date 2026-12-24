@@ -63,14 +63,15 @@ void main() {
   setUp(() {
     links = [];
     client = DaemonClient(
-      dial: (_) async {
+      dial: directOnly(() async {
         links.add(FakeLink());
         return links.last;
-      },
+      }),
       // 与 Computer 一致。
       onStatus: (status, _) {
         if (status == ConnectionStatus.open) conversation.confirm();
       },
+      onRoutes: (_) {},
       onListChanged: (_) {},
       onActivities: (_) {},
       retryDelays: const [Duration.zero],

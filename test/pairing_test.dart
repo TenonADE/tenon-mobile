@@ -5,12 +5,16 @@ import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/connection/dial.dart';
 import 'package:tenon_mobile/state/batch_draft.dart';
+import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/state/vault.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_host.dart';
 import 'fake_link.dart';
+import 'fake_relay.dart';
 import 'items.dart';
 
 void main() {
@@ -192,6 +196,126 @@ void main() {
     await host.close();
     await expectLater(computers.pair(link), failsWith(PairingFailure.unreachable));
     expect(computers.all, isEmpty);
+  });
+
+  group('relay', () {
+    late FakeRelay relay;
+    setUp(() async => relay = await FakeRelay.start());
+    tearDown(() => relay.close());
+
+    Future<Computer> connected(String link) async {
+      await computers.pair(link);
+      final computer = computers.all.single;
+      await until(() => computer.status == ConnectionStatus.open);
+      return computer;
+    }
+
+    void answerHello({PeerFeatures features = const PeerFeatures(hostRoutes: true), HostRoutes? routes}) =>
+        host.onMessage = (message, send) {
+          if (message case Request(:final requestId, :final command)) {
+            return send(
+              Response(
+                requestId: requestId,
+                result: command is ListProjects
+                    ? const ListProjectsResult(projects: [])
+                    : const ListSessionsResult(sessions: []),
+              ),
+            );
+          }
+          if (message is! Hello) return;
+          send(Welcome(versions: protocolVersions, version: 4, features: features));
+          if (routes != null) send(routes);
+        };
+
+    test('只有 relay 的邀请也能配对，保存后重新启动仍走 relay', () async {
+      relay.upstream = host.address;
+      answerHello();
+      final computer = await connected(host.link(addresses: []) + relay.query);
+      expect(computer.client.transport, Transport.relay);
+      computers.dispose();
+
+      computers = await Computers.load();
+      expect(computers.all.single.host.relay!.toJson(), relay.route.toJson());
+      await until(() => computers.all.single.status == ConnectionStatus.open);
+    });
+
+    test('两条路同时可用时，只有一条使用邀请', () async {
+      relay.upstream = host.address;
+      answerHello();
+      await connected(host.link() + relay.query);
+      expect(host.pairings, 1);
+    });
+
+    test('一条路用掉邀请后答复丢了，换另一条路仍算配对成功', () async {
+      host.loseReply = true;
+      relay.upstream = host.address;
+      answerHello();
+      final computer = await connected(host.link() + relay.query);
+      expect(host.pairings, 2);
+      expect(computer.host.name, '书房的 Mac');
+    });
+
+    test('答复丢了又没有别的路，再粘贴一次同一份邀请就能连上', () async {
+      host.loseReply = true;
+      answerHello();
+      await expectLater(computers.pair(host.link()), failsWith(PairingFailure.revoked));
+      await connected(host.link());
+    });
+
+    test('relay 的失败分别说明原因，直连能用时不受影响', () async {
+      final link = host.link(addresses: []) + relay.query;
+      for (final (code, failure) in [
+        (4404, PairingFailure.offline),
+        (4406, PairingFailure.relayUnsupported),
+        (4430, PairingFailure.relayLimited),
+      ]) {
+        relay.closeCode = code;
+        await expectLater(computers.pair(link), failsWith(failure));
+      }
+      await computers.pair(host.link() + relay.query);
+      final unreachable = link;
+      await relay.close();
+      await expectLater(computers.pair(unreachable), failsWith(PairingFailure.relayUnreachable));
+    });
+
+    test('收到电脑的地址后整体替换并立即保存，保留正在用的直连地址', () async {
+      answerHello(
+        routes: HostRoutes(addresses: const ['10.0.0.9:1'], relay: relay.route),
+      );
+      final computer = await connected(host.link());
+      await until(() => computer.host.relay != null);
+      expect(computer.host.addresses, ['10.0.0.9:1', host.address]);
+      expect((await Vault().hosts()).single.toJson(), computer.host.toJson());
+
+      host.push(const HostRoutes(addresses: []));
+      host.push(const HostRoutes(addresses: ['10.0.0.8:1']));
+      await until(() => computer.host.relay == null);
+      expect(computer.host.addresses, ['10.0.0.8:1', host.address]);
+      expect((await Vault().hosts()).single.relay, isNull);
+    });
+
+    test('经 relay 连上后收到新的直连地址，立即试并切过去', () async {
+      relay.upstream = host.address;
+      answerHello(
+        routes: HostRoutes(addresses: [host.address], relay: relay.route),
+      );
+      final computer = await connected(host.link(addresses: []) + relay.query);
+      await until(() => computer.client.transport == Transport.direct);
+      expect(computer.status, ConnectionStatus.open);
+      await until(() => relay.sockets.last.readyState != WebSocket.open);
+    });
+
+    test('旧的保存内容没有 relay 也能读', () {
+      final saved = {
+        'deviceId': 'host',
+        'name': 'Mac',
+        'publicKey': 'AAAA',
+        'addresses': ['a:1'],
+      };
+      final old = PairedHost.fromJson(saved);
+      expect(old.relay, isNull);
+      expect(old.toJson(), saved);
+    });
   });
 
   test('电脑撤销配对后停止重连', () async {

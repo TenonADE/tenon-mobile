@@ -1,0 +1,360 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/connection/dial.dart';
+import 'package:tenon_protocol/connection.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
+
+import 'daemon_client_test.dart' show turnStarted;
+import 'fake_link.dart';
+
+/// 一次拨号，结果由测试给出。
+class _Call {
+  _Call(this.cancelled) {
+    unawaited(cancelled.then((_) => abandoned = true));
+  }
+
+  final Future<void> cancelled;
+  final _result = Completer<Link>();
+  bool abandoned = false;
+
+  /// 完成加密握手，还没协商。
+  FakeLink connect([String? address]) {
+    final link = FakeLink(address: address);
+    _result.complete(link);
+    return link;
+  }
+
+  void fail(Exception error) => _result.completeError(error);
+}
+
+void main() {
+  const direct = Transport.direct;
+  const relay = Transport.relay;
+  late Map<Transport, List<_Call>> calls;
+  late List<ConnectionStatus> statuses;
+  late List<HostRoutes> routes;
+  late List<Object?> activities;
+  late DaemonClient client;
+  late FakeAsync clock;
+
+  void flush() => clock.flushMicrotasks();
+
+  /// 协商成功。
+  FakeLink open(Transport transport) {
+    final link = calls[transport]!.last.connect(transport == direct ? '10.0.0.1:1' : null);
+    flush();
+    link.receive(welcome);
+    flush();
+    return link;
+  }
+
+  void fail(Transport transport, Exception error) {
+    calls[transport]!.last.fail(error);
+    flush();
+  }
+
+  /// 用假时钟，两条路都已开始拨号。
+  void run(void Function() body, {bool hasRelay = true}) => fakeAsync((fake) {
+    clock = fake;
+    calls = {direct: [], relay: []};
+    statuses = [];
+    routes = [];
+    activities = [];
+    client = DaemonClient(
+      dial: (transport, cancelled) {
+        if (transport == relay && !hasRelay) return null;
+        final call = _Call(cancelled);
+        calls[transport]!.add(call);
+        return call._result.future;
+      },
+      onStatus: (status, _) => statuses.add(status),
+      onListChanged: (_) {},
+      onActivities: (list) => activities.add(list.single.waitingCount),
+      onRoutes: routes.add,
+    )..start();
+    flush();
+    body();
+    client.close();
+    flush();
+    expect(fake.pendingTimers, isEmpty);
+  });
+
+  int count(Transport transport) => calls[transport]!.length;
+
+  group('拨号', () {
+    test('两条路同时开始，直连先协商好就用直连，放弃 relay', () {
+      run(() {
+        expect((count(direct), count(relay)), (1, 1));
+        final link = open(direct);
+        expect((client.transport, client.address), (direct, '10.0.0.1:1'));
+        expect(calls[relay]!.single.abandoned, isTrue);
+        // 迟到的连接立即关闭。
+        final late = calls[relay]!.single.connect();
+        flush();
+        expect((late.closed, link.closed), (true, false));
+        clock.elapse(const Duration(hours: 1));
+        expect((count(direct), count(relay)), (1, 1));
+        expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.open]);
+      });
+    });
+
+    test('握手成功但没协商完的不算连上', () {
+      run(() {
+        final stuck = calls[direct]!.single.connect();
+        flush();
+        open(relay);
+        expect(client.transport, relay);
+        expect(stuck.closed, isFalse);
+        clock.elapse(const Duration(seconds: 10));
+        expect(stuck.closed, isTrue);
+        expect(client.transport, relay);
+      });
+    });
+
+    test('各按自己的间隔重试，互不等待', () {
+      run(() {
+        for (var second = 0; second < 20; second++) {
+          for (final transport in Transport.values) {
+            if (!calls[transport]!.last._result.isCompleted) fail(transport, DialFailure.unreachable);
+          }
+          clock.elapse(const Duration(seconds: 1));
+        }
+        expect(count(direct), inInclusiveRange(6, 8));
+        expect(count(relay), inInclusiveRange(4, 5));
+      });
+    });
+
+    test('以 relay 的原因为准，没有 relay 时用直连的', () {
+      run(() {
+        fail(direct, DialFailure.unreachable);
+        expect(client.failure, isNull);
+        fail(relay, DialFailure.offline);
+        expect(client.failure, DialFailure.offline);
+      });
+      run(hasRelay: false, () {
+        fail(direct, DialFailure.unreachable);
+        expect(client.failure, DialFailure.unreachable);
+      });
+    });
+
+    test('被 relay 限流时隔 1 分钟再试，回到前台也不提前，直连照常', () {
+      run(() {
+        fail(relay, DialFailure.relayLimited);
+        fail(direct, DialFailure.unreachable);
+        client.retryNow();
+        expect((count(direct), count(relay)), (2, 1));
+        clock.elapse(const Duration(seconds: 59));
+        expect(count(relay), 1);
+        clock.elapse(const Duration(seconds: 1));
+        expect(count(relay), 2);
+      });
+    });
+
+    test('relay 不支持这个版本时不再试它，直连照常', () {
+      run(() {
+        fail(relay, DialFailure.relayUnsupported);
+        fail(direct, DialFailure.unreachable);
+        client.retryNow();
+        clock.elapse(const Duration(hours: 1));
+        expect((count(direct), count(relay)), (2, 1));
+        expect(client.failure, DialFailure.relayUnsupported);
+        client.reconnect();
+        expect(count(relay), 2);
+      });
+    });
+
+    test('电脑明确拒绝时两条路都停下', () {
+      run(() {
+        fail(relay, const ConnectionRejected(ConnectionRejectReason.unknownClient));
+        expect(statuses.last, ConnectionStatus.untrusted);
+        expect(calls[direct]!.single.abandoned, isTrue);
+        clock.elapse(const Duration(hours: 1));
+        expect((count(direct), count(relay)), (1, 1));
+      });
+    });
+
+    test('断开后两条路重新一起拨', () {
+      run(() {
+        open(direct).drop();
+        flush();
+        expect(statuses.last, ConnectionStatus.reconnecting);
+        clock.elapse(const Duration(seconds: 1));
+        expect((count(direct), count(relay)), (2, 2));
+      });
+    });
+  });
+
+  group('用上 relay 后', () {
+    test('正在拨的直连继续，失败后按较长的间隔重试', () {
+      run(() {
+        open(relay);
+        expect(calls[direct]!.single.abandoned, isFalse);
+        fail(direct, DialFailure.unreachable);
+        for (final (wait, dials) in [(30, 2), (60, 3), (120, 4), (300, 5), (300, 6)]) {
+          clock.elapse(Duration(seconds: wait - 1));
+          expect(count(direct), dials - 1);
+          clock.elapse(const Duration(seconds: 1));
+          expect(count(direct), dials);
+          fail(direct, DialFailure.unreachable);
+        }
+        expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.open]);
+      });
+    });
+
+    test('回到前台或收到新地址时立即试直连，正在拨旧地址的放弃', () {
+      run(() {
+        final link = open(relay);
+        fail(direct, DialFailure.unreachable);
+        client.retryNow();
+        expect(count(direct), 2);
+        link.receive(const HostRoutes(addresses: ['10.0.0.2:1']));
+        flush();
+        expect(routes.single.addresses, ['10.0.0.2:1']);
+        client.addressesChanged();
+        flush();
+        expect(count(direct), 3);
+        expect(calls[direct]![1].abandoned, isTrue);
+        open(direct);
+        client.addressesChanged();
+        expect(count(direct), 3);
+      });
+    });
+
+    test('直连被拒绝时继续用 relay', () {
+      run(() {
+        final link = open(relay);
+        fail(direct, const ConnectionRejected(ConnectionRejectReason.unknownClient));
+        expect((statuses.last, link.closed), (ConnectionStatus.open, false));
+      });
+    });
+  });
+
+  group('切到直连', () {
+    late List<int> events;
+    late List<int> snapshots;
+
+    /// 已用 relay 打开会话，处理到第 8 个事件。
+    FakeLink subscribed() {
+      final link = open(relay);
+      events = [];
+      snapshots = [];
+      client.subscribe(
+        's',
+        onSnapshot: (snapshot) => snapshots.add(snapshot.cursor),
+        onEvent: (event) => events.add(event.seq),
+      );
+      link.reply<GetSnapshot>(const Snapshot(sessionId: 's', cursor: 7, entities: [], items: []));
+      flush();
+      link.reply<Subscribe>(const Subscribed(streamId: 'old', highWater: 7));
+      link.receive(StreamData(streamId: 'old', event: turnStarted(8)));
+      flush();
+      return link;
+    }
+
+    test('订阅从处理到的位置接上，旧连接迟到的内容不重复，接上后关闭旧连接，状态不闪', () {
+      run(() {
+        final old = subscribed();
+        final next = open(direct);
+        expect(client.transport, direct);
+        expect((next.request<Subscribe>().command as Subscribe).cursor, 8);
+        expect(next.sent.whereType<Request>().where((item) => item.command is GetSnapshot), isEmpty);
+        expect(old.closed, isFalse);
+        old
+          ..receive(StreamData(streamId: 'old', event: turnStarted(9)))
+          ..receive(const ActivityUpdated(activity: ActivitySummary(sessionId: 's', waitingCount: 1)));
+        next
+          ..reply<Subscribe>(const Subscribed(streamId: 'new', highWater: 9))
+          ..receive(StreamData(streamId: 'new', event: turnStarted(9)))
+          ..receive(StreamData(streamId: 'new', event: turnStarted(10)))
+          ..receive(const ActivityUpdated(activity: ActivitySummary(sessionId: 's', waitingCount: 2)));
+        flush();
+        expect(old.closed, isTrue);
+        expect(
+          [events, snapshots, activities],
+          [
+            [8, 9, 10],
+            [7],
+            [2],
+          ],
+        );
+        expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.open, ConnectionStatus.open]);
+      });
+    });
+
+    test('在途的请求在旧连接上等结果，不重发，新请求走新连接', () {
+      run(() {
+        final old = open(relay);
+        Turn? sent;
+        client
+            .request<Turn>(
+              const SendTurn(sessionId: 's', text: '你好'),
+              requestId: 'a',
+            )
+            .then((turn) => sent = turn);
+        final next = open(direct);
+        client.request<Ok>(const CancelTurn(sessionId: 's', turnId: 't')).ignore();
+        clock.elapse(const Duration(minutes: 1));
+        expect(old.closed, isFalse);
+        expect(next.sent.whereType<Request>().single.command, isA<CancelTurn>());
+        old.reply<SendTurn>(turnStarted(1).turn);
+        flush();
+        expect((sent?.id, old.closed), ('t1', true));
+      });
+    });
+
+    test('旧连接没等到结果就断了，用同一个请求 ID 在新连接上重发', () {
+      run(() {
+        final old = open(relay);
+        Turn? sent;
+        client
+            .request<Turn>(
+              const SendTurn(sessionId: 's', text: '你好'),
+              requestId: 'a',
+            )
+            .then((turn) => sent = turn);
+        final next = open(direct);
+        old.drop();
+        flush();
+        expect(next.request<SendTurn>().requestId, 'a');
+        next.reply<SendTurn>(turnStarted(1).turn);
+        flush();
+        expect(sent?.id, 't1');
+        expect(statuses.last, ConnectionStatus.open);
+      });
+    });
+
+    test('还没读完的首屏改在新连接上读', () {
+      run(() {
+        final old = open(relay);
+        final seen = <int>[];
+        client.subscribe('s', onSnapshot: (snapshot) => seen.add(snapshot.cursor), onEvent: (_) {});
+        final next = open(direct);
+        old.reply<GetSnapshot>(const Snapshot(sessionId: 's', cursor: 7, entities: [], items: []));
+        next.reply<GetSnapshot>(const Snapshot(sessionId: 's', cursor: 8, entities: [], items: []));
+        flush();
+        expect(seen, [8]);
+        expect(old.sent.whereType<Request>().where((item) => item.command is Subscribe), isEmpty);
+        next.reply<Subscribe>(const Subscribed(streamId: 'new', highWater: 8));
+        flush();
+        expect(old.closed, isTrue);
+      });
+    });
+
+    test('切换后直连断了，正常重连', () {
+      run(() {
+        subscribed();
+        final next = open(direct)..reply<Subscribe>(const Subscribed(streamId: 'new', highWater: 8));
+        flush();
+        next.drop();
+        flush();
+        expect(statuses.last, ConnectionStatus.reconnecting);
+        clock.elapse(const Duration(seconds: 1));
+        final again = open(relay);
+        expect((again.request<Subscribe>().command as Subscribe).cursor, 8);
+      });
+    });
+  });
+}

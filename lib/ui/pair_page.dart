@@ -159,5 +159,9 @@ class _PairPageState extends State<PairPage> {
     PairingFailure.refused => strings.pairRefused,
     PairingFailure.incompatible => strings.pairIncompatible,
     PairingFailure.unreachable => strings.pairUnreachable,
+    PairingFailure.relayUnreachable => strings.relayUnreachable,
+    PairingFailure.relayLimited => strings.relayLimited,
+    PairingFailure.relayUnsupported => strings.relayUnsupported,
+    PairingFailure.offline => strings.computerOffline,
   };
 }

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -15,20 +14,23 @@ import 'vault.dart';
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
 class Computer extends ChangeNotifier {
-  Computer(this.host, Identity identity, this._drafts, {required this.onRenamed, required this.nameOf}) {
+  Computer(this.host, Identity identity, this._drafts, {required this.onHostChanged, required this.nameOf}) {
     client = DaemonClient(
-      dial: (cancelled) async {
-        final (_, link) = await net.dial(
-          host.addresses,
-          () => ClientHandshake.reconnect(
-            deviceId: host.deviceId,
-            publicKey: host.publicKey,
-            hello: identity.hello,
-            secretKey: identity.secretKey,
-          ),
-          cancelled: cancelled,
-        );
-        return link;
+      dial: (transport, cancelled) {
+        Future<net.Link> dial(List<String> addresses, HostRelay? relay) async {
+          final (_, link) = await net.dial(
+            addresses,
+            () => identity.reconnect(host.deviceId, host.publicKey),
+            relay: relay,
+            cancelled: cancelled,
+          );
+          return link;
+        }
+
+        return switch (transport) {
+          net.Transport.direct => host.addresses.isEmpty ? null : dial(host.addresses, null),
+          net.Transport.relay => host.relay == null ? null : dial(const [], host.relay),
+        };
       },
       onStatus: _onStatus,
       onListChanged: (list) => switch (list) {
@@ -41,14 +43,15 @@ class Computer extends ChangeNotifier {
         }
         notifyListeners();
       },
+      onRoutes: _onRoutes,
     )..start();
   }
 
   PairedHost host;
   final Drafts _drafts;
 
-  /// 电脑改了名称，[host] 已更新，需要保存。
-  final void Function() onRenamed;
+  /// 电脑改了名称或地址，[host] 已更新，需要保存。
+  final void Function() onHostChanged;
 
   /// 按公钥查其他电脑的名称，没和这台手机配对过的查不到。
   final String? Function(String peerId) nameOf;
@@ -131,19 +134,35 @@ class Computer extends ChangeNotifier {
     super.dispose();
   }
 
+  /// 用电脑推送的地址整体替换，规则见 `../protocol/docs/connection.md` 的“更新主机地址”。
+  void _onRoutes(HostRoutes routes) {
+    final HostRoutes(:addresses, :relay) = routes;
+    if (addresses.isEmpty && relay == null) return;
+    final before = host.addresses.toSet();
+    // 正在用的地址电脑不一定知道，例如经过端口转发。
+    host = host.moved({...addresses, ?client.address}.toList(), relay);
+    onHostChanged();
+    if (!setEquals(before, host.addresses.toSet())) client.addressesChanged();
+    notifyListeners();
+  }
+
   void _onStatus(ConnectionStatus next, Device? device) {
+    // 换了途径，请求没有中断，只有按连接订阅的列表要重读。
+    final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
     if (device != null && device.name != host.name) {
       host = host.renamed(device.name);
-      onRenamed();
+      onHostChanged();
     }
     if (next == ConnectionStatus.open) {
       _projects.run();
       _sessions.run();
-      for (final conversation in _conversations.values) {
-        conversation.confirm();
+      if (!switched) {
+        for (final conversation in _conversations.values) {
+          conversation.confirm();
+        }
+        newTask.connected();
       }
-      newTask.connected();
     }
     notifyListeners();
   }

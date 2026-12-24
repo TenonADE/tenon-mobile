@@ -1,15 +1,16 @@
 # mobile
 
-Tenon 的手机客户端，Flutter 编写，直接连接电脑上的 daemon。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
+Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连不通时走用户自建的 relay。协议类型和加密握手来自 `../protocol/dart`，不在这里重写。
 
-底部有任务、需要你、设置三个页签。现在能配对和移除电脑、断线自动重连、查看各台电脑上的任务列表和等你处理的事、新建任务，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。助手自带的子助手可以点开查看，只能处理它的审批和提问，不能发消息。
+底部有任务、需要你、设置三个页签。现在能配对和移除电脑、断线自动重连、在 relay 和直连之间切换、查看各台电脑上的任务列表和等你处理的事、新建任务，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。助手自带的子助手可以点开查看，只能处理它的审批和提问，不能发消息。
 
 ## 目录
 
 | 路径 | 内容 |
 | --- | --- |
-| `lib/connection/dial.dart` | 同时连接多个地址，完成加密握手，返回一条 `Link` |
-| `lib/connection/daemon_client.dart` | 业务连接：`Hello`/`Welcome`、请求与响应匹配、会话订阅、心跳、自动重连 |
+| `lib/connection/dial.dart` | 同时连接多个地址和 relay，完成加密握手，返回一条 `Link`，失败时给出原因 |
+| `lib/connection/connection.dart` | 一条连接：`Hello`/`Welcome`、请求与响应匹配、心跳 |
+| `lib/connection/daemon_client.dart` | 一台电脑的业务连接：各条途径的拨号和重试、换到更优的途径、会话订阅 |
 | `lib/connection/identity.dart` | 这台手机的长期身份 |
 | `lib/state/vault.dart` | 身份、已配对电脑和草稿的保存 |
 | `lib/state/drafts.dart` | 各台电脑上没发出的草稿，改动后自动写到磁盘 |
@@ -52,7 +53,31 @@ final cancel = computer.client.subscribe(
 - 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
 - 用到新能力时，在 `DaemonClient.features` 里声明，用 `client.supports((features) => features.某项)` 检查双方是否都支持。旧版电脑会忽略读不懂的字段，没协商到就不能发。
 
+## 直连和 relay
+
+协议规则见 `../protocol/docs/connection.md` 的“经 relay 连接”“更新主机地址”和 `../relay/docs/protocol.md`。途径由 `Transport` 列出，越靠前越优先。
+
+- 直连和 relay 同时拨，各按自己的间隔重试。先完成加密握手和 `Hello`/`Welcome` 的先用。先用上直连时放弃 relay。
+- 先用上 relay 时，直连继续拨，失败后隔 30 秒、1 分钟、2 分钟、5 分钟重试。App 回到前台或电脑换了地址时立即试一次。
+- 换途径只在 `DaemonClient._adopt()`：新请求和订阅立即转到新连接，订阅从处理到的位置接上。旧连接等在途的请求都有结果后关闭，提前断开时用原来的请求 ID 在新连接上重发。界面状态保持已连接，`onStatus` 会再次以 `open` 调用，用来重读按连接订阅的列表。
+- 要加新的途径，在 `Transport` 里按优先级加一项，在 `Computer` 的 `dial` 里建立 `Link`，切换不用另写。
+- 电脑推送的地址（`hostRoutes`）由 `Computer` 整体替换并立即保存，正在用的直连地址不在其中时保留。
+- `routeId` 不显示，也不写日志。
+
+| relay 的情况 | 处理 |
+| --- | --- |
+| 电脑不在线或没应答（`4404`、`4408`） | 提示电脑不在线，按 1、2、5、10、30 秒重试 |
+| 版本不支持（`4406`） | 提示更新，不再试 relay，直到重新配对或下次断线、重启 App |
+| 连接数已满（`4430`）或限流（HTTP `429`） | 提示稍后再试，隔 1 分钟重试，回到前台也不提前 |
+| 其他断开 | 按 1、2、5、10、30 秒重试 |
+
+配对时直连和 relay 也同时拨，但逐个握手，因为邀请只能用一次。电脑收到首包就算用掉邀请，答复丢失后再试会得到“已用过”，这时改用手机的身份连一次，能连上就算配对成功。
+
+## 心跳
+
 断线靠心跳发现（`heartbeat`），规则见 `../protocol/docs/compatibility.md` 的“心跳”：每 15 秒发 `Ping`，45 秒没收到任何消息就重连。App 切到后台停掉计时，这时配对完成的新连接也不计时，回来立即发 `Ping`，10 秒没有回音就重连。旧版电脑不支持时仍用 WebSocket 自带的 ping。
+
+## 会话
 
 会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后仍保留，重新配对同一台电脑也不丢。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
 
@@ -135,6 +160,7 @@ node ../design/build.mjs dart=lib/ui/tokens.gen.dart
 - 密钥和已配对电脑存在浏览器的 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。
 - 只能用 `localhost` 打开，其他 `http` 地址下浏览器不提供加密接口。
 - 浏览器不能发 WebSocket ping，连不支持心跳的旧版电脑时，网络悄悄断开发现得比手机上慢。
+- 浏览器分不清 relay 限流和连不上，两种都隔 1 分钟再试，所以 relay 重启后恢复得比手机上慢。
 - 浏览器不能放弃还没连上的连接，拨号超时后要等浏览器自己结束。手机上会立即关闭。
 
 手机上的密钥存在 iOS Keychain 和 Android Keystore。Android 关闭了系统备份，换手机后需要重新配对。

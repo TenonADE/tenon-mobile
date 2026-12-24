@@ -23,6 +23,12 @@ enum PairingFailure implements Exception {
   refused,
   incompatible,
   unreachable,
+  relayUnreachable,
+  relayLimited,
+  relayUnsupported,
+
+  /// relay 能连上，但电脑不在线。
+  offline,
 }
 
 /// 这台手机配对过的所有电脑。
@@ -60,17 +66,7 @@ class Computers extends ChangeNotifier {
     }
     final PairedHost host;
     try {
-      final (hello, connection) = await dial(
-        link.addresses,
-        () => ClientHandshake.pair(link, hello: _identity.hello, secretKey: _identity.secretKey),
-      );
-      connection.close();
-      host = PairedHost(
-        deviceId: hello.deviceId,
-        name: hello.name,
-        publicKey: link.publicKey,
-        addresses: link.addresses,
-      );
+      host = await _greet(link);
     } on ConnectionRejected catch (error) {
       throw switch (error.reason) {
         ConnectionRejectReason.pairingExpired => PairingFailure.expired,
@@ -82,6 +78,10 @@ class Computers extends ChangeNotifier {
       throw switch (error) {
         DialFailure.handshake => PairingFailure.revoked,
         DialFailure.unreachable => PairingFailure.unreachable,
+        DialFailure.relayUnreachable => PairingFailure.relayUnreachable,
+        DialFailure.relayLimited => PairingFailure.relayLimited,
+        DialFailure.relayUnsupported => PairingFailure.relayUnsupported,
+        DialFailure.offline => PairingFailure.offline,
       };
     }
     // 同一台电脑重新配对时沿用原来的，没发出的内容和待核对的请求都在里面。
@@ -93,6 +93,39 @@ class Computers extends ChangeNotifier {
     }
     await _save();
     notifyListeners();
+  }
+
+  /// 用邀请和电脑握手，直连和 relay 同时拨。
+  ///
+  /// 电脑收到首包就算用掉邀请。答复丢失后换到另一条路，会得到“已用过”，但电脑已经记住这台手机，
+  /// 所以再用手机的身份连一次，能连上就是配对成功。
+  Future<PairedHost> _greet(PairingLink link) async {
+    final relay = switch (link.relay) {
+      null => null,
+      PairingRelay(:final url, :final routeId) => HostRelay(url: url, routeId: routeId),
+    };
+    Future<PairedHost> attempt(ClientHandshake Function() handshake) async {
+      final (hello, connection) = await dial(link.addresses, handshake, relay: relay);
+      connection.close();
+      return PairedHost(
+        deviceId: hello.deviceId,
+        name: hello.name,
+        publicKey: link.publicKey,
+        addresses: link.addresses,
+        relay: relay,
+      );
+    }
+
+    try {
+      return await attempt(() => ClientHandshake.pair(link, hello: _identity.hello, secretKey: _identity.secretKey));
+    } on ConnectionRejected catch (error) {
+      if (error.reason != ConnectionRejectReason.pairingUsed) rethrow;
+      try {
+        return await attempt(() => _identity.reconnect(link.deviceId, link.publicKey));
+      } on ConnectionRejected {
+        throw error;
+      }
+    }
   }
 
   /// 只删除手机上的记录，断开连接，没发出的内容一起丢弃。电脑上的配对要在电脑上撤销。
@@ -137,7 +170,7 @@ class Computers extends ChangeNotifier {
   }
 
   Computer _track(PairedHost host) {
-    final computer = Computer(host, _identity, _drafts, onRenamed: _save, nameOf: _nameOf)
+    final computer = Computer(host, _identity, _drafts, onHostChanged: _save, nameOf: _nameOf)
       ..addListener(notifyListeners);
     if (_paused) computer.client.pause();
     return computer;

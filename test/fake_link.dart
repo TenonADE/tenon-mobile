@@ -8,6 +8,11 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 /// 测试用的连接：记下发出的消息，回复由测试给出。
 class FakeLink implements Link {
+  FakeLink({this.address});
+
+  @override
+  final String? address;
+
   final _incoming = StreamController<Object?>();
   final sent = <Message>[];
   bool closed = false;
@@ -29,7 +34,10 @@ class FakeLink implements Link {
   void stopPing() => pinging = false;
 
   @override
-  void close() => closed = true;
+  void close() {
+    closed = true;
+    unawaited(_incoming.close());
+  }
 
   void receive(Message message) => _incoming.add(message.toJson());
   void receiveJson(Object? json) => _incoming.add(json);
@@ -41,6 +49,10 @@ class FakeLink implements Link {
   void reply<C extends Command>(CommandResult result) =>
       receive(Response(requestId: request<C>().requestId, result: result));
 }
+
+/// 只能直连的拨号。
+Future<Link>? Function(Transport, Future<void>) directOnly(Future<Link> Function() connect) =>
+    (transport, _) => transport == Transport.direct ? connect() : null;
 
 const welcome = Welcome(
   versions: protocolVersions,

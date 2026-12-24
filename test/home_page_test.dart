@@ -5,6 +5,7 @@ import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
+import 'fake_relay.dart';
 
 void main() {
   /// 启动 App，测试结束时关闭。
@@ -146,8 +147,36 @@ void main() {
     await tester.tapOn(tab('设置'));
     await tester.show(find.textContaining('连不上这台电脑'));
     expect(find.text('连接断开了，正在重连…'), findsOneWidget);
-    expect(find.text('已连接'), findsOneWidget);
+    expect(find.text('已连接 · 直连'), findsOneWidget);
     expect(find.text(address), findsOneWidget);
+  });
+
+  testWidgets('设置里写明走直连还是 relay 和 relay 地址，不显示路由 ID，电脑离线时说明原因', (tester) async {
+    final desk = await start(tester);
+    final relay = (await tester.runAsync(FakeRelay.start))!..upstream = desk.host.address;
+    addTearDown(relay.close);
+    tester.usePhone();
+    final computers = (await tester.runAsync(() async {
+      final computers = await Computers.load();
+      await computers.pair(desk.host.link(addresses: []) + relay.query);
+      return computers;
+    }))!;
+    await tester.pumpWidget(TenonApp(computers));
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      computers.dispose();
+      await tester.runAsync(desk.host.close);
+    });
+    await tester.tapOn(tab('设置'));
+    await tester.show(find.text('已连接 · 经 relay'));
+    expect(find.text('relay：${relay.route.url}'), findsOneWidget);
+    expect(find.textContaining('rt-'), findsNothing);
+
+    relay.upstream = null;
+    await tester.runAsync(() => relay.sockets.last.close());
+    await tester.show(find.textContaining('这台电脑不在线'));
+    await tester.tapOn(tab('任务'));
+    await tester.show(find.textContaining('这台电脑不在线'));
   });
 
   testWidgets('移除电脑要确认，筛选回到全部，移除最后一台后进配对页', (tester) async {

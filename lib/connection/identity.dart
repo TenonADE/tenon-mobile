@@ -10,6 +10,10 @@ class Identity {
   final Uint8List secretKey;
   final ClientHello hello;
 
+  /// 用配对时固定的公钥重新连接。
+  ClientHandshake reconnect(String deviceId, Uint8List publicKey) =>
+      ClientHandshake.reconnect(deviceId: deviceId, publicKey: publicKey, hello: hello, secretKey: secretKey);
+
   /// 电脑按 clientId 记住公钥，同一个 ID 换了密钥会被拒绝，所以 ID 由公钥算出。
   static String _clientId(Uint8List secretKey) {
     final prefix = publicKeyOf(secretKey).take(12);

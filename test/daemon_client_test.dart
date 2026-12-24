@@ -38,15 +38,16 @@ void main() {
     activities = [];
     failures = 0;
     client = DaemonClient(
-      dial: (_) async {
+      dial: directOnly(() async {
         if (failures > 0) {
           failures--;
           throw DialFailure.unreachable;
         }
         links.add(FakeLink());
         return links.last;
-      },
+      }),
       onStatus: (status, _) => statuses.add(status),
+      onRoutes: (_) {},
       onListChanged: changes.add,
       onActivities: (list) => activities.add([for (final item in list) (item.sessionId, item.waitingCount)]),
       retryDelays: const [Duration.zero],
@@ -75,6 +76,7 @@ void main() {
       'sessionActivity': true,
       'snapshotPaging': true,
       'heartbeat': true,
+      'hostRoutes': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);
@@ -213,6 +215,7 @@ void main() {
       clock.flushMicrotasks();
       body(clock);
       client.close();
+      clock.flushMicrotasks();
       expect(clock.pendingTimers, isEmpty);
     });
 

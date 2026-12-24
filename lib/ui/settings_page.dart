@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import '../connection/dial.dart';
@@ -122,7 +123,10 @@ class _ComputerRow extends StatelessWidget {
     final colors = context.colors;
     final Computer(:host, :status, :error) = computer;
     final state = switch (status) {
-      ConnectionStatus.open => strings.stateConnected,
+      ConnectionStatus.open => switch (computer.client.transport) {
+        Transport.relay => strings.stateRelay,
+        _ => strings.stateDirect,
+      },
       ConnectionStatus.connecting => strings.stateConnecting,
       ConnectionStatus.reconnecting => strings.stateReconnecting,
       ConnectionStatus.untrusted => strings.stateUntrusted,
@@ -135,7 +139,7 @@ class _ComputerRow extends StatelessWidget {
       ConnectionStatus.connecting || ConnectionStatus.reconnecting => switch (computer.client.failure) {
         DialFailure.unreachable => strings.pairUnreachable,
         DialFailure.handshake => strings.reasonWrongComputer,
-        null => null,
+        final failure => relayProblem(strings, failure),
       },
       ConnectionStatus.untrusted => strings.reasonUntrusted,
       ConnectionStatus.incompatible => strings.pairIncompatible,
@@ -165,7 +169,8 @@ class _ComputerRow extends StatelessWidget {
                   ],
                 ),
                 if (reason != null) Text(reason, style: detail.copyWith(color: colors.textSecondary)),
-                Text(host.addresses.join('\n'), style: detail),
+                if (host.addresses.isNotEmpty) Text(host.addresses.join('\n'), style: detail),
+                if (host.relay case HostRelay(:final url)) Text(strings.relayAddress(url), style: detail),
               ],
             ),
           ),
