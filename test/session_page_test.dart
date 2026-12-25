@@ -422,7 +422,7 @@ void main() {
     testWidgets('第一句没确认送达时只写明，没发出去的可以重发，又失败还能再发', (tester) async {
       final desk = await propose(tester, started: 'topic', first: 'unconfirmed');
       desk.sessions.add(session('topic', title: '缓存放哪'));
-      await tester.openChat([desk], find.text('话题已建好，第一句尚未确认送达'));
+      await tester.openChat([desk], find.text('话题已建好，但不确定第一句有没有送到，请打开话题看看'));
       expect(find.textContaining('已开始'), findsNothing);
       expect(find.text('重发'), findsNothing);
 

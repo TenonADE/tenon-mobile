@@ -122,7 +122,7 @@
   "topicStartAll": "Start all",
   "topicStarted": "Started",
   "topicFirstFailed": "Topic created, but the first message wasn’t sent.",
-  "topicFirstUnconfirmed": "Topic created. Delivery of the first message hasn’t been confirmed.",
+  "topicFirstUnconfirmed": "Topic created, but the first message may not have been delivered. Open the topic to check.",
   "topicResend": "Resend",
   "topicResending": "Resending…",
   "topicStartFailed": "Couldn't start: {reason}",

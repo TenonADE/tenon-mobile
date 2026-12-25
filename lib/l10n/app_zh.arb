@@ -363,7 +363,7 @@
   "topicStartAll": "全部开始",
   "topicStarted": "已开始",
   "topicFirstFailed": "话题已建好，第一句没发出去",
-  "topicFirstUnconfirmed": "话题已建好，第一句尚未确认送达",
+  "topicFirstUnconfirmed": "话题已建好，但不确定第一句有没有送到，请打开话题看看",
   "topicResend": "重发",
   "topicResending": "正在重发…",
   "topicStartFailed": "没能开始：{reason}",
