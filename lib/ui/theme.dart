@@ -61,16 +61,15 @@ class TenonColors extends ThemeExtension<TenonColors> {
       'wall.bottom-right': theme.wallBottomRight,
       ...own,
     };
-    final raised = tokens['surface.raised']!;
     return TenonColors._(
       {
         ...tokens,
         // 主题文件只写了按钮底时，其余几种由它算出。
-        if (own['accent.default'] case final color?) ...{...accentTokens(color, dark: dark, raised: raised), ...own},
+        if (own['accent.default'] case final color?) ...{...accentTokens(color, tokens), ...own},
         if (plain)
           for (final token in base.keys)
             if (token.startsWith('wall.')) token: tokens['surface.app']!,
-        if (accent != null) ...accentTokens(accent, dark: dark, raised: raised),
+        if (accent != null) ...accentTokens(accent, tokens),
       },
       shadows,
       image: image,
@@ -150,18 +149,19 @@ class TenonColors extends ThemeExtension<TenonColors> {
   TenonColors lerp(TenonColors? other, double t) => t < 0.5 ? this : other ?? this;
 }
 
-/// 从自选的颜色算出其余几种。按钮底要能放白字，文字要在卡片 [raised] 和选中底上都看得清。
-Map<String, Color> accentTokens(Color picked, {required bool dark, Color? raised}) {
+/// 从自选的颜色算出其余几种，算法见 ../design/SPEC.md 的“主题”。[own] 是当前主题的其他取值。
+Map<String, Color> accentTokens(Color picked, Map<String, Color> own) {
   const white = Color(0xffffffff);
   const black = Color(0xff000000);
-  const graphite = Color(0xff1a1c1e);
-  final accent = _shift(picked, black, 0.06, (color) => contrast(color, white) >= 4.8);
-  final selected = dark ? _mix(accent, graphite, 0.62) : _mix(accent, white, 0.87);
-  final surfaces = [selected, dark ? NavyTokens.surfaceRaised : white, ?raised];
+  final raised = own['surface.raised']!;
+  final sidebar = own['surface.sidebar']!;
+  final dark = contrast(raised, white) > contrast(raised, black);
+  final accent = _shift(picked, black, (color) => contrast(color, white) >= 4.6);
+  final selected = _mix(accent, sidebar, dark ? 0.62 : 0.87);
+  final surfaces = [selected, raised, sidebar, own['surface.app']!, own['surface.field']!];
   final link = _shift(
     accent,
     dark ? white : black,
-    0.06,
     (color) => surfaces.every((surface) => contrast(color, surface) >= 4.6),
   );
   return {
@@ -169,16 +169,16 @@ Map<String, Color> accentTokens(Color picked, {required bool dark, Color? raised
     'accent.text': white,
     'accent.link': link,
     'accent.focus': link,
-    'accent.vivid': _shift(_mix(accent, white, 0.15), black, 0.05, (color) => contrast(color, white) >= 3),
+    'accent.vivid': _shift(_mix(accent, white, 0.15), black, (color) => contrast(color, white) >= 3.1),
     'surface.selected': selected,
-    'surface.mine': dark ? _mix(accent, graphite, 0.45) : _mix(accent, white, 0.84),
+    'surface.mine': _mix(accent, sidebar, dark ? 0.45 : 0.84),
   };
 }
 
 /// 一点点朝 [to] 调，直到满足条件。导入的主题可能怎么调都不够，所以有上限。
-Color _shift(Color color, Color to, double step, bool Function(Color color) done) {
+Color _shift(Color color, Color to, bool Function(Color color) done) {
   for (var i = 0; i < 100 && !done(color); i++) {
-    color = _mix(color, to, step);
+    color = _mix(color, to, 0.06);
   }
   return color;
 }
@@ -188,7 +188,7 @@ double contrast(Color a, Color b) {
   return (max(x, y) + 0.05) / (min(x, y) + 0.05);
 }
 
-/// 每一步都取整到 8 位，和设计稿算出同样的颜色。
+/// 每一步都取整到 8 位，和桌面算出同样的颜色。
 Color _mix(Color from, Color to, double t) {
   int channel(double a, double b) => ((a * 255).round() * (1 - t) + (b * 255).round() * t).round();
   return Color.fromARGB(255, channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b));

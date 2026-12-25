@@ -31,18 +31,22 @@ void main() {
   });
   tearDown(() => folder.deleteSync(recursive: true));
 
-  test('自选的强调色算出的几种颜色和设计稿一致', () {
-    List<String> tokens(int picked, {required bool dark}) {
-      final all = accentTokens(Color(picked), dark: dark);
+  test('自选的强调色算出的几种颜色和桌面一致', () async {
+    final appearance = await Appearance.load(Vault());
+    List<String> tokens(int picked, Brightness mode, {bool navy = false}) {
+      appearance
+        ..accent = Color(picked)
+        ..navy = navy;
+      final colors = TenonColors.of(appearance, mode);
       return [
         for (final name in ['accent.default', 'accent.link', 'accent.vivid', 'surface.selected', 'surface.mine'])
-          all[name]!.toARGB32().toRadixString(16).substring(2),
+          colors[name].toARGB32().toRadixString(16).substring(2),
       ];
     }
 
-    expect(tokens(0xfff0a02b, dark: false), ['92621a', '895c18', 'a27a3c', 'f1ebe1', 'eee6da']);
-    expect(tokens(0xfff0a02b, dark: true), ['92621a', 'c1a57b', 'a27a3c', '48371c', '5c431c']);
-    expect(tokens(0xff6a55c4, dark: true), ['6a55c4', 'a99edd', '806fcd', '38325d', '463b79']);
+    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '895c18', 'aa7f3e', 'f2ebe1', 'efe7db']);
+    expect(tokens(0xfff0a02b, Brightness.dark), ['9b681c', 'c2a475', 'aa7f3e', '4b391d', '61461d']);
+    expect(tokens(0xff6a55c4, Brightness.dark, navy: true), ['6a55c4', 'aea4df', '806fcd', '3a386a', '474083']);
   });
 
   test('各套主题的文字在卡片、选中底和我的消息上都看得清', () async {
@@ -59,6 +63,8 @@ void main() {
             ('按钮', colors.accentText, colors.accent),
             ('选中', colors.link, colors.selected),
             ('卡片', colors.link, colors.raised),
+            ('侧栏', colors.link, colors.sidebar),
+            ('底色', colors.link, colors.app),
             ('正文', colors.textTertiary, colors.raised),
             ('我的消息', colors.textPrimary, colors.mine),
           ]) {
@@ -135,7 +141,7 @@ void main() {
       final colors = TenonColors.of(saved, Brightness.light);
       expect(colors.accent, const Color(0xff1f6b52));
       expect(colors['wall.base'], const Color(0xffee88ff));
-      expect(colors.link, accentTokens(colors.accent, dark: false)['accent.link']);
+      expect(colors.link, const Color(0xff1f6b52));
       saved.accent = const Color(0xff6a55c4);
       expect(TenonColors.of(saved, Brightness.light).accent, const Color(0xff6a55c4));
       // 换回内置主题后还能再选它。
