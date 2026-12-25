@@ -162,7 +162,7 @@ final cancel = computer.client.subscribe(
 
 状态只写确实知道的：
 
-- 命令等用户批准时写“等待批准”，批准后才转圈和计时，用时不算等待（`Timeline.awaiting`、`startOf`）。
+- 命令等用户批准时，“运行”的位置写“等待批准”，批准后才写运行、转圈和计时，用时不算等待（`Timeline.awaiting`、`startOf`）。
 - 一轮结束而 `Session.background` 还在时，消息流末尾写明后台还在跑，不和正在处理混用。
 - `Conversation.live` 说明内容是不是最新的。断线后到补齐 `Subscribed.highWater` 之前为 false，这时不转圈、不计时，写明是上次同步的状态。各行从 `RequestScope.live` 取。
 - 提问带着 `submission` 表示已提交、助手还没确认。没送达就结束时留下用户写的内容，不当成已回答，也不自动重发。

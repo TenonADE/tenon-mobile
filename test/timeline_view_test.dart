@@ -180,13 +180,15 @@ void main() {
       final now = DateTime.now().millisecondsSinceEpoch;
       final timeline = Timeline(snapshot(0, [tool(startedAt: now - 60000), approval('ap')], running: 't'));
       await show(tester, timeline);
-      expect(find.text('等待批准'), findsOneWidget);
+      expect(find.text('等待批准 npm test'), findsOneWidget);
+      expect(find.text('运行'), findsNothing);
       expect(find.byType(Spinner), findsNothing);
       expect(find.textContaining(RegExp(r'^\d+(s|m)')), findsNothing);
 
       rebuild(() => timeline.apply(updated(1, answered(now - 5000))));
       await tester.pump();
-      expect(find.text('等待批准'), findsNothing);
+      expect(find.textContaining('等待批准'), findsNothing);
+      expect(find.text('运行'), findsOneWidget);
       expect(find.byType(Spinner), findsNWidgets(2));
       expect(find.textContaining(RegExp(r'^[56]s$')), findsOneWidget);
 
@@ -200,7 +202,7 @@ void main() {
 
     testWidgets('合并的步骤里，当前一步等批准时也这样写', (tester) async {
       await show(tester, Timeline(snapshot(0, [command('c', 'ls'), tool(), approval('ap')], running: 't')));
-      expect(find.text('等待批准'), findsOneWidget);
+      expect(find.text('等待批准 npm test'), findsOneWidget);
       expect(find.byType(Spinner), findsNothing);
     });
 

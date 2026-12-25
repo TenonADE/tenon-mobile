@@ -29,6 +29,7 @@ class StepsRow extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final current = steps.where(_isRunning).lastOrNull;
+    final awaiting = current != null && timeline.awaiting(current);
     final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed && !timeline.denied(step)).length;
     final foldId = 'steps:$id';
     final open = _isOpen(context, foldId);
@@ -59,17 +60,28 @@ class StepsRow extends StatelessWidget {
                 ),
               ),
             Expanded(
-              child: Text(
-                current == null
-                    ? _summary(strings)
-                    : '${strings.stepKind(_kindOf(current).value)} ${stepDetail(current)}',
-                maxLines: open && current == null ? null : 1,
+              child: Text.rich(
+                TextSpan(
+                  children: current == null
+                      ? [TextSpan(text: _summary(strings))]
+                      : [
+                          if (awaiting)
+                            TextSpan(
+                              text: strings.stepAwaiting,
+                              style: TextStyle(color: colors.waiting),
+                            )
+                          else
+                            TextSpan(text: strings.stepKind(_kindOf(current).value)),
+                          TextSpan(text: ' ${stepDetail(current)}'),
+                        ],
+                ),
+                maxLines: open && current == null ? null : _maxLines(awaiting),
                 overflow: open && current == null ? null : TextOverflow.ellipsis,
                 style: context.sizes.meta(colors.textSecondary),
               ),
             ),
             if (failed > 0) Text(strings.stepsFailed(failed), style: context.sizes.meta(colors.error)),
-            if (current != null) _Running(current, timeline),
+            if (current != null && !awaiting) _Running(current, timeline),
           ],
         ),
         if (open)
@@ -101,6 +113,9 @@ class StepsRow extends StatelessWidget {
 ToolKind _kindOf(SessionItem step) => step is ToolItem ? step.kind : ToolKind.think;
 
 ItemStatus _statusOf(SessionItem step) => step is ToolItem ? step.status : (step as ReasoningItem).status;
+
+/// 等用户批准时多留一行，看得到要批准的是什么。
+int _maxLines(bool awaiting) => awaiting ? 2 : 1;
 
 bool _isRunning(SessionItem step) => const {ItemStatus.pending, ItemStatus.running}.contains(_statusOf(step));
 
@@ -148,6 +163,7 @@ class _Step extends StatelessWidget {
     final status = _statusOf(step);
     final denied = status == ItemStatus.failed && timeline.denied(step);
     final failed = status == ItemStatus.failed && !denied;
+    final awaiting = _isRunning(step) && timeline.awaiting(step);
     final diffs = step is ToolItem ? step.content.whereType<DiffContent>().toList() : const <DiffContent>[];
     final sections = _sections(context, step);
     // 命令和思考展开后正文里就有全文，标题不重复。不能展开的直接显示全文。
@@ -159,15 +175,28 @@ class _Step extends StatelessWidget {
           id: sections.isEmpty ? null : step.id,
           children: [
             ToolChip(kind, failed: failed),
-            Text(strings.stepKind(kind.value), style: context.sizes.meta(colors.textBody, weight: FontWeight.w600)),
+            if (!awaiting)
+              Text(strings.stepKind(kind.value), style: context.sizes.meta(colors.textBody, weight: FontWeight.w600)),
             Expanded(
-              child: Text(
-                stepDetail(step),
-                maxLines: full ? null : 1,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    // 和命令接在一起写，换行后命令能用整行的宽度。
+                    if (awaiting)
+                      TextSpan(
+                        text: '${strings.stepAwaiting} ',
+                        style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
+                      ),
+                    TextSpan(
+                      text: stepDetail(step),
+                      style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
+                          ? context.sizes.meta(colors.textSecondary)
+                          : context.sizes.code(colors.textSecondary),
+                    ),
+                  ],
+                ),
+                maxLines: full ? null : _maxLines(awaiting),
                 overflow: full ? null : TextOverflow.ellipsis,
-                style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
-                    ? context.sizes.meta(colors.textSecondary)
-                    : context.sizes.code(colors.textSecondary),
               ),
             ),
             if (diffs.isNotEmpty) DiffCount(diffs),
@@ -184,7 +213,7 @@ class _Step extends StatelessWidget {
                 denied ? strings.approvalDecision('deny') : strings.itemStatus(status.value),
                 style: context.sizes.meta(colors.textTertiary),
               ),
-            if (_isRunning(step))
+            if (_isRunning(step) && !awaiting)
               _Running(step, timeline)
             else if ((timeline.startOf(step), step.endedAt) case (final start?, final end?) when end - start >= 1000)
               _Elapsed(end - start),
@@ -229,7 +258,7 @@ class _Step extends StatelessWidget {
   }
 }
 
-/// 没结束的一步：等用户批准、正在执行并计时，或者只知道上次同步时还没结束。
+/// 没结束的一步：正在执行并计时，或者只知道上次同步时还没结束。
 class _Running extends StatelessWidget {
   const _Running(this.step, this.timeline);
 
@@ -240,9 +269,6 @@ class _Running extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    if (timeline.awaiting(step)) {
-      return Text(strings.stepAwaiting, style: context.sizes.meta(colors.waiting));
-    }
     if (!RequestScope.of(context).live) {
       return Icon(PhosphorIcons.cloudSlash, size: 14, color: colors.textTertiary, semanticLabel: strings.workingStale);
     }
