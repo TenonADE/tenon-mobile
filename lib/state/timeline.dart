@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -21,6 +23,7 @@ class TimelineRow {
 class Timeline {
   Timeline(Snapshot snapshot) : _cursor = snapshot.cursor, before = snapshot.before, paged = snapshot.before != null {
     _merge(snapshot);
+    background = snapshot.entities.whereType<Session>().any(_inBackground);
     for (final Turn(:id, :status, :error, :reason) in snapshot.entities.whereType<Turn>()) {
       switch (status) {
         case ExecutionStatus.running:
@@ -66,6 +69,9 @@ class Timeline {
   /// 最近结束的一轮的结果。
   ({String turnId, EndStatus status, TurnError? error, String? reason})? lastEnd;
 
+  /// 这一轮结束后，助手还有后台命令在跑。
+  bool background = false;
+
   /// 由插件唤醒的轮次和插件 ID。
   final _pluginTurns = <String, String>{};
 
@@ -83,9 +89,19 @@ class Timeline {
   SessionItem? item(String id) => entry(id)?.value;
 
   /// 这次工具调用被拒绝了，没有执行。电脑把它记为失败，要看对应的审批才知道。
-  bool denied(SessionItem item) =>
-      _items.whereType<ApprovalItem>().where((approval) => approval.parentItemId == item.id).lastOrNull?.decision ==
-      ApprovalDecision.deny;
+  bool denied(SessionItem item) => _approvals(item).lastOrNull?.decision == ApprovalDecision.deny;
+
+  Iterable<ApprovalItem> _approvals(SessionItem step) =>
+      _items.whereType<ApprovalItem>().where((approval) => approval.parentItemId == step.id);
+
+  /// 这一步在等用户批准，还没有执行。
+  bool awaiting(SessionItem step) => _approvals(step).any(isWaiting);
+
+  /// 这一步开始执行的时间，不算等用户批准的时间。
+  int? startOf(SessionItem step) => switch (step.startedAt) {
+    null => null,
+    final startedAt => [startedAt, for (final approval in _approvals(step)) ?approval.endedAt].reduce(max),
+  };
 
   /// 这条消息是插件唤醒这一轮时写的，返回插件 ID。只有这一轮的第一条是，之后的插话不是。
   String? wakeOf(UserMessageItem item) => switch (_pluginTurns[item.turnId]) {
@@ -123,6 +139,7 @@ class Timeline {
     }
     activeTurnId = newer.activeTurnId;
     lastEnd = newer.lastEnd;
+    background = newer.background;
     _rows = null;
   }
 
@@ -139,6 +156,10 @@ class Timeline {
         if (activeTurnId == turnId) activeTurnId = null;
         lastEnd = (turnId: turnId, status: status, error: error, reason: reason);
         return true;
+      case SessionCreated(:final session) || SessionUpdated(:final session):
+        final changed = _inBackground(session) != background;
+        background = _inBackground(session);
+        return changed;
       case ItemAdded(:final item):
         if (entry(item.id) case final entry?) return _update(entry, item);
         _entries[item.id] = Entry(item);
@@ -207,6 +228,9 @@ class Timeline {
     return changed;
   }
 
+  /// 旧版电脑没有这个字段，按没有处理。
+  static bool _inBackground(Session session) => session.background ?? false;
+
   static bool _ended(SessionItem item) => switch (item.toJson()) {
     {'status': 'pending' || 'running'} => false,
     _ => true,
@@ -254,7 +278,9 @@ String spokenText(UserMessageItem item) => switch (item.answersTo) {
 
 /// 等用户处理的审批、提问、提问卡或派活授权。
 bool isWaiting(SessionItem item) => switch (item) {
-  ApprovalItem(:final status) || QuestionItem(:final status) => status == RequestStatus.pending,
+  ApprovalItem(:final status) => status == RequestStatus.pending,
+  // 带着 submission 的已经回答，在等助手确认。
+  QuestionItem(:final status, :final submission) => status == RequestStatus.pending && submission == null,
   QuestionBatchItem(:final status) => status == QuestionBatchItemStatus.pending,
   DelegationItem(
     delegation: Delegation(

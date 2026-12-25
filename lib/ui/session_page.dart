@@ -290,10 +290,11 @@ class SessionScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: computer,
+    listenable: Listenable.merge([computer, conversation]),
     builder: (context, child) => RequestScope(
       conversation: conversation,
       online: computer._usable,
+      live: conversation.live,
       where: _where(Strings.of(context)),
       nameOf: computer.nameOf,
       child: computer.outdated

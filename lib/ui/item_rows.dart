@@ -377,30 +377,47 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
-/// 消息流末尾：正在处理，或者上一轮没有正常结束的原因。
+/// 消息流末尾：正在处理，上一轮没有正常结束的原因，或者后台还在跑。
 class TurnStatus extends StatelessWidget {
   const TurnStatus(this.timeline, {super.key});
 
   final Timeline timeline;
 
   /// 等用户处理时由审批和提问条目说明，这里不显示。
-  static bool visible(Timeline timeline) => timeline.activeTurnId != null
-      ? !timeline.waiting
-      : timeline.lastEnd != null && timeline.lastEnd!.status != EndStatus.completed;
+  static bool visible(Timeline timeline, {required bool live}) =>
+      timeline.activeTurnId != null ? !live || !timeline.waiting : timeline.background || _interrupted(timeline);
+
+  static bool _interrupted(Timeline timeline) =>
+      (timeline.lastEnd?.status ?? EndStatus.completed) != EndStatus.completed;
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final colors = context.colors;
+    final live = RequestScope.of(context).live;
     if (timeline.activeTurnId != null) {
+      if (!live) return InfoLine(PhosphorIcons.cloudSlash, strings.workingStale);
       return Row(
         spacing: 8,
         children: [
           const Spinner(),
-          Text(strings.working, style: context.sizes.meta(colors.textTertiary)),
+          Text(strings.working, style: context.sizes.meta(context.colors.textTertiary)),
         ],
       );
     }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        if (_interrupted(timeline)) _reason(strings),
+        if (timeline.background)
+          live
+              ? InfoLine(PhosphorIcons.hourglass, strings.background)
+              : InfoLine(PhosphorIcons.cloudSlash, strings.backgroundStale),
+      ],
+    );
+  }
+
+  Widget _reason(Strings strings) {
     final (turnId: _, :status, :error, :reason) = timeline.lastEnd!;
     if (status == EndStatus.cancelled) return InfoLine(PhosphorIcons.prohibit, strings.turnCancelled);
     // 原因常常已经写成一条错误，不重复显示。

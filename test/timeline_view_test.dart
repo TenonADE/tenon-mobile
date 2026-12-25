@@ -1,10 +1,13 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
+import 'package:tenon_mobile/ui/item_rows.dart';
+import 'package:tenon_mobile/ui/request_rows.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
@@ -17,9 +20,21 @@ void main() {
   late StateSetter rebuild;
   var older = OlderPage.idle;
   final loads = <bool>[];
+  var live = true;
+  final conversation = Conversation(
+    DaemonClient(
+      dial: (_, _) => null,
+      onStatus: (_, _) {},
+      onRoutes: (_) {},
+      onListChanged: (_) {},
+      onActivities: (_) {},
+    ),
+    's',
+  );
 
   setUp(() {
     older = OlderPage.idle;
+    live = true;
     loads.clear();
   });
 
@@ -34,7 +49,14 @@ void main() {
           body: StatefulBuilder(
             builder: (_, setState) {
               rebuild = setState;
-              return TimelineView(timeline, older: older, loadOlder: ({bool retry = false}) => loads.add(retry));
+              return RequestScope(
+                conversation: conversation,
+                online: true,
+                live: live,
+                where: '',
+                nameOf: (_) => null,
+                child: TimelineView(timeline, older: older, loadOlder: ({bool retry = false}) => loads.add(retry)),
+              );
             },
           ),
         ),
@@ -138,6 +160,92 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('文件'), findsOneWidget);
     expect(button, findsOneWidget);
+  });
+
+  group('状态如实', () {
+    ToolItem tool({int? startedAt, ItemStatus status = ItemStatus.running, int? endedAt}) => ToolItem.fromJson({
+      ...command('tool', 'npm test', status: status).toJson(),
+      'startedAt': ?startedAt,
+      'endedAt': ?endedAt,
+    });
+    ApprovalItem answered(int endedAt) => ApprovalItem.fromJson({
+      ...approval('ap', pending: false).toJson(),
+      'decision': 'allowOnce',
+      'endedAt': endedAt,
+    });
+
+    testWidgets('命令等批准时只写等待批准，批准后才运行和计时，用时不算等待', (tester) async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final timeline = Timeline(snapshot(0, [tool(startedAt: now - 60000), approval('ap')], running: 't'));
+      await show(tester, timeline);
+      expect(find.text('等待批准'), findsOneWidget);
+      expect(find.byType(Spinner), findsNothing);
+      expect(find.textContaining(RegExp(r'^\d+(s|m)')), findsNothing);
+
+      rebuild(() => timeline.apply(updated(1, answered(now - 5000))));
+      await tester.pump();
+      expect(find.text('等待批准'), findsNothing);
+      expect(find.byType(Spinner), findsNWidgets(2));
+      expect(find.textContaining(RegExp(r'^[56]s$')), findsOneWidget);
+
+      rebuild(
+        () =>
+            timeline.apply(updated(2, tool(startedAt: now - 60000, endedAt: now + 3000, status: ItemStatus.completed))),
+      );
+      await tester.pump();
+      expect(find.text('8s'), findsOneWidget);
+    });
+
+    testWidgets('合并的步骤里，当前一步等批准时也这样写', (tester) async {
+      await show(tester, Timeline(snapshot(0, [command('c', 'ls'), tool(), approval('ap')], running: 't')));
+      expect(find.text('等待批准'), findsOneWidget);
+      expect(find.byType(Spinner), findsNothing);
+    });
+
+    testWidgets('没追平时不转圈也不计时，写明是上次同步的，追平后恢复', (tester) async {
+      final startedAt = DateTime.now().millisecondsSinceEpoch - 5000;
+      live = false;
+      await show(tester, Timeline(snapshot(0, [tool(startedAt: startedAt)], running: 't')));
+      expect(find.text('上次同步时仍在进行，当前状态未知'), findsOneWidget);
+      expect(find.byType(Spinner), findsNothing);
+      expect(find.textContaining(RegExp(r'^\d+s$')), findsNothing);
+      rebuild(() => live = true);
+      await tester.pump();
+      expect(find.text('正在处理…'), findsOneWidget);
+      expect(find.byType(Spinner), findsNWidgets(2));
+      expect(find.textContaining(RegExp(r'^\d+s$')), findsOneWidget);
+    });
+
+    testWidgets('一轮结束后后台还在跑时写在末尾，跑完就消失', (tester) async {
+      Session session(bool? background) => Session.fromJson({
+        'type': 'Session',
+        'id': 's',
+        'projectId': 'p',
+        'runtimeId': 'r',
+        'kind': 'main',
+        'readOnly': false,
+        'canDelegate': true,
+        'background': ?background,
+        'config': {'permissionMode': 'auto', 'planMode': false},
+      });
+      final timeline = Timeline(snapshot(0, [agent('a', '先这样', status: ItemStatus.completed)], running: 't'))
+        ..apply(SessionUpdated(sessionId: 's', seq: 1, session: session(true)));
+      await show(tester, timeline);
+      expect(find.text('后台还在跑'), findsNothing);
+      rebuild(() => timeline.apply(ended(2, 't')));
+      await tester.pump();
+      expect(find.text('后台还在跑'), findsOneWidget);
+      expect(find.byType(Spinner), findsNothing);
+      rebuild(() => live = false);
+      await tester.pump();
+      expect(find.text('上次同步时后台还在跑，当前状态未知'), findsOneWidget);
+      rebuild(() {
+        live = true;
+        timeline.apply(SessionUpdated(sessionId: 's', seq: 3, session: session(null)));
+      });
+      await tester.pump();
+      expect(find.textContaining('后台'), findsNothing);
+    });
   });
 
   testWidgets('步骤摘要收起时一行，展开后显示全文', (tester) async {

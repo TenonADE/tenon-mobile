@@ -347,6 +347,12 @@
   "emptyTask": "还没有对话，在下方输入开始。",
   "toBottom": "回到底部",
   "working": "正在处理…",
+  "stepAwaiting": "等待批准",
+  "workingStale": "上次同步时仍在进行，当前状态未知",
+  "background": "后台还在跑",
+  "backgroundStale": "上次同步时后台还在跑，当前状态未知",
+  "questionSubmitted": "已提交，等待助手确认",
+  "questionUnconfirmed": "答案送达未确认，请核对后再发送",
   "turnCancelled": "已停下",
   "turnError": "{kind, select, quota_exhausted{额度已用完} rate_limited{请求太频繁，已被限流} authentication_failed{登录已失效，请在电脑的终端重新登录} model_not_found{模型不存在，请在电脑上换一个模型} overloaded{服务繁忙} transport{助手的连接中断了} plugin{插件出错} other{这一轮失败了}}",
   "@turnError": {

@@ -315,16 +315,19 @@ void main() {
   group('订阅会话', () {
     late List<int> events;
     late List<int> snapshots;
+    late List<bool> live;
     late void Function() cancel;
 
     Future<FakeLink> subscribe() async {
       final link = await open();
       events = [];
       snapshots = [];
+      live = [];
       cancel = client.subscribe(
         's',
         onSnapshot: (snapshot) => snapshots.add(snapshot.cursor),
         onEvent: (event) => events.add(event.seq),
+        onLive: (value) => live.add(value),
       );
       await settle();
       link.reply<GetSnapshot>(const Snapshot(sessionId: 's', cursor: 7, entities: [], items: []));
@@ -357,6 +360,24 @@ void main() {
       await settle();
       expect((links.last.request<Subscribe>().command as Subscribe).cursor, 8);
       expect(links.last.sent.whereType<Request>().where((item) => item.command is GetSnapshot), isEmpty);
+    });
+
+    test('断线后不算最新，重连后补齐订阅时的最新位置才算', () async {
+      final link = await subscribe();
+      expect(live, [true]);
+      link.drop();
+      await settle();
+      expect(live, [true, false]);
+      final next = links.last..receive(welcome);
+      await settle();
+      next.reply<Subscribe>(const Subscribed(streamId: 'b', highWater: 9));
+      await settle();
+      next.receive(StreamData(streamId: 'b', event: turnStarted(8)));
+      await settle();
+      expect(live, [true, false]);
+      next.receive(StreamData(streamId: 'b', event: turnStarted(9)));
+      await settle();
+      expect(live, [true, false, true]);
     });
 
     test('收到 SnapshotRequired 时只重取最近一段，从新的位置订阅', () async {

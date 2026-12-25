@@ -43,6 +43,9 @@ class Conversation extends ChangeNotifier {
   /// 为 null 表示还没读到。
   Timeline? timeline;
 
+  /// 内容是最新的。断线后到补齐之前为 false，这时的状态都是上次同步的。
+  bool live = false;
+
   OlderPage older = OlderPage.idle;
 
   ActionFailure? failure;
@@ -91,6 +94,10 @@ class Conversation extends ChangeNotifier {
     _unsubscribe = _client.subscribe(
       sessionId,
       limit: limit,
+      onLive: (value) {
+        live = value;
+        notifyListeners();
+      },
       onSnapshot: (snapshot) {
         timeline = Timeline(snapshot);
         older = OlderPage.idle;
@@ -128,6 +135,7 @@ class Conversation extends ChangeNotifier {
     if (--_viewers > 0) return;
     _unsubscribe?.call();
     _unsubscribe = null;
+    live = false;
     older = OlderPage.idle;
     if (timeline case final timeline?) {
       // “需要你”的弹层只取一条，不能盖掉会话页的整屏内容。

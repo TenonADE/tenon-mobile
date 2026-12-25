@@ -158,6 +158,7 @@ void main() {
             builder: (_, _) => RequestScope(
               conversation: conversation,
               online: online.value,
+              live: conversation.live,
               where: '在 书房的 Mac 上执行',
               nameOf: (_) => null,
               child: switch (conversation.timeline) {
@@ -560,6 +561,31 @@ void main() {
   });
 
   group('提问', () {
+    testWidgets('回答交上去后等确认，送达不明时留下写过的内容，密文不显示', (tester) async {
+      Map<String, Object?> submitted(String text) => {
+        'allowFreeText': true,
+        'submission': {
+          'answer': {
+            'selected': ['2'],
+            'text': text,
+          },
+        },
+      };
+      await open(tester, [_question('q', more: submitted('先看成本'))]);
+      expect(find.text('已提交，等待助手确认 · 选哪个？'), findsOneWidget);
+      expect(find.text('提交'), findsNothing);
+
+      await receive(tester, updated(2, _question('q', more: {...submitted('先看成本'), 'status': 'expired'})));
+      expect(find.text('答案送达未确认，请核对后再发送 · 选哪个？'), findsOneWidget);
+      expect(find.widgetWithText(SelectableText, '乙\n先看成本'), findsOneWidget);
+
+      await receive(
+        tester,
+        updated(3, _question('q', more: {...submitted('暗号'), 'status': 'expired', 'secret': true})),
+      );
+      expect(find.textContaining('暗号'), findsNothing);
+    });
+
     testWidgets('单选改选后只提交最后选的', (tester) async {
       await open(tester, [_question('q')]);
       expect(enabled(tester, '提交回答'), isFalse);

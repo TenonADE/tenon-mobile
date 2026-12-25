@@ -10,6 +10,7 @@ import '../l10n/strings.dart';
 import '../state/timeline.dart';
 import 'item_rows.dart';
 import 'markdown.dart';
+import 'request_rows.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
 import 'tokens.gen.dart';
@@ -68,7 +69,7 @@ class StepsRow extends StatelessWidget {
               ),
             ),
             if (failed > 0) Text(strings.stepsFailed(failed), style: context.sizes.meta(colors.error)),
-            if (current != null) const Spinner(),
+            if (current != null) _Running(current, timeline),
           ],
         ),
         if (open)
@@ -77,8 +78,7 @@ class StepsRow extends StatelessWidget {
     );
   }
 
-  _Step _step(SessionItem step, {bool rail = false}) =>
-      _Step(step, denied: _statusOf(step) == ItemStatus.failed && timeline.denied(step), rail: rail);
+  _Step _step(SessionItem step, {bool rail = false}) => _Step(step, timeline, rail: rail);
 
   String _summary(Strings strings) {
     // 改同一个文件几次只算一个文件，没有路径的各算一次。
@@ -131,10 +131,10 @@ String stepDetail(SessionItem step) {
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.step, {required this.denied, required this.rail});
+  const _Step(this.step, this.timeline, {required this.rail});
 
   final SessionItem step;
-  final bool denied;
+  final Timeline timeline;
 
   /// 下面还有同一组的步骤，用竖线连到下一步。
   final bool rail;
@@ -146,12 +146,12 @@ class _Step extends StatelessWidget {
     final step = this.step;
     final kind = _kindOf(step);
     final status = _statusOf(step);
+    final denied = status == ItemStatus.failed && timeline.denied(step);
     final failed = status == ItemStatus.failed && !denied;
     final diffs = step is ToolItem ? step.content.whereType<DiffContent>().toList() : const <DiffContent>[];
     final sections = _sections(context, step);
     // 命令和思考展开后正文里就有全文，标题不重复。不能展开的直接显示全文。
     final full = sections.isEmpty || (step is ToolItem && step.command == null && _isOpen(context, step.id));
-    final time = _duration(step);
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -179,15 +179,15 @@ class _Step extends StatelessWidget {
                   child: Text(strings.itemStatus(status.value), style: context.sizes.meta(colors.error)),
                 ),
               )
-            else if (denied || status == ItemStatus.cancelled || status == ItemStatus.pending)
+            else if (denied || status == ItemStatus.cancelled)
               Text(
                 denied ? strings.approvalDecision('deny') : strings.itemStatus(status.value),
                 style: context.sizes.meta(colors.textTertiary),
               ),
-            if (status == ItemStatus.running)
-              const Spinner()
-            else if (time != null)
-              Text(time, style: context.sizes.meta(colors.textTertiary)),
+            if (_isRunning(step))
+              _Running(step, timeline)
+            else if ((timeline.startOf(step), step.endedAt) case (final start?, final end?) when end - start >= 1000)
+              _Elapsed(end - start),
           ],
         ),
         if (sections.isNotEmpty && _isOpen(context, step.id))
@@ -199,15 +199,6 @@ class _Step extends StatelessWidget {
     );
     if (!rail) return column;
     return CustomPaint(painter: _Rail(colors.borderSubtle), child: column);
-  }
-
-  /// 用了多久，不到一秒的不写。
-  static String? _duration(SessionItem step) {
-    final (startedAt, endedAt) = (step.startedAt, step.endedAt);
-    if (startedAt == null || endedAt == null || endedAt - startedAt < 1000) return null;
-    final time = Duration(milliseconds: endedAt - startedAt);
-    if (time.inMinutes < 1) return '${time.inSeconds}s';
-    return time.inHours < 1 ? '${time.inMinutes}m ${time.inSeconds % 60}s' : '${time.inHours}h ${time.inMinutes % 60}m';
   }
 
   static List<Widget> _sections(BuildContext context, SessionItem step) {
@@ -235,6 +226,60 @@ class _Step extends StatelessWidget {
           RefContent(:final title, :final uri) => Text('$title\n$uri', style: note),
         },
     ];
+  }
+}
+
+/// 没结束的一步：等用户批准、正在执行并计时，或者只知道上次同步时还没结束。
+class _Running extends StatelessWidget {
+  const _Running(this.step, this.timeline);
+
+  final SessionItem step;
+  final Timeline timeline;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    if (timeline.awaiting(step)) {
+      return Text(strings.stepAwaiting, style: context.sizes.meta(colors.waiting));
+    }
+    if (!RequestScope.of(context).live) {
+      return Icon(PhosphorIcons.cloudSlash, size: 14, color: colors.textTertiary, semanticLabel: strings.workingStale);
+    }
+    if (_statusOf(step) == ItemStatus.pending) {
+      return Text(strings.itemStatus('pending'), style: context.sizes.meta(colors.textTertiary));
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        if (timeline.startOf(step) case final start?)
+          StreamBuilder(
+            stream: Stream<void>.periodic(const Duration(seconds: 1)),
+            builder: (_, _) => _Elapsed(DateTime.now().millisecondsSinceEpoch - start),
+          ),
+        const Spinner(),
+      ],
+    );
+  }
+}
+
+/// 用了多久，不到一秒的不写。
+class _Elapsed extends StatelessWidget {
+  const _Elapsed(this.milliseconds);
+
+  final int milliseconds;
+
+  @override
+  Widget build(BuildContext context) {
+    if (milliseconds < 1000) return const SizedBox();
+    final time = Duration(milliseconds: milliseconds);
+    final text = time.inMinutes < 1
+        ? '${time.inSeconds}s'
+        : time.inHours < 1
+        ? '${time.inMinutes}m ${time.inSeconds % 60}s'
+        : '${time.inHours}h ${time.inMinutes % 60}m';
+    return Text(text, style: context.sizes.meta(context.colors.textTertiary));
   }
 }
 

@@ -23,6 +23,7 @@ class RequestScope extends InheritedWidget {
     super.key,
     required this.conversation,
     required this.online,
+    required this.live,
     required this.where,
     required this.nameOf,
     required super.child,
@@ -30,6 +31,9 @@ class RequestScope extends InheritedWidget {
 
   final Conversation conversation;
   final bool online;
+
+  /// 内容是最新的。为 false 时各处的运行状态都是上次同步的，不播放动画，也不计时。
+  final bool live;
 
   /// 在哪台电脑的哪个项目里执行。
   final String where;
@@ -40,7 +44,7 @@ class RequestScope extends InheritedWidget {
   static RequestScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<RequestScope>()!;
 
   @override
-  bool updateShouldNotify(RequestScope old) => online != old.online || where != old.where;
+  bool updateShouldNotify(RequestScope old) => online != old.online || live != old.live || where != old.where;
 }
 
 /// 在别的设备上作答时，返回那台设备的名称。没有设备 ID 且名称相同的是这台手机。

@@ -253,13 +253,16 @@ class DaemonClient {
   /// 订阅会话。先用 [onSnapshot] 给出最近 [limit] 条，再按顺序交付之后的事件，断线重连后接着上次的位置继续。
   ///
   /// 落后太多时会再次调用 [onSnapshot]，之前的内容全部作废。电脑不支持分页时什么也收不到。返回取消订阅的函数。
+  ///
+  /// [onLive] 说明内容是不是最新的：断线后为 false，重连并补齐漏掉的事件后为 true。换途径时不变。
   void Function() subscribe(
     String sessionId, {
     required void Function(Snapshot snapshot) onSnapshot,
     required void Function(SessionEvent event) onEvent,
+    void Function(bool live)? onLive,
     int limit = pageSize,
   }) {
-    final subscription = _Subscription(sessionId, onSnapshot, onEvent, limit);
+    final subscription = _Subscription(sessionId, onSnapshot, onEvent, onLive, limit);
     _subscriptions.add(subscription);
     if (_current != null) unawaited(_open(subscription));
     return () {
@@ -375,6 +378,9 @@ class DaemonClient {
   void _lost(Connection connection) {
     if (connection != _current) return;
     _current = null;
+    for (final subscription in _subscriptions) {
+      subscription.live = false;
+    }
     _stable?.cancel();
     // WebRTC 断了，relay 多半还能用，不用等。其他途径断开可能是换了网络，再连上后重新协商 WebRTC。
     final immediately = connection.transport == Transport.webrtc;
@@ -419,12 +425,13 @@ class DaemonClient {
           newRequestId(),
         );
         if (!active()) return;
-        subscription.onSnapshot(snapshot);
         subscription
+          ..live = true
+          ..onSnapshot(snapshot)
           ..cursor = snapshot.cursor
           ..needsSnapshot = false;
       }
-      final Subscribed(:streamId) = await connection.request(
+      final Subscribed(:streamId, :highWater) = await connection.request(
         Subscribe(sessionId: sessionId, cursor: subscription.cursor),
         newRequestId(),
       );
@@ -432,7 +439,9 @@ class DaemonClient {
       if (!active()) return _unsubscribe(streamId);
       subscription
         ..streamId = streamId
-        ..consumed = 0;
+        ..highWater = highWater
+        ..consumed = 0
+        ..catchUp();
       // 每条流的初始额度是 0。
       connection.send(Credit(streamId: streamId, credit: _creditWindow));
     } on Disconnected {
@@ -453,12 +462,15 @@ class DaemonClient {
     if (event is SnapshotRequired) {
       subscription
         ..streamId = null
+        ..live = false
         ..needsSnapshot = true;
       unawaited(_open(subscription));
       return;
     }
-    subscription.onEvent(event);
-    subscription.cursor = event.seq;
+    subscription
+      ..onEvent(event)
+      ..cursor = event.seq
+      ..catchUp();
     if (++subscription.consumed >= _creditWindow ~/ 2) {
       _current?.send(Credit(streamId: streamId, credit: subscription.consumed));
       subscription.consumed = 0;
@@ -506,11 +518,12 @@ class _Dialer {
 }
 
 class _Subscription {
-  _Subscription(this.sessionId, this.onSnapshot, this.onEvent, this.limit);
+  _Subscription(this.sessionId, this.onSnapshot, this.onEvent, this.onLive, this.limit);
 
   final String sessionId;
   final void Function(Snapshot) onSnapshot;
   final void Function(SessionEvent) onEvent;
+  final void Function(bool)? onLive;
   final int limit;
 
   bool needsSnapshot = true;
@@ -519,8 +532,23 @@ class _Subscription {
   int cursor = 0;
   String? streamId;
 
+  /// 订阅时电脑上最新的事件序号，处理到这里才算补齐。
+  int? highWater;
+
   /// 上次补发额度后收到的事件数。
   int consumed = 0;
+
+  bool _live = false;
+
+  set live(bool value) {
+    if (value == _live) return;
+    _live = value;
+    onLive?.call(value);
+  }
+
+  void catchUp() {
+    if (cursor >= (highWater ?? 0)) live = true;
+  }
 }
 
 final _random = Random.secure();

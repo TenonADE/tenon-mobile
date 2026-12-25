@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/strings.dart';
 import '../state/reply.dart';
+import '../state/timeline.dart';
 import 'item_rows.dart';
 import 'request_rows.dart';
 import 'theme.dart';
@@ -22,7 +23,7 @@ class QuestionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final QuestionItem(:status, :prompt, :elicitation) = item;
-    if (status != RequestStatus.pending) return _Answered(item);
+    if (!isWaiting(item)) return _Answered(item);
     final sessionId = RequestScope.of(context).conversation.sessionId;
     return RequestCard(
       itemId: item.id,
@@ -170,7 +171,7 @@ class QuestionCard extends StatelessWidget {
   ]);
 }
 
-/// 处理过的提问。密文只说明不显示。
+/// 处理过的提问，或者回答交给了电脑、助手还没确认收到的。密文只说明不显示。
 class _Answered extends StatelessWidget {
   const _Answered(this.item);
 
@@ -181,6 +182,26 @@ class _Answered extends StatelessWidget {
     final strings = Strings.of(context);
     final QuestionItem(:status, :prompt, :elicitation, :answer) = item;
     final expired = status == RequestStatus.expired;
+    // 送达后电脑会改成已回答。没送达就结束的，把用户写的留在这里，可以选中复制。
+    if (item.submission != null && status != RequestStatus.answered) {
+      final written = item.secret ? strings.questionSecret : _answer(strings);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          InfoLine(
+            expired ? PhosphorIcons.warningCircle : PhosphorIcons.clock,
+            '${expired ? strings.questionUnconfirmed : strings.questionSubmitted} · $prompt',
+            maxLines: null,
+          ),
+          if (written != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 23),
+              child: SelectableText(written, style: context.sizes.meta(context.colors.textBody)),
+            ),
+        ],
+      );
+    }
     final device = answeredElsewhere(item.answeredOn);
     final title = expired
         ? strings.requestExpired
@@ -208,7 +229,7 @@ class _Answered extends StatelessWidget {
   }
 
   String? _answer(Strings strings) {
-    final answer = item.answer;
+    final answer = item.answer ?? item.submission?.answer;
     if (answer == null) return null;
     String label(List<QuestionOption>? options, Object? id) =>
         options?.where((option) => option.id == id).firstOrNull?.label ?? '$id';

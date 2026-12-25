@@ -10,6 +10,7 @@ import '../state/timeline.dart';
 import 'glass.dart';
 import 'item_rows.dart';
 import 'reply_card.dart';
+import 'request_rows.dart';
 import 'round_button.dart';
 import 'theme.dart';
 import 'wall.dart';
@@ -230,7 +231,10 @@ class TimelineViewState extends State<TimelineView> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final timeline = widget.timeline;
-    _rows = [...timeline.rows, if (TurnStatus.visible(timeline)) TimelineRow('turn-status', const [])];
+    _rows = [
+      ...timeline.rows,
+      if (TurnStatus.visible(timeline, live: RequestScope.of(context).live)) TimelineRow('turn-status', const []),
+    ];
     if (_rows.isEmpty) {
       return Center(
         child: WallNote(child: Text(strings.emptyTask, style: context.sizes.meta(colors.textSecondary))),
