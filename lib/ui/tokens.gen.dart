@@ -199,13 +199,13 @@ abstract final class ToolTokens {
 
 /// 头像的渐变，从上到下。放表情时的淡底随深浅变，在各套颜色的 avatar*Tint。
 const avatarGradients = <String, List<Color>>{
-  'blue': [Color(0xff5caeed), Color(0xff2c7cc8)],
+  'blue': [Color(0xff52a4e3), Color(0xff2c7cc8)],
   'indigo': [Color(0xff8d98ee), Color(0xff5865ce)],
-  'pink': [Color(0xffee86ab), Color(0xffc94b7d)],
-  'violet': [Color(0xffad97ee), Color(0xff7c5ccd)],
-  'teal': [Color(0xff5ab9c8), Color(0xff28869a)],
-  'green': [Color(0xff66bf85), Color(0xff318b54)],
-  'olive': [Color(0xffadad54), Color(0xff7a7a27)],
+  'pink': [Color(0xffe57ea3), Color(0xffc94b7d)],
+  'violet': [Color(0xffaa94eb), Color(0xff7c5ccd)],
+  'teal': [Color(0xff4aaab9), Color(0xff28869a)],
+  'green': [Color(0xff55ae75), Color(0xff318b54)],
+  'olive': [Color(0xffa3a34a), Color(0xff7a7a27)],
   'slate': [Color(0xff94a1ae), Color(0xff616e7c)],
 };
 
