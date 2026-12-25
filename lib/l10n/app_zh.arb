@@ -1019,5 +1019,125 @@
     }
   },
   "removeProjectBody": "不会删除文件夹里的任何文件。它的任务会从列表里隐藏，在电脑上重新添加这个文件夹就能找回来。",
-  "removeProjectBusy": "项目里还有任务在进行，或在等你处理。先停下或处理完，再移除。"
+  "removeProjectBusy": "项目里还有任务在进行，或在等你处理。先停下或处理完，再移除。",
+  "previewAsk": "把设置页的字号做成三档",
+  "previewReply": "已经加好了，小、标准、大，选了立即生效。",
+  "display": "显示",
+  "mode": "外观模式",
+  "modeOption": "{mode, select, light{浅色} dark{深色} other{跟随系统}}",
+  "@modeOption": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "modeFixed": "当前主题只有这一种，换一个主题后可以再选。",
+  "tone": "深色底调",
+  "toneGraphite": "石墨",
+  "toneNavy": "深蓝",
+  "textSize": "字号",
+  "textSizeOption": "{size, select, small{小} large{大} other{标准}}",
+  "@textSizeOption": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "theme": "主题",
+  "themeName": "{name, select, mint{薄荷} amber{暖阳} lilac{紫藤} rose{蔷薇} plain{素净} other{晴空}}",
+  "@themeName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "customize": "自定义",
+  "accent": "强调色",
+  "accentOption": "{accent, select, theme{跟随主题} blue{蓝} purple{紫} green{绿} amber{琥珀} rose{玫红} other{自选颜色}}",
+  "@accentOption": {
+    "placeholders": {
+      "accent": {
+        "type": "String"
+      }
+    }
+  },
+  "colorHue": "色相",
+  "colorSaturation": "饱和度",
+  "colorBrightness": "明度",
+  "colorUse": "用这个颜色",
+  "backdrop": "背景",
+  "backdropOption": "{backdrop, select, plain{纯色} image{上传图片…} other{跟随主题}}",
+  "@backdropOption": {
+    "placeholders": {
+      "backdrop": {
+        "type": "String"
+      }
+    }
+  },
+  "changeImage": "换一张图…",
+  "imageUnreadable": "这张图片打不开，换一张 PNG、JPEG 或 WebP 试试。",
+  "veil": "图片淡化",
+  "veilHint": "图片太花时调高，文字更清楚。图片只存在这台手机上。",
+  "themeFile": "主题文件",
+  "themeShare": "导入或分享整套外观",
+  "themeHint": "包含颜色、背景和强调色，不含背景图片。和桌面端通用，再次导入会替换上次导入的主题。",
+  "themeImport": "导入…",
+  "themeExport": "导出…",
+  "themeExportName": "我的主题",
+  "themeImported": "已启用主题“{name}”",
+  "@themeImported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "themeIgnored": "有几项不认识，已跳过：{tokens}",
+  "@themeIgnored": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
+  "themeImportFailed": "没能导入主题：{reason}",
+  "@themeImportFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "themeExportFailed": "没能导出主题：{reason}",
+  "@themeExportFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "themeNotJson": "文件不是有效的 JSON。",
+  "themeTooLarge": "文件太大，主题文件不应超过 256 KB。",
+  "themeWrongVersion": "这不是 Tenon 主题文件，或版本不受支持。文件里需要写 \"tenonTheme\": {version}。",
+  "@themeWrongVersion": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "themeBadName": "主题需要名字（name），最多 40 个字。",
+  "themeBadValue": "“{token}”的值不对。颜色写成 #rrggbb 或 #rrggbbaa。",
+  "@themeBadValue": {
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "themeEmpty": "主题里至少要有 light 或 dark 一套。",
+  "activityView": "活动视图"
 }

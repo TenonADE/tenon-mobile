@@ -73,15 +73,50 @@ class Section extends StatelessWidget {
               if (title case final title?)
                 Container(
                   constraints: const BoxConstraints(minHeight: 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   alignment: Alignment.centerLeft,
                   child: Text(title, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
                 ),
               for (final (index, child) in children.indexed) ...[
                 if (divided && index > 0)
-                  Divider(height: 1, thickness: 1, indent: 14, endIndent: 14, color: colors.borderSubtle),
+                  Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: colors.borderSubtle),
                 child,
               ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 设置里能点开的一行，[value] 是当前的取值。
+class SettingRow extends StatelessWidget {
+  const SettingRow(this.label, {super.key, this.icon, this.value, this.onTap});
+
+  final String label;
+  final IconData? icon;
+  final String? value;
+
+  /// 为 null 时只显示取值。
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 50),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            spacing: 12,
+            children: [
+              if (icon case final icon?) Icon(icon, size: context.sizes.iconToolbar, color: colors.link),
+              Expanded(child: Text(label, style: context.sizes.ui(colors.textPrimary))),
+              if (value case final value?) Text(value, style: context.sizes.meta(colors.textTertiary)),
+              if (onTap != null) Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
             ],
           ),
         ),

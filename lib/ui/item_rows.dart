@@ -182,14 +182,40 @@ class _UserMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final colors = context.colors;
     final references = (item.references?.length ?? 0) + (item.remoteReferences?.length ?? 0);
     final notes = [
       if (item.replyFrom != null) strings.replyFromTask,
       if (references > 0) strings.references(references),
       for (final attachment in item.attachments ?? const <Attachment>[]) attachment.name,
     ];
-    final text = spokenText(item);
+    return Bubble(
+      spokenText(item),
+      notes: notes,
+      time: switch (item.startedAt) {
+        null => null,
+        final at => _sentAt(at),
+      },
+    );
+  }
+
+  static String _sentAt(int at) {
+    final time = DateTime.fromMillisecondsSinceEpoch(at);
+    final minutes = '${'${time.hour}'.padLeft(2, '0')}:${'${time.minute}'.padLeft(2, '0')}';
+    return DateUtils.isSameDay(time, DateTime.now()) ? minutes : '${time.month}/${time.day} $minutes';
+  }
+}
+
+/// 靠右的我的消息，[notes] 是写在前面的说明。
+class Bubble extends StatelessWidget {
+  const Bubble(this.text, {super.key, this.notes = const [], this.time});
+
+  final String text;
+  final List<String> notes;
+  final String? time;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
     return Align(
       alignment: Alignment.centerRight,
       child: FractionallySizedBox(
@@ -211,8 +237,7 @@ class _UserMessage extends StatelessWidget {
                   spacing: 8,
                   children: [
                     if (text.isNotEmpty) Text(text, style: context.sizes.body(colors.textPrimary)),
-                    if (item.startedAt case final at?)
-                      Text(_sentAt(at), style: context.sizes.micro(colors.textSecondary)),
+                    if (time case final time?) Text(time, style: context.sizes.micro(colors.textSecondary)),
                   ],
                 ),
               ],
@@ -221,12 +246,6 @@ class _UserMessage extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  static String _sentAt(int at) {
-    final time = DateTime.fromMillisecondsSinceEpoch(at);
-    final minutes = '${'${time.hour}'.padLeft(2, '0')}:${'${time.minute}'.padLeft(2, '0')}';
-    return DateUtils.isSameDay(time, DateTime.now()) ? minutes : '${time.month}/${time.day} $minutes';
   }
 }
 

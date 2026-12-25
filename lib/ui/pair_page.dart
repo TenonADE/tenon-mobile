@@ -3,6 +3,8 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
+import 'round_button.dart';
+import 'section.dart';
 import 'theme.dart';
 
 /// 粘贴邀请链接配对。链接只留在输入框里，不保存也不写日志。
@@ -50,22 +52,32 @@ class _PairPageState extends State<PairPage> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           children: [
             Row(
+              spacing: 12,
               children: [
                 if (Navigator.canPop(context))
-                  IconButton(
+                  RoundButton(
+                    PhosphorIcons.caretLeft,
+                    label: strings.back,
+                    raised: true,
                     onPressed: () => Navigator.pop(context),
-                    tooltip: strings.back,
-                    icon: Icon(PhosphorIcons.caretLeft, color: colors.textPrimary),
                   ),
-                Text(strings.pairTitle, style: context.sizes.page(colors.textPrimary)),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: PageTitle(strings.pairTitle),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 12),
             Text(strings.pairSteps, style: body),
             const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: Text(strings.pairLinkLabel, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
+            ),
             TextField(
               controller: _link,
               enabled: !_busy,
@@ -76,8 +88,6 @@ class _PairPageState extends State<PairPage> {
               onChanged: (_) => setState(() => _failure = null),
               style: context.sizes.meta(colors.textPrimary),
               decoration: InputDecoration(
-                labelText: strings.pairLinkLabel,
-                floatingLabelBehavior: FloatingLabelBehavior.always,
                 hintText: 'tenon://pair?…',
                 hintStyle: TextStyle(color: colors.textTertiary),
                 filled: true,
@@ -128,7 +138,7 @@ class _PairPageState extends State<PairPage> {
               onPressed: _busy || _link.text.trim().isEmpty ? null : _submit,
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(44),
-                shape: const RoundedRectangleBorder(borderRadius: TenonRadius.md),
+                disabledBackgroundColor: colors.raised,
               ),
               child: Text(_busy ? strings.pairBusy : strings.pairSubmit),
             ),

@@ -8,14 +8,14 @@ import '../connection/dial.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
-import '../state/tasks.dart';
-import 'action_sheet.dart';
+import 'appearance_page.dart';
 import 'connection_notice.dart';
 import 'pair_page.dart';
+import 'place_icon.dart';
 import 'section.dart';
 import 'theme.dart';
 
-/// 已配对的电脑、任务页的显示设置和 App 版本。
+/// 已配对的电脑、外观和 App 版本。
 class SettingsPage extends StatefulWidget {
   const SettingsPage(this.computers, {super.key});
 
@@ -57,9 +57,6 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final colors = context.colors;
-    final view = widget.computers.view;
-    final label = context.sizes.ui(colors.textPrimary);
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -72,70 +69,39 @@ class _SettingsPageState extends State<SettingsPage> {
               title: strings.computers,
               children: [
                 for (final computer in widget.computers.all) _ComputerRow(computer, onRemove: () => _remove(computer)),
-                InkWell(
+                SettingRow(
+                  strings.addComputer,
+                  icon: PhosphorIcons.plus,
                   onTap: () =>
                       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => PairPage(widget.computers))),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      spacing: 12,
-                      children: [
-                        Icon(PhosphorIcons.plus, size: 18, color: colors.link),
-                        Expanded(child: Text(strings.addComputer, style: label)),
-                        Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
-                      ],
-                    ),
-                  ),
                 ),
               ],
             ),
             Section(
-              divided: true,
-              title: strings.appearance,
               children: [
-                InkWell(
-                  onTap: () => showActionSheet(context, strings.recentRange, [
-                    for (final range in RecentRange.values)
-                      SheetItem(
-                        strings.recentRangeOption(range.name),
-                        checked: range == view.range,
-                        onTap: () => view.range = range,
-                      ),
-                  ]),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      spacing: 12,
-                      children: [
-                        Expanded(child: Text(strings.recentRange, style: label)),
-                        Text(
-                          strings.recentRangeOption(view.range.name),
-                          style: context.sizes.meta(colors.textTertiary),
-                        ),
-                        Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
-                      ],
+                SettingRow(
+                  strings.appearance,
+                  icon: PhosphorIcons.palette,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => AppearancePage(widget.computers.appearance, widget.computers.view),
                     ),
                   ),
                 ),
               ],
             ),
             Section(
-              divided: true,
               title: strings.about,
               children: [
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(strings.appVersion, style: label)),
-                      FutureBuilder(
-                        future: _package,
-                        builder: (_, snapshot) => Text(switch (snapshot.data) {
-                          null => '',
-                          final package => '${package.version} (${package.buildNumber})',
-                        }, style: context.sizes.meta(colors.textTertiary)),
-                      ),
-                    ],
+                FutureBuilder(
+                  future: _package,
+                  builder: (_, snapshot) => SettingRow(
+                    strings.appVersion,
+                    value: switch (snapshot.data) {
+                      null => null,
+                      final package => '${package.version} (${package.buildNumber})',
+                    },
                   ),
                 ),
               ],
@@ -183,14 +149,14 @@ class _ComputerRow extends StatelessWidget {
     };
     final detail = context.sizes.meta(colors.textTertiary);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+      padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(PhosphorIcons.laptop, size: 18, color: colors.textSecondary),
+            child: PlaceIcon(computer.icon, fallback: PhosphorIcons.monitor, size: context.sizes.iconToolbar),
           ),
           Expanded(
             child: Column(
@@ -214,7 +180,7 @@ class _ComputerRow extends StatelessWidget {
           IconButton(
             onPressed: onRemove,
             tooltip: strings.removeComputer(host.name),
-            icon: Icon(PhosphorIcons.trash, size: 20, color: colors.textTertiary),
+            icon: Icon(PhosphorIcons.trash, size: context.sizes.icon, color: colors.textTertiary),
           ),
         ],
       ),

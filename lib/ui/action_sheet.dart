@@ -97,11 +97,12 @@ class _ActionSheetState extends State<_ActionSheet> {
                 child: Row(
                   spacing: 14,
                   children: [
-                    if (item.icon case final icon?) Icon(icon, size: 20, color: colors.textSecondary),
+                    if (item.icon case final icon?)
+                      Icon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
                     Expanded(child: Text(item.label, style: context.sizes.ui(colors.textPrimary))),
                     if (item.note case final note?) Text(note, style: small),
-                    if (item.items != null) Icon(PhosphorIcons.caretRight, size: 18, color: colors.textTertiary),
-                    if (item.checked) Icon(PhosphorIcons.check, size: 18, color: colors.link),
+                    if (item.items != null) Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
+                    if (item.checked) Icon(PhosphorIcons.check, size: context.sizes.icon, color: colors.link),
                   ],
                 ),
               ),

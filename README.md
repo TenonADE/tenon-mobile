@@ -21,7 +21,9 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/state/tasks.dart` | 各台电脑上的对话在某一刻的归类：Domo、置顶、稍后提醒、项目、两种分组、活动分区和父子层级 |
 | `lib/state/seen.dart` | 在这台手机上看过的结果 |
 | `lib/state/view_settings.dart` | 任务页的视图、最近范围和收起的内容 |
-| `lib/state/appearance.dart` | 这台手机上的外观：深浅、深色底调、字号、主题和强调色 |
+| `lib/state/appearance.dart` | 这台手机上的外观：深浅、深色底调、字号、主题、强调色和背景 |
+| `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG |
+| `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版不保存 |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及往前翻页、发送、插话、停止和断线后的核对 |
 | `lib/state/new_task.dart` | 在一台电脑上新建任务：第一条消息、默认选择、创建和断线后的核对 |
@@ -42,6 +44,7 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
+| `lib/ui/appearance_page.dart` | 设置 → 外观。取色在 `color_sheet.dart`，主题文件的校验和导出在 `theme_file.dart` |
 | `lib/ui/theme.dart` | 主题：按外观设置算出颜色、字号和尺寸，接到 Flutter。组件用 `context.colors` 和 `context.sizes` 取，不写数值 |
 | `lib/ui/place_icon.dart` | 电脑和项目的图标，以及内置图标的名字。界面图标都取自 `phosphoricons_flutter`，官方的 `phosphor_flutter` 停更且在 Flutter 3.50 上编译不过 |
 | `lib/ui/tokens.gen.dart` | 由 `../design`（`tenon-design` 仓库）的设计 token 生成，提交进仓库，不要手改 |
@@ -222,6 +225,15 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 计划模式和各档权限列在一起，和桌面端一致。选它时原来的权限留着，同意方案后由电脑恢复。助手不支持时不显示。
 
 移除电脑只删除手机上的记录。撤销配对的命令只能在电脑本机使用，手机不能撤销自己。
+
+## 外观
+
+在“设置 → 外观”里选，立即生效，只存在这台手机上。
+
+- 颜色按顺序叠加，后面的盖住前面的：深浅和深色底调、内置主题、导入的主题、纯色背景、自选强调色，都在 `TenonColors` 里算。换主题时强调色和背景回到跟随主题。
+- 背景图片缩到长边不超过 1920 像素，压成 JPEG 存在 App 的支持目录，换成别的背景时删掉。
+- 主题文件的格式和桌面端相同，见 `../desktop/README.md` 的“外观和主题文件”。手机不用圆角和字体，只检查写法，导出时也不写。只保留最近导入的一个。
+- 自选强调色的算法在 `accentTokens`，取自设计稿：按钮上的白字和强调色文字不低于 4.5:1。
 
 ## 开发
 

@@ -58,7 +58,7 @@ class _TenonAppState extends State<TenonApp> {
         debugShowCheckedModeBanner: false,
         theme: tenonTheme(appearance, Brightness.light),
         darkTheme: tenonTheme(appearance, Brightness.dark),
-        themeMode: ThemeMode.values.byName(appearance.mode.name),
+        themeMode: ThemeMode.values.byName(appearance.shownMode.name),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,
         // 手机状态栏的字跟着 App 的深浅，不跟系统。

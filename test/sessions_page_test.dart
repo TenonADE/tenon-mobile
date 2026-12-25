@@ -785,8 +785,12 @@ void main() {
     expect(find.text('上周的事'), findsNothing);
 
     await tester.tapOn(find.text('设置'));
+    await tester.tapOn(find.text('外观'));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -2000));
+    await tester.pump(const Duration(seconds: 1));
     await tester.tapOn(find.text('最近范围'));
     await tester.tapOn(inSheet('最近 48 小时'));
+    await tester.tapOn(find.byTooltip('返回'));
     await tester.tapOn(find.text('任务').last);
     expect(find.text('最近 48 小时'), findsOneWidget);
     expect(find.text('四十小时前'), findsOneWidget);

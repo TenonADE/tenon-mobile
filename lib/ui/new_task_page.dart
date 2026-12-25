@@ -96,73 +96,72 @@ class _NewTaskPageState extends State<NewTaskPage> {
             final ready = online && !starting && project != null && runtime != null && text.text.trim().isNotEmpty;
             return Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        tooltip: strings.back,
-                        icon: Icon(PhosphorIcons.caretLeft, size: 20, color: colors.textSecondary),
-                      ),
-                      Text(strings.newTask, style: context.sizes.title(colors.textPrimary)),
-                    ],
-                  ),
-                ),
+                PageBar(strings.newTask),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    padding: const EdgeInsets.only(top: 4, bottom: 12),
                     children: [
-                      if (_computer.outdated)
-                        _Notice(strings.pagingUpgrade(_computer.host.name), colors.waitingSurface)
-                      else if (!online)
-                        ConnectionNotice(_computer),
-                      if (interrupted)
-                        _Notice(strings.newTaskInterrupted, colors.waitingSurface)
-                      else if (failure != null)
-                        _Notice(strings.newTaskFailed(_describe(strings, failure)), colors.errorSurface),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: text,
-                        // 等结果时不能改，否则分不清发出的是哪一版。
-                        readOnly: starting,
-                        minLines: 4,
-                        maxLines: 10,
-                        style: context.sizes.ui(starting ? colors.textTertiary : colors.textPrimary),
-                        decoration: InputDecoration(
-                          hintText: strings.newTaskHint,
-                          hintStyle: TextStyle(color: colors.textTertiary),
-                          filled: true,
-                          fillColor: colors.raised,
-                          border: const OutlineInputBorder(borderRadius: TenonRadius.lg, borderSide: BorderSide.none),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 8,
+                          children: [
+                            if (_computer.outdated)
+                              _Notice(strings.pagingUpgrade(_computer.host.name), colors.waitingSurface)
+                            else if (!online)
+                              ConnectionNotice(_computer),
+                            if (interrupted)
+                              _Notice(strings.newTaskInterrupted, colors.waitingSurface)
+                            else if (failure != null)
+                              _Notice(strings.newTaskFailed(_describe(strings, failure)), colors.errorSurface),
+                            TextField(
+                              controller: text,
+                              // 等结果时不能改，否则分不清发出的是哪一版。
+                              readOnly: starting,
+                              minLines: 4,
+                              maxLines: 10,
+                              style: context.sizes.body(starting ? colors.textTertiary : colors.textPrimary),
+                              decoration: InputDecoration(
+                                hintText: strings.newTaskHint,
+                                hintStyle: TextStyle(color: colors.textTertiary),
+                                filled: true,
+                                fillColor: colors.raised,
+                                border: const OutlineInputBorder(
+                                  borderRadius: TenonRadius.lg,
+                                  borderSide: BorderSide.none,
+                                ),
+                              ),
+                            ),
+                            if (widget.group case Group(:final name) when _computer.organizable)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: Text(
+                                  _joins ? strings.groupJoins(name) : strings.groupJoinsNot(name),
+                                  style: context.sizes.meta(colors.textSecondary),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      if (widget.group case Group(:final name) when _computer.organizable)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                          child: Text(
-                            _joins ? strings.groupJoins(name) : strings.groupJoinsNot(name),
-                            style: context.sizes.meta(colors.textSecondary),
-                          ),
-                        ),
                       Section(divided: true, children: _fields(strings, enabled: !starting)),
                       if (_computer.status == ConnectionStatus.open && _computer.sessions != null && projects.isEmpty)
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                          padding: const EdgeInsets.symmetric(horizontal: 28),
                           child: Text(strings.noProjectsHint, style: context.sizes.meta(colors.textSecondary)),
                         ),
                     ],
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                   child: FilledButton(
                     onPressed: ready
                         ? () => _enter(_task.start(group: widget.group != null && _joins ? widget.group : null))
                         : null,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
-                      shape: const RoundedRectangleBorder(borderRadius: TenonRadius.md),
+                      disabledBackgroundColor: colors.raised,
                     ),
                     child: Text(starting ? strings.newTaskStarting : strings.newTaskStart),
                   ),
@@ -452,7 +451,6 @@ class _Notice extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     child: Container(
-      margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(color: color, borderRadius: TenonRadius.md),
       child: Text(text, style: context.sizes.meta(context.colors.textPrimary)),
@@ -507,7 +505,7 @@ class _Field extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           spacing: 12,
           children: [
@@ -530,7 +528,7 @@ class _Field extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
+            Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
           ],
         ),
       ),
@@ -581,7 +579,7 @@ class _OptionRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (selected) Icon(PhosphorIcons.check, size: 18, color: colors.link),
+              if (selected) Icon(PhosphorIcons.check, size: context.sizes.icon, color: colors.link),
             ],
           ),
         ),

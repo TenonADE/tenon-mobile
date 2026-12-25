@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -7,39 +8,92 @@ import 'tokens.gen.dart';
 
 /// 界面用到的颜色，按 token 名字取。底色来自 `tokens.gen.dart` 的三套颜色，主题和自选强调色依次盖在上面。
 class TenonColors extends ThemeExtension<TenonColors> {
-  const TenonColors._(this._tokens, this._shadows);
+  const TenonColors._(this._tokens, this._shadows, {this.image, this.veil = 0});
 
   /// [mode] 是最终显示的深浅，[appearance] 里的“跟随系统”由调用方算好。
-  factory TenonColors.of(Appearance appearance, Brightness mode) {
+  factory TenonColors.of(Appearance appearance, Brightness mode) => TenonColors._build(
+    appearance,
+    appearance.theme,
+    mode,
+    accent: appearance.accent,
+    plain: appearance.backdrop == Backdrop.plain,
+    image: appearance.image,
+  );
+
+  /// 选主题时的小样，不带自选的强调色和背景。
+  factory TenonColors.sample(Appearance appearance, String theme, Brightness mode) =>
+      TenonColors._build(appearance, theme, switch (theme == Appearance.own ? appearance.imported : null) {
+        // 只有一套颜色的主题总是显示那一套。
+        (name: _, light: null, dark: _) => Brightness.dark,
+        (name: _, light: _, dark: null) => Brightness.light,
+        _ => mode,
+      });
+
+  /// 后面的盖住前面的：底色、内置主题、导入的主题、纯色背景、自选强调色。
+  factory TenonColors._build(
+    Appearance appearance,
+    String name,
+    Brightness mode, {
+    Color? accent,
+    bool plain = false,
+    Uint8List? image,
+  }) {
     final dark = mode == Brightness.dark;
-    final theme = builtinThemes[appearance.theme] ?? builtinThemes['sky']!;
-    final (base, own, shadows) = !dark
-        ? (_light, theme.light, const [LightTokens.shadow1, LightTokens.shadow2])
+    final builtin = builtinThemes[name] ?? builtinThemes['sky']!;
+    final imported = name == Appearance.own ? appearance.imported : null;
+    final own = (dark ? imported?.dark : imported?.light) ?? const {};
+    final (base, theme, shadows) = !dark
+        ? (_light, builtin.light, const [LightTokens.shadow1, LightTokens.shadow2])
         : appearance.navy
-        ? (_navy, theme.navy, const [NavyTokens.shadow1, NavyTokens.shadow2])
-        : (_dark, theme.dark, const [DarkTokens.shadow1, DarkTokens.shadow2]);
-    return TenonColors._({
+        ? (_navy, builtin.navy, const [NavyTokens.shadow1, NavyTokens.shadow2])
+        : (_dark, builtin.dark, const [DarkTokens.shadow1, DarkTokens.shadow2]);
+    final tokens = {
       ...base,
-      'accent.default': own.accentDefault,
-      'accent.link': own.accentLink,
-      'accent.focus': own.accentLink,
-      'accent.vivid': own.accentVivid,
-      'surface.selected': own.surfaceSelected,
-      'surface.mine': own.surfaceMine,
-      'wall.base': own.wallBase,
-      'wall.top-left': own.wallTopLeft,
-      'wall.top-right': own.wallTopRight,
-      'wall.bottom-right': own.wallBottomRight,
-      if (appearance.accent case final accent?) ...accentTokens(accent, dark: dark),
-    }, shadows);
+      'accent.default': theme.accentDefault,
+      'accent.link': theme.accentLink,
+      'accent.focus': theme.accentLink,
+      'accent.vivid': theme.accentVivid,
+      'surface.selected': theme.surfaceSelected,
+      'surface.mine': theme.surfaceMine,
+      'wall.base': theme.wallBase,
+      'wall.top-left': theme.wallTopLeft,
+      'wall.top-right': theme.wallTopRight,
+      'wall.bottom-right': theme.wallBottomRight,
+      ...own,
+    };
+    final raised = tokens['surface.raised']!;
+    return TenonColors._(
+      {
+        ...tokens,
+        // 主题文件只写了按钮底时，其余几种由它算出。
+        if (own['accent.default'] case final color?) ...{...accentTokens(color, dark: dark, raised: raised), ...own},
+        if (plain)
+          for (final token in base.keys)
+            if (token.startsWith('wall.')) token: tokens['surface.app']!,
+        if (accent != null) ...accentTokens(accent, dark: dark, raised: raised),
+      },
+      shadows,
+      image: image,
+      veil: appearance.veil / 100,
+    );
   }
 
   /// 默认主题。
   static const light = TenonColors._(_light, [LightTokens.shadow1, LightTokens.shadow2]);
   static const dark = TenonColors._(_dark, [DarkTokens.shadow1, DarkTokens.shadow2]);
 
+  /// 主题文件能改的 token。状态色和头像固定。
+  static final themeable = {
+    for (final token in _light.keys)
+      if (!token.startsWith('status.') && !token.startsWith('avatar.')) token,
+  };
+
   final Map<String, Color> _tokens;
   final List<BoxShadow> _shadows;
+
+  /// 用户的背景图片，盖住渐变。[veil] 是上面那层淡化的不透明度。
+  final Uint8List? image;
+  final double veil;
 
   Color operator [](String token) => _tokens[token]!;
 
@@ -96,34 +150,37 @@ class TenonColors extends ThemeExtension<TenonColors> {
   TenonColors lerp(TenonColors? other, double t) => t < 0.5 ? this : other ?? this;
 }
 
-/// 从自选的颜色算出其余几种。按钮底要能放白字，文字要在卡片和选中底上都看得清。各端的算法相同。
-Map<String, Color> accentTokens(Color picked, {required bool dark}) {
+/// 从自选的颜色算出其余几种。按钮底要能放白字，文字要在卡片 [raised] 和选中底上都看得清。
+Map<String, Color> accentTokens(Color picked, {required bool dark, Color? raised}) {
   const white = Color(0xffffffff);
   const black = Color(0xff000000);
   const graphite = Color(0xff1a1c1e);
-  var accent = picked;
-  while (contrast(accent, white) < 4.8) {
-    accent = _mix(accent, black, 0.06);
-  }
+  final accent = _shift(picked, black, 0.06, (color) => contrast(color, white) >= 4.8);
   final selected = dark ? _mix(accent, graphite, 0.62) : _mix(accent, white, 0.87);
-  final raised = dark ? NavyTokens.surfaceRaised : white;
-  var link = accent;
-  while (min(contrast(link, selected), contrast(link, raised)) < 4.6) {
-    link = _mix(link, dark ? white : black, 0.06);
-  }
-  var vivid = _mix(accent, white, 0.15);
-  while (contrast(vivid, white) < 3) {
-    vivid = _mix(vivid, black, 0.05);
-  }
+  final surfaces = [selected, dark ? NavyTokens.surfaceRaised : white, ?raised];
+  final link = _shift(
+    accent,
+    dark ? white : black,
+    0.06,
+    (color) => surfaces.every((surface) => contrast(color, surface) >= 4.6),
+  );
   return {
     'accent.default': accent,
     'accent.text': white,
     'accent.link': link,
     'accent.focus': link,
-    'accent.vivid': vivid,
+    'accent.vivid': _shift(_mix(accent, white, 0.15), black, 0.05, (color) => contrast(color, white) >= 3),
     'surface.selected': selected,
     'surface.mine': dark ? _mix(accent, graphite, 0.45) : _mix(accent, white, 0.84),
   };
+}
+
+/// 一点点朝 [to] 调，直到满足条件。导入的主题可能怎么调都不够，所以有上限。
+Color _shift(Color color, Color to, double step, bool Function(Color color) done) {
+  for (var i = 0; i < 100 && !done(color); i++) {
+    color = _mix(color, to, step);
+  }
+  return color;
 }
 
 double contrast(Color a, Color b) {
@@ -131,7 +188,7 @@ double contrast(Color a, Color b) {
   return (max(x, y) + 0.05) / (min(x, y) + 0.05);
 }
 
-/// 每一步都取整到 8 位，和桌面端算出同样的颜色。
+/// 每一步都取整到 8 位，和设计稿算出同样的颜色。
 Color _mix(Color from, Color to, double t) {
   int channel(double a, double b) => ((a * 255).round() * (1 - t) + (b * 255).round() * t).round();
   return Color.fromARGB(255, channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b));

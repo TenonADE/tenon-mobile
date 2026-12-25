@@ -4,14 +4,29 @@ import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 
-/// 任务页的背景，几处渐变叠在底色上。写法见 `../design/SPEC.md` 的“主题”。
+/// 任务页的背景：几处渐变叠在底色上，或用户的图片。写法见 `../design/SPEC.md` 的“主题”。
 class Wall extends StatelessWidget {
   const Wall({required this.child, super.key});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(painter: WallPainter(context.colors), child: child);
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final image = colors.image;
+    if (image == null) return CustomPaint(painter: WallPainter(colors), child: child);
+    final light = Theme.of(context).brightness == Brightness.light;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors['wall.base'],
+        image: DecorationImage(image: MemoryImage(image), fit: BoxFit.cover),
+      ),
+      child: ColoredBox(
+        color: (light ? Colors.white : Colors.black).withValues(alpha: colors.veil),
+        child: child,
+      ),
+    );
+  }
 }
 
 class WallPainter extends CustomPainter {
