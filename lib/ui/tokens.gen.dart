@@ -47,6 +47,7 @@ abstract final class LightTokens {
   static const statusRunning = Color(0xff2a8df0);
   static const statusBackground = Color(0xff8069dc);
   static const statusError = Color(0xffbd2f28);
+  static const statusErrorSolid = Color(0xffbd2f28);
   static const statusErrorSurface = Color(0xfffce1df);
   static const statusSuccess = Color(0xff1b7a36);
   static const statusSuccessSurface = Color(0xffdcf3e1);
@@ -60,10 +61,10 @@ abstract final class LightTokens {
 
 abstract final class DarkTokens {
   static const accentDefault = Color(0xff1f75d0);
-  static const accentLink = Color(0xff6ab6ff);
+  static const accentLink = Color(0xff8ec8ff);
   static const accentVivid = Color(0xff229aef);
   static const accentText = Color(0xffffffff);
-  static const accentFocus = Color(0xff6ab6ff);
+  static const accentFocus = Color(0xff8ec8ff);
   static const surfaceSelected = Color(0xff213c57);
   static const surfaceMine = Color(0xff214f78);
   static const surfaceApp = Color(0xff131517);
@@ -103,6 +104,7 @@ abstract final class DarkTokens {
   static const statusRunning = Color(0xff4ba3fb);
   static const statusBackground = Color(0xffa897f5);
   static const statusError = Color(0xffff7b72);
+  static const statusErrorSolid = Color(0xffcf3f38);
   static const statusErrorSurface = Color(0xff43211f);
   static const statusSuccess = Color(0xff5fcb7d);
   static const statusSuccessSurface = Color(0xff183524);
@@ -117,10 +119,10 @@ abstract final class DarkTokens {
 /// 深蓝底调，名字和 [DarkTokens] 相同。
 abstract final class NavyTokens {
   static const accentDefault = Color(0xff1f75d0);
-  static const accentLink = Color(0xff6ab6ff);
+  static const accentLink = Color(0xff8ec8ff);
   static const accentVivid = Color(0xff229aef);
   static const accentText = Color(0xffffffff);
-  static const accentFocus = Color(0xff6ab6ff);
+  static const accentFocus = Color(0xff8ec8ff);
   static const surfaceSelected = Color(0xff213c57);
   static const surfaceMine = Color(0xff214f78);
   static const surfaceApp = Color(0xff151e26);
@@ -160,6 +162,7 @@ abstract final class NavyTokens {
   static const statusRunning = Color(0xff55aefb);
   static const statusBackground = Color(0xffa897f5);
   static const statusError = Color(0xffff8a82);
+  static const statusErrorSolid = Color(0xffcf3f38);
   static const statusErrorSurface = Color(0xff47272c);
   static const statusSuccess = Color(0xff68d186);
   static const statusSuccessSurface = Color(0xff18392f);
@@ -257,10 +260,10 @@ final class ThemeColors {
 
 /// 内置主题，sky 是默认。
 const builtinThemes = <String, ({ThemeColors light, ThemeColors dark, ThemeColors navy})>{
-  'sky': (light: ThemeColors(accentDefault: Color(0xff116ab6), accentLink: Color(0xff116ab6), accentVivid: Color(0xff229aef), surfaceSelected: Color(0xffe2f0fc), surfaceMine: Color(0xffd9edff), wallBase: Color(0xffe7eef5), wallTopLeft: Color(0xfff5f7fa), wallTopRight: Color(0xffd2e4f3), wallBottomRight: Color(0xffe8e4f3)), dark: ThemeColors(accentDefault: Color(0xff1f75d0), accentLink: Color(0xff6ab6ff), accentVivid: Color(0xff229aef), surfaceSelected: Color(0xff213c57), surfaceMine: Color(0xff214f78), wallBase: Color(0xff111417), wallTopLeft: Color(0xff15191d), wallTopRight: Color(0xff15242f), wallBottomRight: Color(0xff1a1824)), navy: ThemeColors(accentDefault: Color(0xff1f75d0), accentLink: Color(0xff6ab6ff), accentVivid: Color(0xff229aef), surfaceSelected: Color(0xff213c57), surfaceMine: Color(0xff214f78), wallBase: Color(0xff131c25), wallTopLeft: Color(0xff17212b), wallTopRight: Color(0xff17303f), wallBottomRight: Color(0xff1c2036))),
+  'sky': (light: ThemeColors(accentDefault: Color(0xff116ab6), accentLink: Color(0xff116ab6), accentVivid: Color(0xff229aef), surfaceSelected: Color(0xffe2f0fc), surfaceMine: Color(0xffd9edff), wallBase: Color(0xffe7eef5), wallTopLeft: Color(0xfff5f7fa), wallTopRight: Color(0xffd2e4f3), wallBottomRight: Color(0xffe8e4f3)), dark: ThemeColors(accentDefault: Color(0xff1f75d0), accentLink: Color(0xff8ec8ff), accentVivid: Color(0xff229aef), surfaceSelected: Color(0xff213c57), surfaceMine: Color(0xff214f78), wallBase: Color(0xff111417), wallTopLeft: Color(0xff15191d), wallTopRight: Color(0xff15242f), wallBottomRight: Color(0xff1a1824)), navy: ThemeColors(accentDefault: Color(0xff1f75d0), accentLink: Color(0xff8ec8ff), accentVivid: Color(0xff229aef), surfaceSelected: Color(0xff213c57), surfaceMine: Color(0xff214f78), wallBase: Color(0xff131c25), wallTopLeft: Color(0xff17212b), wallTopRight: Color(0xff17303f), wallBottomRight: Color(0xff1c2036))),
   'mint': (light: ThemeColors(accentDefault: Color(0xff137a56), accentLink: Color(0xff137a56), accentVivid: Color(0xff1fa876), surfaceSelected: Color(0xffdcf3e9), surfaceMine: Color(0xffd8f3e4), wallBase: Color(0xffe8f1ec), wallTopLeft: Color(0xfff6f8ee), wallTopRight: Color(0xffcfe7dc), wallBottomRight: Color(0xffe2eed4)), dark: ThemeColors(accentDefault: Color(0xff1a7d5a), accentLink: Color(0xff62d0a2), accentVivid: Color(0xff1fa876), surfaceSelected: Color(0xff1c4134), surfaceMine: Color(0xff1f5442), wallBase: Color(0xff101513), wallTopLeft: Color(0xff161a15), wallTopRight: Color(0xff13271f), wallBottomRight: Color(0xff1a2016)), navy: ThemeColors(accentDefault: Color(0xff1a7d5a), accentLink: Color(0xff62d0a2), accentVivid: Color(0xff1fa876), surfaceSelected: Color(0xff1c4134), surfaceMine: Color(0xff1f5442), wallBase: Color(0xff121d1f), wallTopLeft: Color(0xff17231f), wallTopRight: Color(0xff143029), wallBottomRight: Color(0xff1b2a22))),
   'amber': (light: ThemeColors(accentDefault: Color(0xff8d5c0c), accentLink: Color(0xff8d5c0c), accentVivid: Color(0xffc0820f), surfaceSelected: Color(0xfff9edd3), surfaceMine: Color(0xfffbeecb), wallBase: Color(0xfff4eee3), wallTopLeft: Color(0xfffaf6ec), wallTopRight: Color(0xfff3dfc0), wallBottomRight: Color(0xfff1dcd2)), dark: ThemeColors(accentDefault: Color(0xff8f5f12), accentLink: Color(0xffe6b65c), accentVivid: Color(0xffc0820f), surfaceSelected: Color(0xff42341a), surfaceMine: Color(0xff54411d), wallBase: Color(0xff151310), wallTopLeft: Color(0xff1a1814), wallTopRight: Color(0xff2a2114), wallBottomRight: Color(0xff261a17)), navy: ThemeColors(accentDefault: Color(0xff8f5f12), accentLink: Color(0xffe6b65c), accentVivid: Color(0xffc0820f), surfaceSelected: Color(0xff42341a), surfaceMine: Color(0xff54411d), wallBase: Color(0xff181c20), wallTopLeft: Color(0xff20201e), wallTopRight: Color(0xff2d271c), wallBottomRight: Color(0xff292024))),
-  'lilac': (light: ThemeColors(accentDefault: Color(0xff6a55c4), accentLink: Color(0xff6a55c4), accentVivid: Color(0xff8a73e4), surfaceSelected: Color(0xffebe7fb), surfaceMine: Color(0xffe6e0fd), wallBase: Color(0xffebe8f4), wallTopLeft: Color(0xfff7f3fa), wallTopRight: Color(0xffdad5f2), wallBottomRight: Color(0xfff3dfec)), dark: ThemeColors(accentDefault: Color(0xff6f5bc9), accentLink: Color(0xffb3a4fa), accentVivid: Color(0xff8a73e4), surfaceSelected: Color(0xff332c57), surfaceMine: Color(0xff41367a), wallBase: Color(0xff131218), wallTopLeft: Color(0xff18161d), wallTopRight: Color(0xff211d33), wallBottomRight: Color(0xff271a26)), navy: ThemeColors(accentDefault: Color(0xff6f5bc9), accentLink: Color(0xffb3a4fa), accentVivid: Color(0xff8a73e4), surfaceSelected: Color(0xff332c57), surfaceMine: Color(0xff41367a), wallBase: Color(0xff151a28), wallTopLeft: Color(0xff1b1d2c), wallTopRight: Color(0xff24234a), wallBottomRight: Color(0xff2a2036))),
+  'lilac': (light: ThemeColors(accentDefault: Color(0xff6a55c4), accentLink: Color(0xff6652bc), accentVivid: Color(0xff8a73e4), surfaceSelected: Color(0xffebe7fb), surfaceMine: Color(0xffe6e0fd), wallBase: Color(0xffebe8f4), wallTopLeft: Color(0xfff7f3fa), wallTopRight: Color(0xffdad5f2), wallBottomRight: Color(0xfff3dfec)), dark: ThemeColors(accentDefault: Color(0xff6f5bc9), accentLink: Color(0xffb3a4fa), accentVivid: Color(0xff8a73e4), surfaceSelected: Color(0xff332c57), surfaceMine: Color(0xff41367a), wallBase: Color(0xff131218), wallTopLeft: Color(0xff18161d), wallTopRight: Color(0xff211d33), wallBottomRight: Color(0xff271a26)), navy: ThemeColors(accentDefault: Color(0xff6f5bc9), accentLink: Color(0xffb3a4fa), accentVivid: Color(0xff8a73e4), surfaceSelected: Color(0xff332c57), surfaceMine: Color(0xff41367a), wallBase: Color(0xff151a28), wallTopLeft: Color(0xff1b1d2c), wallTopRight: Color(0xff24234a), wallBottomRight: Color(0xff2a2036))),
   'rose': (light: ThemeColors(accentDefault: Color(0xffb23767), accentLink: Color(0xffb23767), accentVivid: Color(0xffdc5589), surfaceSelected: Color(0xfffbe4ed), surfaceMine: Color(0xfffde0ea), wallBase: Color(0xfff4eaee), wallTopLeft: Color(0xfffbf4f1), wallTopRight: Color(0xfff1d5e0), wallBottomRight: Color(0xffe8dff3)), dark: ThemeColors(accentDefault: Color(0xffb23f6b), accentLink: Color(0xfff692b7), accentVivid: Color(0xffdc5589), surfaceSelected: Color(0xff4a2536), surfaceMine: Color(0xff642c45), wallBase: Color(0xff161214), wallTopLeft: Color(0xff1b1617), wallTopRight: Color(0xff2c1a22), wallBottomRight: Color(0xff1e1a28)), navy: ThemeColors(accentDefault: Color(0xffb23f6b), accentLink: Color(0xfff692b7), accentVivid: Color(0xffdc5589), surfaceSelected: Color(0xff4a2536), surfaceMine: Color(0xff642c45), wallBase: Color(0xff191a24), wallTopLeft: Color(0xff211c26), wallTopRight: Color(0xff331f30), wallBottomRight: Color(0xff22213a))),
   'plain': (light: ThemeColors(accentDefault: Color(0xff46515e), accentLink: Color(0xff46515e), accentVivid: Color(0xff66727f), surfaceSelected: Color(0xffe6e9ec), surfaceMine: Color(0xffe1e6eb), wallBase: Color(0xffededf0), wallTopLeft: Color(0xffededf0), wallTopRight: Color(0xffededf0), wallBottomRight: Color(0xffededf0)), dark: ThemeColors(accentDefault: Color(0xff56626f), accentLink: Color(0xffb9c4ce), accentVivid: Color(0xff66727f), surfaceSelected: Color(0xff33393f), surfaceMine: Color(0xff3a434c), wallBase: Color(0xff121416), wallTopLeft: Color(0xff121416), wallTopRight: Color(0xff121416), wallBottomRight: Color(0xff121416)), navy: ThemeColors(accentDefault: Color(0xff56626f), accentLink: Color(0xffb9c4ce), accentVivid: Color(0xff66727f), surfaceSelected: Color(0xff33393f), surfaceMine: Color(0xff3a434c), wallBase: Color(0xff141c24), wallTopLeft: Color(0xff141c24), wallTopRight: Color(0xff141c24), wallBottomRight: Color(0xff141c24))),
 };
