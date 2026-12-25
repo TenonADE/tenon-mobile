@@ -32,7 +32,7 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/ui/home_page.dart` | 悬浮的底栏、三个页签和角标。三页在 `sessions_page.dart`、`needs_you_page.dart`、`settings_page.dart` |
 | `lib/ui/new_task_page.dart` | 新建对话页：第一条消息，选电脑、项目、助手、模型及其选项、权限和计划模式 |
 | `lib/ui/task_row.dart` | 按文件夹时的单行：缩进、箭头、连线和行尾状态 |
-| `lib/ui/tall_row.dart` | 带头像的两行：Domo、活动视图和搜索里的对话、“需要你”里的事 |
+| `lib/ui/tall_row.dart` | 带头像的两行，有大小两档：Domo 和搜索结果用大的，活动视图、稍后提醒、更早、“需要你”和 Domo 派出的任务用小的 |
 | `lib/ui/project_face.dart` | 项目的头像和单行列表里的项目图标，自动分配的颜色和字母在这里算 |
 | `lib/ui/glass.dart` | 悬浮的玻璃底，以及列表在它下面逐渐隐去 |
 | `lib/ui/domo_avatar.dart` | Domo 的头像：内置形象的动画，以及上传的图片。形象、底色和动作的计算在 `avatar_set.dart` |

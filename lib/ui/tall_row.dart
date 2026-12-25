@@ -16,7 +16,9 @@ import 'theme.dart';
 /// 头像到文字的距离。
 const tallGap = 12.0;
 
-/// 前面是头像的两行：Domo，活动视图里的对话，和“需要你”里的事。
+/// 前面是头像的两行。Domo 和搜索结果用大的一档，活动视图、“需要你”、稍后提醒和更早里的对话用小的（[medium]）。
+///
+/// 两档的头像都在同样宽的一列里居中，文字左缘因此对齐。
 class TallRow extends StatelessWidget {
   const TallRow({
     required this.x,
@@ -24,6 +26,7 @@ class TallRow extends StatelessWidget {
     required this.name,
     required this.below,
     super.key,
+    this.medium = false,
     this.beside,
     this.time,
     this.end = const [],
@@ -35,12 +38,13 @@ class TallRow extends StatelessWidget {
     this.onLongPress,
   });
 
-  /// 头像的左缘。
+  /// 大的一档头像的左缘。
   final double x;
   final Widget avatar;
+  final bool medium;
   final String name;
 
-  /// 跟在名字后面的小字，地方太窄时不写。
+  /// 跟在名字后面的小字，放不下时另起一行。
   final String? beside;
   final String? time;
 
@@ -50,7 +54,7 @@ class TallRow extends StatelessWidget {
   /// 第二行行尾的状态和小图标。
   final List<Widget> end;
 
-  /// 展开子对话，不为 null 时行尾有箭头，点整个右侧都算。
+  /// 展开子对话。箭头在 Domo 的名字右边，小的一档在头像前面。
   final VoidCallback? toggle;
   final String? toggleLabel;
   final bool open;
@@ -63,9 +67,14 @@ class TallRow extends StatelessWidget {
     final colors = context.colors;
     final sizes = context.sizes;
     final meta = sizes.meta(colors.textTertiary);
+    // 箭头排在名字后面，点击范围比那一行高，另放一层跟着它走。
+    final arrow = medium || toggle == null ? null : LayerLink();
     final row = RowFrame(
       x: x,
-      height: sizes.rowTall,
+      height: medium ? sizes.rowMedium : sizes.rowTall,
+      open: open,
+      toggle: medium ? toggle : null,
+      toggleLabel: toggleLabel,
       padding: const EdgeInsets.symmetric(vertical: 8),
       dim: dim,
       onTap: onTap,
@@ -73,7 +82,10 @@ class TallRow extends StatelessWidget {
       child: Row(
         spacing: tallGap,
         children: [
-          avatar,
+          SizedBox(
+            width: sizes.avatar,
+            child: Center(heightFactor: 1, child: avatar),
+          ),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -81,27 +93,40 @@ class TallRow extends StatelessWidget {
               spacing: 1,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
                   children: [
                     Expanded(
-                      child: LayoutBuilder(
-                        builder: (_, constraints) => Row(
-                          spacing: 6,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                      child: Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 6,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                                ),
                               ),
-                            ),
-                            if (beside case final beside? when constraints.maxWidth > 160)
-                              ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.45),
-                                child: Text(beside, maxLines: 1, overflow: TextOverflow.ellipsis, style: meta),
-                              ),
-                          ],
-                        ),
+                              if (arrow != null)
+                                CompositedTransformTarget(
+                                  link: arrow,
+                                  child: Icon(
+                                    open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                                    size: 14,
+                                    color: colors.textTertiary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (beside case final beside?)
+                            Text(beside, maxLines: 1, overflow: TextOverflow.ellipsis, style: meta),
+                        ],
                       ),
                     ),
                     if (time case final time?)
@@ -121,16 +146,7 @@ class TallRow extends StatelessWidget {
                         child: below,
                       ),
                     ),
-                    if (end.isNotEmpty || toggle != null)
-                      RowEnd([
-                        ...end,
-                        if (toggle != null)
-                          Icon(
-                            open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
-                            size: 14,
-                            color: colors.textTertiary,
-                          ),
-                      ]),
+                    if (end.isNotEmpty) RowEnd(end),
                   ],
                 ),
               ],
@@ -139,20 +155,23 @@ class TallRow extends StatelessWidget {
         ],
       ),
     );
-    if (toggle == null) return row;
+    if (arrow == null) return row;
     return Stack(
       children: [
         row,
-        Positioned(
-          top: 0,
-          bottom: 0,
-          right: 0,
-          width: 76,
+        CompositedTransformFollower(
+          link: arrow,
+          targetAnchor: Alignment.center,
+          followerAnchor: Alignment.center,
           child: Semantics(
             button: true,
             expanded: open,
             label: toggleLabel,
-            child: InkWell(onTap: toggle),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: toggle,
+              child: const SizedBox.square(dimension: 44),
+            ),
           ),
         ),
       ],
@@ -225,11 +244,12 @@ String shortAgo(int at, DateTime now) {
   return elapsed.inDays < 1 ? '${elapsed.inHours}h' : '${elapsed.inDays}d';
 }
 
-/// 两行里的“项目 · 分支 · 电脑”，窄了先缩短分支。
+/// 两行里的“项目 · 分支 · 电脑”，窄了先缩短分支，放不下几个字时不写。项目的位置也可以写状态，用 [color]。
 class WhereLine extends StatelessWidget {
-  const WhereLine({required this.project, required this.computer, super.key, this.branch});
+  const WhereLine({required this.project, required this.computer, super.key, this.branch, this.color});
 
   final String project;
+  final Color? color;
   final String? branch;
   final Computer computer;
 
@@ -239,6 +259,7 @@ class WhereLine extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final style = DefaultTextStyle.of(context).style;
+      final branch = constraints.maxWidth < MediaQuery.textScalerOf(context).scale(170) ? null : this.branch;
       final machine = Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 3,
@@ -247,25 +268,19 @@ class WhereLine extends StatelessWidget {
           Flexible(child: Text(computer.host.name)),
         ],
       );
-      final branch = this.branch;
-      if (branch == null) {
-        return Row(
-          children: [
-            Flexible(child: Text(project)),
-            _dot,
-            Flexible(child: machine),
-          ],
-        );
-      }
-      // 项目名和电脑名各自最多占这么宽，其余给分支。
-      final most = BoxConstraints(maxWidth: max(0, constraints.maxWidth - 24) * 0.4);
+      // 项目名和电脑名最多各占这么宽，其余给分支。没有分支时给项目。
+      BoxConstraints most(double part) => BoxConstraints(maxWidth: max(0, constraints.maxWidth - 24) * part);
+      final lead = Text(project, style: TextStyle(color: color));
       return Row(
         children: [
-          ConstrainedBox(constraints: most, child: Text(project)),
+          if (branch != null) ...[
+            ConstrainedBox(constraints: most(0.4), child: lead),
+            _dot,
+            Flexible(child: Text(branch)),
+          ] else
+            Flexible(child: lead),
           _dot,
-          Flexible(child: Text(branch)),
-          _dot,
-          ConstrainedBox(constraints: most, child: machine),
+          ConstrainedBox(constraints: most(branch == null ? 0.6 : 0.5), child: machine),
         ],
       );
     },

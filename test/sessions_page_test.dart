@@ -15,6 +15,7 @@ import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_mobile/ui/tall_row.dart';
 import 'package:tenon_mobile/ui/task_row.dart';
+import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
@@ -944,5 +945,66 @@ void main() {
     await tester.tapOn(inSheet('稍后提醒'));
     // 溢出会作为异常让测试失败。
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('旧版电脑不能归档时没有“已归档”，长按不弹菜单', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..organizes = false
+      ..manages = false
+      ..sessions = [session('a', title: '写周报')];
+    await launch(tester, [desk]);
+    await tester.show(find.text('写周报'));
+    expect(find.text('已归档'), findsNothing);
+    await hold(tester, '写周报');
+    expect(sheet, findsNothing);
+  });
+
+  testWidgets('活动视图里 Domo 的头像更大，对话的在同一列居中，名字左缘对齐', (tester) async {
+    final desk = await start(tester);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家', updatedAt: now),
+        session('a', title: '写周报', updatedAt: now),
+        session('b', title: '续费', more: {'snoozedUntil': now + 3600000}),
+      ];
+    await launch(tester, [desk]);
+    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('稍后提醒'));
+    Finder row(String title) => find.ancestor(of: find.text(title), matching: find.byType(TallRow));
+    Rect face(String title) => tester.getRect(find.descendant(of: row(title), matching: find.byType(TaskFace)));
+    final sizes = tester.element(find.text('管家')).sizes;
+    expect(tester.getSize(row('管家')).height, sizes.rowTall);
+    expect(face('管家').width, sizes.avatar);
+    for (final title in ['写周报', '续费']) {
+      expect(tester.getSize(row(title)).height, sizes.rowMedium);
+      expect(face(title).width, sizes.avatarMedium);
+      expect(face(title).center.dx, face('管家').center.dx);
+      expect(tester.getTopLeft(find.text(title)).dx, tester.getTopLeft(find.text('管家')).dx);
+    }
+  });
+
+  testWidgets('Domo 有话题时折叠箭头在名字右边，点它展开而不进入对话', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家'),
+        session('topic', title: '搬家', projectId: 'tmp', more: {'topicOf': 'agent'}),
+        domo('alone', title: '发版'),
+      ];
+    await launch(tester, [desk]);
+    await tester.show(find.text('管家'));
+    final arrow = find.bySemanticsLabel('“管家”的子对话');
+    final name = tester.getRect(find.text('管家'));
+    expect(tester.getCenter(arrow).dx, inInclusiveRange(name.right, name.right + 24));
+    expect(tester.getCenter(arrow).dy, closeTo(name.center.dy, 1));
+    expect(tester.getSize(arrow), const Size.square(44));
+    expect(find.bySemanticsLabel('“发版”的子对话'), findsNothing);
+    await tester.tapOn(arrow);
+    expect(find.text('搬家'), findsOneWidget);
+    expect(find.byType(SessionPage), findsNothing);
   });
 }

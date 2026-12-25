@@ -292,25 +292,30 @@ class _SessionsPageState extends State<SessionsPage> {
           for (final task in tasks) ...row(task),
       ],
     ];
-    final x = _cards ? _start : _start + _half;
     final rows = [
       ...item(_Foot.snoozed, PhosphorIcons.alarm, strings.snooze, _tasks.snoozed, (task) {
         final at = DateTime.fromMillisecondsSinceEpoch(task.session.snoozedUntil!);
-        return _task(strings, task, x, time: snoozeText(strings, at, _tasks.now));
+        return _task(strings, task, _start, tall: true, time: snoozeText(strings, at, _tasks.now));
       }),
-      ...item(_Foot.earlier, PhosphorIcons.clock, strings.earlier, earlier, (task) => _task(strings, task, x)),
-      ListRow(
-        x: _start,
-        icon: icon(PhosphorIcons.archive),
-        title: strings.archivedTasks,
-        style: style,
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => SessionListPage(widget.computers, archived: true)),
+      ...item(_Foot.earlier, PhosphorIcons.clock, strings.earlier, earlier, (task) => _task(strings, task, _start)),
+      // 旧版电脑不能归档。
+      if (_tasks.computers.any((computer) => computer.client.supports((features) => features.sessionManagement)))
+        ListRow(
+          x: _start,
+          icon: icon(PhosphorIcons.archive),
+          title: strings.archivedTasks,
+          style: style,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => SessionListPage(widget.computers, archived: true)),
+          ),
         ),
-      ),
     ];
-    return _cards ? _card(rows) : [const SizedBox(height: 12), _line, ...rows];
+    return _cards
+        ? _card(rows)
+        : [
+            if (rows.isNotEmpty) ...[const SizedBox(height: 12), _line, ...rows],
+          ];
   }
 
   List<Widget> _needs(Strings strings) => [
@@ -523,7 +528,7 @@ class _SessionsPageState extends State<SessionsPage> {
 
   /// 一个对话或 Domo，以及展开的子对话。[nested] 是挂在别的对话下面的，话题不画连线。
   ///
-  /// Domo 和活动视图里的对话是两行带头像的，其余是单行，行尾有状态就显示状态，没有才显示时间。[note] 和
+  /// Domo、活动视图里的对话和 [tall] 是两行带头像的，其余是单行，行尾有状态就显示状态，没有才显示时间。[note] 和
   /// [subtitle] 只用于单行。[time] 代替最近活动的时间。
   List<Widget> _task(
     Strings strings,
@@ -532,6 +537,7 @@ class _SessionsPageState extends State<SessionsPage> {
     String? note,
     String? subtitle,
     String? time,
+    bool tall = false,
     bool pinned = false,
     bool nested = false,
     List<RowWire> wires = const [],
@@ -555,7 +561,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final menu = TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
     final mark = status == TaskStatus.idle ? null : StatusMark(status);
     final pin = pinned ? RowMark(PhosphorIcons.pushPinFill, label: strings.pinned) : null;
-    final tall = task.isAgent || _cards && !nested;
+    final twoLines = task.isAgent || tall || _cards && !nested;
     final Widget row;
     if (task.isAgent) {
       final text = computer.activityOf(session.id)?.text;
@@ -593,10 +599,11 @@ class _SessionsPageState extends State<SessionsPage> {
         onTap: enter,
         onLongPress: menu,
       );
-    } else if (tall) {
+    } else if (twoLines) {
       row = TallRow(
         x: x,
-        avatar: TaskFace.of(task, size: sizes.avatar, behind: _behind),
+        medium: true,
+        avatar: TaskFace.of(task, size: sizes.avatarMedium, behind: _behind),
         name: title,
         below: task.due
             ? Text('${strings.snoozeDue} · ${folderName(strings, task)}')
@@ -648,8 +655,8 @@ class _SessionsPageState extends State<SessionsPage> {
           child,
     ];
     // 下一层的图标对齐这一层的文字，连线从这一层图标的中心出发。
-    final inner = x + (tall ? sizes.avatar + tallGap : _step);
-    final center = x + (tall ? sizes.avatar : sizes.icon) / 2;
+    final inner = x + (twoLines ? sizes.avatar + tallGap : _step);
+    final center = x + (twoLines ? sizes.avatar : sizes.icon) / 2;
     return [
       if (!TaskMenus.editable(task))
         row

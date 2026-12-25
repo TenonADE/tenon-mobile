@@ -205,6 +205,10 @@ class TenonSizes extends ThemeExtension<TenonSizes> {
   double get rowTall => SizeTokens.rowTall[step.index];
   double get avatar => SizeTokens.avatar[step.index];
 
+  /// 小一档的两行列表，对话用它，Domo 用上面的。
+  double get rowMedium => SizeTokens.rowMedium[step.index];
+  double get avatarMedium => SizeTokens.avatarMedium[step.index];
+
   /// 列表、工具栏和底栏里的图标。
   double get icon => SizeTokens.icon[step.index];
   double get iconToolbar => SizeTokens.iconToolbar[step.index];

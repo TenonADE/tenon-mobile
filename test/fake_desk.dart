@@ -157,6 +157,9 @@ class FakeDesk {
   /// 为 false 时模拟没有三种置顶、稍后提醒和分组的旧版电脑。
   bool organizes = true;
 
+  /// 为 false 时模拟不能改名和归档的旧版电脑。
+  bool manages = true;
+
   /// 为 false 时模拟不能改名称和图标的旧版电脑。
   bool displaySettings = true;
 
@@ -250,7 +253,7 @@ class FakeDesk {
           versions: protocolVersions,
           version: 4,
           features: PeerFeatures(
-            sessionManagement: true,
+            sessionManagement: manages,
             sessionOrganization: organizes,
             projectRemoval: true,
             displaySettings: displaySettings,

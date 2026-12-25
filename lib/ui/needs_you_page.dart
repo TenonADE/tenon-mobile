@@ -4,7 +4,6 @@ import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/needs_you.dart';
 import '../state/tasks.dart';
-import 'avatar_set.dart';
 import 'connection_notice.dart';
 import 'glass.dart';
 import 'needs_you_sheet.dart';
@@ -94,12 +93,8 @@ class _Entry extends StatelessWidget {
     final place = [if (!task.isAgent) folderName(strings, task), computer.host.name].join(' · ');
     return TallRow(
       x: 14,
-      avatar: TaskFace.of(
-        task,
-        size: context.sizes.avatar,
-        behind: colors.raised,
-        mood: failed ? AvatarMood.error : AvatarMood.needs,
-      ),
+      medium: true,
+      avatar: TaskFace.of(task, size: context.sizes.avatarMedium, behind: colors.raised),
       name: title,
       beside: place,
       time: clock(computer.activeAt(session), DateTime.now()),

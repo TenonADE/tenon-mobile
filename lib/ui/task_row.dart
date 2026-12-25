@@ -109,6 +109,7 @@ class ListRow extends StatelessWidget {
     return RowFrame(
       x: x,
       height: context.sizes.row,
+      arrowHeight: context.sizes.row,
       padding: subtitle == null ? EdgeInsets.zero : const EdgeInsets.only(top: 10, bottom: 8),
       open: open,
       toggle: toggle,
@@ -130,6 +131,7 @@ class RowFrame extends StatelessWidget {
     required this.child,
     super.key,
     this.padding = EdgeInsets.zero,
+    this.arrowHeight,
     this.open,
     this.toggle,
     this.toggleLabel,
@@ -147,6 +149,9 @@ class RowFrame extends StatelessWidget {
 
   /// 上下留的空。
   final EdgeInsets padding;
+
+  /// 展开箭头在这个高度里居中，为 null 时在整行里居中。
+  final double? arrowHeight;
   final bool? open;
   final VoidCallback? toggle;
   final String? toggleLabel;
@@ -181,9 +186,10 @@ class RowFrame extends StatelessWidget {
           Positioned(
             // 箭头在上一层图标的位置，第一层没有就靠边。点到自己的图标也算，箭头本身太窄。
             left: max(0, x - 33),
-            width: context.sizes.icon + min(x, 33),
+            width: max(44, context.sizes.icon + min(x, 33)),
             top: 0,
-            height: height,
+            bottom: arrowHeight == null ? 0 : null,
+            height: arrowHeight,
             child: Semantics(
               button: true,
               expanded: open,
