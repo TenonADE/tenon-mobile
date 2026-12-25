@@ -1,14 +1,14 @@
 {
   "@@locale": "zh",
-  "tasks": "任务",
+  "tasks": "对话",
   "addComputer": "添加电脑",
   "back": "返回",
   "pinned": "置顶",
   "noProject": "无项目",
-  "untitledTask": "未命名任务",
-  "noTasks": "还没有任务",
-  "noTasksHint": "点右上角的加号新建。在电脑上开始的任务也会显示在这里。",
-  "newTask": "新任务",
+  "untitledTask": "未命名对话",
+  "noTasks": "还没有对话",
+  "noTasksHint": "点右下角的按钮新建。在电脑上开始的对话也会显示在这里。",
+  "newTask": "新对话",
   "newTaskHint": "想让助手做什么？",
   "newTaskStart": "开始",
   "newTaskStarting": "正在开始…",
@@ -20,7 +20,7 @@
       }
     }
   },
-  "newTaskInterrupted": "新建时断线了。连上后会先核对，不会建出两个任务。",
+  "newTaskInterrupted": "新建时断线了。连上后会先核对，不会建出两个对话。",
   "computer": "电脑",
   "project": "项目",
   "assistant": "助手",
@@ -126,7 +126,7 @@
       }
     }
   },
-  "loadFailed": "读取 {name} 的任务失败：{reason}",
+  "loadFailed": "读取 {name} 的对话失败：{reason}",
   "@loadFailed": {
     "placeholders": {
       "name": {
@@ -780,10 +780,10 @@
       }
     }
   },
-  "openTask": "打开任务",
+  "openTask": "打开对话",
   "nothingLeft": "这里没有要处理的事了",
-  "taskGone": "这个任务已经删除或归档。",
-  "draftGoesAlong": "你在这个任务里写了还没发的话会和回答一起发出：{text}",
+  "taskGone": "这个对话已经删除或归档。",
+  "draftGoesAlong": "你在这个对话里写了还没发的话会和回答一起发出：{text}",
   "@draftGoesAlong": {
     "placeholders": {
       "text": {
@@ -799,7 +799,7 @@
       }
     }
   },
-  "activityUpgrade": "{name} 上的 Tenon 版本太旧，看不到任务状态和需要你处理的事，请升级它。",
+  "activityUpgrade": "{name} 上的 Tenon 版本太旧，看不到对话的状态和需要你处理的事，请升级它。",
   "@activityUpgrade": {
     "placeholders": {
       "name": {
@@ -904,7 +904,7 @@
   "searchTasksHint": "搜索标题、项目或电脑",
   "searchArchivedHint": "搜索已归档",
   "nothingFound": "没有找到，换个词试试",
-  "nothingArchived": "还没有归档的任务",
+  "nothingArchived": "还没有归档的对话",
   "restore": "恢复",
   "restoreTask": "恢复“{name}”",
   "@restoreTask": {
@@ -938,8 +938,8 @@
       }
     }
   },
-  "dispatchedElsewhere": "由其他电脑上的任务派出",
-  "childTasks": "“{name}”的子任务",
+  "dispatchedElsewhere": "由其他电脑上的对话派出",
+  "childTasks": "“{name}”的子对话",
   "@childTasks": {
     "placeholders": {
       "name": {
@@ -966,7 +966,7 @@
   },
   "showLess": "收起",
   "rename": "改名",
-  "taskName": "任务名称",
+  "taskName": "对话名称",
   "save": "保存",
   "pin": "置顶",
   "unpin": "取消置顶",
@@ -1101,8 +1101,8 @@
       }
     }
   },
-  "removeProjectBody": "不会删除文件夹里的任何文件。它的任务会从列表里隐藏，在电脑上重新添加这个文件夹就能找回来。",
-  "removeProjectBusy": "项目里还有任务在进行，或在等你处理。先停下或处理完，再移除。",
+  "removeProjectBody": "不会删除文件夹里的任何文件。它的对话会从列表里隐藏，在电脑上重新添加这个文件夹就能找回来。",
+  "removeProjectBusy": "项目里还有对话在进行，或在等你处理。先停下或处理完，再移除。",
   "previewAsk": "把设置页的字号做成三档",
   "previewReply": "已经加好了，小、标准、大，选了立即生效。",
   "display": "显示",

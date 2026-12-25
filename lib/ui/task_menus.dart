@@ -15,7 +15,7 @@ import 'project_sheet.dart';
 import 'snooze.dart';
 import 'theme.dart';
 
-/// 任务页里长按弹出的菜单和左滑的操作。[context] 要用整页的，行可能随列表更新消失。
+/// 对话列表里长按弹出的菜单和左滑的操作。[context] 要用整页的，行可能随列表更新消失。
 class TaskMenus {
   TaskMenus(this.context, this.computers, this.tasks) : _strings = Strings.of(context);
 

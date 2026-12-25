@@ -128,9 +128,9 @@ void main() {
     await openSheet(tester);
     expect(button('a', '本次允许'), findsOneWidget);
     desk.changeSessions([]);
-    await tester.show(find.text('这个任务已经删除或归档。'));
+    await tester.show(find.text('这个对话已经删除或归档。'));
     expect(find.byType(RequestCard), findsNothing);
-    expect(find.text('打开任务'), findsNothing);
+    expect(find.text('打开对话'), findsNothing);
   });
 
   testWidgets('断线时不能提交，写明原因', (tester) async {
@@ -150,7 +150,7 @@ void main() {
     await launch(tester, [batch('q')]);
     computers.all.single.conversation('s').draft.text = '先别上线';
     await openSheet(tester);
-    expect(find.text('你在这个任务里写了还没发的话会和回答一起发出：先别上线'), findsOneWidget);
+    expect(find.text('你在这个对话里写了还没发的话会和回答一起发出：先别上线'), findsOneWidget);
     await tester.tapOn(find.text('全部按推荐'));
     await tester.waitFor(() => sent<SendTurn>().isNotEmpty);
     final SendTurn(:text, :answers) = sent<SendTurn>().single;
@@ -160,7 +160,7 @@ void main() {
   testWidgets('进入任务时按整屏重新取，回来后马上再点开也能处理', (tester) async {
     await launch(tester, [approval('a')]);
     await openSheet(tester);
-    await tester.tapOn(find.text('打开任务'));
+    await tester.tapOn(find.text('打开对话'));
     await tester.waitFor(() => sent<GetSnapshot>().length == 2);
     expect(sent<GetSnapshot>().last.limit, 50);
 
@@ -183,7 +183,7 @@ void main() {
     ]);
     // 先完整打开过一次。
     await openSheet(tester);
-    await tester.tapOn(find.text('打开任务'));
+    await tester.tapOn(find.text('打开对话'));
     await tester.show(find.text('先跑测试'));
     await tester.tapOn(find.byTooltip('返回'));
     await openSheet(tester);
@@ -196,7 +196,7 @@ void main() {
     desk.cut();
     await tester.waitFor(() => !computers.all.single.healthy);
     await tester.tapOn(find.text('发布新版'));
-    await tester.tapOn(find.text('打开任务'));
+    await tester.tapOn(find.text('打开对话'));
     expect(find.text('先跑测试'), findsOneWidget);
     expect(find.text('等你确认'), findsOneWidget);
     expect(find.textContaining('已允许（本次）'), findsOneWidget);
@@ -209,7 +209,7 @@ void main() {
     final restore = desk.cut();
     await tester.show(find.text('连上电脑后才能提交。'));
     expect(button('a', '本次允许'), findsOneWidget);
-    await tester.tapOn(find.text('打开任务'));
+    await tester.tapOn(find.text('打开对话'));
     expect(find.text('连上后才能看到这个任务的内容。'), findsOneWidget);
     expect(find.byType(RequestCard), findsNothing);
     restore();
@@ -234,7 +234,7 @@ void main() {
     await tester.waitFor(() => !computer.healthy);
     desk.sessions = [];
     restore();
-    await tester.show(find.text('这个任务已经删除或归档。'));
+    await tester.show(find.text('这个对话已经删除或归档。'));
     expect(find.byType(RequestCard), findsNothing);
     expect(await tester.savedDrafts(), isEmpty);
   });

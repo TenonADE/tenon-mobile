@@ -43,7 +43,7 @@ void main() {
   }
 
   Future<NewTask> open(WidgetTester tester, Computer computer) async {
-    await tester.tapOn(find.byTooltip('新任务'));
+    await tester.tapOn(find.byTooltip('新对话'));
     await tester.waitFor(() => computer.newTask.runtimes != null);
     return computer.newTask;
   }
@@ -174,7 +174,7 @@ void main() {
     tester.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await tester.pump();
-    await tester.tapOn(find.byTooltip('New task'));
+    await tester.tapOn(find.byTooltip('New chat'));
     await tester.waitFor(() => computers.all.single.newTask.runtimes != null);
 
     for (final (scale, bold) in [(1.0, false), (1.0, true), (1.5, false), (2.0, true)]) {

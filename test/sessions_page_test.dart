@@ -100,7 +100,7 @@ void main() {
       expect(find.text(text), findsOneWidget);
     }
     expect(find.text('内部步骤'), findsNothing);
-    await tester.tapOn(find.bySemanticsLabel('“整理下载文件夹”的子任务'));
+    await tester.tapOn(find.bySemanticsLabel('“整理下载文件夹”的子对话'));
     expect(find.text('内部步骤'), findsOneWidget);
 
     desk.push(activity('a', status: ExecutionStatus.failed));
@@ -507,8 +507,8 @@ void main() {
       ];
     await launch(tester, [desk]);
     await tester.show(find.text('1 个话题'));
-    await tester.tapOn(find.bySemanticsLabel('“管家”的子任务'));
-    await tester.tapOn(find.bySemanticsLabel('“查价格”的子任务'));
+    await tester.tapOn(find.bySemanticsLabel('“管家”的子对话'));
+    await tester.tapOn(find.bySemanticsLabel('“查价格”的子对话'));
     for (final (title, items) in [
       ('管家', ['改名', '归档']),
       ('搬家', ['改名', '归档']),
@@ -568,7 +568,7 @@ void main() {
     await tester.tapOn(find.text('按文件夹'));
 
     // 话题的图标对齐 Domo 的名字。
-    await tester.tapOn(find.bySemanticsLabel('“管家”的子任务'));
+    await tester.tapOn(find.bySemanticsLabel('“管家”的子对话'));
     final topic = find.ancestor(of: find.text('搬家'), matching: find.byType(ListRow));
     expect(
       tester.getTopLeft(find.descendant(of: topic, matching: find.byType(HarnessMark))).dx,
@@ -791,7 +791,7 @@ void main() {
     await tester.tapOn(find.text('最近范围'));
     await tester.tapOn(inSheet('最近 48 小时'));
     await tester.tapOn(find.byTooltip('返回'));
-    await tester.tapOn(find.text('任务').last);
+    await tester.tapOn(find.text('对话').last);
     expect(find.text('最近 48 小时'), findsOneWidget);
     expect(find.text('四十小时前'), findsOneWidget);
     expect(computers.view.activity, isTrue);
@@ -834,7 +834,7 @@ void main() {
     expect(find.text('写周报'), findsOneWidget);
     expect(mark('等你处理'), findsOneWidget);
     expect(mark('进行中'), findsNothing);
-    await tester.tapOn(find.bySemanticsLabel('“写周报”的子任务'));
+    await tester.tapOn(find.bySemanticsLabel('“写周报”的子对话'));
     expect(mark('等你处理'), findsOneWidget);
     expect(mark('进行中'), findsOneWidget);
   });
@@ -883,7 +883,7 @@ void main() {
     await tester.waitFor(() => updates(desk).isNotEmpty);
     expect(updates(desk).single, {'sessionId': 'y', 'archived': false});
     desk.changeSessions([session('a', title: '写周报'), session('y', title: '旧报价')]);
-    await tester.show(find.text('还没有归档的任务'));
+    await tester.show(find.text('还没有归档的对话'));
     await tester.tapOn(find.byTooltip('返回'));
 
     await tester.tapOn(find.byTooltip('搜索'));

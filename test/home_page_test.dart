@@ -64,7 +64,7 @@ void main() {
     await tester.tapOn(find.text('子助手 · 查资料'));
     await tester.show(find.text('本次允许'));
     expect(find.byTooltip('返回'), findsNothing);
-    await tester.tapOn(find.text('打开任务'));
+    await tester.tapOn(find.text('打开对话'));
     await tester.show(find.text('本次允许'));
     expect(find.byType(TabDock), findsNothing);
     expect(find.byType(TextField), findsNothing);
@@ -94,7 +94,7 @@ void main() {
 
     await tester.tapOn(tab('设置'));
     expect(find.text('1.2.3 (4)'), findsOneWidget);
-    await tester.tapOn(tab('任务'));
+    await tester.tapOn(tab('对话'));
     expect(offset(), before);
     await tester.tapOn(find.text('任务 20'));
     await tester.tapOn(find.byTooltip('返回'));
@@ -187,7 +187,7 @@ void main() {
     relay.upstream = null;
     await tester.runAsync(relay.drop);
     await tester.show(find.textContaining('这台电脑不在线'));
-    await tester.tapOn(tab('任务'));
+    await tester.tapOn(tab('对话'));
     await tester.show(find.textContaining('这台电脑不在线'));
   });
 
@@ -209,7 +209,7 @@ void main() {
     await tester.tapOn(find.byTooltip('移除 书房的 Mac'));
     await tester.tapOn(find.text('移除'));
     expect(computers.all.single.host.name, '客厅的 Mac');
-    await tester.tapOn(tab('任务'));
+    await tester.tapOn(tab('对话'));
     expect(find.text('写周报'), findsOneWidget);
     expect(find.text('查资料'), findsNothing);
 
