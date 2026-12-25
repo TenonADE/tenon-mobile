@@ -29,8 +29,8 @@ class Timeline {
     if (session?.topicOf == null) forkedFrom = session?.forkedFrom;
     _isSubagent = session?.parentSessionId != null;
     _assigner = switch (session) {
-      Session(:final parentSessionId?) => (sessionId: parentSessionId, remote: false),
-      Session(:final delegatedFrom?) => (sessionId: delegatedFrom.sessionId, remote: delegatedFrom.peerId != null),
+      Session(:final parentSessionId?) => (sessionId: parentSessionId, peerId: null),
+      Session(:final delegatedFrom?) => (sessionId: delegatedFrom.sessionId, peerId: delegatedFrom.peerId),
       _ => null,
     };
     for (final Turn(:id, :status, :error, :reason) in snapshot.entities.whereType<Turn>()) {
@@ -51,8 +51,8 @@ class Timeline {
   /// 这个对话从哪里分出。话题从主对话开出，不算。
   ForkedFrom? forkedFrom;
 
-  /// 派出这个对话的对话，子助手的是它的上级。[remote] 表示在另一台电脑上。
-  ({String sessionId, bool remote})? _assigner;
+  /// 派出这个对话的对话，子助手的是它的上级。在另一台电脑上时有 [peerId]，是那台的公钥。
+  ({String sessionId, String? peerId})? _assigner;
 
   /// 是子助手的会话，用户不能发消息。
   bool _isSubagent = false;
@@ -152,12 +152,13 @@ class Timeline {
       if (item is TopicResultItem && item.topicSessionId == topicSessionId) item.revision,
   ].fold(0, max);
 
-  /// 这条消息由派出这个对话的助手写，返回它的对话。派出的任务里只有第一句是，电脑没有另外标明；子助手的会话里都是。
-  ({String sessionId, bool remote})? assignerOf(UserMessageItem item) =>
+  /// 这条消息由派出这个对话的助手写，返回它的对话。派出的任务里，第一句电脑没有另外标明，之后的按来源的会话认；子助手的会话里都是。
+  ({String sessionId, String? peerId})? assignerOf(UserMessageItem item) =>
       _isSubagent ||
           (_assigner != null &&
-              before == null &&
-              _entries.values.firstWhere((entry) => entry.value is UserMessageItem).value.id == item.id)
+              (item.origin?.sessionId == _assigner!.sessionId ||
+                  before == null &&
+                      _entries.values.firstWhere((entry) => entry.value is UserMessageItem).value.id == item.id))
       ? _assigner
       : null;
 

@@ -167,9 +167,9 @@ class Computer extends ChangeNotifier {
 
   String? nameOf(String peerId) => peer(peerId)?.host.name;
 
-  /// 按 ID 找列表里的对话和它所在的电脑，先找这一台。
-  ({Computer computer, Session session})? find(String sessionId) {
-    for (final computer in {this, ...all()}) {
+  /// 按 ID 找列表里的对话和它所在的电脑，先找这一台。给了 [on] 时只在那一台上找。
+  ({Computer computer, Session session})? find(String sessionId, {Computer? on}) {
+    for (final computer in on == null ? {this, ...all()} : {on}) {
       for (final session in computer.sessions ?? const <Session>[]) {
         if (session.id == sessionId) return (computer: computer, session: session);
       }

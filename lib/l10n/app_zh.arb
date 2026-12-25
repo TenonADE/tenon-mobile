@@ -307,6 +307,25 @@
   },
   "fromChatUnknown": "来自其他对话",
   "fromChatElsewhere": "来自其他电脑上的对话",
+  "fromComputer": "来自 {computer} 上的对话",
+  "@fromComputer": {
+    "placeholders": {
+      "computer": {
+        "type": "String"
+      }
+    }
+  },
+  "fromChatOn": "来自 {computer} 上的“{name}”",
+  "@fromChatOn": {
+    "placeholders": {
+      "computer": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "references": "引用了 {count} 个对话",
   "@references": {
     "placeholders": {
@@ -447,6 +466,7 @@
   "inputHintOffline": "连上后才能发送，可以先写",
   "openOffline": "连上后才能看到这个对话的内容。",
   "inputHintRunning": "想到什么直接说，助手马上调整",
+  "inputHintWait": "等这一轮结束再发，可以先写",
   "send": "发送",
   "steer": "插话",
   "stop": "停止",

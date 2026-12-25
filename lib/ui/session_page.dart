@@ -113,7 +113,7 @@ class _SessionPageState extends State<SessionPage> {
                   children: [
                     Expanded(child: _content(header + 4)),
                     ListenableBuilder(
-                      listenable: Listenable.merge([_conversation, _conversation.batch, widget.computer]),
+                      listenable: Listenable.merge([_conversation, _conversation.batch, ...widget.computer.all()]),
                       builder: (context, _) => _bottom(context),
                     ),
                   ],
@@ -174,6 +174,7 @@ class _SessionPageState extends State<SessionPage> {
           _Composer(
             _conversation,
             online: widget.computer._usable,
+            steers: widget.computer._steers(widget.session),
             onSend: () {
               _timeline.currentState?.follow();
               _conversation.send();
@@ -313,6 +314,13 @@ extension on Computer {
   bool _isAgent(Session session) =>
       coordinates(session) || (sessions?.any((item) => item.topicOf == session.id) ?? false);
 
+  /// 助手能不能插话。镜像对话的助手在另一台电脑上。还没读到它的能力时先当作能。
+  bool _steers(Session session) {
+    final Session(:remote, :runtimeId) = _latest(session);
+    final host = remote == null ? this : peer(remote.peerId);
+    return host?.runtimes.where((item) => item.id == runtimeId).firstOrNull?.capabilities.steer ?? true;
+  }
+
   Project? _projectOf(Session session) =>
       projects.where((item) => item.id == session.projectId && item.kind != ProjectKind.scratch).firstOrNull;
 }
@@ -379,10 +387,11 @@ class _Message extends StatelessWidget {
 }
 
 class _Composer extends StatelessWidget {
-  const _Composer(this.conversation, {required this.online, required this.onSend});
+  const _Composer(this.conversation, {required this.online, required this.steers, required this.onSend});
 
   final Conversation conversation;
   final bool online;
+  final bool steers;
   final VoidCallback onSend;
 
   @override
@@ -390,6 +399,8 @@ class _Composer extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final Conversation(:running, :stopping, :sending, :timeline, :draft) = conversation;
+    // 不支持插话时先写着，这一轮结束后再发。
+    final wait = running && !steers;
     return ValueListenableBuilder(
       valueListenable: draft,
       builder: (_, _, _) => Row(
@@ -413,6 +424,8 @@ class _Composer extends StatelessWidget {
                         ? strings.inputHintOffline
                         : timeline?.openBatch != null
                         ? strings.inputHintBatch
+                        : wait
+                        ? strings.inputHintWait
                         : running
                         ? strings.inputHintRunning
                         : strings.inputHint,
@@ -437,10 +450,10 @@ class _Composer extends StatelessWidget {
           // 运行中没写字时只需要停止。
           if (!running || sending || draft.text.isNotEmpty)
             _RoundAction(
-              label: running ? strings.steer : strings.send,
+              label: running && steers ? strings.steer : strings.send,
               color: colors.accent,
               iconColor: colors.accentText,
-              onPressed: online && conversation.canSend ? onSend : null,
+              onPressed: online && !wait && conversation.canSend ? onSend : null,
               // 断线时没在发送，连上后才核对。
               child: sending && online ? const Spinner() : const Icon(PhosphorIcons.arrowUp, size: 20),
             ),

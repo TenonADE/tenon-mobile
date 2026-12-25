@@ -67,6 +67,7 @@ Runtime runtime(
   List<String> modes = const ['approval-required', 'auto-accept-edits', 'auto', 'full-access'],
   String? defaultMode = 'auto-accept-edits',
   bool planMode = false,
+  bool steer = false,
 }) => Runtime.fromJson({
   'type': 'Runtime',
   'id': id,
@@ -99,7 +100,6 @@ Runtime runtime(
   'capabilities': {
     for (final name in [
       'resume',
-      'steer',
       'sessionMcp',
       'disableBuiltinTools',
       'nativeRemoteExec',
@@ -115,6 +115,7 @@ Runtime runtime(
     ])
       name: false,
     'planMode': planMode,
+    'steer': steer,
     'permissionModes': modes,
     'defaultPermissionMode': ?defaultMode,
   },

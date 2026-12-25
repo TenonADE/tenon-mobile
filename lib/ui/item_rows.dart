@@ -202,7 +202,7 @@ class _Incoming extends StatelessWidget {
     final strings = Strings.of(context);
     final computer = SessionScope.of(context).computer;
     return ListenableBuilder(
-      listenable: computer,
+      listenable: Listenable.merge([computer, ...computer.all()]),
       builder: (context, _) {
         final UserMessageItem(:origin, :replyFrom) = item;
         final plugin = origin == null && replyFrom == null ? timeline.wakeOf(item) : origin?.pluginId;
@@ -214,9 +214,12 @@ class _Incoming extends StatelessWidget {
         }
         final task = timeline.delegation(origin?.delegationId ?? '');
         final assigner = timeline.assignerOf(item);
-        final from = computer.find(
-          origin?.sessionId ?? replyFrom ?? task?.delegation.childSessionId ?? assigner?.sessionId ?? '',
-        );
+        final id = origin?.sessionId ?? replyFrom ?? task?.delegation.childSessionId ?? assigner?.sessionId ?? '';
+        final peerId = assigner?.sessionId == id ? assigner?.peerId : null;
+        final remote = peerId != null || (origin?.remote ?? false);
+        // 其他电脑上的只认公钥对应的那台，免得写错来源。
+        final source = peerId == null ? null : computer.peer(peerId);
+        final from = remote && source == null ? null : computer.find(id, on: source);
         final name = from?.session.title ?? '';
         final open = from == null ? null : () => SessionPage.open(context, from.computer, from.session);
         if (origin?.kind == UserMessageItemOriginKind.delegation) {
@@ -227,9 +230,13 @@ class _Incoming extends StatelessWidget {
         return _card(
           context,
           PhosphorIcons.chatText,
-          name.isNotEmpty
+          source != null
+              ? name.isEmpty
+                    ? strings.fromComputer(source.host.name)
+                    : strings.fromChatOn(source.host.name, name)
+              : name.isNotEmpty
               ? strings.fromChat(name)
-              : origin?.remote ?? assigner?.remote ?? false
+              : remote
               ? strings.fromChatElsewhere
               : strings.fromChatUnknown,
           onTap: open,

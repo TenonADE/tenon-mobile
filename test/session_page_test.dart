@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/connection/dial.dart' show Transport;
 import 'package:tenon_mobile/state/computer.dart';
@@ -159,6 +160,72 @@ void main() {
       await tester.show(find.text('书房的 Mac'));
       expect(tester.getSize(find.text('主对话')), title);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('进行中的输入框', () {
+    /// 对话 `s` 正在进行，它的助手是 `r`。
+    Future<FakeDesk> running(WidgetTester tester, List<Runtime> runtimes, {bool asking = false}) async {
+      final desk = await start(tester);
+      desk
+        ..runtimes = runtimes
+        ..entities['s'] = [turn('t', ExecutionStatus.running)]
+        ..items['s'] = [agent('a', '开始'), if (asking) batch('q')];
+      return desk;
+    }
+
+    VoidCallback? onSend(WidgetTester tester) =>
+        tester.widget<IconButton>(find.widgetWithIcon(IconButton, PhosphorIcons.arrowUp)).onPressed;
+
+    testWidgets('助手不支持插话时说明等这一轮结束，先写的留着，结束后直接发送', (tester) async {
+      final desk = await running(tester, [runtime('r')]);
+      await tester.openChat([desk], find.text('等这一轮结束再发，可以先写'));
+      await tester.enterText(find.byType(TextField), '再快点');
+      await tester.pump();
+      expect(onSend(tester), isNull);
+
+      await tester.waitFor(() => desk.credited.contains('s'));
+      desk.emit(ended(2, 't'));
+      await tester.waitFor(() => onSend(tester) != null);
+      expect(find.text('再快点'), findsOneWidget);
+      await tester.tapOn(find.byTooltip('发送'));
+      await tester.waitFor(() => desk.commands.any((command) => command is SendTurn));
+      expect(desk.commands.whereType<SendTurn>().single.text, '再快点');
+      expect(desk.commands.whereType<SteerTurn>(), isEmpty);
+    });
+
+    for (final (name, runtimes) in [
+      ('支持插话', [runtime('r', steer: true)]),
+      ('还没读到能力', <Runtime>[]),
+    ]) {
+      testWidgets('$name时照常插话', (tester) async {
+        final desk = await running(tester, runtimes);
+        await tester.openChat([desk], find.text('想到什么直接说，助手马上调整'));
+        await tester.enterText(find.byType(TextField), '再快点');
+        await tester.tapOn(find.byTooltip('插话'));
+        await tester.waitFor(() => desk.commands.any((command) => command is SteerTurn));
+      });
+    }
+
+    testWidgets('镜像对话看运行助手的那台电脑的能力', (tester) async {
+      final desk = await running(tester, [runtime('r', steer: true)]);
+      final other = (await tester.runAsync(() => FakeDesk.start(name: '客厅的 Mac')))!..runtimes = [runtime('r')];
+      desk.sessions = [
+        session(
+          's',
+          more: {
+            'remote': {'peerId': other.host.peerId, 'workspaceProvider': 'remote-hand'},
+          },
+        ),
+      ];
+      await tester.openChat([desk, other], find.text('等这一轮结束再发，可以先写'));
+    });
+
+    testWidgets('提问卡和离线的提示优先', (tester) async {
+      final desk = await running(tester, [runtime('r')], asking: true);
+      await tester.openChat([desk], find.text('直接发消息可跳过'));
+      desk.cut();
+      await tester.show(find.text('连上后才能发送，可以先写'));
     });
   });
 
@@ -377,6 +444,58 @@ void main() {
       expect(find.descendant(of: find.byType(Bubble), matching: find.text('按钮大一点')), findsOneWidget);
       await tester.tapOn(find.text('来自“管家”'));
       expect(find.text('管家'), findsOneWidget);
+    });
+
+    group('其他电脑派来的', () {
+      /// 书房的 Mac 上的 `s` 由客厅的 Mac 上的 `boss` 派出，后来又补了一句。
+      Future<(FakeDesk, FakeDesk)> dispatched(WidgetTester tester, {String? peerId}) async {
+        final desk = await start(tester);
+        final other = (await tester.runAsync(() => FakeDesk.start(name: '客厅的 Mac')))!;
+        final chat = session(
+          's',
+          title: '改文案',
+          more: {
+            'delegatedFrom': {'sessionId': 'boss', 'delegationId': 'd', 'peerId': peerId ?? other.host.peerId},
+          },
+        );
+        desk
+          ..sessions = [chat]
+          ..entities['s'] = [chat]
+          ..items['s'] = [
+            user('a', '把文案改短'),
+            _incoming('b', '标题也改', {'kind': 'session', 'sessionId': 'boss', 'remote': true}),
+          ];
+        return (desk, other);
+      }
+
+      testWidgets('写明电脑和对话，长标题截断，点开那台上的对话', (tester) async {
+        final (desk, other) = await dispatched(tester);
+        final title = '安排发布' * 20;
+        other.sessions = [session('boss', title: title)];
+        await tester.openChat([desk, other], find.text('把文案改短'));
+        final source = find.text('来自 客厅的 Mac 上的“$title”');
+        expect(source, findsNWidgets(2));
+        final text = find.descendant(of: source.first, matching: find.byType(RichText));
+        expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isTrue);
+        expect(tester.takeException(), isNull);
+        await tester.tap(source.first);
+        await tester.show(find.text(title));
+      });
+
+      testWidgets('那台上没有这个对话时只写电脑，同一 ID 在别的电脑上也不认', (tester) async {
+        final (desk, other) = await dispatched(tester);
+        desk.sessions.add(session('boss', title: '别的对话'));
+        await tester.openChat([desk, other], find.text('把文案改短'));
+        expect(find.text('来自 客厅的 Mac 上的对话'), findsNWidgets(2));
+        expect(find.textContaining('别的对话'), findsNothing);
+      });
+
+      testWidgets('手机没和那台配对时只写类别', (tester) async {
+        final (desk, other) = await dispatched(tester, peerId: 'unpaired');
+        other.sessions = [session('boss', title: '别的对话')];
+        await tester.openChat([desk, other], find.text('把文案改短'));
+        expect(find.text('来自其他电脑上的对话'), findsNWidgets(2));
+      });
     });
 
     testWidgets('查不到名字时只写类别，不露出 ID', (tester) async {
