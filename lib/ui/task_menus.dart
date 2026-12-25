@@ -11,6 +11,7 @@ import '../state/computers.dart';
 import '../state/tasks.dart';
 import 'action_sheet.dart';
 import 'new_task_page.dart';
+import 'project_sheet.dart';
 import 'snooze.dart';
 import 'theme.dart';
 
@@ -151,24 +152,20 @@ class TaskMenus {
     );
   }
 
-  /// 项目的菜单，没有能改的时为 null。同一仓库的几个 worktree 合在一行，各自改名和移除，一起换分组。
+  /// 项目的菜单，“无项目”没有。同一仓库的几个 worktree 合在一行，各自编辑和移除，一起换分组。
+  ///
+  /// 离线或电脑版本太旧时只有编辑，点开后说明为什么不能改。
   VoidCallback? folder(Folder folder) {
     final Folder(:computer, :projects) = folder;
-    if (!computer.manageable || projects.isEmpty) return null;
+    if (projects.isEmpty) return null;
     final many = projects.length > 1;
     final items = [
-      if (computer.client.supports((features) => features.displaySettings))
-        for (final Project(:id, :name) in projects)
-          SheetItem(
-            many ? _strings.renameOne(name) : _strings.rename,
-            icon: PhosphorIcons.pencilSimple,
-            onTap: () => _rename(
-              _strings.rename,
-              _strings.projectName,
-              name,
-              (name) => _apply([computer.client.request<Project>(UpdateProject(projectId: id, name: Nullable(name)))]),
-            ),
-          ),
+      for (final project in projects)
+        SheetItem(
+          many ? _strings.editOne(project.name) : _strings.editProject,
+          icon: PhosphorIcons.pencilSimple,
+          onTap: () => showProjectSheet(context, computer, project),
+        ),
       if (computer.organizable)
         _groupItem(
           _strings.projectGroup,
@@ -177,7 +174,7 @@ class TaskMenus {
           folder.group?.id,
           (group) => _regroup(folder, group),
         ),
-      if (computer.client.supports((features) => features.projectRemoval))
+      if (computer.manageable && computer.client.supports((features) => features.projectRemoval))
         for (final project in projects)
           SheetItem(
             many ? _strings.removeComputer(project.name) : _strings.removeProject,
@@ -186,7 +183,7 @@ class TaskMenus {
             onTap: () => _remove(computer, project),
           ),
     ];
-    return items.isEmpty ? null : () => showActionSheet(context, folder.project!.name, items);
+    return () => showActionSheet(context, folder.project!.name, items);
   }
 
   void projectGroup(ProjectGroup group) {

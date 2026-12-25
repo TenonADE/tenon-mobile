@@ -874,16 +874,7 @@
   },
   "showLess": "收起",
   "rename": "改名",
-  "renameOne": "{name} 改名",
-  "@renameOne": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "taskName": "任务名称",
-  "projectName": "项目名称",
   "save": "保存",
   "pin": "置顶",
   "unpin": "取消置顶",
@@ -1139,5 +1130,87 @@
     }
   },
   "themeEmpty": "主题里至少要有 light 或 dark 一套。",
-  "activityView": "活动视图"
+  "activityView": "活动视图",
+  "editProject": "编辑项目",
+  "editOne": "编辑 {name}",
+  "@editOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "name": "名称",
+  "editOffline": "没连上 {name}，连上后才能改。",
+  "@editOffline": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "editUnsupported": "{name} 上的 Tenon 版本太旧，更新后才能改名称和头像。",
+  "@editUnsupported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "avatarOutdated": "这台电脑的 Tenon 版本较旧，只能改名称、图标和表情。更新后可以用文字、图片和背景色。",
+  "avatarKind": "{kind, select, text{文字} icon{图标} emoji{表情} other{图片}}",
+  "@avatarKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "avatarText": "头像文字",
+  "avatarTextHint": "最多两个字。留空时用项目名自动取的“{text}”。",
+  "@avatarTextHint": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "iconName": "{name, select, terminal{终端} globe{地球} phone{手机} desktop{台式机} server{服务器} database{数据库} cube{立方体} cloud{云} chart{图表} shield{盾牌} wrench{扳手} book{书} document{文档} palette{调色板} camera{相机} music{音乐} game{游戏} shop{购物袋} flask{烧瓶} lightbulb{灯泡} rocket{火箭} heart{心} house{房子} other{代码}}",
+  "@iconName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "otherEmoji": "其他表情",
+  "otherEmojiHint": "用键盘输入一个",
+  "pickPhoto": "从相册选择",
+  "changePhoto": "换一张…",
+  "photoFormats": "支持 PNG、JPEG、WebP",
+  "zoom": "缩放",
+  "cropHint": "拖动图片选取范围",
+  "compressing": "正在压缩…",
+  "compressed": "压缩后 {size}×{size}，{kb} KB",
+  "@compressed": {
+    "placeholders": {
+      "size": {
+        "type": "int"
+      },
+      "kb": {
+        "type": "int"
+      }
+    }
+  },
+  "avatarBackground": "背景",
+  "avatarAuto": "自动",
+  "avatarColor": "{color, select, blue{蓝} indigo{靛蓝} pink{粉} violet{紫} teal{青} green{绿} olive{橄榄} other{灰蓝}}",
+  "@avatarColor": {
+    "placeholders": {
+      "color": {
+        "type": "String"
+      }
+    }
+  },
+  "resetAvatar": "恢复默认头像"
 }

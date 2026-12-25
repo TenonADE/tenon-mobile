@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:image/image.dart' as codec;
 
 /// 读出用户选的图片，长边不超过 [longest]。打不开时抛错。
@@ -33,4 +34,73 @@ Uint8List _encode((ByteData, int, int, int) input) {
     codec.Image.fromBytes(width: width, height: height, bytes: pixels.buffer, numChannels: 4),
     quality: quality,
   );
+}
+
+/// 从图片里选的一块正方形：[center] 是中心，[zoom] 是 1 时边长等于图片的短边。
+typedef Crop = ({Offset center, double zoom});
+
+const maxZoom = 4.0;
+
+Crop centerOf(ui.Image image) => (center: Offset(image.width / 2, image.height / 2), zoom: 1);
+
+double cropSide(ui.Image image, Crop crop) => min(image.width, image.height) / crop.zoom;
+
+/// 选的范围，越出图片时移回来。
+Crop clampCrop(ui.Image image, Crop crop) {
+  final zoomed = (center: crop.center, zoom: clampDouble(crop.zoom, 1, maxZoom));
+  final half = cropSide(image, zoomed) / 2;
+  return (
+    center: Offset(
+      clampDouble(crop.center.dx, half, image.width - half),
+      clampDouble(crop.center.dy, half, image.height - half),
+    ),
+    zoom: zoomed.zoom,
+  );
+}
+
+Rect cropRect(ui.Image image, Crop crop) =>
+    Rect.fromCenter(center: crop.center, width: cropSide(image, crop), height: cropSide(image, crop));
+
+/// 头像图片不超过这么大。
+const avatarLimit = 64 * 1024;
+
+/// 裁成正方形，边长不超过 256，不超过 [avatarLimit]。放得下时用 PNG，照片用 JPEG。
+Future<({Uint8List bytes, int size})> encodeAvatar(ui.Image image, Crop crop) async {
+  final rect = cropRect(image, crop);
+  Future<ui.Image> draw(int size, {bool opaque = false}) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    // JPEG 没有透明，透明的地方填白。
+    if (opaque) canvas.drawColor(const Color(0xffffffff), BlendMode.src);
+    canvas.drawImageRect(
+      image,
+      rect,
+      Offset.zero & Size.square(size.toDouble()),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(size, size);
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  var size = clampDouble(rect.width, 1, 256).round();
+  final plain = await draw(size);
+  final png = (await plain.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+  plain.dispose();
+  if (png.length <= avatarLimit) return (bytes: png, size: size);
+  while (true) {
+    final opaque = await draw(size, opaque: true);
+    try {
+      for (final quality in [90, 80, 70, 60]) {
+        final jpeg = await toJpeg(opaque, quality: quality);
+        if (jpeg.length <= avatarLimit) return (bytes: jpeg, size: size);
+      }
+    } finally {
+      opaque.dispose();
+    }
+    size = (size * 0.8).floor();
+  }
 }

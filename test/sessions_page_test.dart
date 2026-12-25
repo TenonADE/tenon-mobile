@@ -485,7 +485,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.longPress(find.text('tenon').last);
     await tester.pump(const Duration(seconds: 1));
-    expect(inSheet('改名'), findsOneWidget);
+    expect(inSheet('编辑项目'), findsOneWidget);
     expect(inSheet('项目分组'), findsNothing);
   });
 
