@@ -48,14 +48,14 @@ class QuestionBatchCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: colors.waitingSurface, borderRadius: TenonRadius.xxl),
+      decoration: BoxDecoration(color: colors.waitingSurface, borderRadius: TenonRadius.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
           Text(
             strings.batchWaiting(questions.length),
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.waiting),
+            style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
           ),
           for (final (index, question) in questions.indexed)
             _Question(
@@ -65,10 +65,7 @@ class QuestionBatchCard extends StatelessWidget {
               onChanged: supportsBatch && !batchLocked ? (change) => conversation.pick(item, index, change) : null,
             ),
           if (note != null)
-            Semantics(
-              liveRegion: true,
-              child: Text(note, style: TextStyle(fontSize: 12.5, height: 1.4, color: colors.textSecondary)),
-            ),
+            Semantics(liveRegion: true, child: Text(note, style: context.sizes.meta(colors.textSecondary))),
           if (supportsBatch) ...[
             ActionButton(
               left > 0 && draft.answered > 0 ? strings.batchSend(draft.answered) : strings.send,
@@ -113,10 +110,7 @@ class _Question extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 6,
         children: [
-          Text(
-            '$number. ${question.question}',
-            style: TextStyle(fontSize: 14.5, height: 1.4, fontWeight: FontWeight.w500, color: colors.textPrimary),
-          ),
+          Text('$number. ${question.question}', style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500)),
           for (final (index, BatchOption(:label, :description)) in question.options.indexed)
             OptionTile(
               QuestionOption(id: '$index', label: label, description: description),
@@ -152,7 +146,7 @@ class _Question extends StatelessWidget {
                       inputFormatters: [LengthLimitingTextInputFormatter(2000)],
                       minLines: 1,
                       maxLines: 5,
-                      style: TextStyle(fontSize: 14, height: 1.4, color: colors.textPrimary),
+                      style: context.sizes.ui(colors.textPrimary),
                       decoration: InputDecoration(
                         hintText: strings.batchOwn,
                         hintStyle: TextStyle(color: colors.textTertiary),
@@ -184,14 +178,11 @@ class _Settled extends StatelessWidget {
     final QuestionBatchItem(:questions, :results) = item;
     final answered = results?.where(isAnswered).length ?? 0;
     final skipped = questions.length - answered;
-    final label = TextStyle(fontSize: 12.5, height: 1.4, color: colors.textSecondary);
+    final label = context.sizes.meta(colors.textSecondary);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: TenonRadius.xxl,
-        border: Border.all(color: colors.borderDefault),
-      ),
+      decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
@@ -207,7 +198,7 @@ class _Settled extends StatelessWidget {
                       : skipped > 0
                       ? strings.batchPartial(answered, skipped)
                       : strings.questionAnswered,
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: colors.textPrimary),
+                  style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500),
                 ),
               ),
             ],
@@ -221,7 +212,7 @@ class _Settled extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(title, style: label),
-                        _answer(strings, colors, options, results[index]),
+                        _answer(context, options, results[index]),
                       ],
                     ),
             ),
@@ -230,14 +221,15 @@ class _Settled extends StatelessWidget {
     );
   }
 
-  static Text _answer(Strings strings, TenonColors colors, List<BatchOption> options, BatchResult result) {
+  static Text _answer(BuildContext context, List<BatchOption> options, BatchResult result) {
+    final colors = context.colors;
     final answer = switch (result.option) {
       null => result.text,
       final option => options[option].label,
     };
     return Text(
-      answer ?? strings.batchSkip,
-      style: TextStyle(fontSize: 14, height: 1.4, color: answer == null ? colors.textTertiary : colors.textPrimary),
+      answer ?? Strings.of(context).batchSkip,
+      style: context.sizes.ui(answer == null ? colors.textTertiary : colors.textPrimary),
     );
   }
 }

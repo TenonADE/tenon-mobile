@@ -214,9 +214,7 @@ class TimelineViewState extends State<TimelineView> {
     final timeline = widget.timeline;
     _rows = [...timeline.rows, if (TurnStatus.visible(timeline)) TimelineRow('turn-status', const [])];
     if (_rows.isEmpty) {
-      return Center(
-        child: Text(strings.emptyTask, style: TextStyle(fontSize: 13, color: colors.textTertiary)),
-      );
+      return Center(child: Text(strings.emptyTask, style: context.sizes.meta(colors.textTertiary)));
     }
     var split = _short
         ? 0
@@ -288,9 +286,8 @@ class TimelineViewState extends State<TimelineView> {
                       color: colors.waiting,
                     ),
                     label: Text(strings.batchWaiting(asked.questions.length)),
-                    labelStyle: TextStyle(fontSize: 12.5, color: colors.waiting),
+                    labelStyle: context.sizes.meta(colors.waiting),
                     backgroundColor: colors.raised,
-                    side: BorderSide(color: colors.borderDefault),
                     shape: const StadiumBorder(),
                   ),
                 ),
@@ -298,11 +295,7 @@ class TimelineViewState extends State<TimelineView> {
                 IconButton(
                   onPressed: follow,
                   tooltip: strings.toBottom,
-                  style: IconButton.styleFrom(
-                    backgroundColor: colors.raised,
-                    foregroundColor: colors.textSecondary,
-                    side: BorderSide(color: colors.borderDefault),
-                  ),
+                  style: IconButton.styleFrom(backgroundColor: colors.raised, foregroundColor: colors.textSecondary),
                   icon: const Icon(Icons.arrow_downward, size: 18),
                 ),
             ],
@@ -323,10 +316,7 @@ class TimelineViewState extends State<TimelineView> {
             spacing: 6,
             children: [
               if (row.earlier)
-                Text(
-                  Strings.of(context).fromEarlier,
-                  style: TextStyle(fontSize: 12, color: context.colors.textTertiary),
-                ),
+                Text(Strings.of(context).fromEarlier, style: context.sizes.meta(context.colors.textTertiary)),
               ItemRow(row, widget.timeline, key: GlobalObjectKey(row.entries.first)),
             ],
           ),
@@ -359,7 +349,7 @@ class _Older extends StatelessWidget {
                 : failed
                 ? strings.olderFailed
                 : strings.olderLoading,
-            style: TextStyle(fontSize: 12.5, color: failed ? colors.error : colors.textTertiary),
+            style: context.sizes.meta(failed ? colors.error : colors.textTertiary),
           ),
           if (failed) TextButton(onPressed: () => load?.call(retry: true), child: Text(strings.retry)),
         ],

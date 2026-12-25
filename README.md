@@ -13,7 +13,7 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/connection/connection.dart` | 一条连接：`Hello`/`Welcome`、请求与响应匹配、心跳 |
 | `lib/connection/daemon_client.dart` | 一台电脑的业务连接：各条途径的拨号和重试、换到更优的途径、会话订阅 |
 | `lib/connection/identity.dart` | 这台手机的长期身份 |
-| `lib/state/vault.dart` | 身份、已配对电脑、草稿、看过的结果和显示设置的保存 |
+| `lib/state/vault.dart` | 身份、已配对电脑、草稿、看过的结果、显示设置和外观的保存 |
 | `lib/state/drafts.dart` | 各台电脑上没发出的草稿，改动后自动写到磁盘 |
 | `lib/state/computers.dart` | 已配对的全部电脑，负责配对和移除，以及跨电脑的项目分组和对话分组改名和解散 |
 | `lib/state/computer.dart` | 一台电脑的连接状态、项目、会话列表和活动摘要 |
@@ -21,6 +21,7 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/state/tasks.dart` | 各台电脑上的对话在某一刻的归类：Domo、置顶、稍后提醒、项目、两种分组、活动分区和父子层级 |
 | `lib/state/seen.dart` | 在这台手机上看过的结果 |
 | `lib/state/view_settings.dart` | 任务页的视图、最近范围和收起的内容 |
+| `lib/state/appearance.dart` | 这台手机上的外观：深浅、深色底调、字号、主题和强调色 |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及往前翻页、发送、插话、停止和断线后的核对 |
 | `lib/state/new_task.dart` | 在一台电脑上新建任务：第一条消息、默认选择、创建和断线后的核对 |
@@ -37,7 +38,7 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/ui/session_page.dart` | 会话页：标题栏、消息流、输入框 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
-| `lib/ui/theme.dart` | 主题：把颜色和圆角接到 Flutter |
+| `lib/ui/theme.dart` | 主题：按外观设置算出颜色、字号和尺寸，接到 Flutter。组件用 `context.colors` 和 `context.sizes` 取，不写数值 |
 | `lib/ui/tokens.gen.dart` | 由 `../design`（`tenon-design` 仓库）的设计 token 生成，提交进仓库，不要手改 |
 | `lib/ui/` 其余文件 | 其他页面和共用组件 |
 | `assets/domo/` | Domo 的内置头像和动作参数，从 `../design` 复制，提交进仓库，不要手改 |

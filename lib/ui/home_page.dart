@@ -104,7 +104,7 @@ class _HomePageState extends State<HomePage> {
               (states) => IconThemeData(size: 22, color: _tint(colors, states)),
             ),
             labelTextStyle: WidgetStateProperty.resolveWith(
-              (states) => TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: _tint(colors, states)),
+              (states) => context.sizes.micro(_tint(colors, states), weight: FontWeight.w500),
             ),
           ),
           child: NavigationBar(
@@ -125,5 +125,5 @@ class _HomePageState extends State<HomePage> {
   }
 
   static Color _tint(TenonColors colors, Set<WidgetState> states) =>
-      states.contains(WidgetState.selected) ? colors.accent : colors.textTertiary;
+      states.contains(WidgetState.selected) ? colors.link : colors.textTertiary;
 }

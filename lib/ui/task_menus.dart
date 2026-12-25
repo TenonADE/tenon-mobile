@@ -335,9 +335,8 @@ class TaskMenus {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: context.colors.raised,
-        title: Text(title, style: const TextStyle(fontSize: 17)),
-        content: Text(body, style: TextStyle(fontSize: 13.5, height: 1.6, color: context.colors.textSecondary)),
+        title: Text(title),
+        content: Text(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -438,8 +437,7 @@ class _NameDialogState extends State<_NameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    backgroundColor: context.colors.raised,
-    title: Text(widget.title, style: const TextStyle(fontSize: 17)),
+    title: Text(widget.title),
     content: TextField(
       controller: _text,
       autofocus: true,

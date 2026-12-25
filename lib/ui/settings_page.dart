@@ -34,9 +34,8 @@ class _SettingsPageState extends State<SettingsPage> {
         final strings = Strings.of(context);
         final colors = context.colors;
         return AlertDialog(
-          backgroundColor: colors.raised,
-          title: Text(strings.removeTitle(computer.host.name), style: const TextStyle(fontSize: 17)),
-          content: Text(strings.removeBody, style: TextStyle(fontSize: 13.5, height: 1.6, color: colors.textSecondary)),
+          title: Text(strings.removeTitle(computer.host.name)),
+          content: Text(strings.removeBody),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
@@ -59,7 +58,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final view = widget.computers.view;
-    final label = TextStyle(fontSize: 14.5, color: colors.textPrimary);
+    final label = context.sizes.ui(colors.textPrimary);
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -78,7 +77,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: Row(
                       spacing: 12,
                       children: [
-                        Icon(Icons.add_to_queue, size: 18, color: colors.accent),
+                        Icon(Icons.add_to_queue, size: 18, color: colors.link),
                         Expanded(child: Text(strings.addComputer, style: label)),
                         Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
                       ],
@@ -107,7 +106,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         Expanded(child: Text(strings.recentRange, style: label)),
                         Text(
                           strings.recentRangeOption(view.range.name),
-                          style: TextStyle(fontSize: 13, color: colors.textTertiary),
+                          style: context.sizes.meta(colors.textTertiary),
                         ),
                         Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
                       ],
@@ -129,7 +128,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         builder: (_, snapshot) => Text(switch (snapshot.data) {
                           null => '',
                           final package => '${package.version} (${package.buildNumber})',
-                        }, style: TextStyle(fontSize: 13, color: colors.textTertiary)),
+                        }, style: context.sizes.meta(colors.textTertiary)),
                       ),
                     ],
                   ),
@@ -177,7 +176,7 @@ class _ComputerRow extends StatelessWidget {
       ConnectionStatus.untrusted => strings.reasonUntrusted,
       ConnectionStatus.incompatible => strings.pairIncompatible,
     };
-    final detail = TextStyle(fontSize: 12, height: 1.4, color: colors.textTertiary);
+    final detail = context.sizes.meta(colors.textTertiary);
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
       child: Row(
@@ -193,7 +192,7 @@ class _ComputerRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 3,
               children: [
-                Text(host.name, style: TextStyle(fontSize: 14.5, color: colors.textPrimary)),
+                Text(host.name, style: context.sizes.ui(colors.textPrimary)),
                 Row(
                   spacing: 6,
                   children: [

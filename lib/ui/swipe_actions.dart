@@ -113,7 +113,7 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(action.icon, size: 18, color: color),
-                Text(action.label, style: TextStyle(fontSize: 11.5, color: color)),
+                Text(action.label, style: context.sizes.meta(color)),
               ],
             ),
           ),

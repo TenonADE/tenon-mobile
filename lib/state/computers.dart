@@ -6,6 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/dial.dart';
 import '../connection/identity.dart';
+import 'appearance.dart';
 import 'computer.dart';
 import 'drafts.dart';
 import 'seen.dart';
@@ -36,7 +37,15 @@ enum PairingFailure implements Exception {
 
 /// 这台手机配对过的所有电脑。
 class Computers extends ChangeNotifier {
-  Computers._(this._vault, this._identity, this._drafts, this._seen, this.view, List<PairedHost> hosts) {
+  Computers._(
+    this._vault,
+    this._identity,
+    this._drafts,
+    this._seen,
+    this.view,
+    this.appearance,
+    List<PairedHost> hosts,
+  ) {
     view.addListener(notifyListeners);
     all = [for (final host in hosts) _track(host)];
   }
@@ -49,6 +58,7 @@ class Computers extends ChangeNotifier {
       await Drafts.load(vault),
       await Seen.load(vault),
       await ViewSettings.load(vault),
+      await Appearance.load(vault),
       await vault.hosts(),
     );
   }
@@ -60,6 +70,9 @@ class Computers extends ChangeNotifier {
 
   /// 任务页的显示设置，改动时也会通知。
   final ViewSettings view;
+
+  /// 这台手机上的外观，改动时由 App 自己换主题，不在这里通知。
+  final Appearance appearance;
   late List<Computer> all;
 
   /// App 在后台。这时配对完成的电脑也不做心跳。

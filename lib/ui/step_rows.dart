@@ -37,10 +37,10 @@ class StepsRow extends StatelessWidget {
             current == null ? _summary(strings) : '${strings.stepKind(_kindOf(current).value)} ${stepDetail(current)}',
             maxLines: full ? null : 1,
             overflow: full ? null : TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, color: colors.textPrimary),
+            style: context.sizes.meta(colors.textPrimary),
           ),
         ),
-        if (failed > 0) Text(strings.stepsFailed(failed), style: TextStyle(fontSize: 11.5, color: colors.error)),
+        if (failed > 0) Text(strings.stepsFailed(failed), style: context.sizes.meta(colors.error)),
       ],
       body: () => Padding(
         padding: const EdgeInsets.all(8),
@@ -116,7 +116,7 @@ class _Step extends StatelessWidget {
     final status = _statusOf(step);
     final failed = status == ItemStatus.failed && !denied;
     final diffs = step is ToolItem ? step.content.whereType<DiffContent>().toList() : const <DiffContent>[];
-    final sections = _sections(strings, colors, step);
+    final sections = _sections(context, step);
     // 命令和思考展开后正文里就有全文，标题不重复。不能展开的直接显示全文。
     final full = sections.isEmpty || (step is ToolItem && step.command == null && _isOpen(context, step.id));
     return _Fold(
@@ -126,25 +126,22 @@ class _Step extends StatelessWidget {
           const Spinner()
         else
           Icon(_icons[kind], size: 15, color: failed ? colors.error : colors.textTertiary),
-        Text(
-          strings.stepKind(kind.value),
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.textPrimary),
-        ),
+        Text(strings.stepKind(kind.value), style: context.sizes.meta(colors.textPrimary, weight: FontWeight.w500)),
         Expanded(
           child: Text(
             stepDetail(step),
             maxLines: full ? null : 1,
             overflow: full ? null : TextOverflow.ellipsis,
             style: kind == ToolKind.execute
-                ? monospace.copyWith(fontSize: 12, color: colors.textSecondary)
-                : TextStyle(fontSize: 13, color: colors.textSecondary),
+                ? context.sizes.code(colors.textSecondary)
+                : context.sizes.meta(colors.textSecondary),
           ),
         ),
         if (diffs.isNotEmpty) DiffCount(diffs),
         if (status == ItemStatus.failed || status == ItemStatus.cancelled || status == ItemStatus.pending)
           Text(
             denied ? strings.approvalDecision('deny') : strings.itemStatus(status.value),
-            style: TextStyle(fontSize: 11.5, color: failed ? colors.error : colors.textTertiary),
+            style: context.sizes.meta(failed ? colors.error : colors.textTertiary),
           ),
       ],
       body: sections.isEmpty
@@ -156,10 +153,12 @@ class _Step extends StatelessWidget {
     );
   }
 
-  static List<Widget> _sections(Strings strings, TenonColors colors, SessionItem step) {
-    final note = TextStyle(fontSize: 12, height: 1.4, color: colors.textTertiary);
+  static List<Widget> _sections(BuildContext context, SessionItem step) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final note = context.sizes.meta(colors.textTertiary);
     if (step is ReasoningItem) {
-      return [if (step.text.isNotEmpty) MarkdownText(step.text, size: 13, color: colors.textSecondary)];
+      return [if (step.text.isNotEmpty) MarkdownText(step.text, small: true)];
     }
     final ToolItem(:kind, :command, :output, :exitCode, :content, :locations, :rawInput) = step as ToolItem;
     final hasDiff = content.any((item) => item is DiffContent);
@@ -209,12 +208,9 @@ class _Fold extends StatelessWidget {
     final colors = context.colors;
     final open = body != null && _isOpen(context, id);
     return Material(
-      color: colors.sunken,
+      color: colors.raised,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: TenonRadius.xl,
-        side: BorderSide(color: colors.borderSubtle),
-      ),
+      borderRadius: TenonRadius.md,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -266,22 +262,19 @@ class CodeBox extends StatelessWidget {
         Container(
           width: double.infinity,
           constraints: full ? null : const BoxConstraints(maxHeight: 260),
-          decoration: BoxDecoration(color: colors.app, borderRadius: TenonRadius.md),
+          decoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
           child: SingleChildScrollView(
             reverse: true,
             primary: false,
             padding: const EdgeInsets.all(8),
             child: SizedBox(
               width: double.infinity,
-              child: Text(
-                full ? text : tail(text, _limit).trimRight(),
-                style: monospace.copyWith(fontSize: 12, height: 1.5, color: colors.textPrimary),
-              ),
+              child: Text(full ? text : tail(text, _limit).trimRight(), style: context.sizes.code(colors.textPrimary)),
             ),
           ),
         ),
         if (!full && text.length > _limit)
-          Text(Strings.of(context).outputTruncated, style: TextStyle(fontSize: 11.5, color: colors.textTertiary)),
+          Text(Strings.of(context).outputTruncated, style: context.sizes.meta(colors.textTertiary)),
       ],
     );
   }
@@ -298,7 +291,7 @@ class DiffCount extends StatelessWidget {
     int sum(int Function(DiffContent) count) => diffs.fold(0, (total, diff) => total + count(diff));
     return Text.rich(
       TextSpan(
-        style: const TextStyle(fontSize: 11.5),
+        style: context.sizes.code(colors.textTertiary),
         children: [
           TextSpan(
             text: '+${sum((diff) => diff.additions)} ',
@@ -329,7 +322,7 @@ class DiffView extends StatelessWidget {
     final colors = context.colors;
     final all = diffLines(diff);
     final lines = full ? all : all.take(_limit).toList();
-    final note = TextStyle(fontSize: 12, height: 1.4, color: colors.textTertiary);
+    final note = context.sizes.meta(colors.textTertiary);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 4,
@@ -345,13 +338,13 @@ class DiffView extends StatelessWidget {
         if (lines.isNotEmpty)
           Container(
             width: double.infinity,
-            decoration: BoxDecoration(color: colors.app, borderRadius: TenonRadius.md),
+            decoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.all(8),
               child: Text.rich(
                 TextSpan(
-                  style: monospace.copyWith(fontSize: 12, height: 1.5),
+                  style: context.sizes.code(colors.textBody),
                   children: [
                     for (final (index, (:mark, :text)) in lines.indexed)
                       TextSpan(

@@ -125,7 +125,7 @@ class _SessionListPageState extends State<SessionListPage> {
                       Expanded(
                         child: Text(
                           widget.archived ? strings.archivedTasks : strings.search,
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.textPrimary),
+                          style: context.sizes.title(colors.textPrimary),
                         ),
                       ),
                     ],
@@ -136,14 +136,14 @@ class _SessionListPageState extends State<SessionListPage> {
                   child: TextField(
                     controller: _query,
                     autofocus: !widget.archived,
-                    style: TextStyle(fontSize: 15.5, color: colors.textPrimary),
+                    style: context.sizes.ui(colors.textPrimary),
                     decoration: InputDecoration(
                       hintText: widget.archived ? strings.searchArchivedHint : strings.searchTasksHint,
                       hintStyle: TextStyle(color: colors.textTertiary),
                       isDense: true,
                       filled: true,
                       fillColor: colors.textPrimary.withValues(alpha: 0.08),
-                      border: const OutlineInputBorder(borderRadius: TenonRadius.xl, borderSide: BorderSide.none),
+                      border: const OutlineInputBorder(borderRadius: TenonRadius.md, borderSide: BorderSide.none),
                     ),
                   ),
                 ),
@@ -159,7 +159,7 @@ class _SessionListPageState extends State<SessionListPage> {
                                   ? const CircularProgressIndicator()
                                   : Text(
                                       widget.archived && rows.isEmpty ? strings.nothingArchived : strings.nothingFound,
-                                      style: TextStyle(fontSize: 14, color: colors.textTertiary),
+                                      style: context.sizes.ui(colors.textTertiary),
                                     ),
                             ),
                           )
@@ -256,13 +256,13 @@ class _Row extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15.5, color: colors.textPrimary),
+                    style: context.sizes.ui(colors.textPrimary),
                   ),
                   Text(
                     [place, if (at > 0) timeAgo(strings, at)].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, color: colors.textTertiary),
+                    style: context.sizes.meta(colors.textTertiary),
                   ),
                 ],
               ),
@@ -273,7 +273,7 @@ class _Row extends StatelessWidget {
                 child: Semantics(
                   label: strings.restoreTask(title),
                   excludeSemantics: true,
-                  child: Text(strings.restore, style: const TextStyle(fontSize: 14.5)),
+                  child: Text(strings.restore),
                 ),
               ),
           ],

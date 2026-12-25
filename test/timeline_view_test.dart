@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
+import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_mobile/ui/theme.dart';
@@ -23,7 +24,7 @@ void main() {
   Future<void> show(WidgetTester tester, Timeline timeline) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: tenonTheme(Brightness.light),
+        theme: themeOf(Brightness.light, TenonColors.light, const TenonSizes(TextStep.standard)),
         locale: const Locale('zh'),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,
@@ -98,7 +99,8 @@ void main() {
     // 让一个箭头和按钮一样高。
     final arrows = find.byIcon(Icons.expand_more);
     final offset = tester.getCenter(button).dy - tester.getCenter(arrows.hitTestable().first).dy;
-    await tester.drag(find.bySubtype<CustomScrollView>(), Offset(0, offset), touchSlopY: 0);
+    final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    position.jumpTo(position.pixels - offset);
     await tester.pumpAndSettle();
     final y = tester.getCenter(button).dy;
     final arrow = List.generate(

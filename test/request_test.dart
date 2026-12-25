@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/connection/identity.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
+import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/batch_draft.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/ui/request_rows.dart';
@@ -146,7 +147,7 @@ void main() {
     conversation = Conversation(client, 's');
     await tester.pumpWidget(
       MaterialApp(
-        theme: tenonTheme(Brightness.light),
+        theme: themeOf(Brightness.light, TenonColors.light, const TenonSizes(TextStep.standard)),
         locale: const Locale('zh'),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,

@@ -6,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/strings.dart';
 import '../state/reply.dart';
 import 'item_rows.dart';
-import 'markdown.dart';
 import 'request_rows.dart';
 import 'theme.dart';
 
@@ -37,7 +36,7 @@ class QuestionCard extends StatelessWidget {
             : (answer) => send(AnswerQuestion(sessionId: sessionId, questionId: item.id, answer: answer));
         return switch (elicitation) {
           null => _plain(strings, reply, submit),
-          final McpForm form => _form(strings, context.colors, reply, form, submit),
+          final McpForm form => _form(context, reply, form, submit),
           McpUrl(:final url) => _url(context, reply, url, submit),
         };
       },
@@ -79,7 +78,9 @@ class QuestionCard extends StatelessWidget {
     ];
   }
 
-  List<Widget> _form(Strings strings, TenonColors colors, Reply reply, McpForm form, _Submit submit) {
+  List<Widget> _form(BuildContext context, Reply reply, McpForm form, _Submit submit) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
     final content = formContent(form, reply.fields);
     final errors = {
       for (final MapEntry(:key, value: field) in form.fields.entries) key: _fieldError(strings, field, content[key]),
@@ -107,23 +108,22 @@ class QuestionCard extends StatelessWidget {
                     ),
                 ],
               ),
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: colors.textPrimary),
+              style: context.sizes.meta(colors.textPrimary, weight: FontWeight.w500),
             ),
             if (field.description case final description?)
-              Text(description, style: TextStyle(fontSize: 12, height: 1.4, color: colors.textSecondary)),
+              Text(description, style: context.sizes.meta(colors.textSecondary)),
             _Field(
               field,
               value: reply.fields[key],
               secret: item.secret,
               onChanged: reply.busy ? null : (value) => reply.update(() => reply.fields[key] = value),
             ),
-            if (errors[key] case final error? when reply.checked)
-              Text(error, style: TextStyle(fontSize: 12, color: colors.error)),
+            if (errors[key] case final error? when reply.checked) Text(error, style: context.sizes.meta(colors.error)),
           ],
         ),
       // 出错的字段可能在画面外，按钮旁边也要有反应。
       if (reply.checked && errors.values.any((error) => error != null))
-        Text(strings.formInvalid, style: TextStyle(fontSize: 12.5, color: colors.error)),
+        Text(strings.formInvalid, style: context.sizes.meta(colors.error)),
       ..._actions(reply, submit, accept: submit == null ? null : accept),
     ];
   }
@@ -134,10 +134,10 @@ class QuestionCard extends StatelessWidget {
     final url = _safeUrl(raw);
     return [
       if (url == null)
-        Text(strings.urlUnsafe, style: TextStyle(fontSize: 12.5, color: colors.error))
+        Text(strings.urlUnsafe, style: context.sizes.meta(colors.error))
       else ...[
-        Text(strings.urlWillOpen(url.host), style: TextStyle(fontSize: 13, color: colors.textPrimary)),
-        SelectableText('$url', style: monospace.copyWith(fontSize: 12, height: 1.5, color: colors.textSecondary)),
+        Text(strings.urlWillOpen(url.host), style: context.sizes.meta(colors.textPrimary)),
+        SelectableText('$url', style: context.sizes.code(colors.textSecondary)),
       ],
       ..._actions(
         reply,
@@ -385,17 +385,13 @@ class OptionTile extends StatelessWidget {
                           TextSpan(
                             text: option.label,
                             children: [
-                              if (badge != null)
-                                TextSpan(
-                                  text: '  $badge',
-                                  style: TextStyle(fontSize: 12, color: colors.waiting),
-                                ),
+                              if (badge != null) TextSpan(text: '  $badge', style: context.sizes.meta(colors.waiting)),
                             ],
                           ),
-                          style: TextStyle(fontSize: 14, height: 1.4, color: colors.textPrimary),
+                          style: context.sizes.ui(colors.textPrimary),
                         ),
                         if (option.description case final description?)
-                          Text(description, style: TextStyle(fontSize: 12, height: 1.4, color: colors.textSecondary)),
+                          Text(description, style: context.sizes.meta(colors.textSecondary)),
                       ],
                     ),
                   ),
@@ -420,11 +416,11 @@ class OptionFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Material(
-      color: colors.app,
+      color: colors.field,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: TenonRadius.xl,
-        side: BorderSide(color: selected ? colors.waiting : colors.borderDefault),
+        borderRadius: TenonRadius.md,
+        side: BorderSide(color: selected ? colors.waiting : colors.field),
       ),
       child: child,
     );
@@ -475,7 +471,7 @@ class _Input extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     OutlineInputBorder border(Color color) => OutlineInputBorder(
-      borderRadius: TenonRadius.xl,
+      borderRadius: TenonRadius.md,
       borderSide: BorderSide(color: color),
     );
     return Semantics(
@@ -491,14 +487,14 @@ class _Input extends StatelessWidget {
         minLines: 1,
         maxLines: secret || number ? 1 : 5,
         keyboardType: number ? const TextInputType.numberWithOptions(signed: true, decimal: true) : null,
-        style: TextStyle(fontSize: 15, color: colors.textPrimary),
+        style: context.sizes.ui(colors.textPrimary),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: TextStyle(color: colors.textTertiary),
           isDense: true,
           filled: true,
-          fillColor: colors.app,
-          enabledBorder: border(colors.borderDefault),
+          fillColor: colors.field,
+          enabledBorder: border(colors.field),
           focusedBorder: border(colors.waiting),
         ),
       ),

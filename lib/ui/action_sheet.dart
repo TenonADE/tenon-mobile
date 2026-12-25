@@ -65,7 +65,7 @@ class _ActionSheetState extends State<_ActionSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final small = TextStyle(fontSize: 14, color: colors.textTertiary);
+    final small = context.sizes.ui(colors.textTertiary);
     return SafeArea(
       child: ListView(
         shrinkWrap: true,
@@ -86,10 +86,10 @@ class _ActionSheetState extends State<_ActionSheet> {
               child: Text(detail, style: small),
             ),
           for (final item in _opened?.items ?? widget.items) ...[
-            if (item.divided) Divider(height: 9, thickness: 1, indent: 14, endIndent: 14, color: colors.borderDefault),
+            if (item.divided) Divider(height: 9, thickness: 1, indent: 14, endIndent: 14, color: colors.borderSubtle),
             InkWell(
               onTap: () => _tap(item),
-              borderRadius: TenonRadius.xl,
+              borderRadius: TenonRadius.md,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 50),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -97,12 +97,10 @@ class _ActionSheetState extends State<_ActionSheet> {
                   spacing: 14,
                   children: [
                     if (item.icon case final icon?) Icon(icon, size: 20, color: colors.textSecondary),
-                    Expanded(
-                      child: Text(item.label, style: TextStyle(fontSize: 16, color: colors.textPrimary)),
-                    ),
+                    Expanded(child: Text(item.label, style: context.sizes.ui(colors.textPrimary))),
                     if (item.note case final note?) Text(note, style: small),
                     if (item.items != null) Icon(Icons.chevron_right, size: 18, color: colors.textTertiary),
-                    if (item.checked) Icon(Icons.check, size: 18, color: colors.accent),
+                    if (item.checked) Icon(Icons.check, size: 18, color: colors.link),
                   ],
                 ),
               ),

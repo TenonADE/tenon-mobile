@@ -110,7 +110,7 @@ class ListRow extends StatelessWidget {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, color: colors.textTertiary),
+              style: context.sizes.meta(colors.textTertiary),
             ),
           ),
         ],
@@ -171,7 +171,9 @@ class RowFrame extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: CustomPaint(
-        painter: wires.isEmpty ? null : _WirePainter(wires, x: x, arrow: toggle != null, color: colors.borderStrong),
+        painter: wires.isEmpty
+            ? null
+            : _WirePainter(wires, x: x, arrow: toggle != null, color: colors.textTertiary.withValues(alpha: 0.45)),
         child: Container(
           constraints: const BoxConstraints(minHeight: _height),
           padding: padding.copyWith(left: x, right: 16),
@@ -293,7 +295,7 @@ class RowNote extends StatelessWidget {
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 12.5, color: context.colors.textTertiary),
+      style: context.sizes.meta(context.colors.textTertiary),
     );
     if (whole) return note;
     return Flexible(

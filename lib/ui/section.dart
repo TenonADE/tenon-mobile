@@ -9,10 +9,7 @@ class PageTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: context.colors.textPrimary),
-  );
+  Widget build(BuildContext context) => Text(text, style: context.sizes.page(context.colors.textPrimary));
 }
 
 /// 圆角卡片里的一组行，行间有分隔线。
@@ -42,7 +39,7 @@ class Section extends StatelessWidget {
                     child: Text(
                       title,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colors.textTertiary),
+                      style: context.sizes.meta(colors.textTertiary, weight: FontWeight.w500),
                     ),
                   ),
                 ],
@@ -51,10 +48,7 @@ class Section extends StatelessWidget {
           Material(
             color: colors.raised,
             clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: TenonRadius.xxl,
-              side: BorderSide(color: colors.borderDefault),
-            ),
+            borderRadius: TenonRadius.lg,
             child: Column(
               children: [
                 for (final (index, child) in children.indexed) ...[
@@ -88,12 +82,8 @@ class EmptyHint extends StatelessWidget {
           : Column(
               spacing: 6,
               children: [
-                Text(title, style: TextStyle(fontSize: 15, color: colors.textPrimary)),
-                Text(
-                  hint,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: colors.textTertiary),
-                ),
+                Text(title, style: context.sizes.ui(colors.textPrimary)),
+                Text(hint, textAlign: TextAlign.center, style: context.sizes.meta(colors.textTertiary)),
               ],
             ),
     );

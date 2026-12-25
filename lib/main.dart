@@ -48,16 +48,24 @@ class _TenonAppState extends State<TenonApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Tenon',
-    debugShowCheckedModeBanner: false,
-    theme: tenonTheme(Brightness.light),
-    darkTheme: tenonTheme(Brightness.dark),
-    localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
-    supportedLocales: Strings.supportedLocales,
-    home: ListenableBuilder(
-      listenable: widget.computers,
-      builder: (_, _) => widget.computers.all.isEmpty ? PairPage(widget.computers) : HomePage(widget.computers),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final appearance = widget.computers.appearance;
+    return ListenableBuilder(
+      listenable: appearance,
+      builder: (_, home) => MaterialApp(
+        title: 'Tenon',
+        debugShowCheckedModeBanner: false,
+        theme: tenonTheme(appearance, Brightness.light),
+        darkTheme: tenonTheme(appearance, Brightness.dark),
+        themeMode: ThemeMode.values.byName(appearance.mode.name),
+        localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
+        supportedLocales: Strings.supportedLocales,
+        home: home,
+      ),
+      child: ListenableBuilder(
+        listenable: widget.computers,
+        builder: (_, _) => widget.computers.all.isEmpty ? PairPage(widget.computers) : HomePage(widget.computers),
+      ),
+    );
+  }
 }

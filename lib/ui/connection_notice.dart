@@ -67,15 +67,13 @@ class ConnectionNotice extends StatelessWidget {
           ConnectionStatus.connecting || ConnectionStatus.reconnecting => colors.waitingSurface,
           _ => colors.errorSurface,
         },
-        borderRadius: TenonRadius.xl,
+        borderRadius: TenonRadius.md,
       ),
       child: Row(
         spacing: 8,
         children: [
           Dot(connectionColor(colors, status)),
-          Expanded(
-            child: Text(text, style: TextStyle(fontSize: 13, color: colors.textSecondary)),
-          ),
+          Expanded(child: Text(text, style: context.sizes.meta(colors.textSecondary))),
         ],
       ),
     );

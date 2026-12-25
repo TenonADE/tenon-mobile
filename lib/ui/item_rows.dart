@@ -113,10 +113,9 @@ class InfoLine extends StatelessWidget {
                 text,
                 maxLines: maxLines,
                 overflow: maxLines == null ? null : TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, height: 1.4, color: color ?? colors.textSecondary),
+                style: context.sizes.meta(color ?? colors.textSecondary),
               ),
-              if (detail case final detail?)
-                Text(detail, style: TextStyle(fontSize: 12.5, height: 1.4, color: colors.textTertiary)),
+              if (detail case final detail?) Text(detail, style: context.sizes.meta(colors.textTertiary)),
             ],
           ),
         ),
@@ -145,12 +144,9 @@ class _Subagent extends StatelessWidget {
         // 刚创建时列表可能还没更新。
         final child = computer.sessions?.where((session) => session.id == childSessionId).firstOrNull;
         return Material(
-          color: waiting ? colors.waitingSurface : colors.sunken,
+          color: waiting ? colors.waitingSurface : colors.raised,
           clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: TenonRadius.xl,
-            side: BorderSide(color: colors.borderSubtle),
-          ),
+          borderRadius: TenonRadius.md,
           child: InkWell(
             onTap: child == null
                 ? null
@@ -204,18 +200,14 @@ class _UserMessage extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: colors.sunken,
-              borderRadius: TenonRadius.xxl,
-              border: Border.all(color: colors.borderSubtle),
-            ),
+            decoration: BoxDecoration(color: colors.mine, borderRadius: TenonRadius.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 4,
               children: [
-                for (final note in notes) Text(note, style: TextStyle(fontSize: 12, color: colors.textTertiary)),
+                for (final note in notes) Text(note, style: context.sizes.meta(colors.textTertiary)),
                 if (spokenText(item) case final text when text.isNotEmpty)
-                  Text(text, style: TextStyle(fontSize: 15, height: 1.5, color: colors.textPrimary)),
+                  Text(text, style: context.sizes.ui(colors.textPrimary)),
               ],
             ),
           ),
@@ -237,20 +229,13 @@ class _Plan extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.raised,
-        borderRadius: TenonRadius.xxl,
-        border: Border.all(color: colors.borderDefault),
-      ),
+      decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          Text(
-            strings.plan,
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: colors.textPrimary),
-          ),
-          if (item.text case final text? when text.isNotEmpty) MarkdownText(text, size: 14),
+          Text(strings.plan, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
+          if (item.text case final text? when text.isNotEmpty) MarkdownText(text),
           for (final PlanStep(:text, :status) in item.steps)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,11 +245,7 @@ class _Plan extends StatelessWidget {
                 Expanded(
                   child: Text(
                     text,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      height: 1.4,
-                      color: status == ItemStatus.running ? colors.textPrimary : colors.textSecondary,
-                    ),
+                    style: context.sizes.ui(status == ItemStatus.running ? colors.textPrimary : colors.textSecondary),
                   ),
                 ),
               ],
@@ -296,15 +277,13 @@ class _ErrorCard extends StatelessWidget {
     final colors = context.colors;
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: colors.errorSurface, borderRadius: TenonRadius.xl),
+      decoration: BoxDecoration(color: colors.errorSurface, borderRadius: TenonRadius.md),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
           Icon(Icons.error_outline, size: 17, color: colors.error),
-          Expanded(
-            child: Text(message, style: TextStyle(fontSize: 13.5, height: 1.4, color: colors.textPrimary)),
-          ),
+          Expanded(child: Text(message, style: context.sizes.ui(colors.textPrimary))),
         ],
       ),
     );
@@ -331,7 +310,7 @@ class TurnStatus extends StatelessWidget {
         spacing: 8,
         children: [
           const Spinner(),
-          Text(strings.working, style: TextStyle(fontSize: 13, color: colors.textTertiary)),
+          Text(strings.working, style: context.sizes.meta(colors.textTertiary)),
         ],
       );
     }

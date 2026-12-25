@@ -129,13 +129,13 @@ class _SheetState extends State<_Sheet> {
                   widget.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: colors.textPrimary),
+                  style: context.sizes.title(colors.textPrimary),
                 ),
                 Text(
                   widget.computer.host.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: colors.textTertiary),
+                  style: context.sizes.meta(colors.textTertiary),
                 ),
               ],
             ),
@@ -188,10 +188,7 @@ class _SheetState extends State<_Sheet> {
         // 提问卡随消息发出，会话页里这些显示在输入框旁边。
         if (timeline.openBatch != null) ...[
           if (unsent.isNotEmpty && !batchLocked)
-            Text(
-              strings.draftGoesAlong(unsent),
-              style: TextStyle(fontSize: 12.5, height: 1.4, color: context.colors.textSecondary),
-            ),
+            Text(strings.draftGoesAlong(unsent), style: context.sizes.meta(context.colors.textSecondary)),
           if (interrupted || failure != null) SendNotice(widget.conversation),
         ],
         if (_closing != null) _Hint(strings.nothingLeft),
@@ -237,11 +234,7 @@ class _Hint extends StatelessWidget {
     liveRegion: true,
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 13, color: context.colors.textTertiary),
-      ),
+      child: Text(text, textAlign: TextAlign.center, style: context.sizes.meta(context.colors.textTertiary)),
     ),
   );
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/ui/avatar_set.dart';
 import 'package:tenon_mobile/ui/domo_avatar.dart';
 import 'package:tenon_mobile/ui/theme.dart';
@@ -19,7 +20,7 @@ void main() {
   setUp(() async => all = await AvatarSet.load(rootBundle));
 
   Widget host(Widget child, {bool still = false}) => MaterialApp(
-    theme: tenonTheme(Brightness.light),
+    theme: themeOf(Brightness.light, TenonColors.light, const TenonSizes(TextStep.standard)),
     home: MediaQuery(
       data: MediaQueryData(disableAnimations: still),
       child: Center(child: child),

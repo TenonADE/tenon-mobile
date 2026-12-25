@@ -87,7 +87,7 @@ class ApprovalCard extends StatelessWidget {
       );
     }
     final RequestScope(:where, conversation: Conversation(:sessionId)) = RequestScope.of(context);
-    final note = TextStyle(fontSize: 12.5, height: 1.4, color: colors.textSecondary);
+    final note = context.sizes.meta(colors.textSecondary);
     return RequestCard(
       itemId: item.id,
       title: strings.needsApproval,
@@ -166,7 +166,7 @@ class _Incomplete extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     Strings.of(context).approvalIncomplete,
-    style: TextStyle(fontSize: 13.5, height: 1.4, fontWeight: FontWeight.w600, color: context.colors.error),
+    style: context.sizes.ui(context.colors.error, weight: FontWeight.w600),
   );
 }
 
@@ -199,7 +199,7 @@ class DelegationCard extends StatelessWidget {
     final RequestScope(:nameOf, conversation: Conversation(:sessionId)) = RequestScope.of(context);
     String mode(DelegationPermissionMode mode) => strings.permissionMode(mode.value.replaceAll('-', '_'));
     final harness = ask.harness[0].toUpperCase() + ask.harness.substring(1);
-    final text = TextStyle(fontSize: 13.5, height: 1.4, color: colors.textPrimary);
+    final text = context.sizes.ui(colors.textPrimary);
     return RequestCard(
       itemId: item.id,
       title: strings.needsAuthorization,
@@ -220,7 +220,7 @@ class DelegationCard extends StatelessWidget {
                 ? null
                 : () => submit(DecideDelegation(sessionId: sessionId, delegationId: delegation.id, decision: decision)),
           ),
-        Text(strings.delegationSessionHint, style: TextStyle(fontSize: 12.5, height: 1.4, color: colors.textSecondary)),
+        Text(strings.delegationSessionHint, style: context.sizes.meta(colors.textSecondary)),
       ],
     );
   }
@@ -254,7 +254,7 @@ class RequestCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: colors.waitingSurface, borderRadius: TenonRadius.xxl),
+      decoration: BoxDecoration(color: colors.waitingSurface, borderRadius: TenonRadius.lg),
       child: ListenableBuilder(
         listenable: reply,
         builder: (_, _) {
@@ -273,21 +273,12 @@ class RequestCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
             children: [
-              Text(
-                title,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.waiting),
-              ),
-              Text(
-                prompt,
-                style: TextStyle(fontSize: 14.5, height: 1.4, fontWeight: FontWeight.w500, color: colors.textPrimary),
-              ),
-              for (final note in notes) Text(note, style: TextStyle(fontSize: 12, color: colors.textSecondary)),
+              Text(title, style: context.sizes.meta(colors.waiting, weight: FontWeight.w600)),
+              Text(prompt, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500)),
+              for (final note in notes) Text(note, style: context.sizes.meta(colors.textSecondary)),
               ...body(reply, online && !reply.busy ? (command) => conversation.respond(itemId, command) : null),
               if (status != null)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(status, style: TextStyle(fontSize: 12.5, height: 1.4, color: statusColor)),
-                ),
+                Semantics(liveRegion: true, child: Text(status, style: context.sizes.meta(statusColor))),
             ],
           );
         },
@@ -309,7 +300,7 @@ class ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     const size = Size.fromHeight(44);
-    const shape = RoundedRectangleBorder(borderRadius: TenonRadius.xl);
+    const shape = RoundedRectangleBorder(borderRadius: TenonRadius.md);
     return primary
         ? FilledButton(
             onPressed: onPressed,
@@ -326,9 +317,9 @@ class ActionButton extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               minimumSize: size,
               shape: shape,
-              backgroundColor: colors.app,
+              backgroundColor: colors.raised,
+              side: BorderSide.none,
               foregroundColor: danger ? colors.error : colors.textPrimary,
-              side: BorderSide(color: colors.borderDefault),
             ),
             child: Text(label),
           );

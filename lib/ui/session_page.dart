@@ -122,13 +122,13 @@ class _SessionPageState extends State<SessionPage> {
                         title.isEmpty ? strings.untitledTask : title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: colors.textPrimary),
+                        style: context.sizes.title(colors.textPrimary),
                       ),
                       Text(
                         [?project?.name, computer.host.name].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: colors.textTertiary),
+                        style: context.sizes.meta(colors.textTertiary),
                       ),
                     ],
                   ),
@@ -205,11 +205,7 @@ class _Message extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.all(32),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 14, height: 1.5, color: context.colors.textSecondary),
-      ),
+      child: Text(text, textAlign: TextAlign.center, style: context.sizes.ui(context.colors.textSecondary)),
     ),
   );
 }
@@ -234,11 +230,7 @@ class _Composer extends StatelessWidget {
           if (conversation.interrupted || conversation.failure != null) SendNotice(conversation),
           Container(
             padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
-            decoration: BoxDecoration(
-              color: colors.raised,
-              borderRadius: TenonRadius.xxl,
-              border: Border.all(color: colors.borderDefault),
-            ),
+            decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               spacing: 4,
@@ -250,7 +242,7 @@ class _Composer extends StatelessWidget {
                     readOnly: sending,
                     minLines: 1,
                     maxLines: 5,
-                    style: TextStyle(fontSize: 15, color: sending ? colors.textTertiary : colors.textPrimary),
+                    style: context.sizes.ui(sending ? colors.textTertiary : colors.textPrimary),
                     decoration: InputDecoration(
                       hintText: !online
                           ? strings.inputHintOffline
@@ -306,11 +298,11 @@ class SendNotice extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: interrupted ? colors.waitingSurface : colors.errorSurface,
-          borderRadius: TenonRadius.xl,
+          borderRadius: TenonRadius.md,
         ),
         child: Text(
           interrupted ? strings.sendInterrupted : _describe(strings, failure!),
-          style: TextStyle(fontSize: 12.5, height: 1.4, color: colors.textPrimary),
+          style: context.sizes.meta(colors.textPrimary),
         ),
       ),
     );

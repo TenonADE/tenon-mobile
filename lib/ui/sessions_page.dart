@@ -82,9 +82,9 @@ class _SessionsPageState extends State<SessionsPage> {
         icon: Icon(icon, size: 22),
         style: IconButton.styleFrom(
           fixedSize: const Size.square(40),
-          foregroundColor: on ?? false ? colors.accent : colors.textSecondary,
-          backgroundColor: on ?? false ? colors.accent.withValues(alpha: 0.18) : null,
-          shape: const RoundedRectangleBorder(borderRadius: TenonRadius.xl),
+          foregroundColor: on ?? false ? colors.link : colors.textSecondary,
+          backgroundColor: on ?? false ? colors.selected : null,
+          shape: const RoundedRectangleBorder(borderRadius: TenonRadius.md),
         ),
       ),
     );
@@ -186,10 +186,7 @@ class _SessionsPageState extends State<SessionsPage> {
     if (rows.isNotEmpty) ...[
       Padding(
         padding: const EdgeInsets.fromLTRB(rowStart, 20, 16, 6),
-        child: Text(
-          title,
-          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: context.colors.textTertiary),
-        ),
+        child: Text(title, style: context.sizes.ui(context.colors.textTertiary, weight: FontWeight.w500)),
       ),
       ...rows,
     ],
@@ -202,7 +199,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final earlier = _view.activity
         ? _tasks.byActivity(_view.range)[TaskPlace.earlier] ?? const <Task>[]
         : const <Task>[];
-    final style = TextStyle(fontSize: 15.5, color: colors.textSecondary);
+    final style = context.sizes.ui(colors.textSecondary);
     Widget icon(IconData icon) => Icon(icon, size: 18, color: colors.textSecondary);
     List<Widget> item(_Foot item, IconData mark, String title, List<Task> tasks, List<Widget> Function() rows) => [
       if (tasks.isNotEmpty)
@@ -253,7 +250,7 @@ class _SessionsPageState extends State<SessionsPage> {
         x: rowStart,
         icon: Icon(Icons.error_outline, size: 18, color: context.colors.waiting),
         title: strings.needsCount(widget.needs),
-        style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: context.colors.waiting),
+        style: context.sizes.title(context.colors.waiting),
         after: Padding(
           padding: const EdgeInsets.only(left: 4),
           child: Icon(Icons.chevron_right, size: 16, color: context.colors.textTertiary),
@@ -279,7 +276,7 @@ class _SessionsPageState extends State<SessionsPage> {
         x: rowStart,
         icon: PlaceIcon(computer.icon, fallback: Icons.laptop_mac, size: 20, color: colors.textPrimary),
         title: computer.host.name,
-        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: colors.textPrimary),
+        style: context.sizes.title(colors.textPrimary),
         open: open,
         dim: !online,
         trailing: [
@@ -344,7 +341,7 @@ class _SessionsPageState extends State<SessionsPage> {
         x: x,
         icon: PlaceIcon(project?.icon, fallback: open ? Icons.folder_open : Icons.folder_outlined, size: 18),
         title: project?.name ?? strings.noProject,
-        style: TextStyle(fontSize: 15.5, color: context.colors.textPrimary),
+        style: context.sizes.ui(context.colors.textPrimary),
         open: open,
         dim: computer.status != ConnectionStatus.open,
         trailing: [if (spread) RowNote(computer.host.name), if (!open && urgent != TaskStatus.idle) StatusMark(urgent)],
@@ -367,7 +364,7 @@ class _SessionsPageState extends State<SessionsPage> {
       constraints: const BoxConstraints(minHeight: 44),
       padding: EdgeInsets.only(left: x, right: 16),
       alignment: Alignment.centerLeft,
-      child: Text(text, style: TextStyle(fontSize: 14.5, color: context.colors.textTertiary)),
+      child: Text(text, style: context.sizes.ui(context.colors.textTertiary)),
     ),
   );
 
@@ -433,10 +430,10 @@ class _SessionsPageState extends State<SessionsPage> {
         x: x,
         icon: Icon(open ? Icons.expand_more : Icons.chevron_right, size: 18, color: colors.textTertiary),
         title: name,
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: colors.textSecondary),
+        style: context.sizes.ui(colors.textSecondary, weight: FontWeight.w500),
         after: Padding(
           padding: const EdgeInsets.only(left: 6),
-          child: Text('$count', style: TextStyle(fontSize: 14, color: colors.textTertiary)),
+          child: Text('$count', style: context.sizes.ui(colors.textTertiary)),
         ),
         open: open,
         arrow: false,
@@ -530,10 +527,9 @@ class _SessionsPageState extends State<SessionsPage> {
             x: x,
             icon: HarnessMark(task.harness, dim: status == TaskStatus.idle),
             title: title,
-            style: TextStyle(
-              fontSize: 15.5,
-              fontWeight: unread ? FontWeight.w600 : null,
-              color: unread ? colors.textPrimary : colors.textBody,
+            style: context.sizes.ui(
+              unread ? colors.textPrimary : colors.textBody,
+              weight: unread ? FontWeight.w600 : null,
             ),
             subtitle: subtitle,
             open: children.isEmpty ? null : open,

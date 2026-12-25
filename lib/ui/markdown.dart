@@ -5,59 +5,53 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/strings.dart';
 import 'theme.dart';
 
-/// 等宽字体。iOS 没有名为 monospace 的字体。
-const monospace = TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Menlo']);
-
-/// 助手写的 Markdown。
+/// 助手写的 Markdown。[small] 用于次要的内容，例如思考。
 class MarkdownText extends StatelessWidget {
-  const MarkdownText(this.text, {super.key, this.size = 15, this.color});
+  const MarkdownText(this.text, {super.key, this.small = false});
 
   final String text;
-  final double size;
-  final Color? color;
+  final bool small;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final body = TextStyle(fontSize: size, height: 1.55, color: color ?? colors.textPrimary);
-    TextStyle heading(double extra) => body.copyWith(fontSize: size + extra, fontWeight: FontWeight.w600);
-    final box = BoxDecoration(
-      color: colors.sunken,
-      borderRadius: TenonRadius.md,
-      border: Border.all(color: colors.borderDefault),
-    );
+    final sizes = context.sizes;
+    final body = small ? sizes.meta(colors.textSecondary) : sizes.body(colors.textBody);
+    final strong = TextStyle(fontWeight: FontWeight.w600, color: small ? null : colors.textPrimary);
+    final heading = small ? body.merge(strong) : sizes.title(colors.textPrimary);
+    final table = small ? body : sizes.meta(colors.textBody);
     return MarkdownBody(
       data: text,
       // 组件自带的样式取自另一套 Theme，用到的都要写全。
       styleSheet: MarkdownStyleSheet(
         p: body,
-        a: body.copyWith(color: colors.accent),
-        h1: heading(4),
-        h2: heading(3),
-        h3: heading(1),
-        h4: heading(0),
-        h5: heading(0),
-        h6: heading(0),
+        a: body.copyWith(color: colors.link),
+        h1: heading,
+        h2: heading,
+        h3: heading,
+        h4: body.merge(strong),
+        h5: body.merge(strong),
+        h6: body.merge(strong),
         em: const TextStyle(fontStyle: FontStyle.italic),
-        strong: const TextStyle(fontWeight: FontWeight.w600),
+        strong: strong,
         del: const TextStyle(decoration: TextDecoration.lineThrough),
         blockquote: body.copyWith(color: colors.textSecondary),
         blockquotePadding: const EdgeInsets.only(left: 12),
         blockquoteDecoration: BoxDecoration(
-          border: Border(left: BorderSide(width: 2, color: colors.borderDefault)),
+          border: Border(left: BorderSide(width: 2, color: colors.borderSubtle)),
         ),
-        code: monospace.copyWith(fontSize: size - 2, height: 1.5, color: body.color, backgroundColor: colors.sunken),
-        codeblockPadding: const EdgeInsets.all(10),
-        codeblockDecoration: box,
+        code: sizes.code(colors.textBody).copyWith(backgroundColor: colors.code),
+        codeblockPadding: const EdgeInsets.all(12),
+        codeblockDecoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
         listBullet: body,
-        checkbox: body.copyWith(color: colors.accent),
-        tableHead: body.copyWith(fontSize: size - 1.5, fontWeight: FontWeight.w600),
-        tableBody: body.copyWith(fontSize: size - 1.5),
-        tableBorder: TableBorder.all(color: colors.borderDefault),
+        checkbox: body.copyWith(color: colors.link),
+        tableHead: table.merge(strong),
+        tableBody: table,
+        tableBorder: TableBorder.all(color: colors.borderSubtle),
         // 宽表格横向滚动，不挤成一列一字。
         tableColumnWidth: const IntrinsicColumnWidth(),
         horizontalRuleDecoration: BoxDecoration(
-          border: Border(top: BorderSide(color: colors.borderDefault)),
+          border: Border(top: BorderSide(color: colors.borderSubtle)),
         ),
       ),
       onTapLink: (_, href, _) {

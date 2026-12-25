@@ -104,10 +104,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
                         tooltip: strings.back,
                         icon: Icon(Icons.arrow_back, size: 20, color: colors.textSecondary),
                       ),
-                      Text(
-                        strings.newTask,
-                        style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: colors.textPrimary),
-                      ),
+                      Text(strings.newTask, style: context.sizes.title(colors.textPrimary)),
                     ],
                   ),
                 ),
@@ -130,17 +127,13 @@ class _NewTaskPageState extends State<NewTaskPage> {
                         readOnly: starting,
                         minLines: 4,
                         maxLines: 10,
-                        style: TextStyle(fontSize: 15, color: starting ? colors.textTertiary : colors.textPrimary),
+                        style: context.sizes.ui(starting ? colors.textTertiary : colors.textPrimary),
                         decoration: InputDecoration(
                           hintText: strings.newTaskHint,
                           hintStyle: TextStyle(color: colors.textTertiary),
                           filled: true,
                           fillColor: colors.raised,
-                          border: const OutlineInputBorder(borderRadius: TenonRadius.xxl),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: TenonRadius.xxl,
-                            borderSide: BorderSide(color: colors.borderDefault),
-                          ),
+                          border: const OutlineInputBorder(borderRadius: TenonRadius.lg, borderSide: BorderSide.none),
                         ),
                       ),
                       if (widget.group case Group(:final name) when _computer.organizable)
@@ -148,17 +141,14 @@ class _NewTaskPageState extends State<NewTaskPage> {
                           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
                           child: Text(
                             _joins ? strings.groupJoins(name) : strings.groupJoinsNot(name),
-                            style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
+                            style: context.sizes.meta(colors.textSecondary),
                           ),
                         ),
                       Section(children: _fields(strings, enabled: !starting)),
                       if (_computer.status == ConnectionStatus.open && _computer.sessions != null && projects.isEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                          child: Text(
-                            strings.noProjectsHint,
-                            style: TextStyle(fontSize: 12.5, height: 1.4, color: colors.textSecondary),
-                          ),
+                          child: Text(strings.noProjectsHint, style: context.sizes.meta(colors.textSecondary)),
                         ),
                     ],
                   ),
@@ -171,7 +161,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
                         : null,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
-                      shape: const RoundedRectangleBorder(borderRadius: TenonRadius.xl),
+                      shape: const RoundedRectangleBorder(borderRadius: TenonRadius.md),
                     ),
                     child: Text(starting ? strings.newTaskStarting : strings.newTaskStart),
                   ),
@@ -274,7 +264,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
                       child: Text(
                         title,
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.colors.textTertiary),
+                        style: context.sizes.meta(context.colors.textTertiary, weight: FontWeight.w600),
                       ),
                     )
                   : _OptionRow(all[index - 1]),
@@ -463,8 +453,8 @@ class _Notice extends StatelessWidget {
     child: Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(color: color, borderRadius: TenonRadius.xl),
-      child: Text(text, style: TextStyle(fontSize: 13, height: 1.4, color: context.colors.textPrimary)),
+      decoration: BoxDecoration(color: color, borderRadius: TenonRadius.md),
+      child: Text(text, style: context.sizes.meta(context.colors.textPrimary)),
     ),
   );
 }
@@ -506,11 +496,12 @@ class _Field extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final labelStyle = DefaultTextStyle.of(context).style.copyWith(
-      fontSize: 13,
-      color: colors.textTertiary,
-      // 系统开了粗体文字时 Text 会自动加粗，量宽度时要一致。
-      fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+    final labelStyle = DefaultTextStyle.of(context).style.merge(
+      context.sizes.meta(
+        colors.textTertiary,
+        // 系统开了粗体文字时 Text 会自动加粗，量宽度时要一致。
+        weight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+      ),
     );
     return InkWell(
       onTap: onTap,
@@ -532,10 +523,9 @@ class _Field extends StatelessWidget {
                     value,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14.5, color: danger ? colors.error : colors.textPrimary),
+                    style: context.sizes.ui(danger ? colors.error : colors.textPrimary),
                   ),
-                  if (detail case final detail?)
-                    Text(detail, style: TextStyle(fontSize: 12, height: 1.4, color: colors.textSecondary)),
+                  if (detail case final detail?) Text(detail, style: context.sizes.meta(colors.textSecondary)),
                 ],
               ),
             ),
@@ -578,21 +568,19 @@ class _OptionRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: onTap == null
+                      style: context.sizes.ui(
+                        onTap == null
                             ? colors.textTertiary
                             : danger
                             ? colors.error
                             : colors.textPrimary,
                       ),
                     ),
-                    if (detail != null)
-                      Text(detail, style: TextStyle(fontSize: 12.5, height: 1.4, color: colors.textSecondary)),
+                    if (detail != null) Text(detail, style: context.sizes.meta(colors.textSecondary)),
                   ],
                 ),
               ),
-              if (selected) Icon(Icons.check, size: 18, color: colors.accent),
+              if (selected) Icon(Icons.check, size: 18, color: colors.link),
             ],
           ),
         ),
