@@ -46,7 +46,7 @@ class Task {
   /// Domo 派出的顶层对话，最近活动的在前，见 [behind]。
   final sent = <Task>[];
 
-  /// 挂在它下面的：原生子助手、同一项目内派出的子对话、Domo 的话题。
+  /// 挂在它下面的：原生子助手、同一项目内派出的子对话、Domo 的话题。Domo 派出的都在 [sent]，不挂在这里。
   final children = <Task>[];
 
   /// 原生子助手所属的任务，其他对话是它自己。
@@ -238,11 +238,7 @@ class Tasks {
       from?.dispatched.add(task);
       final parent = topicOf != null
           ? _byId[topicOf]
-          : from != null &&
-                !from.isAgent &&
-                !from.isTopic &&
-                from.computer == task.computer &&
-                from.folder == task.folder
+          : from != null && task.behind == null && from.computer == task.computer && from.folder == task.folder
           ? from
           : null;
       parent == null || task.isAgent ? top.add(task) : parent.children.add(task);

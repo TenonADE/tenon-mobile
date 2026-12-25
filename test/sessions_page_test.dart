@@ -1035,6 +1035,23 @@ void main() {
     expect(find.text('未同步'), findsOneWidget);
   });
 
+  testWidgets('派出的任务在同一项目里又派出的也单独列出，点开进入那个对话', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家'),
+        session('a', title: '发新版', more: from('agent')),
+        session('b', title: '查尺寸', more: from('a')),
+      ]
+      ..activities = [activity('b', status: ExecutionStatus.running)];
+    await launch(tester, [desk]);
+    await openSent(tester, '管家');
+    expect(find.text('发新版'), findsOneWidget);
+    await tester.tapOn(find.text('查尺寸'));
+    expect(tester.widget<SessionPage>(find.byType(SessionPage).last).session.id, 'b');
+  });
+
   /// 拒绝归档 [running] 里的对话，值是后台命令所在的对话。确认停掉的照常归档。
   void refuse(FakeDesk desk, Map<String, String> running) => desk.answer = (request) => switch (request.command) {
     UpdateSession(:final sessionId, archived: true, :final stopBackground)

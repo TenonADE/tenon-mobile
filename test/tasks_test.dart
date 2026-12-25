@@ -498,6 +498,26 @@ void main() {
     expect(needsYou(all).map((entry) => (entry.task.session.id, entry.failed)), [('job', true)]);
   });
 
+  test('Domo 派出的对话在同一项目里又派出的也列在 Domo 那里，不挂在上一层下面', () async {
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent'),
+        session('a', updatedAt: 9, more: _from('agent')),
+        session('b', updatedAt: 8, more: _from('a')),
+        session('c', updatedAt: 7, more: _from('b')),
+        // 和 Domo 无关的照旧挂在上一层下面。
+        session('mine', updatedAt: 6),
+        session('below', updatedAt: 5, more: _from('mine')),
+      ];
+    await connect();
+    final all = tasks();
+    expect(ids(all.find('agent')!.sent), ['a', 'b', 'c']);
+    expect(all.find('a')!.children, isEmpty);
+    expect(ids(all.others), ['mine']);
+    expect(ids(all.find('mine')!.children), ['below']);
+  });
+
   test('Domo 自己要处理的只算在它自己上，不进“需要你”；话题、子助手和派出的照常算', () async {
     desk
       ..coordinator = 'lead'
