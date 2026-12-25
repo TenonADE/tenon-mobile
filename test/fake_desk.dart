@@ -1,14 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/timeline.dart';
+import 'package:tenon_mobile/ui/reply_card.dart';
+import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_host.dart';
@@ -69,6 +73,9 @@ class FakeDesk {
   final _activities = <String, ActivitySummary>{};
   final items = <String, List<SessionItem>>{};
 
+  /// 各会话快照里的会话、Run 和轮次。
+  final entities = <String, List<Entity>>{};
+
   /// 为 false 时模拟没有活动摘要的旧版电脑。
   bool reportsActivity = true;
 
@@ -96,6 +103,9 @@ class FakeDesk {
   /// 能让会话成为 Domo 的插件。
   String? coordinator;
 
+  /// 插件的名称，没写时就是它的 ID。
+  Object? pluginName;
+
   /// 各 Domo 上传的头像，按会话 ID 查。
   final avatars = <String, AvatarData>{};
 
@@ -119,6 +129,9 @@ class FakeDesk {
       _activities[activity.sessionId] = activity;
     }
   }
+
+  /// 在一个会话里追加一个事件。要等会话页给出额度。
+  void emit(SessionEvent event) => send(StreamData(streamId: event.sessionId, event: event));
 
   void push(ActivitySummary activity) {
     _activities[activity.sessionId] = activity;
@@ -147,7 +160,7 @@ class FakeDesk {
     return Snapshot(
       sessionId: sessionId,
       cursor: 1,
-      entities: const [],
+      entities: entities[sessionId] ?? const [],
       items: all.sublist(start),
       before: start == 0 ? null : all[start].toJson()['id']! as String,
       outsideItems: start == 0 ? null : all.take(start).where(isWaiting).toList(),
@@ -203,7 +216,7 @@ class FakeDesk {
               'type': 'PluginInfo',
               'manifest': {
                 'id': id,
-                'name': id,
+                'name': pluginName ?? id,
                 'version': '1.0.0',
                 'api': 1,
                 'entry': 'index.js',
@@ -310,6 +323,48 @@ extension RealSockets on WidgetTester {
     });
     final all = jsonDecode(text ?? '{}') as Map<String, Object?>;
     return all.values.firstOrNull ?? const <String, Object?>{};
+  }
+
+  /// 打开第一台电脑上的会话 `s`，等它显示出 [until]。
+  Future<Computers> openChat(List<FakeDesk> desks, Finder until) async {
+    final computers = await pairWith(desks);
+    addTearDown(() async {
+      await pumpWidget(const SizedBox());
+      computers.dispose();
+      await runAsync(() => Future.wait([for (final desk in desks) desk.host.close()]));
+    });
+    await waitFor(() => computers.all.every((computer) => computer.sessions != null));
+    final computer = computers.all.first;
+    await pumpWidget(TenonApp(computers));
+    await pump();
+    final navigator = state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => SessionPage(computer, computer.sessions!.firstWhere((session) => session.id == 's')),
+        ),
+      ),
+    );
+    await pump();
+    await pump(const Duration(seconds: 1));
+    await waitFor(() => until.evaluate().isNotEmpty);
+    return computers;
+  }
+
+  /// 各张卡片里的文字，按从上到下。
+  List<List<String>> cards() {
+    final parts = find.byType(ReplyCard).evaluate().toList()
+      ..sort((a, b) => getTopLeft(find.byWidget(a.widget)).dy.compareTo(getTopLeft(find.byWidget(b.widget)).dy));
+    final all = <List<String>>[];
+    for (final part in parts) {
+      if ((part.widget as ReplyCard).first) all.add([]);
+      final texts = find.descendant(of: find.byWidget(part.widget), matching: find.byType(RichText));
+      all.last.addAll([
+        for (final text in widgetList<RichText>(texts))
+          if (text.text.toPlainText() case final plain when !RegExp('[\ue000-\uf8ff]').hasMatch(plain)) plain,
+      ]);
+    }
+    return all;
   }
 
   Future<Computers> pairWith(List<FakeDesk> desks) async => (await runAsync(() async {

@@ -17,14 +17,7 @@ import 'vault.dart';
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
 class Computer extends ChangeNotifier {
-  Computer(
-    this.host,
-    Identity identity,
-    this._drafts,
-    this._seen, {
-    required this.onHostChanged,
-    required this.nameOf,
-  }) {
+  Computer(this.host, Identity identity, this._drafts, this._seen, {required this.onHostChanged, required this.all}) {
     client = DaemonClient(
       dial: (transport, cancelled) {
         Future<net.Link> dial(List<String> addresses, HostRelay? relay) async {
@@ -73,8 +66,8 @@ class Computer extends ChangeNotifier {
   /// 电脑改了名称或地址，[host] 已更新，需要保存。
   final void Function() onHostChanged;
 
-  /// 按公钥查其他电脑的名称，没和这台手机配对过的查不到。
-  final String? Function(String peerId) nameOf;
+  /// 和这台手机配对的全部电脑，包括这一台。
+  final Iterable<Computer> Function() all;
 
   /// 发命令、订阅会话都从这里走。
   late final DaemonClient client;
@@ -90,6 +83,9 @@ class Computer extends ChangeNotifier {
 
   /// 能让会话成为 Domo 的插件。
   Set<String> _coordinators = const {};
+
+  /// 各插件的名称，按插件 ID 查。有中英文两种时是 `{zh, en}`。
+  Map<String, Object> _pluginNames = const {};
 
   /// 为 null 表示还没读到过列表。
   List<Session>? sessions;
@@ -151,6 +147,28 @@ class Computer extends ChangeNotifier {
 
   /// 会话绑定了协调插件，是 Domo。
   bool coordinates(Session session) => session.plugins?.any((item) => _coordinators.contains(item.pluginId)) ?? false;
+
+  /// 插件显示的名称，查不到时为 null。[language] 是界面语言。
+  String? pluginName(String id, String language) => switch (_pluginNames[id]) {
+    final Map<Object?, Object?> names => names[language] as String?,
+    final name => name as String?,
+  };
+
+  /// 公钥是 [peerId] 的电脑，没和这台手机配对过时为 null。
+  Computer? peer(String peerId) =>
+      all().where((item) => base64Url.encode(item.host.publicKey).replaceAll('=', '') == peerId).firstOrNull;
+
+  String? nameOf(String peerId) => peer(peerId)?.host.name;
+
+  /// 按 ID 找列表里的对话和它所在的电脑，先找这一台。
+  ({Computer computer, Session session})? find(String sessionId) {
+    for (final computer in {this, ...all()}) {
+      for (final session in computer.sessions ?? const <Session>[]) {
+        if (session.id == sessionId) return (computer: computer, session: session);
+      }
+    }
+    return null;
+  }
 
   /// 还没读到列表，也没有失败。
   bool get loading => sessions == null && error == null;
@@ -259,7 +277,7 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 读取助手名称和协调插件。没读到时只影响图标和 Domo 的位置。
+  /// 读取助手和插件的名称。没读到时只影响图标、来源的名称和 Domo 的位置。
   Future<void> _readLabels() async {
     try {
       final (plugins, runtimes) = await (
@@ -272,6 +290,7 @@ class Computer extends ChangeNotifier {
         for (final PluginInfo(:manifest) in plugins.plugins)
           if (manifest.contributes.coordinator ?? false) manifest.id,
       };
+      _pluginNames = {for (final PluginInfo(:manifest) in plugins.plugins) manifest.id: ?manifest.name};
       harnesses = {for (final Runtime(:id, :harness) in runtimes.runtimes) id: harness};
       notifyListeners();
     } on ParallelWaitError catch (error) {

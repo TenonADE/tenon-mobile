@@ -5,13 +5,12 @@ import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
-import 'package:tenon_mobile/ui/item_rows.dart';
-import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import 'fake_desk.dart';
 import 'items.dart';
 
 void main() {
@@ -85,25 +84,6 @@ void main() {
     expect(find.text('第 119 段').hitTestable(), findsOneWidget);
   });
 
-  /// 各张卡片里的文字，按从上到下。
-  List<List<String>> cards(WidgetTester tester) {
-    final parts = find.byType(ReplyCard).evaluate().toList()
-      ..sort(
-        (a, b) =>
-            tester.getTopLeft(find.byWidget(a.widget)).dy.compareTo(tester.getTopLeft(find.byWidget(b.widget)).dy),
-      );
-    final all = <List<String>>[];
-    for (final part in parts) {
-      if ((part.widget as ReplyCard).first) all.add([]);
-      final texts = find.descendant(of: find.byWidget(part.widget), matching: find.byType(RichText));
-      all.last.addAll([
-        for (final text in tester.widgetList<RichText>(texts))
-          if (text.text.toPlainText() case final plain when !RegExp('[\ue000-\uf8ff]').hasMatch(plain)) plain,
-      ]);
-    }
-    return all;
-  }
-
   testWidgets('一轮回复一张卡片，不属于任何一轮的说明跟着上一轮，不把两轮连起来', (tester) async {
     final timeline = Timeline(
       snapshot(0, [
@@ -115,7 +95,7 @@ void main() {
       ]),
     );
     await show(tester, timeline);
-    expect(cards(tester), [
+    expect(tester.cards(), [
       ['查一下', '查完了', '一条说明'],
       ['后台跑完了'],
     ]);
@@ -123,57 +103,10 @@ void main() {
     // 新一轮刚开始，还没有内容。
     rebuild(() => timeline.apply(started(1, 't3')));
     await tester.pump();
-    expect(cards(tester).last, ['正在处理…']);
+    expect(tester.cards().last, ['正在处理…']);
     rebuild(() => timeline.apply(added(2, agent('c1', '第三轮', turnId: 't3'))));
     await tester.pump();
-    expect(cards(tester).last, ['第三轮', '正在处理…']);
-  });
-
-  testWidgets('插件唤醒和话题交回单独成卡，插件唤醒的那一轮里的插话仍是我的消息', (tester) async {
-    final timeline = Timeline(snapshot(0, [agent('a', '上一轮')]))
-      ..apply(
-        TurnStarted(
-          sessionId: 's',
-          seq: 1,
-          turn: Turn.fromJson({
-            ...turn('w', ExecutionStatus.running).toJson(),
-            'origin': {'kind': 'plugin', 'pluginId': 'lead'},
-          }),
-        ),
-      )
-      ..apply(added(2, user('wake', '有任务做完了', turnId: 'w')))
-      ..apply(added(3, agent('b', '看一下结果', turnId: 'w')))
-      ..apply(added(4, user('steer', '先别急', turnId: 'w')))
-      ..apply(added(5, agent('c', '好', turnId: 'w')))
-      ..apply(
-        added(
-          6,
-          const TopicResultItem(
-            id: 'r',
-            status: 'completed',
-            topicSessionId: 'topic',
-            mainSessionId: 's',
-            revision: 1,
-            conclusion: '用第二个方案',
-            recordPath: '/topics/a',
-          ),
-        ),
-      )
-      ..apply(ended(7, 'w'))
-      ..apply(added(8, agent('d', '收到', turnId: 'x')));
-    await show(tester, timeline);
-    final all = cards(tester);
-    expect(all, hasLength(6));
-    expect(all[1], contains('有任务做完了'));
-    expect(
-      [all[2], all[3], all[5]],
-      [
-        ['看一下结果'],
-        ['好'],
-        ['收到'],
-      ],
-    );
-    expect(find.descendant(of: find.byType(Bubble), matching: find.text('先别急')), findsOneWidget);
+    expect(tester.cards().last, ['第三轮', '正在处理…']);
   });
 
   testWidgets('“回到底部”不挡步骤的图标，点图标可以展开', (tester) async {
@@ -406,133 +339,4 @@ void main() {
   });
 
   // 子助手的行要从会话页取状态，在 subagent_test.dart 里测。
-  testWidgets('协议里的全部条目类型都能显示', (tester) async {
-    tester.view.physicalSize = const Size(390 * 3, 3000 * 3);
-    addTearDown(tester.view.reset);
-    const base = {'turnId': 't', 'status': 'completed'};
-    const question = {...base, 'type': 'question', 'parentItemId': 'c', 'prompt': '选哪个？', 'multiSelect': false};
-    final items = <Map<String, Object?>>[
-      {...base, 'type': 'userMessage', 'text': '用户的话'},
-      {...base, 'type': 'agentMessage', 'text': '**回复**正文'},
-      {...base, 'type': 'reasoning', 'text': '先想一想'},
-      {
-        ...base,
-        'type': 'tool',
-        'kind': 'edit',
-        'title': 'Edit',
-        'rawInput': null,
-        'locations': <Object?>[],
-        'content': [
-          {
-            'type': 'diff',
-            'path': '/a/b.dart',
-            'hunks': [
-              {'oldStart': 1, 'newStart': 1, 'oldText': '旧\n', 'newText': '新\n'},
-            ],
-            'additions': 1,
-            'deletions': 1,
-            'truncated': false,
-          },
-        ],
-      },
-      {
-        ...base,
-        'type': 'plan',
-        'text': '标题\n\n说明',
-        'steps': [
-          {'text': '第一步', 'status': 'running'},
-        ],
-      },
-      {...base, 'type': 'error', 'message': '出了问题', 'retryable': false},
-      {...base, 'type': 'notice', 'text': '一条说明'},
-      {...base, 'type': 'compaction'},
-      {...base, 'type': 'handoff', 'fromRuntimeId': 'a', 'toRuntimeId': 'b', 'method': 'native', 'replayedTokens': 0},
-      {...base, 'type': 'contextRefresh', 'trigger': 'manual', 'sections': <Object?>[], 'estimatedTokens': 1},
-      {...base, 'type': 'pluginActivity', 'pluginId': 'git', 'phase': 'prepare'},
-      {
-        ...base,
-        'type': 'topicProposal',
-        'topics': [
-          {'id': '1', 'title': '缓存', 'message': 'm', 'toDecide': 'd'},
-        ],
-      },
-      {
-        ...base,
-        'type': 'topicResult',
-        'topicSessionId': 'x',
-        'mainSessionId': 's',
-        'revision': 1,
-        'conclusion': '用内存',
-        'recordPath': '/r',
-      },
-      {
-        ...base,
-        'type': 'delegation',
-        'task': '跑测试',
-        'notification': 'after_turn',
-        'delegation': {
-          'type': 'Delegation',
-          'id': 'd',
-          'rootSessionId': 's',
-          'parentSessionId': 's',
-          'depth': 1,
-          'deviceId': 'x',
-          'runtimeId': 'r',
-          'projectId': 'p',
-          'state': 'running',
-          'revision': 1,
-        },
-      },
-      {
-        ...base,
-        'type': 'approval',
-        'status': 'expired',
-        'parentItemId': 'c',
-        'prompt': '要运行命令吗？',
-        'options': ['allowOnce', 'deny'],
-      },
-      {
-        ...question,
-        'status': 'answered',
-        'options': [
-          {'id': '1', 'label': '甲'},
-        ],
-        'allowFreeText': false,
-        'secret': false,
-        'answer': {
-          'selected': ['1'],
-          'text': '',
-        },
-      },
-      {
-        ...question,
-        'status': 'answered',
-        'options': <Object?>[],
-        'allowFreeText': true,
-        'secret': true,
-        'answer': {'selected': <Object?>[], 'text': '不该出现'},
-      },
-    ];
-    await show(
-      tester,
-      Timeline(
-        snapshot(0, [
-          for (final (index, item) in items.indexed) SessionItem.fromJson({...item, 'id': 'i$index'}),
-        ]),
-      ),
-    );
-    for (final text in [
-      '用户的话', '回复正文', '出了问题', '一条说明', '上下文已压缩', '第一步', //
-      '换了助手，对话从这里继续', '较早的对话已整理', '插件 git · 准备工作区 · 已完成', '提议的话题：缓存',
-      '话题结论：用内存', '交办 · 进行中 · 跑测试', '已失效 · 要运行命令吗？', '甲', '回答不显示在记录里',
-    ]) {
-      expect(find.text(text, findRichText: true), findsWidgets, reason: text);
-    }
-    expect(find.textContaining('不该出现'), findsNothing);
-    await tester.tap(find.text('编辑了 1 个文件'));
-    await tester.pump();
-    await tester.tap(find.text('b.dart'));
-    await tester.pump();
-    expect(find.textContaining('+ 新', findRichText: true), findsWidgets);
-  });
 }

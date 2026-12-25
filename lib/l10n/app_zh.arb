@@ -253,7 +253,7 @@
       }
     }
   },
-  "pluginActivity": "插件 {plugin} · {phase, select, prepare{准备工作区} turnStarting{轮次开始前} other{轮次结束前}} · {status}",
+  "pluginActivity": "{plugin} · {phase, select, prepare{准备工作区} turnStarting{轮次开始前} other{轮次结束前}} · {status}",
   "@pluginActivity": {
     "placeholders": {
       "plugin": {
@@ -275,6 +275,43 @@
       }
     }
   },
+  "plugin": "插件",
+  "pluginNamed": "插件 {name}",
+  "@pluginNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fromPlugin": "来自插件 {name}",
+  "@fromPlugin": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fromPluginUnknown": "来自插件",
+  "fromTask": "“{name}”请求批准",
+  "@fromTask": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fromTaskUnknown": "派出的任务请求批准",
+  "fromChat": "来自“{name}”",
+  "@fromChat": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fromChatUnknown": "来自其他对话",
+  "fromChatElsewhere": "来自其他电脑上的对话",
   "references": "引用了 {count} 个任务",
   "@references": {
     "placeholders": {

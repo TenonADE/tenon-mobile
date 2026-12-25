@@ -39,10 +39,7 @@ class ItemRow extends StatelessWidget {
     final item = row.entries.first.value;
     return switch (item) {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
-      UserMessageItem(:final text) => switch (timeline.wakeOf(item)) {
-        null => _UserMessage(item),
-        final plugin => InfoLine(PhosphorIcons.puzzlePiece, strings.pluginWake(plugin), detail: text),
-      },
+      UserMessageItem() => timeline.isIncoming(item) ? _Incoming(item, timeline) : _UserMessage(item),
       AgentMessageItem(:final text) => MarkdownText(text),
       PlanItem() => _Plan(item),
       ErrorItem(:final message) => _ErrorCard(message),
@@ -69,7 +66,14 @@ class ItemRow extends StatelessWidget {
       ),
       PluginActivityItem(:final pluginId, :final phase, :final status) => InfoLine(
         PhosphorIcons.puzzlePiece,
-        strings.pluginActivity(pluginId, phase.value, strings.itemStatus(status.value)),
+        strings.pluginActivity(
+          switch (_pluginName(context, pluginId)) {
+            null => strings.plugin,
+            final name => strings.pluginNamed(name),
+          },
+          phase.value,
+          strings.itemStatus(status.value),
+        ),
         color: status == PluginActivityItemStatus.failed ? colors.error : null,
       ),
       TopicProposalItem(:final topics) => InfoLine(
@@ -128,6 +132,38 @@ class InfoLine extends StatelessWidget {
   }
 }
 
+String? _pluginName(BuildContext context, String id) =>
+    SessionScope.of(context).computer.pluginName(id, Localizations.localeOf(context).languageCode);
+
+/// 点开另一个对话的一行说明，[onTap] 为 null 时没有可以打开的。
+class LinkLine extends StatelessWidget {
+  const LinkLine(this.icon, this.text, {super.key, this.detail, this.color, required this.onTap});
+
+  final IconData icon;
+  final String text;
+  final String? detail;
+  final Color? color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: TenonRadius.md,
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
+        spacing: 8,
+        children: [
+          Expanded(
+            child: InfoLine(icon, text, detail: detail, color: color),
+          ),
+          if (onTap != null) Icon(PhosphorIcons.caretRight, size: 14, color: context.colors.textTertiary),
+        ],
+      ),
+    ),
+  );
+}
+
 /// 助手自带的子助手，点开看它的会话。它的审批和提问只在那里能处理。
 class _Subagent extends StatelessWidget {
   const _Subagent(this.item);
@@ -137,40 +173,61 @@ class _Subagent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final colors = context.colors;
     final SubagentItem(:childSessionId, :status, :task, :reason) = item;
     final title = firstLine(task.isEmpty ? reason ?? '' : task);
-    final computer = context.findAncestorWidgetOfExactType<SessionPage>()!.computer;
+    final computer = SessionScope.of(context).computer;
     return ListenableBuilder(
       listenable: computer,
       builder: (context, _) {
         final waiting = computer.waitingIn(childSessionId);
         // 刚创建时列表可能还没更新。
         final child = computer.sessions?.where((session) => session.id == childSessionId).firstOrNull;
-        return InkWell(
-          borderRadius: TenonRadius.md,
-          onTap: child == null
-              ? null
-              : () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(builder: (_) => SessionPage(computer, child, title: title)),
-                ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: InfoLine(
-                    PhosphorIcons.robot,
-                    strings.subagent(waiting ? strings.statusWaiting : strings.itemStatus(status.value), title),
-                    color: waiting ? colors.waiting : null,
-                  ),
-                ),
-                if (child != null) Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
-              ],
-            ),
-          ),
+        return LinkLine(
+          PhosphorIcons.robot,
+          strings.subagent(waiting ? strings.statusWaiting : strings.itemStatus(status.value), title),
+          color: waiting ? context.colors.waiting : null,
+          onTap: child == null ? null : () => SessionPage.open(context, computer, child, title: title),
+        );
+      },
+    );
+  }
+}
+
+/// 插件、其他对话和派出的任务发来的消息，写明来自谁。查不到名字时只写类别。
+class _Incoming extends StatelessWidget {
+  const _Incoming(this.item, this.timeline);
+
+  final UserMessageItem item;
+  final Timeline timeline;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final computer = SessionScope.of(context).computer;
+    return ListenableBuilder(
+      listenable: computer,
+      builder: (context, _) {
+        final UserMessageItem(:origin, :text) = item;
+        final plugin = origin == null ? timeline.wakeOf(item) : origin.pluginId;
+        if (plugin != null) {
+          return InfoLine(PhosphorIcons.puzzlePiece, switch (_pluginName(context, plugin)) {
+            null => strings.fromPluginUnknown,
+            final name => origin == null ? strings.pluginWake(name) : strings.fromPlugin(name),
+          }, detail: text);
+        }
+        final task = timeline.delegation(origin!.delegationId ?? '');
+        final from = computer.find(origin.sessionId ?? task?.delegation.childSessionId ?? '');
+        final name = from?.session.title ?? '';
+        return LinkLine(
+          PhosphorIcons.gitBranch,
+          switch (origin.kind) {
+            UserMessageItemOriginKind.delegation =>
+              task == null ? strings.fromTaskUnknown : strings.fromTask(firstLine(task.task)),
+            _ when name.isNotEmpty => strings.fromChat(name),
+            _ => origin.remote == true ? strings.fromChatElsewhere : strings.fromChatUnknown,
+          },
+          detail: text,
+          onTap: from == null ? null : () => SessionPage.open(context, from.computer, from.session),
         );
       },
     );

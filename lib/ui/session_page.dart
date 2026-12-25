@@ -28,22 +28,39 @@ class SessionPage extends StatefulWidget {
   /// 会话没有标题时显示。子助手的会话都没有标题，用交给它的任务。
   final String? title;
 
+  /// 从一个对话里打开另一个。它已经在下面某一页时退回那一页，同一个对话不同时开两页。
+  static void open(BuildContext context, Computer computer, Session session, {String? title}) {
+    final below = _SessionPageState._all
+        .where((page) => page.widget.computer == computer && page.widget.session.id == session.id)
+        .map((page) => ModalRoute.of(page.context)!)
+        .where((route) => route.isActive)
+        .firstOrNull;
+    final navigator = Navigator.of(context);
+    if (below != null) return navigator.popUntil((route) => route == below);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: title)));
+  }
+
   @override
   State<SessionPage> createState() => _SessionPageState();
 }
 
 class _SessionPageState extends State<SessionPage> {
+  /// 现在开着的各页，包括退场动画还没放完的。
+  static final _all = <_SessionPageState>{};
+
   late final Conversation _conversation = widget.computer.conversation(widget.session.id);
   final _timeline = GlobalKey<TimelineViewState>();
 
   @override
   void initState() {
     super.initState();
+    _all.add(this);
     _conversation.open(offline: widget.computer.status != ConnectionStatus.open);
   }
 
   @override
   void dispose() {
+    _all.remove(this);
     _conversation.close();
     super.dispose();
   }
@@ -268,6 +285,8 @@ class SessionScope extends StatelessWidget {
   final Session session;
   final Conversation conversation;
   final Widget child;
+
+  static SessionScope of(BuildContext context) => context.findAncestorWidgetOfExactType<SessionScope>()!;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

@@ -93,8 +93,12 @@ class Timeline {
     _ => null,
   };
 
+  /// 这个对话派出的任务。没加载到时为 null。
+  DelegationItem? delegation(String id) =>
+      _items.whereType<DelegationItem>().where((item) => item.delegation.id == id).firstOrNull;
+
   /// 不是用户说的，而是插件、其他对话或派出的任务发来的。
-  bool isIncoming(UserMessageItem item) => wakeOf(item) != null;
+  bool isIncoming(UserMessageItem item) => item.origin != null || wakeOf(item) != null;
 
   /// 等用户处理的条目，较早的在前。
   Iterable<String> get waitingIds => _items.where(isWaiting).map((item) => item.id);
