@@ -84,7 +84,7 @@ class _Entry extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final (:task, :count, :failed) = entry;
+    final (:task, :failed) = entry;
     final Task(:computer, :session, :root, :number) = task;
     // 直接处理子助手的会话，上级会话里可能还没有它那一行。
     final title = !task.isSubagent
@@ -109,10 +109,7 @@ class _Entry extends StatelessWidget {
         color: failed ? colors.error : colors.waiting,
         computer: computer,
       ),
-      end: [
-        if (count > 1) RowNote(strings.itemCount(count), whole: true),
-        StatusMark(failed ? TaskStatus.failed : TaskStatus.waiting),
-      ],
+      end: [StatusMark(failed ? TaskStatus.failed : TaskStatus.waiting)],
       onTap: () => _handle(context, title),
     );
   }

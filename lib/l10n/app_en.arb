@@ -242,7 +242,6 @@
   "nothingLeft": "Nothing left to handle here",
   "taskGone": "This chat was deleted or archived.",
   "draftGoesAlong": "What you typed in this chat but haven’t sent will go with your answers: {text}",
-  "itemCount": "{count, plural, one{1 item} other{{count} items}}",
   "activityUpgrade": "Tenon on {name} is too old to show chat status or what needs you. Update it.",
   "listStale": "Showing the last synced status.",
   "stateDirect": "Connected directly",

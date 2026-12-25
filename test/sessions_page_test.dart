@@ -141,13 +141,13 @@ void main() {
     expect(folded, contains('computer:${computers.all.single.host.id}'));
   });
 
-  testWidgets('点“N 件需要你”切到那个页签', (tester) async {
+  testWidgets('“N 件需要你”按对话算，点它切到那个页签', (tester) async {
     final desk = await start(tester);
     desk
       ..sessions = [session('a', title: '写周报')]
       ..activities = [activity('a', waiting: 2)];
     await launch(tester, [desk]);
-    await tester.tapOn(find.text('2 件需要你'));
+    await tester.tapOn(find.text('1 件需要你'));
     expect(tester.widget<TabDock>(find.byType(TabDock)).selected, 1);
   });
 
@@ -698,8 +698,8 @@ void main() {
     await launch(tester, [desk]);
     final bar = find.byType(TabDock);
     List<int> badges() => [for (final tab in tester.widget<TabDock>(bar).tabs) tab.badge];
-    await tester.waitFor(() => badges().first == 2);
-    expect(badges(), [2, 0, 0]);
+    await tester.waitFor(() => badges().first == 1);
+    expect(badges(), [1, 0, 0]);
     expect(mark('等你处理'), findsOneWidget);
     expect(find.textContaining('件需要你'), findsNothing);
     await tester.tapOn(find.text('活动'));
@@ -707,7 +707,7 @@ void main() {
 
     desk.push(activity('topic', waiting: 1));
     await tester.show(find.text('1 件需要你'));
-    expect(badges(), [2, 1, 0]);
+    expect(badges(), [1, 1, 0]);
     await tester.tapOn(find.descendant(of: bar, matching: find.text('需要你')));
     expect(find.text('管家'), findsNothing);
     expect(find.text('搬家'), findsOneWidget);

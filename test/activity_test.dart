@@ -26,9 +26,8 @@ void main() {
 
   Computer computer() => computers.all.single;
   ExecutionStatus? status(String id) => computer().activityOf(id)?.status;
-  List<(String, String, int)> needs() => [
-    for (final (:task, :count, failed: _) in needsYou(Tasks(computers.all)))
-      (task.session.id, task.root.session.id, count),
+  List<(String, String)> needs() => [
+    for (final (:task, failed: _) in needsYou(Tasks(computers.all))) (task.session.id, task.root.session.id),
   ];
 
   Future<void> connect() async {
@@ -62,7 +61,7 @@ void main() {
     expect(status('a'), ExecutionStatus.completed);
   });
 
-  test('子助手的等待数逐层算到上级，每条只计一次', () async {
+  test('子助手的等待逐层算到上级，每个会话只列一次', () async {
     desk
       ..sessions = [
         session('main'),
@@ -73,11 +72,11 @@ void main() {
       ..activities = [activity('main', waiting: 1), activity('grandchild', waiting: 2)];
     await connect();
     expect(['main', 'child', 'grandchild', 'other'].map(computer().waitingIn), [true, true, true, false]);
-    expect(needs(), unorderedEquals([('main', 'main', 1), ('grandchild', 'main', 2)]));
+    expect(needs(), unorderedEquals([('main', 'main'), ('grandchild', 'main')]));
 
     desk.push(activity('grandchild'));
     await until(() => !computer().waitingIn('child'));
-    expect(needs(), [('main', 'main', 1)]);
+    expect(needs(), [('main', 'main')]);
   });
 
   test('归档后不再计入，不在列表里的会话的推送不起作用', () async {
@@ -90,14 +89,14 @@ void main() {
     // 电脑的列表默认略去归档的任务和它的子助手。
     desk.changeSessions([session('b')]);
     await until(() => computer().sessions!.length == 1);
-    expect(needs(), [('b', 'b', 1)]);
+    expect(needs(), [('b', 'b')]);
 
     desk
       ..push(activity('a', waiting: 4))
       ..push(activity('unknown', waiting: 4))
       ..push(activity('b', waiting: 2));
     await until(() => computer().activityOf('b')!.waitingCount == 2);
-    expect(needs(), [('b', 'b', 2)]);
+    expect(needs(), [('b', 'b')]);
   });
 
   test('断线期间保留上次的状态，重连后随列表更新', () async {
@@ -109,7 +108,7 @@ void main() {
     await desk.host.sockets.last.close();
     await until(() => computer().status == ConnectionStatus.reconnecting);
     expect(status('a'), ExecutionStatus.running);
-    expect(needs(), [('a', 'a', 1)]);
+    expect(needs(), [('a', 'a')]);
 
     await until(() => status('a') == ExecutionStatus.completed);
     expect(needs(), isEmpty);

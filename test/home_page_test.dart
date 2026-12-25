@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
+import 'package:tenon_mobile/ui/needs_you_page.dart';
 import 'package:tenon_mobile/ui/task_row.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -33,7 +34,7 @@ void main() {
   Finder tab(String label) => find.descendant(of: find.byType(TabDock), matching: find.text(label));
   Finder badge(String count) => find.descendant(of: find.byType(TabDock), matching: find.text(count));
 
-  testWidgets('角标是所有电脑的条目总数，从“需要你”直接处理子助手的事，也能进它的会话', (tester) async {
+  testWidgets('角标是所有电脑上等用户处理的对话数，一个对话有几件也只算一个，从“需要你”直接处理子助手的事，也能进它的会话', (tester) async {
     final desk = await start(tester);
     final other = await start(tester, name: '客厅的 Mac');
     desk
@@ -55,9 +56,10 @@ void main() {
       ..activities = [activity('b', waiting: 1)];
     await launch(tester, [desk, other]);
 
-    await tester.show(badge('3'));
+    await tester.show(badge('2'));
     await tester.tapOn(tab('需要你'));
-    expect(find.text('2 件'), findsOneWidget);
+    expect(tester.widget<NeedsYouPage>(find.byType(NeedsYouPage)).entries, hasLength(2));
+    expect(find.textContaining(' 件'), findsNothing);
     expect(find.text('客厅的 Mac'), findsOneWidget);
     expect(find.text('写周报'), findsOneWidget);
 

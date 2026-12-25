@@ -100,12 +100,8 @@ class Task {
   /// 出错还没看过。子助手的由上级处理。
   bool get failureUnseen => _result == ExecutionStatus.failed && !isSubagent && computer.unseen(session.id);
 
-  /// 自己有几件要用户处理，出错还没看过的算一件。子对话的不算，它们单独进“需要你”。
-  int get needs => switch (computer.activityOf(session.id)?.waitingCount ?? 0) {
-    0 => failureUnseen ? 1 : 0,
-    final waiting => waiting,
-  };
-  bool get needsUser => needs > 0;
+  /// 自己在等用户处理，或出错还没看过。子对话的不算，它们单独进“需要你”。
+  bool get needsUser => _waiting || failureUnseen;
 
   /// 子对话里要用户处理的，取最要紧的状态，没有时为 null。收起时要在这一行标出来。
   late final TaskStatus? needBelow = () {

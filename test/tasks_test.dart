@@ -533,8 +533,7 @@ void main() {
       ];
     await connect();
     final all = tasks();
-    expect(all.agents.single.needs, 2);
-    expect(countNeeds(needsYou(all)), 3);
+    expect(all.agents.single.needsUser, isTrue);
     expect(needsYou(all).map((entry) => entry.task.session.id), unorderedEquals(['topic', 'helper', 'job']));
   });
 

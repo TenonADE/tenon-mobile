@@ -791,14 +791,6 @@
       }
     }
   },
-  "itemCount": "{count} 件",
-  "@itemCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "activityUpgrade": "{name} 上的 Tenon 版本太旧，看不到对话的状态和需要你处理的事，请升级它。",
   "listStale": "下面是上次同步的状态。",
   "@activityUpgrade": {
