@@ -14,7 +14,9 @@ import 'task_menus.dart';
 import 'task_row.dart';
 import 'theme.dart';
 
-/// 所有电脑上等用户处理的任务和子助手，点开在弹层里处理。出错还没看过的直接进会话。
+/// 所有电脑上等用户处理的对话和子助手，点开在弹层里处理。出错还没看过的直接进会话。
+///
+/// 不列 Domo 自己的，它们标在“对话”页它自己那一行。
 class NeedsYouPage extends StatelessWidget {
   const NeedsYouPage(this.computers, this.entries, {super.key});
 
@@ -90,18 +92,22 @@ class _Entry extends StatelessWidget {
         : number == null
         ? strings.subagentOf(titleOf(strings, root))
         : strings.subagentNumbered(number, titleOf(strings, root));
-    final place = [if (!task.isAgent) folderName(strings, task), computer.host.name].join(' · ');
     return TallRow(
       x: 14,
       medium: true,
       avatar: TaskFace.of(task, size: context.sizes.avatarMedium, behind: colors.raised),
       name: title,
-      beside: place,
+      beside: switch (task) {
+        Task(behind: _?) => dispatchedBy(strings, task),
+        Task(main: final main?) => strings.topicOf(titleOf(strings, main)),
+        _ => folderName(strings, task),
+      },
       time: clock(computer.activeAt(session), DateTime.now()),
       // 要决定什么或出错的原因，由电脑取好。
-      below: Text(
-        computer.activityOf(session.id)?.text ?? (failed ? strings.statusFailed : strings.statusWaiting),
-        style: TextStyle(color: failed ? colors.error : colors.waiting),
+      below: WhereLine(
+        project: computer.activityOf(session.id)?.text ?? (failed ? strings.statusFailed : strings.statusWaiting),
+        color: failed ? colors.error : colors.waiting,
+        computer: computer,
       ),
       end: [
         if (count > 1) RowNote(strings.itemCount(count), whole: true),

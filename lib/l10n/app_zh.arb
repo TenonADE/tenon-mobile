@@ -922,14 +922,6 @@
       }
     }
   },
-  "dispatchedCount": "派出 {count}",
-  "@dispatchedCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "dispatchedBy": "由“{name}”派出",
   "@dispatchedBy": {
     "placeholders": {
@@ -939,6 +931,41 @@
     }
   },
   "dispatchedElsewhere": "由其他电脑上的对话派出",
+  "topicOf": "“{name}”的话题",
+  "@topicOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "domoTasks": "派出的任务",
+  "domoTasksEmpty": "还没有派出任务",
+  "domoTasksHint": "把一件事交给它，它会派给合适的助手。进展和结果都列在这里。",
+  "domoTasksNeeds": "等你决定 {count}",
+  "@domoTasksNeeds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "domoTasksRunning": "进行中 {count}",
+  "@domoTasksRunning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "domoTasksFinished": "已结束 {count}",
+  "@domoTasksFinished": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "childTasks": "“{name}”的子对话",
   "@childTasks": {
     "placeholders": {

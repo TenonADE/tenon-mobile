@@ -10,6 +10,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import 'connection_notice.dart';
+import 'domo_tasks_page.dart';
 import 'glass.dart';
 import 'item_rows.dart';
 import 'reply_card.dart';
@@ -291,6 +292,7 @@ class _Header extends StatelessWidget {
               ),
             ),
           ),
+          if (computer._isAgent(session)) DomoTasksButton(computer, session),
         ],
       ),
     );

@@ -491,7 +491,7 @@ void main() {
     expect(inSheet('项目分组'), findsNothing);
   });
 
-  testWidgets('Domo 和话题没有提醒和分组，Domo 派出的有，子助手没有菜单', (tester) async {
+  testWidgets('Domo 和话题没有提醒和分组，Domo 派出的置顶后有，子助手没有菜单', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'
@@ -501,6 +501,7 @@ void main() {
         session(
           'job',
           title: '查价格',
+          pinned: true,
           more: {
             'delegatedFrom': {'sessionId': 'agent', 'delegationId': 'd'},
           },
@@ -528,7 +529,7 @@ void main() {
     expect(sheet, findsNothing);
   });
 
-  testWidgets('Domo 两行：名字和电脑名，电脑给的文字、话题数或派出数，两种视图一样', (tester) async {
+  testWidgets('Domo 两行：名字和电脑名，电脑给的文字和话题数，两种视图一样', (tester) async {
     final desk = await start(tester);
     final at = DateTime.now().subtract(const Duration(days: 3)).millisecondsSinceEpoch;
     desk
@@ -561,7 +562,8 @@ void main() {
       }
       expect(tester.getCenter(find.text('2 个话题')).dy, tester.getCenter(find.text('两边都谈好了')).dy);
       // 电脑没给文字时，电脑名写在第二行。
-      expect(tester.getCenter(inRow('发版', '书房的 Mac')).dy, tester.getCenter(inRow('发版', '派出 1')).dy);
+      expect(tester.getCenter(inRow('发版', '书房的 Mac')).dy, greaterThan(tester.getBottomLeft(find.text('发版')).dy));
+      expect(find.textContaining('派出'), findsNothing);
     }
 
     check();
@@ -684,7 +686,7 @@ void main() {
     expect(mood(), AvatarMood.working);
   });
 
-  testWidgets('Domo 自己要处理的不计入任务页的“需要你”，仍计入页签；它的话题照常计入', (tester) async {
+  testWidgets('Domo 自己要处理的只标在它那一行和“对话”页签，不在“需要你”里重复；它的话题照常计入', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'
@@ -695,18 +697,21 @@ void main() {
       ..activities = [activity('agent', waiting: 2)];
     await launch(tester, [desk]);
     final bar = find.byType(TabDock);
-    await tester.show(find.descendant(of: bar, matching: find.text('2')));
+    List<int> badges() => [for (final tab in tester.widget<TabDock>(bar).tabs) tab.badge];
+    await tester.waitFor(() => badges().first == 2);
+    expect(badges(), [2, 0, 0]);
+    expect(mark('等你处理'), findsOneWidget);
     expect(find.textContaining('件需要你'), findsNothing);
     await tester.tapOn(find.text('活动'));
     expect(find.textContaining('件需要你'), findsNothing);
 
     desk.push(activity('topic', waiting: 1));
     await tester.show(find.text('1 件需要你'));
-    expect(find.descendant(of: bar, matching: find.text('3')), findsOneWidget);
+    expect(badges(), [2, 1, 0]);
     await tester.tapOn(find.descendant(of: bar, matching: find.text('需要你')));
-    expect(find.text('管家'), findsOneWidget);
-    expect(find.text('2 件'), findsOneWidget);
+    expect(find.text('管家'), findsNothing);
     expect(find.text('搬家'), findsOneWidget);
+    expect(find.text('“管家”的话题'), findsOneWidget);
   });
 
   testWidgets('上传的头像按图片 ID 只读一次，换了才重读；读不到时显示默认形象，下次再试', (tester) async {
@@ -945,6 +950,89 @@ void main() {
     await tester.tapOn(inSheet('稍后提醒'));
     // 溢出会作为异常让测试失败。
     expect(tester.takeException(), isNull);
+  });
+
+  Map<String, Object?> from(String id) => {
+    'delegatedFrom': {'sessionId': id, 'delegationId': 'd-$id'},
+  };
+
+  /// 从 Domo 的对话进入它派出的任务。
+  Future<void> openSent(WidgetTester tester, String name) async {
+    await tester.tapOn(find.text(name));
+    await tester.tapOn(find.byTooltip('派出的任务'));
+  }
+
+  testWidgets('Domo 派出的不在两种视图里，从它的对话进去按状态列出，点开进入那个对话', (tester) async {
+    final desk = await start(tester);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家'),
+        session('ask', title: '发新版', more: from('agent')),
+        session('run', title: '写文案', more: from('agent')),
+        for (var i = 1; i <= 8; i++) session('done$i', title: '旧活 $i', updatedAt: now - i * 1000, more: from('agent')),
+        session('mine', title: '写周报', updatedAt: now),
+      ]
+      ..activities = [
+        activity('ask', waiting: 1),
+        activity('run', status: ExecutionStatus.running),
+        activity('done1', status: ExecutionStatus.completed),
+        activity('done2', status: ExecutionStatus.failed),
+      ];
+    await launch(tester, [desk]);
+    void hidden() {
+      expect(find.text('写周报'), findsOneWidget);
+      for (final title in ['发新版', '写文案', '旧活 1']) {
+        expect(find.text(title), findsNothing);
+      }
+    }
+
+    await tester.show(find.text('1 件需要你'));
+    hidden();
+    await tester.tapOn(find.text('活动'));
+    hidden();
+    // 等用户处理的仍在“需要你”里，写明由谁派出。
+    await tester.tapOn(find.text('1 件需要你'));
+    expect(find.text('由“管家”派出'), findsOneWidget);
+    await tester.tapOn(find.text('对话').last);
+
+    await openSent(tester, '管家');
+    for (final text in ['等你决定 1', '进行中 1', '已结束 8', '等你', '在跑', '完成', '出错', '旧活 5']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.text('旧活 6'), findsNothing);
+    await tester.scrollUntilVisible(find.text('再显示 3 个'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.tapOn(find.text('再显示 3 个'));
+    expect(find.text('旧活 8'), findsOneWidget);
+
+    desk.push(activity('run', status: ExecutionStatus.completed));
+    await tester.show(find.text('已结束 9'));
+    await tester.scrollUntilVisible(find.text('发新版'), -200, scrollable: find.byType(Scrollable).last);
+    await tester.tapOn(find.text('发新版'));
+    expect(tester.widget<SessionPage>(find.byType(SessionPage).last).session.id, 'ask');
+    // 只有 Domo 的对话有入口。
+    expect(find.byTooltip('派出的任务'), findsNothing);
+  });
+
+  testWidgets('还没派出过时说明，断线时写明是上次同步的，不再显示进行中', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [domo('agent', title: '管家')];
+    await launch(tester, [desk]);
+    await openSent(tester, '管家');
+    expect(find.text('还没有派出任务'), findsOneWidget);
+
+    desk
+      ..activities = [activity('run', status: ExecutionStatus.running)]
+      ..changeSessions([domo('agent', title: '管家'), session('run', title: '写文案', more: from('agent'))]);
+    await tester.show(find.text('进行中 1'));
+    expect(find.text('在跑'), findsOneWidget);
+    desk.cut();
+    await tester.show(find.textContaining('下面是上次同步的状态。'));
+    expect(find.text('在跑'), findsNothing);
+    expect(find.text('未同步'), findsOneWidget);
   });
 
   testWidgets('旧版电脑不能归档时没有“已归档”，长按不弹菜单', (tester) async {

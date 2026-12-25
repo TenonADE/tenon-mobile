@@ -58,7 +58,7 @@ void main() {
     await tester.show(badge('3'));
     await tester.tapOn(tab('需要你'));
     expect(find.text('2 件'), findsOneWidget);
-    expect(find.text('tenon · 客厅的 Mac'), findsOneWidget);
+    expect(find.text('客厅的 Mac'), findsOneWidget);
     expect(find.text('写周报'), findsOneWidget);
 
     await tester.tapOn(find.text('子助手 · 查资料'));

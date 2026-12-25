@@ -63,12 +63,7 @@ class _HomePageState extends State<HomePage> {
     _clock = Timer(reminder < minute ? reminder : minute, _refresh);
     final entries = needsYou(tasks);
     final pages = [
-      SessionsPage(
-        widget.computers,
-        tasks,
-        needs: countNeeds(entries.where((entry) => !entry.task.isAgent)),
-        onNeeds: () => setState(() => _tab = 1),
-      ),
+      SessionsPage(widget.computers, tasks, needs: countNeeds(entries), onNeeds: () => setState(() => _tab = 1)),
       NeedsYouPage(widget.computers, entries),
       SettingsPage(widget.computers),
     ];
@@ -89,7 +84,13 @@ class _HomePageState extends State<HomePage> {
         selected: _tab,
         onSelected: (index) => setState(() => _tab = index),
         tabs: [
-          (icon: PhosphorIcons.listChecks, on: PhosphorIcons.listChecksFill, label: strings.tasks, badge: 0),
+          (
+            icon: PhosphorIcons.listChecks,
+            on: PhosphorIcons.listChecksFill,
+            label: strings.tasks,
+            // Domo 自己的只标在这一页里，不在“需要你”里。
+            badge: tasks.agents.fold(0, (sum, agent) => sum + agent.needs),
+          ),
           (icon: PhosphorIcons.bell, on: PhosphorIcons.bellFill, label: strings.needsYou, badge: countNeeds(entries)),
           (icon: PhosphorIcons.gearSix, on: PhosphorIcons.gearSixFill, label: strings.settings, badge: 0),
         ],

@@ -17,19 +17,22 @@ import 'theme.dart';
 
 /// 对话列表里长按弹出的菜单和左滑的操作。[context] 要用整页的，行可能随列表更新消失。
 class TaskMenus {
-  TaskMenus(this.context, this.computers, this.tasks) : _strings = Strings.of(context);
+  TaskMenus(this.context, this.tasks) : _strings = Strings.of(context);
 
   final BuildContext context;
-  final Computers computers;
   final Tasks tasks;
   final Strings _strings;
 
   /// 能改名和归档。原生子助手只读，电脑离线时都不能改。
   static bool editable(Task task) => task.computer.manageable && !task.session.readOnly;
 
-  /// 能稍后提醒。[nested] 是挂在别的对话下面的，它跟着上级走，不能单独移动。
+  /// 能稍后提醒。[nested] 是挂在别的对话下面的，它跟着上级走，不能单独移动。Domo 派出的置顶后才在列表里。
   static bool snoozable(Task task, {required bool nested}) =>
-      !nested && !task.isAgent && !task.isTopic && task.computer.organizable;
+      !nested &&
+      !task.isAgent &&
+      !task.isTopic &&
+      (task.behind == null || task.pin != null) &&
+      task.computer.organizable;
 
   void task(Task task, {required bool nested}) {
     final Task(:computer, :session, :pin) = task;
@@ -56,8 +59,9 @@ class TaskMenus {
             icon: PhosphorIcons.pushPin,
             onTap: () => _apply([_update(task, UpdateSession(sessionId: session.id, pinned: pin == null))]),
           ),
-        if (movable && computer.organizable) ...[
+        if (movable && computer.organizable)
           SheetItem(_strings.pin, icon: PhosphorIcons.pushPin, items: _pinItems(task)),
+        if (snoozable(task, nested: nested)) ...[
           if (task.snoozed)
             SheetItem(_strings.snoozeCancel, icon: PhosphorIcons.bellSlash, onTap: () => _snooze([task], null))
           else
@@ -81,7 +85,7 @@ class TaskMenus {
   }
 
   /// 对话分组在一处列出的成员，新建对话时沿用第一个连着的电脑和项目。
-  void chatGroup(ChatGroup shown) {
+  void chatGroup(Computers computers, ChatGroup shown) {
     final (:id, :name, tasks: _) = shown;
     final all = tasks.chats[id]!.tasks;
     final members = [
@@ -186,7 +190,7 @@ class TaskMenus {
     return () => showActionSheet(context, folder.project!.name, items);
   }
 
-  void projectGroup(ProjectGroup group) {
+  void projectGroup(Computers computers, ProjectGroup group) {
     final ProjectGroup(:id, :name, :folders) = group;
     Future<void> update(String? name) => computers.updateGroup(UpdateGroupList.projects, id, name);
     showActionSheet(context, name, [
@@ -402,7 +406,7 @@ String titleOf(Strings strings, Task task) => switch (task.session.title) {
 
 String folderName(Strings strings, Task task) => task.project?.name ?? strings.noProject;
 
-String dispatchedBy(Strings strings, Task task) => switch (task.dispatcher) {
+String dispatchedBy(Strings strings, Task task) => switch (task.behind ?? task.dispatcher) {
   null => strings.dispatchedElsewhere,
   final from => strings.dispatchedBy(titleOf(strings, from)),
 };

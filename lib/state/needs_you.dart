@@ -6,13 +6,13 @@ import 'tasks.dart';
 typedef NeedsYou = ({Task task, int count, bool failed});
 
 /// 所有电脑上等用户处理的会话，出错的排在后面，各自最近活动的在前。子助手单独列出，不并入上级。
+///
+/// Domo 自己的不算，标在它自己那一行，见 [Task.needs]。
 List<NeedsYou> needsYou(Tasks tasks) {
-  final entries = <NeedsYou>[];
-  for (final task in tasks.all) {
-    final waiting = task.computer.activityOf(task.session.id)?.waitingCount ?? 0;
-    if (waiting == 0 && !task.failureUnseen) continue;
-    entries.add((task: task, count: waiting == 0 ? 1 : waiting, failed: waiting == 0));
-  }
+  final entries = <NeedsYou>[
+    for (final task in tasks.all)
+      if (!task.isAgent && task.needsUser) (task: task, count: task.needs, failed: task.status != TaskStatus.waiting),
+  ];
   int activeAt(NeedsYou entry) => entry.task.computer.activeAt(entry.task.session);
   return entries..sort((a, b) => a.failed == b.failed ? activeAt(b).compareTo(activeAt(a)) : (a.failed ? 1 : -1));
 }

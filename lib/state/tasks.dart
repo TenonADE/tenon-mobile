@@ -43,6 +43,9 @@ class Task {
   /// 它派出的对话，可能在其他项目或其他电脑上。
   final dispatched = <Task>[];
 
+  /// Domo 派出的顶层对话，最近活动的在前，见 [behind]。
+  final sent = <Task>[];
+
   /// 挂在它下面的：原生子助手、同一项目内派出的子对话、Domo 的话题。
   final children = <Task>[];
 
@@ -54,7 +57,22 @@ class Task {
 
   bool get isSubagent => session.kind == SessionKind.subagent;
   bool get isTopic => session.topicOf != null;
-  bool get byAgent => dispatcher?.isAgent ?? false;
+
+  /// 话题所属的 Domo。
+  Task? get main => _tasks._byId[session.topicOf];
+
+  /// 派出它的 Domo，隔着几层、从话题里派出的也算。Domo 自己的话题和子助手不算派出。
+  late final Task? behind = () {
+    var sent = false;
+    for (var task = this; ;) {
+      final Session(:parentSessionId, :delegatedFrom, :topicOf) = task.session;
+      sent = sent || parentSessionId == null && delegatedFrom != null;
+      final from = _tasks._byId[parentSessionId ?? delegatedFrom?.sessionId ?? topicOf];
+      if (from == null) return null;
+      if (from.isAgent) return sent ? from : null;
+      task = from;
+    }
+  }();
 
   /// 旧数据只有 `pinned`，都是全局置顶，时间未知。
   SessionPin? get pin =>
@@ -80,11 +98,15 @@ class Task {
 
   bool get _waiting => (computer.activityOf(session.id)?.waitingCount ?? 0) > 0;
 
-  /// 出错还没看过。Domo 派出的由 Domo 处理，子助手的由上级处理。
-  bool get failureUnseen => _result == ExecutionStatus.failed && !byAgent && !isSubagent && computer.unseen(session.id);
+  /// 出错还没看过。子助手的由上级处理。
+  bool get failureUnseen => _result == ExecutionStatus.failed && !isSubagent && computer.unseen(session.id);
 
-  /// 自己要用户处理，子对话的不算，它们单独进“需要你”。
-  bool get needsUser => _waiting || failureUnseen;
+  /// 自己有几件要用户处理，出错还没看过的算一件。子对话的不算，它们单独进“需要你”。
+  int get needs => switch (computer.activityOf(session.id)?.waitingCount ?? 0) {
+    0 => failureUnseen ? 1 : 0,
+    final waiting => waiting,
+  };
+  bool get needsUser => needs > 0;
 
   /// 子对话里要用户处理的，取最要紧的状态，没有时为 null。收起时要在这一行标出来。
   late final TaskStatus? needBelow = () {
@@ -216,7 +238,11 @@ class Tasks {
       from?.dispatched.add(task);
       final parent = topicOf != null
           ? _byId[topicOf]
-          : from != null && !from.isAgent && from.computer == task.computer && from.folder == task.folder
+          : from != null &&
+                !from.isAgent &&
+                !from.isTopic &&
+                from.computer == task.computer &&
+                from.folder == task.folder
           ? from
           : null;
       parent == null || task.isAgent ? top.add(task) : parent.children.add(task);
@@ -231,9 +257,16 @@ class Tasks {
       task.children.sort(_byLatest);
     }
     for (final task in top..sort(_byLatest)) {
-      (task.isAgent
-              ? agents
-              : task.snoozed
+      if (task.isAgent) {
+        agents.add(task);
+        continue;
+      }
+      if (task.behind case final agent?) {
+        agent.sent.add(task);
+        // 只列在 Domo 自己的页面里，用户置顶的除外。
+        if (task.pin == null) continue;
+      }
+      (task.snoozed
               ? snoozed
               : task.pin?.scope == PinScope.global
               ? pinned
@@ -307,6 +340,7 @@ class Tasks {
   final _pins = <Computer, List<Task>>{};
 
   Iterable<Task> get all => _byId.values;
+  Task? find(String? id) => _byId[id];
 
   final agents = <Task>[];
 
@@ -383,14 +417,14 @@ class Tasks {
     ],
   );
 
-  /// 活动视图的分区。每个对话单独归类，不看分组。Domo 派出的不单独列出，提醒到期的除外。
+  /// 活动视图的分区。每个对话单独归类，不看分组。
   ///
   /// 只看对话自己要不要处理，子对话要处理时父对话留在原来的分区。
   Map<TaskPlace, List<Task>> byActivity(RecentRange range) {
     final since = range.since(now).millisecondsSinceEpoch;
     final places = <TaskPlace, List<Task>>{};
     for (final task in others) {
-      if (!task.byAgent || task.due) (places[_placeOf(task, since)] ??= []).add(task);
+      (places[_placeOf(task, since)] ??= []).add(task);
     }
     return places;
   }

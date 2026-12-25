@@ -451,8 +451,9 @@ void main() {
     }
   });
 
-  test('Domo 和它的话题不进项目，也不能分组，派出的显示在自己的项目里，可以分组', () async {
+  test('Domo 和它的话题不进项目，也不能分组；派出的不在两种视图里，只列在 Domo 自己那里，置顶后才出现', () async {
     desk
+      ..projects = [...desk.projects, _project('q')]
       ..coordinator = 'lead'
       ..sessions = [
         session(
@@ -465,7 +466,11 @@ void main() {
           },
         ),
         session('topic', projectId: 'tmp', more: {'topicOf': 'agent'}),
-        session('job', more: _from('agent')),
+        session('job', updatedAt: 9, more: _from('agent')),
+        // 隔着一层和从话题里派出的也算。
+        session('step', projectId: 'q', updatedAt: 8, more: _from('job')),
+        session('side', projectId: 'tmp', updatedAt: 7, more: _from('topic')),
+        session('kept-up', updatedAt: 6, more: {..._from('agent'), ..._pin('project')}),
         session('remote', more: _from('gone', peerId: 'peer')),
         // 解绑后还带着话题的仍算。
         session('former', projectId: 'tmp'),
@@ -478,13 +483,39 @@ void main() {
     expect(ids(all.agents), unorderedEquals(['agent', 'former']));
     expect(ids(all.agents.firstWhere((task) => task.session.id == 'agent').children), ['topic']);
     final (pins: _, groups: _, :folders) = all.on(computers.all.single);
-    expect(ids(folders.single.tasks), unorderedEquals(['job', 'remote']));
+    expect(ids(all.find('agent')!.sent), ['job', 'step', 'side', 'kept-up']);
+    expect(folders.map((folder) => folder.project?.id), ['p', 'q']);
+    expect(ids(folders.expand((folder) => folder.all)), ['kept-up', 'remote']);
+    expect(
+      ids(all.byActivity(RecentRange.today).values.expand((tasks) => tasks)),
+      unorderedEquals(['kept-up', 'remote']),
+    );
     expect([
       for (final task in all.all)
         if (task.groupable) task.session.id,
-    ], unorderedEquals(['job', 'remote']));
-    // Domo 派出的出错由 Domo 处理。
-    expect(needsYou(all), isEmpty);
+    ], unorderedEquals(['job', 'step', 'side', 'kept-up', 'remote']));
+    // 派出的出错仍要用户看到。
+    expect(needsYou(all).map((entry) => (entry.task.session.id, entry.failed)), [('job', true)]);
+  });
+
+  test('Domo 自己要处理的只算在它自己上，不进“需要你”；话题、子助手和派出的照常算', () async {
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent'),
+        session('topic', projectId: 'tmp', more: {'topicOf': 'agent'}),
+        session('helper', parent: 'agent'),
+        session('job', more: _from('agent')),
+      ]
+      ..activities = [
+        activity('agent', waiting: 2),
+        for (final id in ['topic', 'helper', 'job']) activity(id, waiting: 1),
+      ];
+    await connect();
+    final all = tasks();
+    expect(all.agents.single.needs, 2);
+    expect(countNeeds(needsYou(all)), 3);
+    expect(needsYou(all).map((entry) => entry.task.session.id), unorderedEquals(['topic', 'helper', 'job']));
   });
 
   test('回复结束后后台命令还在跑的归运行中，和正在回复的状态不同；断线后都变成不知道', () async {

@@ -29,7 +29,7 @@ import 'theme.dart';
 /// 末尾能原处展开的两项。
 enum _Foot { snoozed, earlier }
 
-/// 所有已配对电脑上的任务，有按文件夹和活动两种视图。
+/// 所有已配对电脑上的对话，有按文件夹和活动两种视图。Domo 派出的在 `domo_tasks_page.dart`。
 class SessionsPage extends StatefulWidget {
   const SessionsPage(this.computers, this.tasks, {required this.needs, required this.onNeeds, super.key});
 
@@ -60,7 +60,7 @@ class _SessionsPageState extends State<SessionsPage> {
 
   Tasks get _tasks => widget.tasks;
   ViewSettings get _view => widget.computers.view;
-  TaskMenus get _menus => TaskMenus(context, widget.computers, _tasks);
+  TaskMenus get _menus => TaskMenus(context, _tasks);
 
   /// 活动视图是灰底上的卡片，按文件夹是整片底色。
   bool get _cards => _view.activity;
@@ -390,7 +390,9 @@ class _SessionsPageState extends State<SessionsPage> {
       tasks: group.all,
       x: _start,
       dim: computers.every((computer) => computer.status != ConnectionStatus.open),
-      onLongPress: computers.any((computer) => computer.organizable) ? () => _menus.projectGroup(group) : null,
+      onLongPress: computers.any((computer) => computer.organizable)
+          ? () => _menus.projectGroup(widget.computers, group)
+          : null,
       rows: () => [
         for (final chat in group.chats) ..._chatGroup(strings, chat, key, x, placed: true),
         ..._folders(strings, group.folders, x, spread: group.spread),
@@ -456,7 +458,9 @@ class _SessionsPageState extends State<SessionsPage> {
     count: chat.tasks.length,
     tasks: chat.tasks,
     x: x,
-    onLongPress: chat.tasks.any((task) => task.computer.organizable) ? () => _menus.chatGroup(chat) : null,
+    onLongPress: chat.tasks.any((task) => task.computer.organizable)
+        ? () => _menus.chatGroup(widget.computers, chat)
+        : null,
     rows: () => [
       for (final task in chat.tasks)
         ..._task(
@@ -585,13 +589,7 @@ class _SessionsPageState extends State<SessionsPage> {
         beside: text == null ? null : computer.host.name,
         below: Text(text ?? computer.host.name),
         time: time ?? clock(task.latest, _tasks.now),
-        end: [
-          ?mark,
-          if (topics > 0)
-            RowNote(strings.topicCount(topics))
-          else if (task.dispatched.isNotEmpty)
-            RowNote(strings.dispatchedCount(task.dispatched.length)),
-        ],
+        end: [?mark, if (topics > 0) RowNote(strings.topicCount(topics))],
         open: open,
         toggle: toggle,
         toggleLabel: strings.childTasks(title),
@@ -634,7 +632,7 @@ class _SessionsPageState extends State<SessionsPage> {
           if (children.isNotEmpty && !open) RowNote('+${children.length}', whole: true),
           if (session.delegatedFrom != null && !nested)
             RowMark(
-              task.byAgent ? PhosphorIcons.robot : PhosphorIcons.arrowElbowDownRight,
+              task.behind != null ? PhosphorIcons.robot : PhosphorIcons.arrowElbowDownRight,
               label: dispatchedBy(strings, task),
             ),
           ?pin,
