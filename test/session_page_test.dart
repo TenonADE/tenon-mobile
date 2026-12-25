@@ -86,7 +86,7 @@ void main() {
       return desk;
     }
 
-    testWidgets('写做完几步和正在做的一步，随步骤更新，点开看全部，正常结束后换回项目和电脑', (tester) async {
+    testWidgets('写做完几步和正在做的一步，随步骤更新，点开看全部，正常结束后弹层关掉，换回项目和电脑', (tester) async {
       final desk = await open(tester);
       expect(find.text('主对话'), findsOneWidget);
       expect(find.text('1/3 · 跑测试'), findsOneWidget);
@@ -105,9 +105,30 @@ void main() {
 
       desk.emit(ended(3, 't'));
       await tester.waitFor(() => find.text('2/3 · 写说明').evaluate().isEmpty);
-      expect(find.text('书房的 Mac'), findsNWidgets(2));
-      // 正在看的弹层不自己关掉。
-      expect(inSheet('计划 2/3'), findsOneWidget);
+      await tester.waitFor(() => sheet.evaluate().isEmpty);
+      expect(find.text('书房的 Mac'), findsOneWidget);
+      expect(find.byType(SessionPage), findsOneWidget);
+    });
+
+    testWidgets('弹层里失败的计划在下一轮开始时关掉，用户同时自己关了也不多退一页', (tester) async {
+      final desk = await open(tester);
+      await tester.tapOn(find.text('1/3 · 跑测试'));
+      final sheet = find.byType(BottomSheet);
+      desk.emit(ended(2, 't', status: EndStatus.failed));
+      await tester.show(find.text('1/3 · 失败'));
+      expect(sheet, findsOneWidget);
+      desk.emit(started(3, 'n'));
+      await tester.waitFor(() => sheet.evaluate().isEmpty);
+      expect(find.text('书房的 Mac'), findsOneWidget);
+
+      desk.emit(added(4, plan('p2', {'重跑': ItemStatus.running}, turnId: 'n')));
+      await tester.show(find.text('0/1 · 重跑'));
+      await tester.tapOn(find.text('0/1 · 重跑'));
+      expect(find.descendant(of: sheet, matching: find.text('计划 0/1')), findsOneWidget);
+      Navigator.pop(tester.element(sheet));
+      desk.emit(ended(5, 'n'));
+      await tester.waitFor(() => find.text('0/1 · 重跑').evaluate().isEmpty && sheet.evaluate().isEmpty);
+      expect(find.byType(SessionPage), findsOneWidget);
     });
 
     testWidgets('出错如实写，断线时写未同步', (tester) async {

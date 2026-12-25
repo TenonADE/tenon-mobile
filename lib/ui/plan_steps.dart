@@ -106,7 +106,7 @@ class PlanTap extends StatelessWidget {
               isScrollControlled: true,
               useSafeArea: true,
               constraints: const BoxConstraints(maxWidth: 640),
-              builder: (_) => _PlanSheet(conversation, timeline.entry(plan.id)!, where: where),
+              builder: (_) => _PlanSheet(conversation, plan, where: where),
             ),
             child: builder(context, _PlanLine(plan, timeline, live: conversation.live)),
           ),
@@ -167,26 +167,40 @@ class _PlanLine extends StatelessWidget {
   }
 }
 
-/// 开着时跟着更新，做完也留到用户关掉。
-class _PlanSheet extends StatelessWidget {
+/// 和顶栏显示同一份计划，顶栏不再显示时自动关掉。
+class _PlanSheet extends StatefulWidget {
   const _PlanSheet(this.conversation, this.opened, {required this.where});
 
   final Conversation conversation;
-
-  /// 点开时的那一份。重取内容后不在手里时仍显示它。
-  final Entry opened;
+  final PlanItem opened;
   final Widget where;
 
   @override
+  State<_PlanSheet> createState() => _PlanSheetState();
+}
+
+class _PlanSheetState extends State<_PlanSheet> {
+  /// 最近显示的计划，关闭的动画里仍显示它。
+  late PlanItem _plan = widget.opened;
+
+  /// 用户可能刚好自己关了，不能多退一页。
+  void _close(Duration _) {
+    if (mounted && ModalRoute.of(context)!.isCurrent) Navigator.pop(context);
+  }
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: conversation,
+    listenable: widget.conversation,
     builder: (context, _) {
-      final timeline = conversation.timeline!;
-      final entry = timeline.entry(opened.value.id) ?? opened;
+      final timeline = widget.conversation.timeline!;
       return ListenableBuilder(
-        listenable: entry,
+        listenable: Listenable.merge(timeline.plans),
         builder: (context, _) {
-          final plan = entry.value as PlanItem;
+          if (timeline.plan case final plan?) {
+            _plan = plan;
+          } else {
+            WidgetsBinding.instance.addPostFrameCallback(_close);
+          }
           final colors = context.colors;
           return SafeArea(
             child: ListView(
@@ -194,7 +208,7 @@ class _PlanSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
               children: [
                 Text(
-                  '${Strings.of(context).plan} ${_doneOf(timeline.stepsOf(plan))}/${plan.steps.length}',
+                  '${Strings.of(context).plan} ${_doneOf(timeline.stepsOf(_plan))}/${_plan.steps.length}',
                   style: context.sizes.title(colors.textPrimary),
                 ),
                 const SizedBox(height: 2),
@@ -202,10 +216,10 @@ class _PlanSheet extends StatelessWidget {
                   style: context.sizes.meta(colors.textSecondary),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  child: where,
+                  child: widget.where,
                 ),
                 const SizedBox(height: 14),
-                PlanSteps(plan, timeline, live: conversation.live),
+                PlanSteps(_plan, timeline, live: widget.conversation.live),
               ],
             ),
           );
