@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:intl/intl.dart' show toBeginningOfSentenceCase;
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -402,12 +403,12 @@ class _NewTaskPageState extends State<NewTaskPage> {
     final name => strings.defaultModelNamed(name),
   };
 
-  /// 各助手给深度起的编号不同，取值是同一套英文词。
+  /// 各助手给深度起的编号不同，取值是同一套英文词，不翻译，和桌面端一致。
   static String _optionKey(ModelOptionDescriptor option) =>
       const {'thinking', 'reasoning_effort'}.contains(option.id) ? 'effort' : option.id;
 
   static String _choiceName(Strings strings, SelectOptionDescriptor option, ModelOptionChoice choice) =>
-      _optionKey(option) == 'effort' ? strings.effort(choice.id, choice.label) : choice.label;
+      _optionKey(option) == 'effort' ? toBeginningOfSentenceCase(choice.label) : choice.label;
 
   /// 一个模型选项现在的取值。
   static String _valueOf(Strings strings, ModelOptionDescriptor option, SessionConfig config) {

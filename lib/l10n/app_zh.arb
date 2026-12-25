@@ -70,17 +70,6 @@
       }
     }
   },
-  "effort": "{id, select, none{不思考} minimal{极低} low{低} medium{中} high{高} xhigh{很高} max{最高} other{{label}}}",
-  "@effort": {
-    "placeholders": {
-      "id": {
-        "type": "String"
-      },
-      "label": {
-        "type": "String"
-      }
-    }
-  },
   "optionDefault": "默认",
   "optionOn": "开启",
   "optionOff": "关闭",

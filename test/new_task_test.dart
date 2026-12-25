@@ -297,8 +297,8 @@ void main() {
     await tester.tapOn(find.text('默认（SMALL）'));
     await tester.tapOn(find.text('DEEP'));
     await tester.tapOn(find.text('思考深度'));
-    expect(find.text('最高'), findsOneWidget);
-    await tester.tapOn(find.text('高'));
+    expect(find.text('Max'), findsOneWidget);
+    await tester.tapOn(find.text('High'));
     await tester.tapOn(find.text('快速模式'));
     await tester.tapOn(find.text('开启'));
     expect(task.config.toJson(), {
@@ -316,7 +316,7 @@ void main() {
     // 助手说明了默认值，不再列“默认”。
     await tester.tapOn(find.text('思考深度'));
     expect(find.text('默认'), findsNothing);
-    await tester.tapOn(find.text('低'));
+    await tester.tapOn(find.text('Low'));
 
     task
       ..pickModel('deep')
@@ -324,7 +324,7 @@ void main() {
       ..pickModel('wide');
     expect(task.config.toJson(), {'modelId': 'wide'});
     await tester.pump();
-    expect(find.text('低'), findsOneWidget);
+    expect(find.text('Low'), findsOneWidget);
     task
       ..pickModel('deep')
       ..pickOption('effort', 'max')
@@ -356,7 +356,7 @@ void main() {
           request.command is CreateSession ? Response(requestId: request.requestId, result: session('new')) : null;
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
-    await tester.show(find.text('最高'));
+    await tester.show(find.text('Max'));
     expect(find.text('只看不改'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '写周报');
     await tester.pump();

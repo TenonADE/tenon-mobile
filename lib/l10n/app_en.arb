@@ -32,7 +32,6 @@
   "defaultModelNamed": "Default ({name})",
   "defaultModelHint": "Chosen by the assistant",
   "modelOption": "{id, select, effort{Thinking depth} fast{Fast mode} serviceTier{Speed} other{{label}}}",
-  "effort": "{id, select, none{None} minimal{Minimal} low{Low} medium{Medium} high{High} xhigh{Very high} max{Max} other{{label}}}",
   "optionDefault": "Default",
   "optionOn": "On",
   "optionOff": "Off",
