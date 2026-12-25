@@ -7,6 +7,7 @@ import '../state/timeline.dart';
 import 'brief.dart';
 import 'delegation_brief.dart';
 import 'markdown.dart';
+import 'plan_steps.dart';
 import 'question_batch_card.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
@@ -44,7 +45,7 @@ class ItemRow extends StatelessWidget {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
       UserMessageItem() => timeline.isIncoming(item) ? _Incoming(item, timeline) : _UserMessage(item),
       AgentMessageItem(:final text) => MarkdownText(text),
-      PlanItem() => _Plan(item),
+      PlanItem() => _Plan(item, timeline),
       ErrorItem(:final message) => _ErrorCard(message),
       NoticeItem(:final text) => InfoLine(PhosphorIcons.info, text, maxLines: null),
       ApprovalItem() => ApprovalCard(
@@ -331,9 +332,10 @@ class Bubble extends StatelessWidget {
 }
 
 class _Plan extends StatelessWidget {
-  const _Plan(this.item);
+  const _Plan(this.item, this.timeline);
 
   final PlanItem item;
+  final Timeline timeline;
 
   @override
   Widget build(BuildContext context) {
@@ -345,33 +347,9 @@ class _Plan extends StatelessWidget {
       children: [
         Text(strings.plan, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
         if (item.text case final text? when text.isNotEmpty) MarkdownText(text),
-        for (final PlanStep(:text, :status) in item.steps)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Padding(padding: const EdgeInsets.only(top: 2), child: _stepIcon(strings, colors, status)),
-              Expanded(
-                child: Text(
-                  text,
-                  style: context.sizes.ui(status == ItemStatus.running ? colors.textPrimary : colors.textSecondary),
-                ),
-              ),
-            ],
-          ),
+        if (item.steps.isNotEmpty) PlanSteps(item, timeline, live: RequestScope.of(context).live),
       ],
     );
-  }
-
-  static Icon _stepIcon(Strings strings, TenonColors colors, ItemStatus status) {
-    final (icon, color) = switch (status) {
-      ItemStatus.pending => (PhosphorIcons.circle, colors.starting),
-      ItemStatus.running => (PhosphorIcons.radioButtonFill, colors.running),
-      ItemStatus.completed => (PhosphorIcons.checkCircle, colors.success),
-      ItemStatus.failed => (PhosphorIcons.xCircle, colors.error),
-      ItemStatus.cancelled => (PhosphorIcons.prohibit, colors.interrupted),
-    };
-    return Icon(icon, size: 16, color: color, semanticLabel: strings.itemStatus(status.value));
   }
 }
 

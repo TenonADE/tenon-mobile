@@ -42,6 +42,7 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/ui/session_list_page.dart` | 搜索页和已归档页 |
 | `lib/ui/needs_you_sheet.dart` | 从“需要你”点开的底部弹层，用会话里的卡片处理一个会话的事 |
 | `lib/ui/session_page.dart` | 会话页：悬浮的顶栏、消息流、输入栏 |
+| `lib/ui/plan_steps.dart` | 助手的计划：顶栏里的一行进度、点开的弹层，和消息流里的步骤 |
 | `lib/ui/wall.dart` | 会话页的背景 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
@@ -150,6 +151,8 @@ final cancel = computer.client.subscribe(
 - 话题交回写明主对话是否已收到（`deliveredToTurnId`）。同一话题有新的一次交回后，旧的只留开头。
 - 话题提议可以选助手和模型再开始（`OpenTopic`，`topics`），没选时沿用主对话，权限不高于主对话（`topicConfig`，和桌面端一致）。旧版电脑只列出提议。
 - 话题建好而第一句没发出去（`firstMessageStatus`）时可以重发，还没确认送达时只写明，不能重发。
+- 顶栏第二行平时写项目、分支和电脑，助手有计划时改写做完几步和正在做的一步，标题的位置不变。点标题弹出全部步骤，被换掉的那行写在弹层里。
+- 顶栏的计划只看最近一轮（`Timeline.plan`，和桌面端一致）：正常结束就收起，出错或中断时没做完的留到下一轮开始。做到一半的那步改成这一轮的结果（`stepsOf`），断线时写未同步，消息流里的计划同样处理。
 - 橙色只表示等用户处理，红色只表示失败，选中用强调色。
 
 状态只写确实知道的：

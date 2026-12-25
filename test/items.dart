@@ -58,6 +58,19 @@ ToolItem command(String id, String command, {ItemStatus status = ItemStatus.comp
       output: output,
     );
 
+/// 助手报的计划，[steps] 是每步的文字和状态。
+PlanItem plan(
+  String id,
+  Map<String, ItemStatus> steps, {
+  String turnId = 't',
+  ItemStatus status = ItemStatus.running,
+}) => PlanItem(
+  id: id,
+  turnId: turnId,
+  status: status,
+  steps: [for (final MapEntry(:key, :value) in steps.entries) PlanStep(text: key, status: value)],
+);
+
 /// 两题的提问卡，每题两个选项。
 QuestionBatchItem batch(
   String id, {

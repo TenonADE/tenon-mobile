@@ -74,6 +74,7 @@
   "diffTruncated": "Large change. Only part of it is shown.",
   "exitCode": "Exit code {code}",
   "plan": "Plan",
+  "planProgress": "Plan, {done} of {total} done, {now}",
   "subagent": "Sub-assistant · {status} · {task}",
   "delegationStatus": "{state, select, queued{Queued} accepted{Accepted} running{In progress} awaiting_input{Awaiting input} reported{Reported} completed{Done} failed{Failed} cancelled{Cancelled} other{Unknown}}",
   "handoff": "Switched assistant. The chat continues here",

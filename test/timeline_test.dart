@@ -135,6 +135,58 @@ void main() {
     expect((held.item('b')! as AgentMessageItem).text, '写完了');
   });
 
+  group('顶栏的计划', () {
+    const steps = {'甲': ItemStatus.completed, '乙': ItemStatus.running, '丙': ItemStatus.pending};
+    List<ItemStatus> statuses(Timeline timeline) => [
+      for (final step in timeline.stepsOf(timeline.item('p')! as PlanItem)) step.status,
+    ];
+
+    test('进行中一直显示，全部做完也不收，正常结束才收起', () {
+      final timeline = Timeline(snapshot(0, [plan('p', steps)], running: 't'));
+      expect(timeline.plan!.id, 'p');
+      timeline.apply(updated(1, plan('p', {'甲': ItemStatus.completed}, status: ItemStatus.completed)));
+      expect(timeline.plan, isNotNull);
+      timeline.apply(ended(2, 't'));
+      expect(timeline.plan, isNull);
+    });
+
+    test('出错或中断时没做完的留到下一轮开始，正在做的那步改成这一轮的结果', () {
+      for (final (end, status) in [
+        (EndStatus.failed, ItemStatus.failed),
+        (EndStatus.cancelled, ItemStatus.cancelled),
+      ]) {
+        final timeline = Timeline(snapshot(0, [plan('p', steps)], running: 't'))..apply(ended(1, 't', status: end));
+        expect(timeline.plan, isNotNull);
+        expect(statuses(timeline), [ItemStatus.completed, status, ItemStatus.pending]);
+        timeline.apply(started(2, 't2'));
+        expect(timeline.plan, isNull);
+        // 消息流里那一张仍是当时的结果。
+        expect(statuses(timeline), [ItemStatus.completed, status, ItemStatus.pending]);
+      }
+    });
+
+    test('出错时已经做完的、助手撤掉的、没列步骤的和更早一轮的都不显示', () {
+      final done = Timeline(
+        snapshot(0, [
+          plan('p', {'甲': ItemStatus.completed}),
+        ], running: 't'),
+      )..apply(ended(1, 't', status: EndStatus.failed));
+      expect(done.plan, isNull);
+      for (final item in [
+        plan('p', steps, status: ItemStatus.cancelled),
+        plan('p', const {}),
+        plan('p', steps, turnId: 'old'),
+      ]) {
+        expect(Timeline(snapshot(0, [item], running: 't')).plan, isNull);
+      }
+    });
+
+    test('在已加载的一段之前、还没做完的也算', () {
+      final timeline = Timeline(snapshot(0, [agent('a', '好')], running: 't', before: 'a', outside: [plan('p', steps)]));
+      expect(timeline.plan!.id, 'p');
+    });
+  });
+
   group('分页', () {
     List<String> ids(Timeline timeline) => [for (final row in timeline.rows) row.id];
 

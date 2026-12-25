@@ -72,6 +72,9 @@ class Timeline {
   /// 最近结束的一轮的结果。
   ({String turnId, EndStatus status, TurnError? error, String? reason})? lastEnd;
 
+  /// 手里各轮的结果，还在进行的没有。
+  final _ends = <String, EndStatus>{};
+
   /// 这一轮结束后，助手还有后台命令在跑。
   bool background = false;
 
@@ -132,6 +135,35 @@ class Timeline {
   /// 不是用户说的，而是插件、其他对话或派出的任务发来的。话题的第一句由主对话写。
   bool isIncoming(UserMessageItem item) => item.origin != null || item.replyFrom != null || wakeOf(item) != null;
 
+  /// 最近一轮里的计划。
+  Iterable<Entry> get plans => _outside.values
+      .followedBy(_entries.values)
+      .where((entry) => entry.value is PlanItem && entry.value.turnId == (activeTurnId ?? lastEnd?.turnId));
+
+  /// 顶栏显示的计划，只看最近一轮，规则和桌面端一致：进行中一直显示，正常结束就收起，出错或中断时没做完的留到下一轮开始。
+  PlanItem? get plan {
+    final plan = plans.map((entry) => entry.value as PlanItem).where((plan) => plan.steps.isNotEmpty).lastOrNull;
+    if (plan == null) return null;
+    final end = endOf(plan);
+    // 进行中就取消的，是助手自己撤掉的计划。
+    final shown = end == null
+        ? plan.status != ItemStatus.cancelled
+        : end != EndStatus.completed && plan.steps.any((step) => step.status != ItemStatus.completed);
+    return shown ? plan : null;
+  }
+
+  /// 计划所在的一轮的结果，还在进行时为 null。
+  EndStatus? endOf(PlanItem plan) => _ends[plan.turnId];
+
+  /// 计划的各步。这一轮出错或中断后助手不会再改，正在做的那一步改成这一轮的结果。
+  List<PlanStep> stepsOf(PlanItem plan) => switch (endOf(plan)) {
+    null || EndStatus.completed => plan.steps,
+    final end => [
+      for (final step in plan.steps)
+        step.status == ItemStatus.running ? PlanStep(text: step.text, status: ItemStatus.fromJson(end.value)) : step,
+    ],
+  };
+
   /// 等用户处理的条目，较早的在前。
   Iterable<String> get waitingIds => _items.where(isWaiting).map((item) => item.id);
 
@@ -158,6 +190,7 @@ class Timeline {
     activeTurnId = newer.activeTurnId;
     lastEnd = newer.lastEnd;
     background = newer.background;
+    _ends.addAll(newer._ends);
     if (newer._entries.keys.every((id) => _entries.containsKey(id) && !newer._truncated.contains(id))) {
       _status = newer._status;
       _updatedAt = newer._updatedAt;
@@ -182,6 +215,7 @@ class Timeline {
         _updatedAt = endedAt ?? _updatedAt;
         if (activeTurnId == turnId) activeTurnId = null;
         lastEnd = (turnId: turnId, status: status, error: error, reason: reason);
+        _ends[turnId] = status;
         return true;
       case SessionCreated(:final session) || SessionUpdated(:final session):
         final changed = _inBackground(session) != background;
@@ -236,7 +270,9 @@ class Timeline {
       // 审批可能早于它的工具，翻到审批那一页时工具已经在这一段里。
       if (!_entries.containsKey(item.id)) _keepOutside(item.id, entry);
     }
-    for (final Turn(:id, :origin) in page.entities.whereType<Turn>()) {
+    for (final Turn(:id, :origin, :status) in page.entities.whereType<Turn>()) {
+      // 手里的更新，不用页里的盖掉。
+      if (id != activeTurnId && status != ExecutionStatus.running) _ends[id] ??= EndStatus.fromJson(status.value);
       if (origin?.kind == 'plugin') _pluginTurns[id] = origin!.pluginId;
     }
     _rows = null;

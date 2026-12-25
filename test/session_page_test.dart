@@ -71,6 +71,75 @@ void main() {
     expect(find.descendant(of: find.byType(Bubble), matching: find.text('先别急')), findsOneWidget);
   });
 
+  group('顶栏的计划', () {
+    PlanItem steps(ItemStatus second) =>
+        plan('p', {'核对用例': ItemStatus.completed, '跑测试': second, '写说明': ItemStatus.pending});
+    Finder button(String label) => find.bySemanticsLabel(RegExp(RegExp.escape(label)));
+
+    Future<FakeDesk> open(WidgetTester tester) async {
+      final desk = await start(tester);
+      desk
+        ..entities['s'] = [turn('t', ExecutionStatus.running)]
+        ..items['s'] = [agent('a', '开始'), steps(ItemStatus.running)];
+      await tester.openChat([desk], find.text('开始'));
+      await tester.waitFor(() => desk.credited.contains('s'));
+      return desk;
+    }
+
+    testWidgets('写做完几步和正在做的一步，随步骤更新，点开看全部，正常结束后换回项目和电脑', (tester) async {
+      final desk = await open(tester);
+      expect(find.text('主对话'), findsOneWidget);
+      expect(find.text('1/3 · 跑测试'), findsOneWidget);
+      expect(button('计划，已完成 1/3，进行中 · 跑测试'), findsOneWidget);
+      expect(find.text('书房的 Mac'), findsNothing);
+
+      await tester.tapOn(find.text('1/3 · 跑测试'));
+      final sheet = find.byType(BottomSheet);
+      Finder inSheet(String text) => find.descendant(of: sheet, matching: find.text(text));
+      for (final text in ['计划 1/3', '核对用例', '跑测试', '写说明', '书房的 Mac']) {
+        expect(inSheet(text), findsOneWidget, reason: text);
+      }
+      desk.emit(updated(2, steps(ItemStatus.completed)));
+      await tester.show(inSheet('计划 2/3'));
+      expect(find.text('2/3 · 写说明'), findsOneWidget);
+
+      desk.emit(ended(3, 't'));
+      await tester.waitFor(() => find.text('2/3 · 写说明').evaluate().isEmpty);
+      expect(find.text('书房的 Mac'), findsNWidgets(2));
+      // 正在看的弹层不自己关掉。
+      expect(inSheet('计划 2/3'), findsOneWidget);
+    });
+
+    testWidgets('出错如实写，断线时写未同步', (tester) async {
+      final desk = await open(tester);
+      final restore = desk.cut();
+      await tester.show(find.text('1/3 · 未同步'));
+      expect(button('计划，已完成 1/3，上次同步时仍在进行，当前状态未知'), findsOneWidget);
+      restore();
+      await tester.show(find.text('1/3 · 跑测试'));
+      await tester.waitFor(() => desk.credited.contains('s'));
+      desk.emit(ended(2, 't', status: EndStatus.failed));
+      await tester.show(find.text('1/3 · 失败'));
+    });
+
+    testWidgets('窄屏大字号下标题不被计划挤短', (tester) async {
+      final desk = await start(tester);
+      tester.view.physicalSize = const Size(360 * 3, 844 * 3);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      desk
+        ..entities['s'] = [turn('t', ExecutionStatus.running)]
+        ..items['s'] = [agent('a', '开始'), steps(ItemStatus.running)];
+      await tester.openChat([desk], find.text('1/3 · 跑测试'));
+      final title = tester.getSize(find.text('主对话'));
+      await tester.waitFor(() => desk.credited.contains('s'));
+      desk.emit(ended(2, 't'));
+      await tester.show(find.text('书房的 Mac'));
+      expect(tester.getSize(find.text('主对话')), title);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('消息来源', () {
     testWidgets('写明来自哪个对话、插件或派出的任务，不画成我的消息，点开来源', (tester) async {
       final desk = await start(tester);

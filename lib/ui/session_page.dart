@@ -13,6 +13,7 @@ import 'connection_notice.dart';
 import 'domo_tasks_page.dart';
 import 'glass.dart';
 import 'item_rows.dart';
+import 'plan_steps.dart';
 import 'reply_card.dart';
 import 'request_rows.dart';
 import 'tall_row.dart';
@@ -122,8 +123,8 @@ class _SessionPageState extends State<SessionPage> {
                   left: 10,
                   right: 10,
                   child: ListenableBuilder(
-                    listenable: widget.computer,
-                    builder: (_, _) => _Header(widget.computer, widget.session, title: widget.title),
+                    listenable: _changes,
+                    builder: (_, _) => _Header(widget.computer, widget.session, _conversation, title: widget.title),
                   ),
                 ),
               ],
@@ -200,12 +201,13 @@ class _Raised extends StatelessWidget {
   );
 }
 
-/// 悬浮在消息上的返回按钮和标题。
+/// 悬浮在消息上的返回按钮和标题。助手有计划时第二行改写进度，点开看全部步骤。
 class _Header extends StatelessWidget {
-  const _Header(this.computer, this.session, {required this.title});
+  const _Header(this.computer, this.session, this.conversation, {required this.title});
 
   final Computer computer;
   final Session session;
+  final Conversation conversation;
   final String? title;
 
   /// 顶栏只有两行高，系统字号更大时只放大到这里。
@@ -225,6 +227,9 @@ class _Header extends StatelessWidget {
     final session = computer._latest(this.session);
     final project = computer._projectOf(session);
     final title = session.title ?? this.title ?? '';
+    final where = project == null
+        ? Text(computer.host.name)
+        : WhereLine(project: project.name, branch: computer.branchOf(session), computer: computer);
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: _maxScale,
       child: Row(
@@ -246,48 +251,46 @@ class _Header extends StatelessWidget {
           Expanded(
             child: Glass(
               shadows: colors.shadow1,
-              child: Container(
-                height: heightOf(context),
-                padding: const EdgeInsets.fromLTRB(5, 0, 18, 0),
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    TaskFace(
-                      computer,
-                      session,
-                      project: project,
-                      harness: session.remote == null ? computer.harnesses[session.runtimeId] : null,
-                      isAgent: computer._isAgent(session),
-                      size: 36,
-                      behind: colors.raised,
-                    ),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title.isEmpty ? strings.untitledTask : title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.sizes.title(colors.textPrimary),
-                          ),
-                          DefaultTextStyle.merge(
-                            style: context.sizes.meta(colors.textSecondary),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            child: project == null
-                                ? Text(computer.host.name)
-                                : WhereLine(
-                                    project: project.name,
-                                    branch: computer.branchOf(session),
-                                    computer: computer,
-                                  ),
-                          ),
-                        ],
+              child: PlanTap(
+                conversation,
+                where: where,
+                builder: (context, plan) => Container(
+                  height: heightOf(context),
+                  padding: const EdgeInsets.fromLTRB(5, 0, 18, 0),
+                  child: Row(
+                    spacing: 10,
+                    children: [
+                      TaskFace(
+                        computer,
+                        session,
+                        project: project,
+                        harness: session.remote == null ? computer.harnesses[session.runtimeId] : null,
+                        isAgent: computer._isAgent(session),
+                        size: 36,
+                        behind: colors.raised,
                       ),
-                    ),
-                  ],
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title.isEmpty ? strings.untitledTask : title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.sizes.title(colors.textPrimary),
+                            ),
+                            DefaultTextStyle.merge(
+                              style: context.sizes.meta(colors.textSecondary),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              child: plan ?? where,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

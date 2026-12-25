@@ -202,6 +202,20 @@
     }
   },
   "plan": "计划",
+  "planProgress": "计划，已完成 {done}/{total}，{now}",
+  "@planProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "now": {
+        "type": "String"
+      }
+    }
+  },
   "subagent": "子助手 · {status} · {task}",
   "@subagent": {
     "placeholders": {
