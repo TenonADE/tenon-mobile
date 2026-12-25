@@ -65,7 +65,9 @@ class DelegationBrief extends StatelessWidget {
             ),
             if (pending != null && pending.isNotEmpty)
               Text(
-                strings.delegationPending(pending.length),
+                child == null
+                    ? strings.delegationPendingOnly(pending.length)
+                    : strings.delegationPending(pending.length),
                 style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
               ),
             if (delegation.state == DelegationState.unknown) Text(strings.delegationUnknownNote, style: note),
@@ -113,7 +115,7 @@ class DelegationBrief extends StatelessWidget {
           style: context.sizes.meta(context.colors.textSecondary),
         ),
       if (open)
-        MarkdownText(receipt.text)
+        MarkdownText(receipt.text, foreign: true)
       else
         LongText(
           '${item.id}/summary',

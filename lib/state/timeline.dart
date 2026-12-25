@@ -23,8 +23,11 @@ class TimelineRow {
 class Timeline {
   Timeline(Snapshot snapshot) : _cursor = snapshot.cursor, before = snapshot.before, paged = snapshot.before != null {
     _merge(snapshot);
-    background = snapshot.entities.whereType<Session>().any(_inBackground);
+    final session = snapshot.entities.whereType<Session>().firstOrNull;
+    background = session != null && _inBackground(session);
+    _updatedAt = session?.updatedAt;
     for (final Turn(:id, :status, :error, :reason) in snapshot.entities.whereType<Turn>()) {
+      _status = status;
       switch (status) {
         case ExecutionStatus.running:
           activeTurnId = id;
@@ -71,6 +74,13 @@ class Timeline {
 
   /// 这一轮结束后，助手还有后台命令在跑。
   bool background = false;
+
+  /// 最近一轮的状态和它开始或结束的时间，和活动摘要的算法相同。
+  ExecutionStatus? _status;
+  int? _updatedAt;
+
+  /// 手里的内容正好到 [activity] 说的这一步。摘要和消息流分开推送，先后不定。
+  bool matches(ActivitySummary activity) => activity.status == _status && activity.updatedAt == _updatedAt;
 
   /// 由插件唤醒的轮次和插件 ID。
   final _pluginTurns = <String, String>{};
@@ -119,8 +129,8 @@ class Timeline {
       if (item is TopicResultItem && item.topicSessionId == topicSessionId) item.revision,
   ].fold(0, max);
 
-  /// 不是用户说的，而是插件、其他对话或派出的任务发来的。
-  bool isIncoming(UserMessageItem item) => item.origin != null || wakeOf(item) != null;
+  /// 不是用户说的，而是插件、其他对话或派出的任务发来的。话题的第一句由主对话写。
+  bool isIncoming(UserMessageItem item) => item.origin != null || item.replyFrom != null || wakeOf(item) != null;
 
   /// 等用户处理的条目，较早的在前。
   Iterable<String> get waitingIds => _items.where(isWaiting).map((item) => item.id);
@@ -146,6 +156,8 @@ class Timeline {
     activeTurnId = newer.activeTurnId;
     lastEnd = newer.lastEnd;
     background = newer.background;
+    _status = newer._status;
+    _updatedAt = newer._updatedAt;
     _rows = null;
   }
 
@@ -156,15 +168,21 @@ class Timeline {
     switch (event) {
       case TurnStarted(:final turn):
         activeTurnId = turn.id;
+        _status = ExecutionStatus.running;
+        _updatedAt = turn.startedAt ?? _updatedAt;
         if (turn.origin?.kind == 'plugin') _pluginTurns[turn.id] = turn.origin!.pluginId;
         return true;
-      case TurnEnded(:final turnId, :final status, :final error, :final reason):
+      case TurnEnded(:final turnId, :final status, :final error, :final reason, :final endedAt):
+        _status = ExecutionStatus.fromJson(status.value);
+        // 电脑中途退出的一轮没有结束时间，摘要的时间也不变。
+        _updatedAt = endedAt ?? _updatedAt;
         if (activeTurnId == turnId) activeTurnId = null;
         lastEnd = (turnId: turnId, status: status, error: error, reason: reason);
         return true;
       case SessionCreated(:final session) || SessionUpdated(:final session):
         final changed = _inBackground(session) != background;
         background = _inBackground(session);
+        _updatedAt = session.updatedAt;
         return changed;
       case ItemAdded(:final item):
         if (entry(item.id) case final entry?) return _update(entry, item);

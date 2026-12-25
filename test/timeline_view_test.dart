@@ -21,6 +21,7 @@ void main() {
   var older = OlderPage.idle;
   final loads = <bool>[];
   var live = true;
+  var online = true;
   final conversation = Conversation(
     DaemonClient(
       dial: (_, _) => null,
@@ -35,6 +36,7 @@ void main() {
   setUp(() {
     older = OlderPage.idle;
     live = true;
+    online = true;
     loads.clear();
   });
 
@@ -51,7 +53,7 @@ void main() {
               rebuild = setState;
               return RequestScope(
                 conversation: conversation,
-                online: true,
+                online: online,
                 live: live,
                 where: '',
                 nameOf: (_) => null,
@@ -426,6 +428,19 @@ void main() {
       await tester.pump();
       expect(find.text('更早的内容没有加载出来'), findsOneWidget);
       expect(positions(tester), seen);
+      rebuild(() {
+        older = OlderPage.loading;
+        online = false;
+      });
+      await tester.pump();
+      expect(find.text('连上后继续加载更早的内容'), findsOneWidget);
+      expect(find.byType(Spinner), findsNothing);
+      expect(positions(tester), seen);
+      rebuild(() {
+        older = OlderPage.failed;
+        online = true;
+      });
+      await tester.pump();
       await tester.tap(find.text('重试'));
       expect(loads.last, isTrue);
       rebuild(() {

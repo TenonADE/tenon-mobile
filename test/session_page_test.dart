@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/connection/dial.dart' show Transport;
 import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/ui/brief.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
@@ -9,6 +12,7 @@ import 'package:tenon_mobile/ui/timeline_view.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
+import 'fake_relay.dart';
 import 'items.dart';
 
 /// 一台带着会话 `s` 的电脑。
@@ -28,6 +32,10 @@ Finder _notes(String text) => find.text(text.replaceAll(' · ', '\u00a0· '));
 /// 其他对话、插件或派出的任务发来的消息。
 UserMessageItem _incoming(String id, String text, Map<String, Object?> origin) =>
     UserMessageItem.fromJson({...user(id, text).toJson(), 'origin': origin});
+
+/// 其他对话写进来的一轮，例如话题的第一句。
+UserMessageItem _replyFrom(String id, String text, String from) =>
+    UserMessageItem.fromJson({...user(id, text).toJson(), 'replyFrom': from});
 
 void main() {
   testWidgets('插件唤醒和话题交回单独成卡，插件唤醒的那一轮里的插话仍是我的消息', (tester) async {
@@ -88,16 +96,30 @@ void main() {
       expect(find.text('登录重构'), findsOneWidget);
     });
 
+    testWidgets('话题的第一句由主对话写，不画成我的消息，点开主对话', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..sessions.add(session('main', title: '登录重构'))
+        ..items['s'] = [_replyFrom('a', '先定缓存放哪', 'main'), agent('b', '好'), user('c', '我说的', turnId: 'n')];
+      await tester.openChat([desk], find.text('先定缓存放哪'));
+      expect(find.descendant(of: find.byType(Bubble), matching: find.text('我说的')), findsOneWidget);
+      expect(find.byType(Bubble), findsOneWidget);
+      await tester.tapOn(find.text('来自“登录重构”'));
+      expect(find.text('登录重构'), findsOneWidget);
+    });
+
     testWidgets('查不到名字时只写类别，不露出 ID', (tester) async {
       final desk = await start(tester);
       desk.items['s'] = [
+        _replyFrom('e', '戊', 'secret-5'),
         _incoming('a', '甲', {'kind': 'session', 'sessionId': 'secret-1'}),
         _incoming('b', '乙', {'kind': 'session', 'sessionId': 'secret-2', 'remote': true}),
         _incoming('c', '丙', {'kind': 'plugin', 'pluginId': 'secret-3'}),
         _incoming('d', '丁', {'kind': 'delegation', 'delegationId': 'secret-4'}),
       ];
       await tester.openChat([desk], find.text('甲'));
-      for (final text in ['来自其他对话', '来自其他电脑上的对话', '来自插件', '派出的任务请求批准']) {
+      expect(find.text('来自其他对话'), findsNWidgets(2));
+      for (final text in ['来自其他电脑上的对话', '来自插件', '派出的任务请求批准']) {
         expect(find.text(text), findsOneWidget);
       }
       expect(find.textContaining('secret'), findsNothing);
@@ -159,7 +181,7 @@ void main() {
   });
 
   group('话题提议', () {
-    Future<FakeDesk> propose(WidgetTester tester, {String? started}) async {
+    Future<FakeDesk> propose(WidgetTester tester, {String? started, String? first}) async {
       final desk = await start(tester, height: 1200);
       return desk
         ..runtimes = [
@@ -167,18 +189,7 @@ void main() {
           runtime('claude'),
           runtime('pi', modes: ['full-access'], defaultMode: 'full-access'),
         ]
-        ..items['s'] = [
-          TopicProposalItem.fromJson({
-            'type': 'topicProposal',
-            'id': 'p',
-            'turnId': 't',
-            'status': 'completed',
-            'topics': [
-              {'id': '1', 'title': '缓存', 'message': 'm', 'toDecide': '放内存还是磁盘', 'topicSessionId': ?started},
-              {'id': '2', 'title': '登录', 'message': 'm', 'toDecide': '要不要短信'},
-            ],
-          }),
-        ];
+        ..items['s'] = [_proposal(started: started, first: first)];
     }
 
     List<OpenTopic> opened(FakeDesk desk) => desk.commands.whereType<OpenTopic>().toList();
@@ -228,6 +239,35 @@ void main() {
       await tester.waitFor(() => opened(desk).length == 2);
     });
 
+    testWidgets('第一句没确认送达时只写明，没发出去的可以重发，又失败还能再发', (tester) async {
+      final desk = await propose(tester, started: 'topic', first: 'unconfirmed');
+      desk.sessions.add(session('topic', title: '缓存放哪'));
+      await tester.openChat([desk], find.text('话题已建好，第一句尚未确认送达'));
+      expect(find.textContaining('已开始'), findsNothing);
+      expect(find.text('重发'), findsNothing);
+
+      await tester.waitFor(() => desk.credited.contains('s'));
+      desk.emit(updated(2, _proposal(started: 'topic', first: 'failed')));
+      await tester.show(find.text('话题已建好，第一句没发出去'));
+      for (var times = 1; times <= 2; times++) {
+        await tester.tapOn(find.text('重发'));
+        await tester.waitFor(() => opened(desk).length == times);
+        // 又没发出去，条目没有变化。
+        await tester.show(find.text('重发'));
+      }
+      expect(opened(desk).last.toJson(), {
+        'type': 'OpenTopic',
+        'sessionId': 's',
+        'proposal': {'itemId': 'p', 'topicId': '1', 'retryFirstMessage': true},
+      });
+
+      desk.emit(updated(3, _proposal(started: 'topic')));
+      await tester.show(_notes('已开始 · 要定：放内存还是磁盘'));
+      expect(find.textContaining('第一句'), findsNothing);
+      await tester.tapOn(find.text('缓存'));
+      expect(find.text('缓存放哪'), findsOneWidget);
+    });
+
     testWidgets('已开始的点开对应的对话，旧版电脑只列出提议', (tester) async {
       final desk = await propose(tester, started: 'topic');
       desk
@@ -266,11 +306,27 @@ void main() {
     testWidgets('没和手机配对的电脑写明打不开，不露出设备 ID', (tester) async {
       final desk = await start(tester);
       desk.items['s'] = [
-        _delegation(more: {'targetPeerId': 'unknown', 'childSessionId': 'child'}),
+        _delegation(
+          more: {'targetPeerId': 'unknown', 'childSessionId': 'child'},
+          item: {
+            'pending': [
+              {
+                'deviceId': 'x',
+                'sessionId': 'c',
+                'itemId': 'i',
+                'turnId': 't',
+                'kind': 'approval',
+                'status': 'pending',
+              },
+            ],
+          },
+        ),
       ];
       await tester.openChat([desk], find.text('跑测试'));
       expect(_notes('进行中 · 另一台电脑'), findsOneWidget);
       expect(find.text('这台手机没有和那台电脑配对，在这里打不开这个对话'), findsOneWidget);
+      expect(find.text('1 件事等你处理'), findsOneWidget);
+      expect(find.textContaining('点开对话'), findsNothing);
     });
 
     testWidgets('显示交回的结论、遗留问题和要用户决定的事，可以看完整回复', (tester) async {
@@ -360,6 +416,92 @@ void main() {
       expect(find.text('缓存放哪'), findsOneWidget);
     });
 
+    testWidgets('中文 ID 编码过或没编码都认得，编码坏了不出错', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        _delegation(more: {'id': '核对1'}),
+        agent('a', '[甲](tenon://delegation/%E6%A0%B8%E5%AF%B91)、[乙](tenon://delegation/核对1)'),
+        agent('b', '[丙](tenon://delegation/%E6%A0)'),
+      ];
+      await tester.openChat([desk], find.text('甲'));
+      expect(find.text('在跑'), findsNWidgets(2));
+      expect(find.textContaining('丙', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('其他对话写的原文里，派出的任务的链接只显示文字，对话的链接照常', (tester) async {
+      final desk = await start(tester);
+      const foreign = '[下一层](tenon://delegation/d)和[另一个](tenon://session/other)';
+      desk
+        ..sessions.addAll([session('child', title: '子对话'), session('other', title: '其他')])
+        ..items['s'] = [
+          _delegation(
+            more: {'childSessionId': 'child'},
+            item: {
+              'receipt': {
+                'turnId': 'x',
+                'revision': 1,
+                'status': 'completed',
+                'text': '全文$foreign',
+                'summary': {'submitted': true, 'outcome': 'done', 'text': foreign},
+              },
+            },
+          ),
+          _result(foreign),
+          _incoming('m', foreign, {'kind': 'session', 'sessionId': 'other'}),
+          agent('a', '[自己派的](tenon://delegation/d)'),
+        ];
+      await tester.openChat([desk], find.text('自己派的'));
+      expect(find.text('另一个'), findsNWidgets(3));
+      expect(find.textContaining('下一层', findRichText: true), findsNWidgets(3));
+      // 只有自己写的那一个是标签。
+      expect(find.text('下一层'), findsNothing);
+      expect(find.text('在跑'), findsOneWidget);
+      await tester.tapOn(find.text('查看完整回复'));
+      expect(find.textContaining('全文下一层', findRichText: true), findsOneWidget);
+      expect(find.text('在跑'), findsOneWidget);
+      await tester.tapOn(find.text('另一个').first);
+      expect(find.text('其他'), findsOneWidget);
+    });
+
+    testWidgets('点在标签上下一点也能打开，挨着两个时开近的', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..sessions.addAll([session('a', title: '第一个'), session('b', title: '第二个')])
+        ..items['s'] = [agent('m', '[甲](tenon://session/a)\\\n[乙](tenon://session/b)')];
+      await tester.openChat([desk], find.text('甲'));
+      await tester.pump();
+      Future<void> open(String tag, double dy, String title) async {
+        await tester.tapAt(tester.getCenter(find.text(tag)) + Offset(0, dy));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text(title), findsOneWidget);
+        await tester.tapOn(find.byTooltip('返回'));
+      }
+
+      await open('甲', -18, '第一个');
+      await open('甲', 14, '第一个');
+      await open('乙', 18, '第二个');
+      await tester.tapAt(tester.getCenter(find.text('甲')) + const Offset(120, 0));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('主对话'), findsOneWidget);
+    });
+
+    testWidgets('断线时等用户处理的也写未同步', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..sessions.add(session('ask'))
+        ..activities = [activity('ask', waiting: 1)]
+        ..items['s'] = [
+          _delegation(state: 'awaiting_input'),
+          agent('a', '[任务](tenon://delegation/d)、[对话](tenon://session/ask)'),
+        ];
+      await tester.openChat([desk], find.text('任务'));
+      expect(find.text('等你'), findsNWidgets(2));
+      desk.cut();
+      await tester.waitFor(() => find.text('未同步').evaluate().length == 2);
+      expect(find.text('等你'), findsNothing);
+    });
+
     testWidgets('找不到时只显示文字，断线时在跑的写未同步', (tester) async {
       final desk = await start(tester);
       desk
@@ -387,13 +529,74 @@ void main() {
   });
 
   group('已读', () {
-    /// 结束一轮，等手机收到。返回这时算不算看过。
+    var seq = 1;
+    setUp(() => seq = 1);
+
+    /// 和电脑一样先推一轮结束的摘要，再补消息流。返回内容到了以后算不算看过。
     Future<bool> finish(WidgetTester tester, FakeDesk desk, Computer computer, int at) async {
       desk.push(activity('s', status: ExecutionStatus.completed, updatedAt: at));
       await tester.waitFor(() => computer.activityOf('s')?.updatedAt == at);
       await tester.pump();
+      expect(computer.unseen('s'), isTrue, reason: '内容还没到');
+      desk.emit(ended(++seq, 't$at', at: at));
+      await tester.waitFor(() => computer.conversation('s').timeline!.lastEnd?.turnId == 't$at');
+      await tester.pump();
       return !computer.unseen('s');
     }
+
+    testWidgets('摘要先到、内容后到时，这一轮的内容都显示了才算', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [agent('a', '上一轮')];
+      final computer = (await tester.openChat([desk], find.text('上一轮'))).all.first;
+      await tester.waitFor(() => desk.credited.contains('s'));
+      desk.push(activity('s', status: ExecutionStatus.completed, updatedAt: 9));
+      await tester.waitFor(() => computer.activityOf('s')?.updatedAt == 9);
+      await tester.pump();
+      expect(computer.unseen('s'), isTrue);
+      desk
+        ..emit(started(2, 'n'))
+        ..emit(added(3, agent('b', '新的回复', turnId: 'n')));
+      await tester.show(find.text('新的回复'));
+      expect(computer.unseen('s'), isTrue);
+      desk.emit(ended(4, 'n', at: 9));
+      await tester.waitFor(() => !computer.unseen('s'));
+    });
+
+    testWidgets('切换传输途径时，新连接的摘要先到也要等内容补齐', (tester) async {
+      final desk = await start(tester);
+      final relay = (await tester.runAsync(FakeRelay.start))!..upstream = desk.host.address;
+      addTearDown(relay.close);
+      desk
+        ..invite = desk.host.link(addresses: []) + relay.query
+        ..items['s'] = [agent('a', '上一轮')];
+      final computer = (await tester.openChat([desk], find.text('上一轮'))).all.first;
+      await tester.waitFor(() => desk.credited.contains('s'));
+      expect(computer.client.transport, Transport.relay);
+      final statuses = <ConnectionStatus>{};
+      computer.addListener(() => statuses.add(computer.status));
+
+      // 换途径期间又完成了一轮，订阅的回复说明还差两条。
+      desk
+        ..credited.clear()
+        ..answer = ((request) => request.command is Subscribe
+            ? Response(
+                requestId: request.requestId,
+                result: const Subscribed(streamId: 's', highWater: 3),
+              )
+            : null)
+        ..send(HostRoutes(addresses: [desk.host.address], relay: relay.route));
+      await tester.waitFor(() => computer.client.transport == Transport.direct && desk.credited.contains('s'));
+      desk.push(activity('s', status: ExecutionStatus.completed, updatedAt: 9));
+      await tester.waitFor(() => computer.activityOf('s')?.updatedAt == 9);
+      await tester.pump();
+      expect(computer.unseen('s'), isTrue);
+      desk
+        ..emit(added(2, agent('b', '新的回复', turnId: 'n')))
+        ..emit(ended(3, 'n', at: 9));
+      await tester.waitFor(() => !computer.unseen('s'));
+      expect(find.text('新的回复'), findsOneWidget);
+      expect(statuses, {ConnectionStatus.open});
+    });
 
     testWidgets('看到末尾才算，往上翻时来的回复回到末尾才算', (tester) async {
       final desk = await start(tester);
@@ -417,6 +620,22 @@ void main() {
       expect(computer.unseen('s'), isTrue);
     });
 
+    testWidgets('自动滚动离开末尾的途中不算', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [for (var i = 0; i < 40; i++) agent('a$i', '第 $i 段')];
+      final computer = (await tester.openChat([desk], find.text('第 39 段'))).all.first;
+      await tester.waitFor(() => desk.credited.contains('s'));
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: find.byType(TimelineView), matching: find.byType(Scrollable)).first,
+          )
+          .position;
+      unawaited(position.animateTo(position.pixels - 300, duration: const Duration(minutes: 1), curve: Curves.linear));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
+      expect(await finish(tester, desk, computer, 1), isFalse);
+    });
+
     testWidgets('App 在后台、被别的页面盖住、断线时都不算，恢复后才算', (tester) async {
       final desk = await start(tester);
       desk
@@ -438,12 +657,45 @@ void main() {
 
       final restore = desk.cut();
       await tester.waitFor(() => computer.status != ConnectionStatus.open);
-      desk.activities = [activity('s', status: ExecutionStatus.completed, updatedAt: 3)];
-      expect(computer.unseen('s'), isFalse);
+      desk
+        ..credited.clear()
+        ..activities = [activity('s', status: ExecutionStatus.completed, updatedAt: 3)];
       restore();
-      await tester.waitFor(() => computer.activityOf('s')?.updatedAt == 3);
+      await tester.waitFor(() => computer.activityOf('s')?.updatedAt == 3 && desk.credited.contains('s'));
+      await tester.pump();
+      expect(computer.unseen('s'), isTrue);
+      desk.emit(ended(++seq, 'n', at: 3));
       await tester.waitFor(() => !computer.unseen('s'));
     });
+  });
+
+  testWidgets('发送途中断线时不再转圈，连上后用同一个请求核对', (tester) async {
+    final desk = await start(tester);
+    desk.items['s'] = [agent('a', '好')];
+    await tester.openChat([desk], find.text('好'));
+    final answered = desk.host.onMessage;
+    Request? lost;
+    desk.host.onMessage = (message, _) {
+      if (message case final Request request when request.command is SendTurn) lost = request;
+    };
+    await tester.enterText(find.byType(TextField), '继续');
+    await tester.pump();
+    await tester.tapOn(find.byTooltip('发送'));
+    await tester.waitFor(() => lost != null);
+    expect(find.byType(Spinner), findsOneWidget);
+    desk.host.onMessage = answered;
+    final restore = desk.cut();
+    await tester.show(find.textContaining('连上后会自动核对'));
+    expect(find.byType(Spinner), findsNothing);
+    expect(find.text('继续'), findsOneWidget);
+    final again = <Request>[];
+    desk.answer = (request) {
+      if (request.command is SendTurn) again.add(request);
+      return null;
+    };
+    restore();
+    await tester.waitFor(() => again.isNotEmpty);
+    expect(again.single.requestId, lost!.requestId);
   });
 
   testWidgets('协议里的全部条目类型都能显示', (tester) async {
@@ -571,6 +823,25 @@ void main() {
     expect(find.textContaining('+ 新', findRichText: true), findsWidgets);
   });
 }
+
+/// 两个话题的提议，第一个可以已经开始。
+TopicProposalItem _proposal({String? started, String? first}) => TopicProposalItem.fromJson({
+  'type': 'topicProposal',
+  'id': 'p',
+  'turnId': 't',
+  'status': 'completed',
+  'topics': [
+    {
+      'id': '1',
+      'title': '缓存',
+      'message': 'm',
+      'toDecide': '放内存还是磁盘',
+      'topicSessionId': ?started,
+      'firstMessageStatus': ?first,
+    },
+    {'id': '2', 'title': '登录', 'message': 'm', 'toDecide': '要不要短信'},
+  ],
+});
 
 DelegationItem _delegation({
   String state = 'running',

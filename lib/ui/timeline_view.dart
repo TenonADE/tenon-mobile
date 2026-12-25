@@ -83,8 +83,8 @@ class TimelineViewState extends State<TimelineView> {
     super.dispose();
   }
 
-  /// 停在末尾，最新的内容都在画面里。
-  bool get atEnd => _placed && _splitId == null;
+  /// 停在末尾，最新的内容都在画面里。自动滚动时分界线滚完才移动，所以只看位置。
+  bool get atEnd => _placed && _scroll.position.extentAfter < 1;
 
   bool isOpen(String id) => _expanded.contains(id);
 
@@ -437,6 +437,7 @@ class _Older extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final failed = !done && state == OlderPage.failed;
+    final online = RequestScope.of(context).online;
     return SizedBox(
       height: 60,
       child: Center(
@@ -445,14 +446,17 @@ class _Older extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 8,
             children: [
-              if (!done && !failed) const Spinner(),
+              if (!done && !failed)
+                online ? const Spinner() : Icon(PhosphorIcons.cloudSlash, size: 14, color: colors.textTertiary),
               Flexible(
                 child: Text(
                   done
                       ? strings.olderDone
                       : failed
                       ? strings.olderFailed
-                      : strings.olderLoading,
+                      : online
+                      ? strings.olderLoading
+                      : strings.olderOffline,
                   style: context.sizes.meta(failed ? colors.error : colors.textSecondary),
                 ),
               ),

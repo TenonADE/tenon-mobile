@@ -94,6 +94,14 @@ class TopicProposal extends StatelessWidget {
         if (topic.topicSessionId == null) topic,
     ];
     Reply replyOf(ProposedTopic topic) => conversation.replyTo('${item.id}/${topic.id}');
+    // 开始时的那一份已经处理完，重发另用一份。
+    Reply resendOf(ProposedTopic topic) => conversation.replyTo('${item.id}/${topic.id}/resend');
+    void resend(ProposedTopic topic) => resendOf(topic).submit(
+      OpenTopic(
+        sessionId: session.id,
+        proposal: TopicProposalRef(itemId: item.id, topicId: topic.id, retryFirstMessage: true),
+      ),
+    );
     void start(ProposedTopic topic) {
       final reply = replyOf(topic);
       reply.submit(
@@ -109,7 +117,11 @@ class TopicProposal extends StatelessWidget {
     // 旧版电脑不能开话题，只列出提议。
     final supported = computer.client.supports((features) => features.topics);
     return ListenableBuilder(
-      listenable: Listenable.merge([computer, computer.newTask, for (final topic in waiting) replyOf(topic)]),
+      listenable: Listenable.merge([
+        computer,
+        computer.newTask,
+        for (final topic in item.topics) ...[replyOf(topic), resendOf(topic)],
+      ]),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
@@ -120,6 +132,8 @@ class TopicProposal extends StatelessWidget {
                 _head(context, computer, topic),
                 if (topic.topicSessionId == null && supported)
                   ..._controls(context, replyOf(topic), () => start(topic)),
+                if (topic.firstMessageStatus case final status?)
+                  ..._firstMessage(context, status, resendOf(topic), () => resend(topic)),
               ],
             ),
           if (waiting.length > 1 && supported)
@@ -135,13 +149,13 @@ class TopicProposal extends StatelessWidget {
 
   Widget _head(BuildContext context, Computer computer, ProposedTopic topic) {
     final strings = Strings.of(context);
-    final ProposedTopic(:title, :toDecide, :topicSessionId) = topic;
+    final ProposedTopic(:title, :toDecide, :topicSessionId, :firstMessageStatus) = topic;
     final started = topicSessionId == null ? null : computer.find(topicSessionId);
     return BriefHead(
       PhosphorIcons.chatText,
       title,
       notes: [
-        if (topicSessionId != null)
+        if (topicSessionId != null && firstMessageStatus == null)
           TextSpan(
             text: strings.topicStarted,
             style: TextStyle(color: context.colors.link, fontWeight: FontWeight.w600),
@@ -150,6 +164,38 @@ class TopicProposal extends StatelessWidget {
       ],
       onTap: started == null ? null : () => SessionPage.open(context, started.computer, started.session, title: title),
     );
+  }
+
+  /// 话题建好了，但第一句没发出去，或还不知道送到没有。只有没发出去的能重发。
+  List<Widget> _firstMessage(
+    BuildContext context,
+    ProposedTopicFirstMessageStatus status,
+    Reply reply,
+    VoidCallback resend,
+  ) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    if (status == ProposedTopicFirstMessageStatus.unconfirmed) {
+      return [Text(strings.topicFirstUnconfirmed, style: context.sizes.meta(colors.textSecondary))];
+    }
+    return [
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          [strings.topicFirstFailed, if (reply.failure case final failure?) '$failure'].join('\n'),
+          style: context.sizes.meta(colors.error),
+        ),
+      ),
+      ActionButton(
+        reply.interrupted
+            ? strings.topicStartUnconfirmed
+            : reply.busy
+            ? strings.topicResending
+            : strings.topicResend,
+        color: colors.raised,
+        onPressed: RequestScope.of(context).online && !reply.busy ? resend : null,
+      ),
+    ];
   }
 
   List<Widget> _controls(BuildContext context, Reply reply, VoidCallback start) {

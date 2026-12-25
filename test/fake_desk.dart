@@ -138,6 +138,9 @@ class FakeDesk {
   static Future<FakeDesk> start({String name = '书房的 Mac'}) async => FakeDesk._(await FakeHost.start(name: name));
 
   final FakeHost host;
+
+  /// 不为 null 时用它配对，例如只走 relay 的邀请。
+  String? invite;
   List<Session> sessions = [];
   final _activities = <String, ActivitySummary>{};
   final items = <String, List<SessionItem>>{};
@@ -443,7 +446,7 @@ extension RealSockets on WidgetTester {
   Future<Computers> pairWith(List<FakeDesk> desks) async => (await runAsync(() async {
     final computers = await Computers.load();
     for (final desk in desks) {
-      await computers.pair(desk.host.link());
+      await computers.pair(desk.invite ?? desk.host.link());
     }
     return computers;
   }))!;

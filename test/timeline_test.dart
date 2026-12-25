@@ -69,6 +69,46 @@ void main() {
     expect(timeline.activeTurnId, 't2');
   });
 
+  test('内容和活动摘要是不是同一步，按最近一轮的状态和起止时间对', () {
+    ActivitySummary summary(ExecutionStatus status, int at) =>
+        ActivitySummary(sessionId: 's', status: status, waitingCount: 0, updatedAt: at);
+    final timeline = Timeline(
+      Snapshot(
+        sessionId: 's',
+        cursor: 1,
+        entities: [
+          Session.fromJson({
+            'type': 'Session',
+            'id': 's',
+            'projectId': 'p',
+            'runtimeId': 'r',
+            'kind': 'main',
+            'readOnly': false,
+            'canDelegate': true,
+            'updatedAt': 5,
+            'config': <String, Object?>{},
+          }),
+          turn('t1', ExecutionStatus.completed),
+        ],
+        items: const [],
+      ),
+    );
+    expect(timeline.matches(summary(ExecutionStatus.completed, 5)), isTrue);
+    // 摘要已经说到下一轮结束，内容还没到。
+    final next = summary(ExecutionStatus.completed, 9);
+    expect(timeline.matches(next), isFalse);
+    timeline.apply(started(2, 't2'));
+    expect(timeline.matches(next), isFalse);
+    timeline.apply(ended(3, 't2', at: 9));
+    expect(timeline.matches(next), isTrue);
+    // 电脑中途退出的一轮没有结束时间，摘要的时间也不变，只有状态不同。
+    timeline
+      ..apply(started(4, 't3'))
+      ..apply(ended(5, 't3', status: EndStatus.failed));
+    expect(timeline.matches(next), isFalse);
+    expect(timeline.matches(summary(ExecutionStatus.failed, 9)), isTrue);
+  });
+
   group('分页', () {
     List<String> ids(Timeline timeline) => [for (final row in timeline.rows) row.id];
 

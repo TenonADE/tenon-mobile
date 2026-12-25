@@ -19,10 +19,10 @@ class ReplyCard extends StatelessWidget {
     final colors = context.colors;
     return CustomPaint(
       painter: _CardPainter(first: first, last: last, color: colors.raised, shadow: colors.shadow1.single),
-      child: Padding(
-        padding: padding,
-        // 里面按下时的底色画在卡片上面。
-        child: Material(type: MaterialType.transparency, child: child),
+      // 里面按下时的底色画在卡片上面。留白放在里面，点在留白上也能算到靠边的链接标签。
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(padding: padding, child: child),
       ),
     );
   }

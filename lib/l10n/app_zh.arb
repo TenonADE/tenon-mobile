@@ -293,7 +293,6 @@
       }
     }
   },
-  "replyFromTask": "来自其他任务的回复",
   "needsApproval": "等待你审批",
   "needsAnswer": "等你回答",
   "requestExpired": "已失效",
@@ -347,6 +346,10 @@
   "topicStartUnconfirmed": "等连上后核对",
   "topicStartAll": "全部开始",
   "topicStarted": "已开始",
+  "topicFirstFailed": "话题已建好，第一句没发出去",
+  "topicFirstUnconfirmed": "话题已建好，第一句尚未确认送达",
+  "topicResend": "重发",
+  "topicResending": "正在重发…",
   "topicStartFailed": "没能开始：{reason}",
   "@topicStartFailed": {
     "placeholders": {
@@ -374,6 +377,14 @@
   "delegationWorkspace": "独立工作区",
   "delegationCancelPending": "取消待确认",
   "delegationNoReply": "（无回复）",
+  "delegationPendingOnly": "{count} 件事等你处理",
+  "@delegationPendingOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "delegationPending": "{count} 件事等你处理，点开对话处理",
   "@delegationPending": {
     "placeholders": {
@@ -839,6 +850,7 @@
   "about": "关于",
   "appVersion": "版本",
   "olderLoading": "正在加载更早的内容…",
+  "olderOffline": "连上后继续加载更早的内容",
   "olderFailed": "更早的内容没有加载出来",
   "retry": "重试",
   "olderDone": "已到开头",

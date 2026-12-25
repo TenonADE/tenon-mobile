@@ -98,5 +98,5 @@ ItemDelta delta(int seq, String itemId, String text, {ItemDeltaField field = Ite
 TurnStarted started(int seq, String id) =>
     TurnStarted(sessionId: 's', seq: seq, turn: turn(id, ExecutionStatus.running));
 
-TurnEnded ended(int seq, String id, {EndStatus status = EndStatus.completed}) =>
-    TurnEnded(sessionId: 's', seq: seq, turnId: id, status: status);
+TurnEnded ended(int seq, String id, {EndStatus status = EndStatus.completed, int? at}) =>
+    TurnEnded(sessionId: 's', seq: seq, turnId: id, status: status, endedAt: at);

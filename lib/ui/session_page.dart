@@ -84,14 +84,14 @@ class _SessionPageState extends State<SessionPage> {
     ..addPostFrameCallback((_) => _markSeen())
     ..ensureVisualUpdate();
 
-  /// App 在前台、这一页在最上面、内容是最新的，而且停在末尾，才算看过这一轮的结果。
+  /// App 在前台、这一页在最上面、内容正好到摘要说的这一步，而且停在末尾，才算看过这个结果。
   void _markSeen() {
-    if (!mounted || !ModalRoute.of(context)!.isCurrent || !_conversation.live || _conversation.running) return;
+    if (!mounted || !ModalRoute.of(context)!.isCurrent) return;
     final appState = WidgetsBinding.instance.lifecycleState;
     if (appState != null && appState != AppLifecycleState.resumed) return;
-    if (_timeline.currentState?.atEnd ?? false) {
-      widget.computer.markSeen(widget.computer.activityOf(widget.session.id));
-    }
+    final activity = widget.computer.activityOf(widget.session.id);
+    if (activity == null || !(_conversation.timeline?.matches(activity) ?? false)) return;
+    if (_timeline.currentState?.atEnd ?? false) widget.computer.markSeen(activity);
   }
 
   @override
@@ -427,7 +427,7 @@ class _Composer extends StatelessWidget {
               color: colors.textPrimary,
               iconColor: colors.raised,
               onPressed: online && !stopping ? conversation.stop : null,
-              child: stopping ? const Spinner() : const Icon(PhosphorIcons.stopFill, size: 18),
+              child: stopping && online ? const Spinner() : const Icon(PhosphorIcons.stopFill, size: 18),
             ),
           // 运行中没写字时只需要停止。
           if (!running || sending || draft.text.isNotEmpty)
@@ -436,7 +436,8 @@ class _Composer extends StatelessWidget {
               color: colors.accent,
               iconColor: colors.accentText,
               onPressed: online && conversation.canSend ? onSend : null,
-              child: sending ? const Spinner() : const Icon(PhosphorIcons.arrowUp, size: 20),
+              // 断线时没在发送，连上后才核对。
+              child: sending && online ? const Spinner() : const Icon(PhosphorIcons.arrowUp, size: 20),
             ),
         ],
       ),

@@ -60,7 +60,9 @@ class Reply extends ChangeNotifier {
     var accepted = false;
     try {
       await _client.request<CommandResult>(command, requestId: requestId);
-      accepted = done = true;
+      accepted = true;
+      // 话题的第一句重发后可能又没发出去，要能再点。
+      done = !(command is OpenTopic && (command.proposal?.retryFirstMessage ?? false));
     } on Disconnected {
       interrupted = true;
       notifyListeners();

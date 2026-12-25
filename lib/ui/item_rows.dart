@@ -206,19 +206,19 @@ class _Incoming extends StatelessWidget {
     return ListenableBuilder(
       listenable: computer,
       builder: (context, _) {
-        final UserMessageItem(:origin) = item;
-        final plugin = origin == null ? timeline.wakeOf(item) : origin.pluginId;
+        final UserMessageItem(:origin, :replyFrom) = item;
+        final plugin = origin == null && replyFrom == null ? timeline.wakeOf(item) : origin?.pluginId;
         if (plugin != null) {
           return _card(context, PhosphorIcons.puzzlePiece, switch (_pluginName(context, plugin)) {
             null => strings.fromPluginUnknown,
             final name => origin == null ? strings.pluginWake(name) : strings.fromPlugin(name),
           });
         }
-        final task = timeline.delegation(origin!.delegationId ?? '');
-        final from = computer.find(origin.sessionId ?? task?.delegation.childSessionId ?? '');
+        final task = timeline.delegation(origin?.delegationId ?? '');
+        final from = computer.find(origin?.sessionId ?? replyFrom ?? task?.delegation.childSessionId ?? '');
         final name = from?.session.title ?? '';
         final open = from == null ? null : () => SessionPage.open(context, from.computer, from.session);
-        if (origin.kind == UserMessageItemOriginKind.delegation) {
+        if (origin?.kind == UserMessageItemOriginKind.delegation) {
           final text = task == null ? strings.fromTaskUnknown : strings.fromTask(firstLine(task.task));
           return _card(context, PhosphorIcons.paperPlaneTilt, text, onTap: open);
         }
@@ -227,7 +227,7 @@ class _Incoming extends StatelessWidget {
           PhosphorIcons.chatText,
           name.isNotEmpty
               ? strings.fromChat(name)
-              : origin.remote == true
+              : origin?.remote == true
               ? strings.fromChatElsewhere
               : strings.fromChatUnknown,
           onTap: open,
@@ -266,7 +266,6 @@ class _UserMessage extends StatelessWidget {
     final strings = Strings.of(context);
     final references = (item.references?.length ?? 0) + (item.remoteReferences?.length ?? 0);
     final notes = [
-      if (item.replyFrom != null) strings.replyFromTask,
       if (references > 0) strings.references(references),
       for (final attachment in item.attachments ?? const <Attachment>[]) attachment.name,
     ];

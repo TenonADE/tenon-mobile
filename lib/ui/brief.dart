@@ -91,7 +91,7 @@ class BriefHead extends StatelessWidget {
   }
 }
 
-/// Markdown 正文，长的先收起一部分。“需要你”的弹层不能折叠，直接显示全文。
+/// 其他对话写来的 Markdown 正文，长的先收起一部分。“需要你”的弹层不能折叠，直接显示全文。
 class LongText extends StatelessWidget {
   const LongText(this.id, this.text, {super.key});
 
@@ -110,7 +110,7 @@ class LongText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final view = context.findAncestorStateOfType<TimelineViewState>();
-    if (view == null || _lines(text) <= _long) return MarkdownText(text);
+    if (view == null || _lines(text) <= _long) return MarkdownText(text, foreign: true);
     final open = view.isOpen(id);
     final style = context.sizes.body(context.colors.textBody);
     final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
@@ -118,7 +118,7 @@ class LongText extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (open)
-          MarkdownText(text)
+          MarkdownText(text, foreign: true)
         else
           EdgeFade(
             bottom: (0, line * 2),
@@ -127,7 +127,7 @@ class LongText extends StatelessWidget {
               child: SingleChildScrollView(
                 primary: false,
                 physics: const NeverScrollableScrollPhysics(),
-                child: MarkdownText(text),
+                child: MarkdownText(text, foreign: true),
               ),
             ),
           ),
