@@ -160,7 +160,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
       time: clock(task.latest, tasks.now),
       below: status == null
           ? WhereLine(project: folder, computer: computer)
-          : WhereLine(project: strings.chatLinkStatus(status), color: color, branch: folder, computer: computer),
+          : StatusLine(strings.chatLinkStatus(status), color: color, project: folder, computer: computer),
       dim: computer.status != ConnectionStatus.open,
       onTap: () => SessionPage.open(context, computer, session),
       onLongPress: TaskMenus.editable(task) ? () => TaskMenus(this.context, tasks).task(task, nested: false) : null,

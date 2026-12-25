@@ -125,7 +125,7 @@ class TallRow extends StatelessWidget {
                             ],
                           ),
                           if (beside case final beside?)
-                            Text(beside, maxLines: 1, overflow: TextOverflow.ellipsis, style: meta),
+                            Text(beside, maxLines: 2, overflow: TextOverflow.ellipsis, style: meta),
                         ],
                       ),
                     ),
@@ -244,12 +244,35 @@ String shortAgo(int at, DateTime now) {
   return elapsed.inDays < 1 ? '${elapsed.inHours}h' : '${elapsed.inDays}d';
 }
 
-/// 两行里的“项目 · 分支 · 电脑”，窄了先缩短分支，放不下几个字时不写。项目的位置也可以写状态，用 [color]。
-class WhereLine extends StatelessWidget {
-  const WhereLine({required this.project, required this.computer, super.key, this.branch, this.color});
+/// 第二行先写状态，再写所在的项目和电脑。放不下时后面的另起一行，不挤状态和项目。
+class StatusLine extends StatelessWidget {
+  const StatusLine(this.status, {required this.color, required this.computer, super.key, this.project});
 
-  final String project;
+  final String status;
   final Color? color;
+  final String? project;
+  final Computer computer;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    children: [
+      Text(
+        status,
+        maxLines: 2,
+        style: TextStyle(color: color, fontWeight: FontWeight.w600),
+      ),
+      WhereLine(project: project, computer: computer),
+    ],
+  );
+}
+
+/// 两行里的“项目 · 分支 · 电脑”，窄了先缩短分支，放不下几个字时不写。
+class WhereLine extends StatelessWidget {
+  const WhereLine({required this.project, required this.computer, super.key, this.branch});
+
+  /// 为 null 时只写电脑。
+  final String? project;
   final String? branch;
   final Computer computer;
 
@@ -270,15 +293,17 @@ class WhereLine extends StatelessWidget {
       );
       // 项目名和电脑名最多各占这么宽，其余给分支。没有分支时给项目。
       BoxConstraints most(double part) => BoxConstraints(maxWidth: max(0, constraints.maxWidth - 24) * part);
-      final lead = Text(project, style: TextStyle(color: color));
+      final project = this.project;
+      if (project == null) return machine;
       return Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (branch != null) ...[
-            ConstrainedBox(constraints: most(0.4), child: lead),
+            ConstrainedBox(constraints: most(0.4), child: Text(project)),
             _dot,
             Flexible(child: Text(branch)),
           ] else
-            Flexible(child: lead),
+            Flexible(child: Text(project)),
           _dot,
           ConstrainedBox(constraints: most(branch == null ? 0.6 : 0.5), child: machine),
         ],

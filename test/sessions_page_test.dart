@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/ui/avatar_set.dart';
@@ -1054,6 +1055,42 @@ void main() {
     await tester.tapOn(find.text('查尺寸'));
     expect(tester.widget<SessionPage>(find.byType(SessionPage).last).session.id, 'b');
   });
+
+  for (final language in ['zh', 'en']) {
+    testWidgets('窄屏大字号下，派出方、等处理的事、状态和项目名都写全（$language）', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..coordinator = 'lead'
+        ..sessions = [
+          domo('agent', title: 'Butler'),
+          session('job', title: 'Ship 0.9 to the stores', more: from('agent')),
+        ]
+        ..activities = [activity('job', waiting: 1, text: 'Submit it now?')];
+      await launch(tester, [desk]);
+      tester.view.physicalSize = const Size(360, 800) * tester.view.devicePixelRatio;
+      tester.platformDispatcher
+        ..localesTestValue = [Locale(language)]
+        ..textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pump();
+      final strings = lookupStrings(Locale(language));
+      void whole(String text) {
+        expect(find.text(text), findsOneWidget);
+        final paragraph = find.descendant(of: find.text(text), matching: find.byType(RichText));
+        expect(tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines, isFalse, reason: text);
+      }
+
+      await tester.tapOn(find.descendant(of: find.byType(TabDock), matching: find.text(strings.needsYou)));
+      whole(strings.dispatchedBy('Butler'));
+      whole('Submit it now?');
+
+      await tester.tapOn(find.descendant(of: find.byType(TabDock), matching: find.text(strings.tasks)));
+      await tester.tapOn(find.text('Butler'));
+      await tester.tapOn(find.byTooltip(strings.domoTasks));
+      whole(strings.chatLinkStatus('waiting'));
+      whole('tenon');
+    });
+  }
 
   /// 拒绝归档 [running] 里的对话，值是后台命令所在的对话。确认停掉的照常归档。
   void refuse(FakeDesk desk, Map<String, String> running) => desk.answer = (request) => switch (request.command) {

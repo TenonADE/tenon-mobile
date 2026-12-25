@@ -104,8 +104,8 @@ class _Entry extends StatelessWidget {
       },
       time: clock(computer.activeAt(session), DateTime.now()),
       // 要决定什么或出错的原因，由电脑取好。
-      below: WhereLine(
-        project: computer.activityOf(session.id)?.text ?? (failed ? strings.statusFailed : strings.statusWaiting),
+      below: StatusLine(
+        computer.activityOf(session.id)?.text ?? (failed ? strings.statusFailed : strings.statusWaiting),
         color: failed ? colors.error : colors.waiting,
         computer: computer,
       ),
