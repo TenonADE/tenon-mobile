@@ -3,6 +3,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/computer.dart';
 import 'brief.dart';
 import 'choose.dart';
 import 'item_rows.dart';
@@ -31,7 +32,7 @@ class DelegationBrief extends StatelessWidget {
         final peerId = delegation.targetPeerId;
         final target = peerId == null ? computer : computer.peer(peerId);
         final harness = target?.harnesses[delegation.runtimeId];
-        final child = target?.sessions?.where((session) => session.id == delegation.childSessionId).firstOrNull;
+        final child = childOf(computer, delegation);
         final decision = delegation.permissionRequest?.decision;
         final ended = const {
           DelegationState.completed,
@@ -58,7 +59,9 @@ class DelegationBrief extends StatelessWidget {
                 if (decision != null)
                   TextSpan(text: strings.delegationDecided(strings.delegationOption(decision.value))),
               ],
-              onTap: child == null ? null : () => SessionPage.open(context, target!, child, title: firstLine(task)),
+              onTap: child == null
+                  ? null
+                  : () => SessionPage.open(context, child.computer, child.session, title: firstLine(task)),
             ),
             if (pending != null && pending.isNotEmpty)
               Text(
@@ -125,6 +128,14 @@ class DelegationBrief extends StatelessWidget {
         ),
     ];
   }
+}
+
+/// 执行派出的任务的对话。还没开始，或在没配对的电脑上时为 null。
+({Computer computer, Session session})? childOf(Computer computer, Delegation delegation) {
+  final Delegation(:targetPeerId, :childSessionId) = delegation;
+  final target = targetPeerId == null ? computer : computer.peer(targetPeerId);
+  final child = target?.sessions?.where((session) => session.id == childSessionId).firstOrNull;
+  return child == null ? null : (computer: target!, session: child);
 }
 
 /// 派出的任务的状态颜色，橙色表示要用户处理或核对。

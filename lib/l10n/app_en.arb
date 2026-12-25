@@ -136,6 +136,7 @@
   "delegationUnknownNote": "The connection to that computer was lost and the outcome is unknown. It will be checked after reconnecting; nothing is rerun automatically",
   "delegationCancelPendingNote": "Cancellation requested. Waiting for that computer to confirm",
   "delegationUnpaired": "This phone isn't paired with that computer, so the conversation can't be opened here",
+  "chatLinkStatus": "{status, select, running{Running} stale{Not synced} background{Running in background} waiting{Waiting for you} done{Done} error{Error} cancelled{Cancelled} other{Unknown}}",
   "lastSynced": "as of last sync",
   "working": "Working…",
   "stepAwaiting": "Waiting for approval",

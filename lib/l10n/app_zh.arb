@@ -385,6 +385,14 @@
   "delegationUnknownNote": "和那台电脑的连接中断了，结果不明。重新连上后会去核对，不会自动重跑",
   "delegationCancelPendingNote": "已请求取消，等那台电脑确认",
   "delegationUnpaired": "这台手机没有和那台电脑配对，在这里打不开这个对话",
+  "chatLinkStatus": "{status, select, running{在跑} stale{未同步} background{后台在跑} waiting{等你} done{完成} error{出错} cancelled{已取消} other{状态未知}}",
+  "@chatLinkStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "lastSynced": "上次同步的状态",
   "working": "正在处理…",
   "stepAwaiting": "等待批准",

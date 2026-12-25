@@ -3,6 +3,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
+import 'chat_link.dart';
 import 'theme.dart';
 
 /// 助手写的 Markdown。[small] 用于次要的内容，例如思考。
@@ -22,6 +23,8 @@ class MarkdownText extends StatelessWidget {
     final table = small ? body : sizes.meta(colors.textBody);
     return MarkdownBody(
       data: text,
+      inlineSyntaxes: [ChatLinkSyntax()],
+      builders: {ChatLinkSyntax.tag: ChatLinkBuilder()},
       // 组件自带的样式取自另一套 Theme，用到的都要写全。
       styleSheet: MarkdownStyleSheet(
         p: body,

@@ -325,6 +325,64 @@ void main() {
     });
   });
 
+  group('回复里的对话链接', () {
+    testWidgets('显示标题和状态，ID 编码过也认得，点击打开', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..sessions.addAll([session('child:1', title: '子对话'), session('topic', title: '缓存放哪')])
+        ..activities = [activity('topic', status: ExecutionStatus.completed)]
+        ..items['s'] = [
+          _delegation(more: {'id': 'd:1', 'childSessionId': 'child:1'}),
+          agent('a', '看 [测试](tenon://delegation/d:1) 和 [又一次](tenon://delegation/d%3A1)'),
+          agent('b', '| 对话 | 说明 |\n| --- | --- |\n| [话题](tenon://session/topic) | 定缓存 |'),
+          agent('c', '[没开始](tenon://session/child%3A1)'),
+        ];
+      await tester.openChat([desk], find.text('话题'));
+      expect(find.text('在跑'), findsNWidgets(2));
+      expect(find.text('完成'), findsOneWidget);
+      expect(find.text('没开始'), findsOneWidget);
+
+      await tester.waitFor(() => desk.credited.contains('s'));
+      desk.emit(updated(2, _delegation(state: 'awaiting_input', more: {'id': 'd:1', 'childSessionId': 'child:1'})));
+      await tester.waitFor(() => find.text('等你').evaluate().length == 2);
+      desk.push(activity('topic', status: ExecutionStatus.running));
+      await tester.show(find.text('在跑'));
+
+      await tester.tapOn(find.text('又一次'));
+      expect(find.text('子对话'), findsOneWidget);
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tapOn(find.text('话题'));
+      expect(find.text('缓存放哪'), findsOneWidget);
+    });
+
+    testWidgets('找不到时只显示文字，断线时在跑的写未同步', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..sessions.add(session('run'))
+        ..activities = [activity('run', status: ExecutionStatus.running)]
+        ..items['s'] = [
+          _delegation(),
+          agent('a', '[测试](tenon://delegation/d)、[对话](tenon://session/run)'),
+          agent('b', '[没有的任务](tenon://delegation/secret-1)和[没有的对话](tenon://session/secret-2)'),
+        ];
+      await tester.openChat([desk], find.text('测试'));
+      expect(find.text('在跑'), findsNWidgets(2));
+      for (final text in ['没有的任务', '没有的对话']) {
+        expect(find.text(text), findsOneWidget);
+        expect(
+          find.ancestor(of: find.text(text), matching: find.byType(GestureDetector)).evaluate().length,
+          lessThan(find.ancestor(of: find.text('测试'), matching: find.byType(GestureDetector)).evaluate().length),
+        );
+      }
+      expect(find.textContaining('secret'), findsNothing);
+      desk.cut();
+      await tester.waitFor(() => find.text('未同步').evaluate().length == 2);
+      expect(find.text('在跑'), findsNothing);
+    });
+  });
+
   testWidgets('协议里的全部条目类型都能显示', (tester) async {
     final desk = await start(tester, height: 3000);
     const base = {'turnId': 't', 'status': 'completed'};
