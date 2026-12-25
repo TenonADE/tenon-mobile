@@ -581,7 +581,7 @@
       }
     }
   },
-  "permissionMode": "{mode, select, approval_required{需要审批} auto_accept_edits{自动接受编辑} auto{自动} full_access{完全访问} plan{计划模式} other{助手默认}}",
+  "permissionMode": "{mode, select, approval_required{每一步都问我} auto_accept_edits{改文件不用问} auto{让助手自己判断} full_access{完全放手} plan{只看不改} other{跟随助手}}",
   "@permissionMode": {
     "placeholders": {
       "mode": {

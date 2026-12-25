@@ -1047,7 +1047,7 @@ void main() {
   testWidgets('派活授权写明派给谁和权限，决定后收成一行', (tester) async {
     await open(tester, [_delegation()]);
     expect(find.text('交给 Pi'), findsOneWidget);
-    expect(find.text('当前任务为「自动」。创建 Pi 任务需要「完全访问」。'), findsOneWidget);
+    expect(find.text('当前任务为「让助手自己判断」。创建 Pi 任务需要「完全放手」。'), findsOneWidget);
     expect(find.text('跑完整测试\n再汇总结果'), findsOneWidget);
     await tap(tester, '拒绝');
     final command = sent<DecideDelegation>().single.command as DecideDelegation;

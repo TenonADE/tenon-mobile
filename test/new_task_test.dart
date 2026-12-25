@@ -137,7 +137,7 @@ void main() {
     await open(tester, computers.all.single);
     await tester.show(find.text('Codex'));
     expect(find.text('BIG'), findsOneWidget);
-    expect(find.text('需要审批'), findsOneWidget);
+    expect(find.text('每一步都问我'), findsOneWidget);
     expect(find.text('电脑'), findsNothing);
 
     await tester.enterText(find.byType(TextField), ' 写周报 ');
@@ -259,7 +259,7 @@ void main() {
         }
       }
       final lefts = {
-        for (final value in ['Claude', 'DEEP', 'Auto-accept edits']) tester.getTopLeft(find.text(value)).dx,
+        for (final value in ['Claude', 'DEEP', 'Edit files freely']) tester.getTopLeft(find.text(value)).dx,
       };
       expect(lefts, hasLength(1));
     }
@@ -275,12 +275,12 @@ void main() {
           request.command is CreateSession ? Response(requestId: request.requestId, result: session('new')) : null;
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
-    await tester.show(find.text('自动接受编辑'));
+    await tester.show(find.text('改文件不用问'));
     expect(task.config.toJson(), isEmpty);
 
-    await tester.tapOn(find.text('自动接受编辑'));
+    await tester.tapOn(find.text('改文件不用问'));
     expect(find.text('改文件、运行任何命令都直接做，不再问你'), findsOneWidget);
-    await tester.tapOn(find.text('完全访问'));
+    await tester.tapOn(find.text('完全放手'));
     expect(task.config.permissionMode, PermissionMode.fullAccess);
     // 换助手后不带过去。
     task.pickRuntime('codex');
@@ -357,7 +357,7 @@ void main() {
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
     await tester.show(find.text('最高'));
-    expect(find.text('计划模式'), findsOneWidget);
+    expect(find.text('只看不改'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '写周报');
     await tester.pump();
     await tester.tapOn(find.text('开始'));
@@ -378,19 +378,19 @@ void main() {
     final task = await open(tester, computers.all.single);
     task.pickMode(PermissionMode.auto);
     await tester.pump();
-    await tester.tapOn(find.text('自动'));
-    await tester.tapOn(find.text('计划模式'));
+    await tester.tapOn(find.text('让助手自己判断'));
+    await tester.tapOn(find.text('只看不改'));
     expect(task.config.toJson(), {'permissionMode': 'auto', 'planMode': true});
     expect(find.text('先给方案，你同意后再动手'), findsOneWidget);
-    await tester.tapOn(find.text('计划模式'));
-    await tester.tapOn(find.text('需要审批'));
+    await tester.tapOn(find.text('只看不改'));
+    await tester.tapOn(find.text('每一步都问我'));
     expect(task.config.toJson(), {'permissionMode': 'approval-required'});
 
     task.pickRuntime('codex');
     await tester.pump();
-    await tester.tapOn(find.text('自动接受编辑'));
-    expect(find.text('完全访问'), findsOneWidget);
-    expect(find.text('计划模式'), findsNothing);
+    await tester.tapOn(find.text('改文件不用问'));
+    expect(find.text('完全放手'), findsOneWidget);
+    expect(find.text('只看不改'), findsNothing);
   });
 
   testWidgets('不知道默认权限时，不沿用上次放开的权限', (tester) async {
