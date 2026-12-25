@@ -27,6 +27,12 @@ class Timeline {
     background = session != null && _inBackground(session);
     _updatedAt = session?.updatedAt;
     if (session?.topicOf == null) forkedFrom = session?.forkedFrom;
+    _isSubagent = session?.parentSessionId != null;
+    _assigner = switch (session) {
+      Session(:final parentSessionId?) => (sessionId: parentSessionId, remote: false),
+      Session(:final delegatedFrom?) => (sessionId: delegatedFrom.sessionId, remote: delegatedFrom.peerId != null),
+      _ => null,
+    };
     for (final Turn(:id, :status, :error, :reason) in snapshot.entities.whereType<Turn>()) {
       _status = status;
       switch (status) {
@@ -44,6 +50,12 @@ class Timeline {
 
   /// 这个对话从哪里分出。话题从主对话开出，不算。
   ForkedFrom? forkedFrom;
+
+  /// 派出这个对话的对话，子助手的是它的上级。[remote] 表示在另一台电脑上。
+  ({String sessionId, bool remote})? _assigner;
+
+  /// 是子助手的会话，用户不能发消息。
+  bool _isSubagent = false;
 
   /// 已处理到的事件序号。
   int _cursor;
@@ -136,8 +148,18 @@ class Timeline {
       if (item is TopicResultItem && item.topicSessionId == topicSessionId) item.revision,
   ].fold(0, max);
 
+  /// 这条消息由派出这个对话的助手写，返回它的对话。派出的任务里只有第一句是，电脑没有另外标明；子助手的会话里都是。
+  ({String sessionId, bool remote})? assignerOf(UserMessageItem item) =>
+      _isSubagent ||
+          (_assigner != null &&
+              before == null &&
+              _entries.values.firstWhere((entry) => entry.value is UserMessageItem).value.id == item.id)
+      ? _assigner
+      : null;
+
   /// 不是用户说的，而是插件、其他对话或派出的任务发来的。话题的第一句由主对话写。
-  bool isIncoming(UserMessageItem item) => item.origin != null || item.replyFrom != null || wakeOf(item) != null;
+  bool isIncoming(UserMessageItem item) =>
+      item.origin != null || item.replyFrom != null || wakeOf(item) != null || assignerOf(item) != null;
 
   /// 最近一轮里的计划。
   Iterable<Entry> get plans => _outside.values

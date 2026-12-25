@@ -216,19 +216,23 @@ class _Incoming extends StatelessWidget {
           });
         }
         final task = timeline.delegation(origin?.delegationId ?? '');
-        final from = computer.find(origin?.sessionId ?? replyFrom ?? task?.delegation.childSessionId ?? '');
+        final assigner = timeline.assignerOf(item);
+        final from = computer.find(
+          origin?.sessionId ?? replyFrom ?? task?.delegation.childSessionId ?? assigner?.sessionId ?? '',
+        );
         final name = from?.session.title ?? '';
         final open = from == null ? null : () => SessionPage.open(context, from.computer, from.session);
         if (origin?.kind == UserMessageItemOriginKind.delegation) {
           final text = task == null ? strings.fromTaskUnknown : strings.fromTask(firstLine(task.task));
-          return _card(context, PhosphorIcons.paperPlaneTilt, text, onTap: open);
+          // 原文是写给助手的审批说明，带着各种 ID，不显示。
+          return _card(context, PhosphorIcons.paperPlaneTilt, text, body: false, onTap: open);
         }
         return _card(
           context,
           PhosphorIcons.chatText,
           name.isNotEmpty
               ? strings.fromChat(name)
-              : origin?.remote == true
+              : origin?.remote ?? assigner?.remote ?? false
               ? strings.fromChatElsewhere
               : strings.fromChatUnknown,
           onTap: open,
@@ -237,7 +241,7 @@ class _Incoming extends StatelessWidget {
     );
   }
 
-  Widget _card(BuildContext context, IconData icon, String source, {VoidCallback? onTap}) => InkWell(
+  Widget _card(BuildContext context, IconData icon, String source, {bool body = true, VoidCallback? onTap}) => InkWell(
     borderRadius: TenonRadius.md,
     onTap: onTap,
     child: Column(
@@ -251,7 +255,7 @@ class _Incoming extends StatelessWidget {
             if (onTap != null) Icon(PhosphorIcons.caretRight, size: 14, color: context.colors.textTertiary),
           ],
         ),
-        LongText('${item.id}/text', item.text),
+        if (body) LongText('${item.id}/text', item.text),
       ],
     ),
   );

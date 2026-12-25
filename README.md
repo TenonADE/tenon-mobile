@@ -145,6 +145,8 @@ final cancel = computer.client.subscribe(
 
 - 一轮回复是一张卡片，不属于任何一轮的说明跟着上一轮。交回主对话的话题结论、插件唤醒这类新来的消息单独一张，等用户处理的事也各是一张。列表按行排版，每行画卡片的一段（`ReplyCard` 的 `first`、`last`）。我的消息和换助手的分界不在卡片里。
 - 插件、其他对话和派出的任务发来的消息（`origin`），以及主对话写的话题第一句（`replyFrom`），都不画成我的消息，写明来自谁。查不到名字时只写类别，不显示 ID。
+- 派出的任务的第一句由派出它的助手写，电脑没有标 `origin`，由 `Timeline.assignerOf` 按 `delegatedFrom` 认出。子助手的会话里都是上级助手写的。
+- 派出的任务请求批准时唤醒的那一条（`origin.kind` 为 `delegation`）只写哪个任务在请求批准，不显示原文，那是写给助手的，带着各种 ID。
 - 回复里的 `tenon://delegation/<ID>` 和 `tenon://session/<ID>` 显示成带标题和状态的标签（`chat_link.dart`），点击打开。派出的任务在当前对话里找，对话在全部电脑的列表里找，找不到时只显示文字。结论、回执和来信是其他对话写的原文（`MarkdownText.foreign`），里面派出的任务的 ID 在这里可能指到别的任务，只显示文字。标签的点击范围由 `ChatLinkTaps` 扩大到 44，不影响排版。
 - 分叉出来的对话（`forkedFrom`）在开头标出“从这里分叉”，点它回到原对话，要往前翻的翻到头才出现。原对话归档后不在列表里，用 `GetSnapshot` 单独读。话题也带 `forkedFrom`，不标。手机不能新建分叉。
 - 从一个对话打开另一个用 `SessionPage.open`，已经在下面某一页开着时退回那一页。

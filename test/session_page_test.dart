@@ -241,13 +241,15 @@ void main() {
           _incoming('a', '改用第二个方案', {'kind': 'session', 'sessionId': 'other'}),
           _incoming('b', 'Check the ledger', {'kind': 'plugin', 'pluginId': 'lead'}),
           _delegation(),
-          _incoming('c', '要装依赖', {'kind': 'delegation', 'delegationId': 'd'}),
+          _incoming('c', '<tenon-event kind="approval">secret-id', {'kind': 'delegation', 'delegationId': 'd'}),
         ];
       await tester.openChat([desk], find.text('我说的'));
       expect(find.byType(Bubble), findsOneWidget);
       expect(find.text('来自插件 任务面板'), findsOneWidget);
       expect(find.text('“跑测试”请求批准'), findsOneWidget);
-      expect(find.text('要装依赖'), findsOneWidget);
+      // 写给助手的原文不显示。
+      expect(find.byType(LongText), findsNWidgets(2));
+      expect(find.textContaining('secret-id', findRichText: true), findsNothing);
 
       await tester.tapOn(find.text('来自“登录重构”'));
       expect(find.byType(SessionPage), findsOneWidget);
@@ -264,6 +266,26 @@ void main() {
       expect(find.byType(Bubble), findsOneWidget);
       await tester.tapOn(find.text('来自“登录重构”'));
       expect(find.text('登录重构'), findsOneWidget);
+    });
+
+    testWidgets('派出的任务的第一句由派出它的助手写，之后的是我说的', (tester) async {
+      final desk = await start(tester);
+      final chat = session(
+        's',
+        title: '改文案',
+        more: {
+          'delegatedFrom': {'sessionId': 'main', 'delegationId': 'd'},
+        },
+      );
+      desk
+        ..sessions = [chat, session('main', title: '管家')]
+        ..entities['s'] = [chat]
+        ..items['s'] = [user('a', '把文案改短'), agent('b', '好'), user('c', '按钮大一点', turnId: 'n')];
+      await tester.openChat([desk], find.text('把文案改短'));
+      expect(find.byType(Bubble), findsOneWidget);
+      expect(find.descendant(of: find.byType(Bubble), matching: find.text('按钮大一点')), findsOneWidget);
+      await tester.tapOn(find.text('来自“管家”'));
+      expect(find.text('管家'), findsOneWidget);
     });
 
     testWidgets('查不到名字时只写类别，不露出 ID', (tester) async {

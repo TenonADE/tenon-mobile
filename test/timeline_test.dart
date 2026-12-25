@@ -135,6 +135,44 @@ void main() {
     expect((held.item('b')! as AgentMessageItem).text, '写完了');
   });
 
+  group('派出的对话里谁写的', () {
+    Snapshot page(Map<String, Object?> session, {String? before}) => Snapshot.fromJson({
+      ...snapshot(0, [user('a', '第一句'), agent('b', '好'), user('c', '后一句', turnId: 'n')], before: before).toJson(),
+      'entities': [
+        {
+          'type': 'Session',
+          'id': 's',
+          'projectId': 'p',
+          'runtimeId': 'r',
+          'kind': 'main',
+          'readOnly': false,
+          'canDelegate': true,
+          'config': {'permissionMode': 'auto', 'planMode': false},
+          ...session,
+        },
+      ],
+    });
+    List<String?> writers(Timeline timeline) => [
+      for (final id in ['a', 'c']) timeline.assignerOf(timeline.item(id)! as UserMessageItem)?.sessionId,
+    ];
+    const delegated = {
+      'delegatedFrom': {'sessionId': 'main', 'delegationId': 'd'},
+    };
+
+    test('派出的任务只有第一句是，还没翻到开头时不认', () {
+      expect(writers(Timeline(page(delegated))), ['main', null]);
+      expect(writers(Timeline(page(delegated, before: 'a'))), [null, null]);
+      expect(writers(Timeline(page(const {}))), [null, null]);
+    });
+
+    test('子助手的会话里都是上级写的', () {
+      expect(writers(Timeline(page(const {'kind': 'subagent', 'readOnly': true, 'parentSessionId': 'main'}))), [
+        'main',
+        'main',
+      ]);
+    });
+  });
+
   group('顶栏的计划', () {
     const steps = {'甲': ItemStatus.completed, '乙': ItemStatus.running, '丙': ItemStatus.pending};
     List<ItemStatus> statuses(Timeline timeline) => [
