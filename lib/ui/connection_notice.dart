@@ -61,7 +61,7 @@ class ConnectionNotice extends StatelessWidget {
       ConnectionStatus.untrusted => strings.untrusted(name),
       ConnectionStatus.incompatible => strings.incompatible(name),
     };
-    final stale = list && status != ConnectionStatus.open && computer.sessions != null;
+    final stale = list && !computer.live && computer.sessions != null;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(

@@ -958,6 +958,14 @@
       }
     }
   },
+  "domoTasksStale": "未同步 {count}",
+  "@domoTasksStale": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "domoTasksFinished": "已结束 {count}",
   "@domoTasksFinished": {
     "placeholders": {

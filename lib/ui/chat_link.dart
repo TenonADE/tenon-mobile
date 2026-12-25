@@ -6,7 +6,6 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
-import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/timeline.dart';
@@ -170,7 +169,7 @@ class _ChatLink extends StatelessWidget {
     final waiting = computer.waitingIn(session.id);
     final status = computer.activityOf(session.id)?.status;
     if (waiting || status == ExecutionStatus.running || (session.background ?? false)) {
-      if (computer.status != ConnectionStatus.open) return 'stale';
+      if (!computer.live) return 'stale';
       if (waiting) return 'waiting';
       return status == ExecutionStatus.running ? 'running' : 'background';
     }

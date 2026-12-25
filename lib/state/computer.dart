@@ -73,6 +73,9 @@ class Computer extends ChangeNotifier {
   late final DaemonClient client;
 
   ConnectionStatus status = ConnectionStatus.connecting;
+
+  /// 手里的会话和活动是这次连上后读的。断线重连后，读到新列表前仍是上次的。
+  bool live = false;
   List<Project> projects = const [];
 
   /// 用户给这台电脑选的图标。
@@ -118,6 +121,7 @@ class Computer extends ChangeNotifier {
   late final _sessions = _Refresh(() async {
     final result = await client.request<ListSessionsResult>(const ListSessions(subscribe: true));
     sessions = result.sessions;
+    live = status == ConnectionStatus.open;
     _subagents = {};
     for (final Session(:id, :parentSessionId) in result.sessions) {
       if (parentSessionId != null) (_subagents[parentSessionId] ??= []).add(id);
@@ -261,6 +265,7 @@ class Computer extends ChangeNotifier {
     // 换了途径，请求没有中断，只有按连接订阅的列表要重读。
     final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
+    if (next != ConnectionStatus.open) live = false;
     if (device != null) icon = device.icon;
     if (device != null && device.name != host.name) {
       host = host.renamed(device.name);

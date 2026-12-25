@@ -304,6 +304,7 @@
   "domoTasksHint": "Hand it something to do and it will send the work to the right assistant. Progress and results show up here.",
   "domoTasksNeeds": "Needs your decision {count}",
   "domoTasksRunning": "In progress {count}",
+  "domoTasksStale": "Not synced {count}",
   "domoTasksFinished": "Finished {count}",
   "childTasks": "Sub-chats of “{name}”",
   "subagentName": "Sub-assistant",

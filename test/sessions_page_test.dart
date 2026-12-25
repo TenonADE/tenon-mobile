@@ -1033,6 +1033,9 @@ void main() {
     await tester.show(find.textContaining('下面是上次同步的状态。'));
     expect(find.text('在跑'), findsNothing);
     expect(find.text('未同步'), findsOneWidget);
+    expect(find.text('未同步 1'), findsOneWidget);
+    expect(find.textContaining('进行中'), findsNothing);
+    expect(find.textContaining('已结束'), findsNothing);
   });
 
   testWidgets('派出的任务在同一项目里又派出的也单独列出，点开进入那个对话', (tester) async {

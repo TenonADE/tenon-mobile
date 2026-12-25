@@ -559,7 +559,62 @@ void main() {
     desk.cut();
     await until(() => computers.all.single.status == ConnectionStatus.reconnecting);
     expect(all().values, everyElement(TaskStatus.stale));
-    expect(ids(tasks().byActivity(RecentRange.today)[TaskPlace.running]), hasLength(3));
+    expect(tasks().byActivity(RecentRange.today)[TaskPlace.running], isNull);
+  });
+
+  test('重连后读到新列表前仍是上次的状态，不先当成在跑', () async {
+    desk
+      ..sessions = [session('run')]
+      ..activities = [activity('run', status: ExecutionStatus.running)];
+    await connect();
+    TaskStatus status() => tasks().find('run')!.status;
+    expect(status(), TaskStatus.running);
+
+    final restore = desk.cut();
+    await until(() => computers.all.single.status == ConnectionStatus.reconnecting);
+    // 扣住列表的响应。
+    Request? held;
+    desk.answer = (request) {
+      if (request.command is! ListSessions) return null;
+      held = request;
+      return const Pong();
+    };
+    restore();
+    await until(() => held != null && computers.all.single.status == ConnectionStatus.open);
+    expect(status(), TaskStatus.stale);
+    expect(tasks().byActivity(RecentRange.today)[TaskPlace.running], isNull);
+
+    desk.send(
+      Response(
+        requestId: held!.requestId,
+        result: ListSessionsResult(
+          sessions: desk.sessions,
+          activities: [activity('run', status: ExecutionStatus.running)],
+        ),
+      ),
+    );
+    await until(() => status() == TaskStatus.running);
+    expect(ids(tasks().byActivity(RecentRange.today)[TaskPlace.running]), ['run']);
+  });
+
+  test('只等着断线电脑上的任务时不知道现在怎样，也不算运行中', () async {
+    final other = await FakeDesk.start(name: '客厅的 Mac');
+    addTearDown(other.host.close);
+    desk
+      ..sessions = [session('a')]
+      ..activities = [activity('a', status: ExecutionStatus.completed)];
+    other
+      ..sessions = [session('b', more: _from('a', peerId: 'peer'))]
+      ..activities = [activity('b', status: ExecutionStatus.running)];
+    await connect();
+    await computers.pair(other.host.link());
+    await until(() => computers.all.last.sessions != null);
+    expect(tasks().find('a')!.status, TaskStatus.background);
+
+    other.cut();
+    await until(() => computers.all.last.status == ConnectionStatus.reconnecting);
+    expect(tasks().find('a')!.status, TaskStatus.stale);
+    expect(tasks().byActivity(RecentRange.today)[TaskPlace.running], isNull);
   });
 
   test('显示设置写到磁盘，默认按文件夹和今天', () async {

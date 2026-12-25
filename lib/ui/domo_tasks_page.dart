@@ -56,7 +56,7 @@ class DomoTasksButton extends StatelessWidget {
 /// 它或它的子对话要用户处理。
 bool _waits(Task task) => task.needsUser || task.needBelow != null;
 
-/// 一个 Domo 派出的任务和状态，按等用户决定、进行中、已结束分开。点开进入那个对话。
+/// 一个 Domo 派出的任务和状态，按等用户决定、进行中、未同步、已结束分开。点开进入那个对话。
 class DomoTasksPage extends StatefulWidget {
   const DomoTasksPage(this.computer, this.session, {super.key});
 
@@ -84,7 +84,8 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
             final tasks = Tasks(widget.computer.all());
             final sent = _sentBy(tasks, widget.session);
             final needs = sent.where(_waits).toList();
-            final running = sent.where((task) => !_waits(task) && task.busy).toList();
+            final running = sent.where((task) => !_waits(task) && task.running).toList();
+            final stale = sent.where((task) => !_waits(task) && task.busy && !task.running).toList();
             final finished = sent.where((task) => !_waits(task) && !task.busy).toList();
             final hidden = finished.length > _visible + 1 ? finished.length - _visible : 0;
             List<Widget> section(String title, Iterable<Task> list, [Widget? more]) => [
@@ -112,6 +113,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
                         ),
                       ...section(strings.domoTasksNeeds(needs.length), needs),
                       ...section(strings.domoTasksRunning(running.length), running),
+                      ...section(strings.domoTasksStale(stale.length), stale),
                       ...section(
                         strings.domoTasksFinished(finished.length),
                         hidden > 0 && !_all ? finished.take(_visible) : finished,

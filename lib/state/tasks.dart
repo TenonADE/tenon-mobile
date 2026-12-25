@@ -2,10 +2,9 @@ import 'dart:math';
 
 import 'package:tenon_protocol/tenon_protocol.dart';
 
-import '../connection/daemon_client.dart';
 import 'computer.dart';
 
-/// 对话在行尾显示的状态，越靠前越要紧。[stale] 是断线前还在进行，现在不知道。
+/// 对话在行尾显示的状态，越靠前越要紧。[stale] 是断线前还在进行，重新读到列表前不知道现在怎样。
 enum TaskStatus { waiting, failed, running, background, stale, unread, idle }
 
 /// 活动视图的分区，每个对话归入第一个符合的。
@@ -119,13 +118,18 @@ class Task {
     return needs.contains(TaskStatus.waiting) ? TaskStatus.waiting : needs.firstOrNull;
   }();
 
-  /// 自己或子对话还在进行，等用户处理的也算。
+  /// 自己或子对话还在进行，等用户处理的也算。断线前还在进行的算在内，见 [running]。
   late final bool busy =
       const {TaskStatus.waiting, TaskStatus.running, TaskStatus.background, TaskStatus.stale}.contains(status) ||
       children.any((task) => task.busy);
 
+  /// 确实还在进行。断线的不知道现在怎样，不算。
+  late final bool running =
+      computer.live && const {TaskStatus.waiting, TaskStatus.running, TaskStatus.background}.contains(status) ||
+      children.any((task) => task.running);
+
   late final TaskStatus status = () {
-    final live = computer.status == ConnectionStatus.open;
+    final live = computer.live;
     if (_waiting) return TaskStatus.waiting;
     if (_result == ExecutionStatus.running) return live ? TaskStatus.running : TaskStatus.stale;
     if (due) return TaskStatus.unread;
@@ -133,9 +137,8 @@ class Task {
     if (session.background ?? false) return live ? TaskStatus.background : TaskStatus.stale;
     // 被中断的不等它派到别处的任务。
     if (_result == ExecutionStatus.cancelled) return TaskStatus.idle;
-    if ([...dispatched, ...children.where((task) => task.isSubagent)].any((task) => task.busy)) {
-      return live ? TaskStatus.background : TaskStatus.stale;
-    }
+    final below = [...dispatched, ...children.where((task) => task.isSubagent)].where((task) => task.busy);
+    if (below.isNotEmpty) return live && below.any((task) => task.running) ? TaskStatus.background : TaskStatus.stale;
     if (_result == ExecutionStatus.completed && !isSubagent && computer.unseen(session.id)) return TaskStatus.unread;
     return TaskStatus.idle;
   }();
@@ -428,7 +431,7 @@ class Tasks {
   static TaskPlace _placeOf(Task task, int since) {
     if (task.needsUser) return TaskPlace.needsYou;
     if (task.due) return TaskPlace.review;
-    if (task.busy) return TaskPlace.running;
+    if (task.running) return TaskPlace.running;
     if (task.status == TaskStatus.unread) return TaskPlace.review;
     return task.latest >= since ? TaskPlace.recent : TaskPlace.earlier;
   }
