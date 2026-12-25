@@ -21,16 +21,16 @@ class TimelineRow {
 class Timeline {
   Timeline(Snapshot snapshot) : _cursor = snapshot.cursor, before = snapshot.before, paged = snapshot.before != null {
     _merge(snapshot);
-    for (final turn in snapshot.entities.whereType<Turn>()) {
-      switch (turn.status) {
+    for (final Turn(:id, :status, :error, :reason) in snapshot.entities.whereType<Turn>()) {
+      switch (status) {
         case ExecutionStatus.running:
-          activeTurnId = turn.id;
+          activeTurnId = id;
         case ExecutionStatus.completed:
-          lastEnd = (status: EndStatus.completed, error: null, reason: null);
+          lastEnd = (turnId: id, status: EndStatus.completed, error: null, reason: null);
         case ExecutionStatus.failed:
-          lastEnd = (status: EndStatus.failed, error: turn.error, reason: turn.reason);
+          lastEnd = (turnId: id, status: EndStatus.failed, error: error, reason: reason);
         case ExecutionStatus.cancelled:
-          lastEnd = (status: EndStatus.cancelled, error: null, reason: null);
+          lastEnd = (turnId: id, status: EndStatus.cancelled, error: null, reason: null);
       }
     }
   }
@@ -64,10 +64,10 @@ class Timeline {
   String? activeTurnId;
 
   /// 最近结束的一轮的结果。
-  ({EndStatus status, TurnError? error, String? reason})? lastEnd;
+  ({String turnId, EndStatus status, TurnError? error, String? reason})? lastEnd;
 
-  /// 由插件唤醒的轮次和插件 ID，这些轮次开头的消息不是用户说的。
-  final pluginTurns = <String, String>{};
+  /// 由插件唤醒的轮次和插件 ID。
+  final _pluginTurns = <String, String>{};
 
   /// 这一轮停下来等用户处理审批或提问。派活授权和提问卡不会让这一轮停下。
   bool get waiting => _items.any((item) => item is! DelegationItem && item is! QuestionBatchItem && isWaiting(item));
@@ -86,6 +86,15 @@ class Timeline {
   bool denied(SessionItem item) =>
       _items.whereType<ApprovalItem>().where((approval) => approval.parentItemId == item.id).lastOrNull?.decision ==
       ApprovalDecision.deny;
+
+  /// 这条消息是插件唤醒这一轮时写的，返回插件 ID。只有这一轮的第一条是，之后的插话不是。
+  String? wakeOf(UserMessageItem item) => switch (_pluginTurns[item.turnId]) {
+    final plugin? when _entries.values.firstWhere((entry) => entry.value.turnId == item.turnId).value == item => plugin,
+    _ => null,
+  };
+
+  /// 不是用户说的，而是插件、其他对话或派出的任务发来的。
+  bool isIncoming(UserMessageItem item) => wakeOf(item) != null;
 
   /// 等用户处理的条目，较早的在前。
   Iterable<String> get waitingIds => _items.where(isWaiting).map((item) => item.id);
@@ -120,11 +129,11 @@ class Timeline {
     switch (event) {
       case TurnStarted(:final turn):
         activeTurnId = turn.id;
-        if (turn.origin?.kind == 'plugin') pluginTurns[turn.id] = turn.origin!.pluginId;
+        if (turn.origin?.kind == 'plugin') _pluginTurns[turn.id] = turn.origin!.pluginId;
         return true;
       case TurnEnded(:final turnId, :final status, :final error, :final reason):
         if (activeTurnId == turnId) activeTurnId = null;
-        lastEnd = (status: status, error: error, reason: reason);
+        lastEnd = (turnId: turnId, status: status, error: error, reason: reason);
         return true;
       case ItemAdded(:final item):
         if (entry(item.id) case final entry?) return _update(entry, item);
@@ -175,7 +184,7 @@ class Timeline {
       if (!_entries.containsKey(item.id)) _keepOutside(item.id, entry);
     }
     for (final Turn(:id, :origin) in page.entities.whereType<Turn>()) {
-      if (origin?.kind == 'plugin') pluginTurns[id] = origin!.pluginId;
+      if (origin?.kind == 'plugin') _pluginTurns[id] = origin!.pluginId;
     }
     _rows = null;
   }

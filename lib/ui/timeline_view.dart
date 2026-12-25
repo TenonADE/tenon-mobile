@@ -73,6 +73,9 @@ class TimelineViewState extends State<TimelineView> {
   /// 当前画面上的行。
   late List<TimelineRow> _rows;
 
+  /// 各行是否另起一张卡片。
+  late List<bool> _starts;
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -233,6 +236,7 @@ class TimelineViewState extends State<TimelineView> {
         child: WallNote(child: Text(strings.emptyTask, style: context.sizes.meta(colors.textSecondary))),
       );
     }
+    _starts = _cardStarts();
     var split = _short
         ? 0
         : _splitId == null
@@ -335,22 +339,39 @@ class TimelineViewState extends State<TimelineView> {
   /// 列表底部逐渐隐去的高度，末尾留出同样的空白。
   static const _fade = 10.0;
 
-  /// 画在回复卡片里的行。我的消息、等用户处理的和从更早提过来的各自单独显示。
-  bool _inCard(TimelineRow row) {
-    if (row.entries.isEmpty) return true;
-    final item = row.entries.first.value;
-    return !isWaiting(item) && (item is! UserMessageItem || widget.timeline.pluginTurns.containsKey(item.turnId));
-  }
+  /// 画在回复卡片里的行。我的消息、等用户处理的和换助手的分界直接放在背景上。
+  bool _inCard(TimelineRow row) => switch (row.entries.firstOrNull?.value) {
+    null => true,
+    final UserMessageItem item => widget.timeline.isIncoming(item),
+    HandoffItem() => false,
+    final item => !isWaiting(item),
+  };
 
-  /// 这一行和上一行在同一张卡片里：同一轮里连着的内容。
-  bool _joins(int index) {
-    if (index <= 0 || index >= _rows.length) return false;
-    final (above, row) = (_rows[index - 1], _rows[index]);
-    if (above.earlier || row.earlier || !_inCard(above) || !_inCard(row)) return false;
-    final turns = {
-      for (final row in [above, row]) ?row.entries.firstOrNull?.value.turnId,
-    };
-    return turns.length < 2;
+  /// 能和同一轮里相邻的行共用一张卡片。新来的消息和从更早提过来的不能。
+  bool _shares(TimelineRow row) =>
+      !row.earlier &&
+      _inCard(row) &&
+      switch (row.entries.firstOrNull?.value) {
+        UserMessageItem() => false,
+        // 交回主对话的不属于任何一轮，在话题里的跟着那一轮。
+        TopicResultItem(:final turnId) => turnId != null,
+        _ => true,
+      };
+
+  /// 一轮回复一张卡片，不属于任何一轮的条目跟着上一行。
+  List<bool> _cardStarts() {
+    final starts = <bool>[];
+    String? turnId;
+    TimelineRow? above;
+    for (final row in _rows) {
+      final own = row.entries.isEmpty
+          ? widget.timeline.activeTurnId ?? widget.timeline.lastEnd?.turnId
+          : row.entries.first.value.turnId;
+      starts.add(above == null || (own ?? turnId) != turnId || !_shares(above) || !_shares(row));
+      turnId = own ?? turnId;
+      above = row;
+    }
+    return starts;
   }
 
   Widget _row(int index) {
@@ -360,9 +381,9 @@ class TimelineViewState extends State<TimelineView> {
     Widget child = entry == null
         ? TurnStatus(widget.timeline)
         : ItemRow(row, widget.timeline, key: GlobalObjectKey(entry));
-    final first = !_joins(index);
+    final first = _starts[index];
     if (_inCard(row)) {
-      final last = !_joins(index + 1);
+      final last = _starts.elementAtOrNull(index + 1) ?? true;
       // 步骤的一行有 44 高，自带上下留白。
       final gap = entry?.value is ToolItem || entry?.value is ReasoningItem ? 0.0 : 6.0;
       child = ReplyCard(

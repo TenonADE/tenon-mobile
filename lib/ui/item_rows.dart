@@ -11,6 +11,7 @@ import 'request_rows.dart';
 import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
+import 'wall.dart';
 
 /// 消息流里的一行，条目内容变化时只重建自己。
 class ItemRow extends StatelessWidget {
@@ -38,7 +39,7 @@ class ItemRow extends StatelessWidget {
     final item = row.entries.first.value;
     return switch (item) {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
-      UserMessageItem(:final turnId, :final text) => switch (timeline.pluginTurns[turnId]) {
+      UserMessageItem(:final text) => switch (timeline.wakeOf(item)) {
         null => _UserMessage(item),
         final plugin => InfoLine(PhosphorIcons.puzzlePiece, strings.pluginWake(plugin), detail: text),
       },
@@ -55,7 +56,9 @@ class ItemRow extends StatelessWidget {
       QuestionBatchItem() => QuestionBatchCard(item),
       SubagentItem() => _Subagent(item),
       DelegationItem() => DelegationCard(item, incomplete: timeline.incomplete(item)),
-      HandoffItem() => InfoLine(PhosphorIcons.swap, strings.handoff),
+      HandoffItem() => Center(
+        child: WallNote(child: Text(strings.handoff, style: context.sizes.meta(colors.textSecondary))),
+      ),
       ContextRefreshItem(:final status) => InfoLine(
         PhosphorIcons.stack,
         status == ContextRefreshItemStatus.failed ? strings.contextRefreshFailed : strings.contextRefreshDone,
@@ -341,7 +344,7 @@ class TurnStatus extends StatelessWidget {
         ],
       );
     }
-    final (:status, :error, :reason) = timeline.lastEnd!;
+    final (turnId: _, :status, :error, :reason) = timeline.lastEnd!;
     if (status == EndStatus.cancelled) return InfoLine(PhosphorIcons.prohibit, strings.turnCancelled);
     // 原因常常已经写成一条错误，不重复显示。
     final last = timeline.rows.lastOrNull?.entries.last.value;

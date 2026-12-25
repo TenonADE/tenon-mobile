@@ -5,6 +5,8 @@ import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
+import 'package:tenon_mobile/ui/item_rows.dart';
+import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
@@ -81,6 +83,97 @@ void main() {
     expect(find.text('第 20 段').hitTestable(), findsOneWidget);
     await grow(tester, timeline, 100);
     expect(find.text('第 119 段').hitTestable(), findsOneWidget);
+  });
+
+  /// 各张卡片里的文字，按从上到下。
+  List<List<String>> cards(WidgetTester tester) {
+    final parts = find.byType(ReplyCard).evaluate().toList()
+      ..sort(
+        (a, b) =>
+            tester.getTopLeft(find.byWidget(a.widget)).dy.compareTo(tester.getTopLeft(find.byWidget(b.widget)).dy),
+      );
+    final all = <List<String>>[];
+    for (final part in parts) {
+      if ((part.widget as ReplyCard).first) all.add([]);
+      final texts = find.descendant(of: find.byWidget(part.widget), matching: find.byType(RichText));
+      all.last.addAll([
+        for (final text in tester.widgetList<RichText>(texts))
+          if (text.text.toPlainText() case final plain when !RegExp('[\ue000-\uf8ff]').hasMatch(plain)) plain,
+      ]);
+    }
+    return all;
+  }
+
+  testWidgets('一轮回复一张卡片，不属于任何一轮的说明跟着上一轮，不把两轮连起来', (tester) async {
+    final timeline = Timeline(
+      snapshot(0, [
+        user('u1', '第一句', turnId: 't1'),
+        agent('a1', '查一下', turnId: 't1'),
+        agent('a2', '查完了', turnId: 't1'),
+        const NoticeItem(id: 'n', status: 'completed', text: '一条说明'),
+        agent('b1', '后台跑完了', turnId: 't2'),
+      ]),
+    );
+    await show(tester, timeline);
+    expect(cards(tester), [
+      ['查一下', '查完了', '一条说明'],
+      ['后台跑完了'],
+    ]);
+
+    // 新一轮刚开始，还没有内容。
+    rebuild(() => timeline.apply(started(1, 't3')));
+    await tester.pump();
+    expect(cards(tester).last, ['正在处理…']);
+    rebuild(() => timeline.apply(added(2, agent('c1', '第三轮', turnId: 't3'))));
+    await tester.pump();
+    expect(cards(tester).last, ['第三轮', '正在处理…']);
+  });
+
+  testWidgets('插件唤醒和话题交回单独成卡，插件唤醒的那一轮里的插话仍是我的消息', (tester) async {
+    final timeline = Timeline(snapshot(0, [agent('a', '上一轮')]))
+      ..apply(
+        TurnStarted(
+          sessionId: 's',
+          seq: 1,
+          turn: Turn.fromJson({
+            ...turn('w', ExecutionStatus.running).toJson(),
+            'origin': {'kind': 'plugin', 'pluginId': 'lead'},
+          }),
+        ),
+      )
+      ..apply(added(2, user('wake', '有任务做完了', turnId: 'w')))
+      ..apply(added(3, agent('b', '看一下结果', turnId: 'w')))
+      ..apply(added(4, user('steer', '先别急', turnId: 'w')))
+      ..apply(added(5, agent('c', '好', turnId: 'w')))
+      ..apply(
+        added(
+          6,
+          const TopicResultItem(
+            id: 'r',
+            status: 'completed',
+            topicSessionId: 'topic',
+            mainSessionId: 's',
+            revision: 1,
+            conclusion: '用第二个方案',
+            recordPath: '/topics/a',
+          ),
+        ),
+      )
+      ..apply(ended(7, 'w'))
+      ..apply(added(8, agent('d', '收到', turnId: 'x')));
+    await show(tester, timeline);
+    final all = cards(tester);
+    expect(all, hasLength(6));
+    expect(all[1], contains('有任务做完了'));
+    expect(
+      [all[2], all[3], all[5]],
+      [
+        ['看一下结果'],
+        ['好'],
+        ['收到'],
+      ],
+    );
+    expect(find.descendant(of: find.byType(Bubble), matching: find.text('先别急')), findsOneWidget);
   });
 
   testWidgets('“回到底部”不挡步骤的图标，点图标可以展开', (tester) async {
