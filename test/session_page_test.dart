@@ -329,6 +329,33 @@ void main() {
       expect(find.textContaining('点开对话'), findsNothing);
     });
 
+    testWidgets('英文里打不开的任务也写明有几件事等处理', (tester) async {
+      final desk = await start(tester);
+      tester.platformDispatcher.localesTestValue = const [Locale('en')];
+      for (final count in [1, 2]) {
+        desk.items['s'] = [
+          _delegation(
+            more: {'targetPeerId': 'unknown', 'childSessionId': 'child'},
+            item: {
+              'pending': [
+                for (var i = 0; i < count; i++)
+                  {
+                    'deviceId': 'x',
+                    'sessionId': 'c',
+                    'itemId': 'i$i',
+                    'turnId': 't',
+                    'kind': 'approval',
+                    'status': 'pending',
+                  },
+              ],
+            },
+          ),
+        ];
+        await tester.openChat([desk], find.text('跑测试'));
+        expect(find.text(count == 1 ? '1 thing needs you' : '2 things need you'), findsOneWidget);
+      }
+    });
+
     testWidgets('显示交回的结论、遗留问题和要用户决定的事，可以看完整回复', (tester) async {
       final desk = await start(tester);
       desk.items['s'] = [
