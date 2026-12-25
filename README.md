@@ -207,7 +207,7 @@ final cancel = computer.client.subscribe(
 - Domo 是绑定了协调插件的会话，或带着话题的会话。它自己要处理的事只标在自己那一行和“对话”页签的角标，不列进“需要你”，也不计入“N 件需要你”。它的话题、子助手和派出的任务照常计入。
 - “需要你”的数量和页签角标都按对话算，和桌面端一致：一个对话有几件要处理也只算一个，子助手单独算。
 - Domo 第二行直接显示 `ActivitySummary.text`，电脑没给文字时写电脑名。有话题时行尾写话题数，折叠箭头在名字右边。
-- 归档前先发不带 `stopBackground` 的 `UpdateSession`，由电脑判断后台命令是否还在跑（`BackgroundRunning`，`sessionId` 是命令所在的会话，可能是下级）。用户确认后带上 `stopBackground` 重发。旧版电脑不返回这个错误，直接归档。归档 Domo 派出的任务前另外确认一次。所有电脑都没有 `sessionManagement` 时不显示“已归档”。
+- 归档前先发不带 `stopBackground` 的 `UpdateSession`，由电脑判断后台命令是否还在跑（`BackgroundRunning`，`sessionId` 是命令所在的会话，可能是下级）。用户确认后带上 `stopBackground` 重发。旧版电脑不返回这个错误，直接归档。所有电脑都没有 `sessionManagement` 时不显示“已归档”。
 - 活动视图是灰底上的卡片，对话都是两行：项目头像和助手图标，第二行写项目、分支和电脑，窄了先缩短分支。子对话点开后仍是单行。按文件夹是整片底色，对话是单行。
 - 列表从悬浮的底栏下面穿过，各页自己在末尾留空。底栏的高度含在 `MediaQuery.paddingOf(context).bottom` 里。
 

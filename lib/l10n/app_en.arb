@@ -352,8 +352,6 @@
   "groupDissolve": "Ungroup",
   "archive": "Archive",
   "archiveBusy": "It’s still working. Stop it first, then archive.",
-  "archiveSentTitle": "Archive a task Domo dispatched?",
-  "archiveSentBody": "It will no longer be listed under dispatched tasks. Its messages and results are kept, and you can restore it from Archived.",
   "archiveStopTitle": "Stop background commands and archive?",
   "archiveStopBody": "The reply is finished, but background commands are still running. Archiving stops them, and restoring the chat won't run them again.",
   "archiveStop": "Stop and archive",

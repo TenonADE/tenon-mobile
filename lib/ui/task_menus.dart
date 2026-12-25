@@ -241,19 +241,8 @@ class TaskMenus {
   /// 左滑“稍后提醒”，直接选时间。
   void snooze(Task task) => showActionSheet(context, _strings.snooze, _snoozeItems([task]));
 
-  /// Domo 派出的先确认。后台命令还在跑的由电脑拒绝，用户确认停掉后再归档，其余的不等。
+  /// 后台命令还在跑的由电脑拒绝，用户确认停掉后再归档，其余的不等。
   Future<void> archive(List<Task> tasks) async {
-    final sent = [
-      for (final task in tasks)
-        if (task.behind != null) task,
-    ];
-    if (sent.isNotEmpty) {
-      final body = [
-        _strings.archiveSentBody,
-        for (final task in sent) _strings.archiveItem(titleOf(_strings, task), dispatchedBy(_strings, task)),
-      ].join('\n');
-      if (!await _confirm(_strings.archiveSentTitle, body, _strings.archive)) return;
-    }
     // 要停的对话，和后台命令所在的那个，可能是它的下级。
     final running = <Task, String?>{};
     Future<void> send(Task task) async {

@@ -1110,8 +1110,6 @@
   "groupDissolve": "解散分组",
   "archive": "归档",
   "archiveBusy": "还在进行中，先停下再归档。",
-  "archiveSentTitle": "归档 Domo 派出的任务？",
-  "archiveSentBody": "归档后不再列在派出的任务里，内容和结果都保留，可以从“已归档”恢复。",
   "archiveStopTitle": "停止后台命令并归档？",
   "archiveStopBody": "回复已经结束，但后台命令还在跑。归档会停掉它们，恢复对话也不会重新运行。",
   "archiveStop": "停止并归档",
