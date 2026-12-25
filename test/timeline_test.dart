@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import 'fake_desk.dart';
 import 'items.dart';
 
 void main() {
@@ -107,6 +108,31 @@ void main() {
       ..apply(ended(5, 't3', status: EndStatus.failed));
     expect(timeline.matches(next), isFalse);
     expect(timeline.matches(summary(ExecutionStatus.failed, 9)), isTrue);
+  });
+
+  test('只有新内容手里都有时，才跟着更新到摘要说的那一步', () {
+    Timeline at(String turnId, int updatedAt, List<SessionItem> items, {List<String>? truncated}) => Timeline(
+      Snapshot(
+        sessionId: 's',
+        cursor: 1,
+        entities: [
+          session('s', updatedAt: updatedAt),
+          turn(turnId, ExecutionStatus.completed),
+        ],
+        items: items,
+        truncatedItems: truncated,
+      ),
+    );
+    final next = activity('s', status: ExecutionStatus.completed, updatedAt: 9);
+    final held = at('t1', 5, [agent('a', '旧回复'), agent('b', '写了一半')]);
+    // 弹层只取一条，中间隔着没见过的。
+    held.refresh(at('t2', 9, [agent('d', '更新的回复')]));
+    expect(held.matches(next), isFalse);
+    held.refresh(at('t2', 9, [agent('b', '…')], truncated: ['b']));
+    expect(held.matches(next), isFalse);
+    held.refresh(at('t2', 9, [agent('b', '写完了')]));
+    expect(held.matches(next), isTrue);
+    expect((held.item('b')! as AgentMessageItem).text, '写完了');
   });
 
   group('分页', () {

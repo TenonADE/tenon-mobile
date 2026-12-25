@@ -203,6 +203,44 @@ void main() {
     expect(find.byType(RequestCard), findsNothing);
   });
 
+  testWidgets('只在弹层里取到过新回复时，断线后看旧内容不算看过', (tester) async {
+    List<Entity> latest(int updatedAt) => [
+      session('s', title: '发布新版', updatedAt: updatedAt),
+      turn('t$updatedAt', ExecutionStatus.completed),
+    ];
+    await launch(tester, [agent('m1', '先跑测试', status: ItemStatus.completed), batch('a')]);
+    desk.entities['s'] = latest(5);
+    // 先完整打开过一次。
+    await openSheet(tester);
+    await tester.tapOn(find.text('打开对话'));
+    await tester.show(find.text('先跑测试'));
+    await tester.tapOn(find.byTooltip('返回'));
+
+    final computer = computers.all.single;
+    desk
+      ..items['s'] = [
+        agent('m1', '先跑测试', status: ItemStatus.completed),
+        batch('a', status: QuestionBatchItemStatus.answered),
+        agent('m2', '新的回复', status: ItemStatus.completed),
+        batch('b'),
+      ]
+      ..entities['s'] = latest(9)
+      ..push(activity('s', status: ExecutionStatus.completed, waiting: 1, updatedAt: 9));
+    await tester.waitFor(() => computer.unseen('s'));
+    await openSheet(tester);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.waitFor(() => sheet.evaluate().isEmpty);
+
+    desk.cut();
+    await tester.waitFor(() => !computer.healthy);
+    await tester.tapOn(find.text('发布新版'));
+    await tester.tapOn(find.text('打开对话'));
+    expect(find.text('先跑测试'), findsOneWidget);
+    expect(find.text('新的回复'), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    expect(computer.unseen('s'), isTrue);
+  });
+
   testWidgets('只在弹层里看过的会话，断线时进去说明看不到，连上后取整屏', (tester) async {
     await launch(tester, [agent('m1', '先跑测试', status: ItemStatus.completed), approval('a')]);
     await openSheet(tester);

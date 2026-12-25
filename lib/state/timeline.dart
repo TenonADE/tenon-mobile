@@ -149,6 +149,8 @@ class Timeline {
   }
 
   /// 用 [newer] 里的新状态更新两边都有的条目，例如在“需要你”里处理完的审批。
+  ///
+  /// [newer] 有这里没有的新内容，或它的内容被截短时，不算追平，见 [matches]。
   void refresh(Timeline newer) {
     for (final item in newer._items) {
       if (!newer._truncated.contains(item.id)) entry(item.id)?.value = item;
@@ -156,8 +158,10 @@ class Timeline {
     activeTurnId = newer.activeTurnId;
     lastEnd = newer.lastEnd;
     background = newer.background;
-    _status = newer._status;
-    _updatedAt = newer._updatedAt;
+    if (newer._entries.keys.every((id) => _entries.containsKey(id) && !newer._truncated.contains(id))) {
+      _status = newer._status;
+      _updatedAt = newer._updatedAt;
+    }
     _rows = null;
   }
 
