@@ -7,6 +7,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/conversation.dart';
 import '../state/timeline.dart';
+import 'fork_mark.dart';
 import 'glass.dart';
 import 'item_rows.dart';
 import 'reply_card.dart';
@@ -235,6 +236,8 @@ class TimelineViewState extends State<TimelineView> {
     final colors = context.colors;
     final timeline = widget.timeline;
     _rows = [
+      // 翻到开头才有分叉的地方。
+      if (timeline.forkedFrom != null && timeline.before == null) TimelineRow(_forkId, const []),
       ...timeline.rows,
       if (TurnStatus.visible(timeline, live: RequestScope.of(context).live)) TimelineRow('turn-status', const []),
     ];
@@ -346,9 +349,11 @@ class TimelineViewState extends State<TimelineView> {
   /// 列表底部逐渐隐去的高度，末尾留出同样的空白。
   static const _fade = 10.0;
 
-  /// 画在回复卡片里的行。我的消息、等用户处理的和换助手的分界直接放在背景上。
+  static const _forkId = 'fork';
+
+  /// 画在回复卡片里的行。我的消息、等用户处理的、换助手的分界和分叉的地方直接放在背景上。
   bool _inCard(TimelineRow row) => switch (row.entries.firstOrNull?.value) {
-    null => true,
+    null => row.id != _forkId,
     final UserMessageItem item => widget.timeline.isIncoming(item),
     HandoffItem() => false,
     final item => !isWaiting(item),
@@ -385,7 +390,9 @@ class TimelineViewState extends State<TimelineView> {
     final row = _rows[index];
     final entry = row.entries.firstOrNull;
     // 分界线移动时整行跟着换列表，正在填写的输入框不会失去焦点。
-    Widget child = entry == null
+    Widget child = row.id == _forkId
+        ? ForkMark(widget.timeline.forkedFrom!)
+        : entry == null
         ? TurnStatus(widget.timeline)
         : ItemRow(row, widget.timeline, key: GlobalObjectKey(entry));
     final first = _starts[index];

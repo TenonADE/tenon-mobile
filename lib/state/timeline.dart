@@ -26,6 +26,7 @@ class Timeline {
     final session = snapshot.entities.whereType<Session>().firstOrNull;
     background = session != null && _inBackground(session);
     _updatedAt = session?.updatedAt;
+    if (session?.topicOf == null) forkedFrom = session?.forkedFrom;
     for (final Turn(:id, :status, :error, :reason) in snapshot.entities.whereType<Turn>()) {
       _status = status;
       switch (status) {
@@ -40,6 +41,9 @@ class Timeline {
       }
     }
   }
+
+  /// 这个对话从哪里分出。话题从主对话开出，不算。
+  ForkedFrom? forkedFrom;
 
   /// 已处理到的事件序号。
   int _cursor;

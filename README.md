@@ -43,6 +43,7 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/ui/needs_you_sheet.dart` | 从“需要你”点开的底部弹层，用会话里的卡片处理一个会话的事 |
 | `lib/ui/session_page.dart` | 会话页：悬浮的顶栏、消息流、输入栏 |
 | `lib/ui/plan_steps.dart` | 助手的计划：顶栏里的一行进度、点开的弹层，和消息流里的步骤 |
+| `lib/ui/fork_mark.dart` | 分叉出来的对话开头的说明 |
 | `lib/ui/wall.dart` | 会话页的背景 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
@@ -145,6 +146,7 @@ final cancel = computer.client.subscribe(
 - 一轮回复是一张卡片，不属于任何一轮的说明跟着上一轮。交回主对话的话题结论、插件唤醒这类新来的消息单独一张，等用户处理的事也各是一张。列表按行排版，每行画卡片的一段（`ReplyCard` 的 `first`、`last`）。我的消息和换助手的分界不在卡片里。
 - 插件、其他对话和派出的任务发来的消息（`origin`），以及主对话写的话题第一句（`replyFrom`），都不画成我的消息，写明来自谁。查不到名字时只写类别，不显示 ID。
 - 回复里的 `tenon://delegation/<ID>` 和 `tenon://session/<ID>` 显示成带标题和状态的标签（`chat_link.dart`），点击打开。派出的任务在当前对话里找，对话在全部电脑的列表里找，找不到时只显示文字。结论、回执和来信是其他对话写的原文（`MarkdownText.foreign`），里面派出的任务的 ID 在这里可能指到别的任务，只显示文字。标签的点击范围由 `ChatLinkTaps` 扩大到 44，不影响排版。
+- 分叉出来的对话（`forkedFrom`）在开头标出“从这里分叉”，点它回到原对话，要往前翻的翻到头才出现。原对话归档后不在列表里，用 `GetSnapshot` 单独读。话题也带 `forkedFrom`，不标。手机不能新建分叉。
 - 从一个对话打开另一个用 `SessionPage.open`，已经在下面某一页开着时退回那一页。
 - 内容从悬浮的顶栏下面穿过。顶栏高度由 `TimelineView.inset` 传入，定位和“在不在画面里”都从它下面算起。
 - 话题和派出的任务是带圆图标开头的卡片（`brief.dart`），点开头打开对应的对话。对话不在列表里时不能点，电脑没和手机配对时写明原因。结论太长时先收起一部分。

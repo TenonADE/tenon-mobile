@@ -140,6 +140,95 @@ void main() {
     });
   });
 
+  group('分叉', () {
+    Session forked({String? topicOf}) => session(
+      's',
+      title: '导出（分叉）',
+      more: {
+        'topicOf': ?topicOf,
+        'forkedFrom': {
+          'sessionId': 'source',
+          'at': {'kind': 'item', 'id': 'x'},
+          'throughSeq': 1,
+          'method': 'native',
+          'replayedTokens': 0,
+        },
+      },
+    );
+    Future<FakeDesk> fork(WidgetTester tester, {String? topicOf}) async {
+      final desk = await start(tester);
+      final chat = forked(topicOf: topicOf);
+      return desk
+        ..sessions = [chat]
+        ..entities['s'] = [chat]
+        ..items['s'] = [user('u', '换个思路')];
+    }
+
+    testWidgets('在开头标出从哪个对话分出，点开回到那里', (tester) async {
+      final desk = await fork(tester);
+      desk.sessions.add(session('source', title: '导出'));
+      await tester.openChat([desk], find.text('从这里分叉'));
+      expect(find.text('导出（分叉）'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('从这里分叉')).dy, lessThan(tester.getTopLeft(find.text('换个思路')).dy));
+      expect(tester.cards(), isEmpty);
+      await tester.tapOn(find.text('来自“导出”'));
+      expect(find.text('导出'), findsOneWidget);
+      expect(find.text('从这里分叉'), findsNothing);
+    });
+
+    testWidgets('原对话已归档时单独读取，读不到时不能点，不露出 ID', (tester) async {
+      final desk = await fork(tester);
+      desk.entities['source'] = [
+        session('source', title: '导出', more: {'archived': true}),
+      ];
+      desk.answer = (request) => switch (request.command) {
+        GetSnapshot(sessionId: 'source') when !desk.entities.containsKey('source') => Error(
+          requestId: request.requestId,
+          error: const CommandError(code: 'NotFound', message: 'Session not found'),
+        ),
+        _ => null,
+      };
+      await tester.openChat([desk], find.text('来自“导出”'));
+      await tester.tapOn(find.text('来自“导出”'));
+      expect(find.text('从这里分叉'), findsNothing);
+      await tester.tapOn(find.byTooltip('返回'));
+
+      desk.entities.remove('source');
+      await tester.pumpWidget(const SizedBox());
+      await tester.openChat([desk], find.text('从这里分叉'));
+      expect(find.text('来自原来的对话'), findsOneWidget);
+      expect(find.textContaining('source'), findsNothing);
+      await tester.tapOn(find.text('来自原来的对话'));
+      expect(find.text('从这里分叉'), findsOneWidget);
+    });
+
+    testWidgets('话题从主对话开出，不标', (tester) async {
+      await tester.openChat([await fork(tester, topicOf: 'main')], find.text('换个思路'));
+      expect(find.text('从这里分叉'), findsNothing);
+    });
+
+    testWidgets('要往前翻的对话，翻到头才出现', (tester) async {
+      final desk = await fork(tester);
+      desk.items['s'] = [for (var i = 0; i < 60; i++) user('u$i', '第 $i 条')];
+      desk.answer = (request) => switch (request.command) {
+        GetSnapshot(before: _?) => Response(
+          requestId: request.requestId,
+          result: snapshot(1, desk.items['s']!.sublist(0, 10)),
+        ),
+        _ => null,
+      };
+      await tester.openChat([desk], find.text('第 59 条'));
+      expect(find.text('从这里分叉', skipOffstage: false), findsNothing);
+      for (var i = 0; i < 12 && find.text('从这里分叉').evaluate().isEmpty; i++) {
+        await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 600));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('从这里分叉'), findsOneWidget);
+      expect(find.text('第 0 条'), findsOneWidget);
+    });
+  });
+
   group('消息来源', () {
     testWidgets('写明来自哪个对话、插件或派出的任务，不画成我的消息，点开来源', (tester) async {
       final desk = await start(tester);
