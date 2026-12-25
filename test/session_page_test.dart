@@ -1035,6 +1035,9 @@ void main() {
       {...base, 'type': 'error', 'message': '出了问题', 'retryable': false},
       {...base, 'type': 'notice', 'text': '一条说明'},
       {...base, 'type': 'compaction'},
+      {...base, 'type': 'compaction', 'status': 'running'},
+      {...base, 'type': 'compaction', 'status': 'failed'},
+      {...base, 'type': 'compaction', 'status': 'cancelled'},
       {...base, 'type': 'handoff', 'fromRuntimeId': 'a', 'toRuntimeId': 'b', 'method': 'native', 'replayedTokens': 0},
       {...base, 'type': 'contextRefresh', 'trigger': 'manual', 'sections': <Object?>[], 'estimatedTokens': 1},
       {...base, 'type': 'pluginActivity', 'pluginId': 'git', 'phase': 'prepare'},
@@ -1107,7 +1110,8 @@ void main() {
     ];
     await tester.openChat([desk], find.text('用户的话'));
     for (final text in [
-      '用户的话', '回复正文', '出了问题', '一条说明', '上下文已压缩', '第一步', //
+      '用户的话', '回复正文', '出了问题', '一条说明', '第一步', //
+      '较早的内容已压缩', '正在压缩较早的内容', '较早的内容没有压缩成功', '已取消压缩较早的内容',
       '换了助手，对话从这里继续', '较早的对话已整理', '插件 · 准备工作区 · 已完成', '缓存',
       '用内存', '跑测试', '已失效 · 要运行命令吗？', '甲', '回答不显示在记录里',
     ]) {

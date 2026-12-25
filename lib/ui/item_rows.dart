@@ -65,10 +65,7 @@ class ItemRow extends StatelessWidget {
         PhosphorIcons.stack,
         status == ContextRefreshItemStatus.failed ? strings.contextRefreshFailed : strings.contextRefreshDone,
       ),
-      CompactionItem(:final status) => InfoLine(
-        PhosphorIcons.arrowsInLineVertical,
-        status == ItemStatus.running ? strings.compactionRunning : strings.compactionDone,
-      ),
+      CompactionItem(:final status) => InfoLine(PhosphorIcons.arrowsInLineVertical, strings.compaction(status.value)),
       PluginActivityItem(:final pluginId, :final phase, :final status) => InfoLine(
         PhosphorIcons.puzzlePiece,
         strings.pluginActivity(
