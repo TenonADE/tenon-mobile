@@ -52,7 +52,7 @@ void main() {
 
     // 没打开过的没有内容可看。
     await tester.tapOn(find.text('订机票'));
-    expect(find.text('连上后才能看到这个任务的内容。'), findsOneWidget);
+    expect(find.text('连上后才能看到这个对话的内容。'), findsOneWidget);
     await tester.tapOn(find.byTooltip('返回'));
 
     await tester.tapOn(find.text('写周报'));

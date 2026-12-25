@@ -265,7 +265,7 @@ void main() {
         '总是允许',
         '拒绝',
       ]);
-      expect(find.text('选“总是允许”后不再询问：以「git push」开头的命令、访问 example.com、访问文件夹 /data。\n对这个项目的所有任务有效。'), findsOneWidget);
+      expect(find.text('选“总是允许”后不再询问：以「git push」开头的命令、访问 example.com、访问文件夹 /data。\n对这个项目的所有对话有效。'), findsOneWidget);
       expect(find.text('在 书房的 Mac 上执行'), findsOneWidget);
     });
 
@@ -491,7 +491,7 @@ void main() {
   });
 
   group('内容被截短的审批', () {
-    const allows = ['本次允许', '本任务允许', '总是允许'];
+    const allows = ['本次允许', '本对话允许', '总是允许'];
     const warning = '内容不全，请到电脑上查看完整内容';
     final tool = command('tool', '… && rm -rf build', status: ItemStatus.pending);
     final full = command('tool', 'git push && rm -rf build', status: ItemStatus.pending);
@@ -1073,7 +1073,7 @@ void main() {
   testWidgets('派活授权写明派给谁和权限', (tester) async {
     await open(tester, [_delegation()]);
     expect(find.text('交给 Pi'), findsOneWidget);
-    expect(find.text('当前任务为「让助手自己判断」。创建 Pi 任务需要「完全放手」。'), findsOneWidget);
+    expect(find.text('当前对话为「让助手自己判断」。派出 Pi 任务需要「完全放手」。'), findsOneWidget);
     expect(find.text('跑完整测试\n再汇总结果'), findsOneWidget);
     await tap(tester, '拒绝');
     final command = sent<DecideDelegation>().single.command as DecideDelegation;
@@ -1085,7 +1085,7 @@ void main() {
     expect(find.text('内容不全，请到电脑上查看完整内容'), findsOneWidget);
     expect(
       [
-        for (final label in ['授权一次', '允许本任务', '拒绝']) enabled(tester, label),
+        for (final label in ['授权一次', '允许本对话', '拒绝']) enabled(tester, label),
       ],
       [false, false, true],
     );

@@ -142,7 +142,7 @@
   "pairLinkLabel": "邀请链接",
   "pairLimits": "邀请 5 分钟内有效，只能用一次。",
   "pairGrants": "配对后，这台手机可以",
-  "pairGrantTasks": "查看和操作这台电脑上的任务，派新任务",
+  "pairGrantTasks": "查看和操作这台电脑上的对话，开始新对话",
   "pairGrantProjects": "添加项目、创建 Domo",
   "pairGrantReach": "通过它的 Domo，使用它能连接的其他电脑",
   "pairDenies": "不能替它发邀请、管理设备、安装插件或读取密钥。电脑不能反过来操作这台手机。你可以随时在电脑的设置里撤销。",
@@ -285,7 +285,7 @@
   },
   "fromChatUnknown": "来自其他对话",
   "fromChatElsewhere": "来自其他电脑上的对话",
-  "references": "引用了 {count} 个任务",
+  "references": "引用了 {count} 个对话",
   "@references": {
     "placeholders": {
       "count": {
@@ -296,7 +296,7 @@
   "needsApproval": "等待你审批",
   "needsAnswer": "等你回答",
   "requestExpired": "已失效",
-  "approvalDecision": "{decision, select, allowOnce{已允许（本次）} allowSession{已允许（本任务）} allowAlways{已总是允许} deny{已拒绝} other{已取消}}",
+  "approvalDecision": "{decision, select, allowOnce{已允许（本次）} allowSession{已允许（本对话）} allowAlways{已总是允许} deny{已拒绝} other{已取消}}",
   "@approvalDecision": {
     "placeholders": {
       "decision": {
@@ -305,7 +305,7 @@
     }
   },
   "approvedUnattended": "自动放行",
-  "approvedByAgent": "由上级任务批准",
+  "approvedByAgent": "由上级对话批准",
   "questionAnswered": "已回答",
   "questionSecret": "回答不显示在记录里",
   "mcpServer": "来自 MCP 服务 {name}",
@@ -423,7 +423,7 @@
   },
   "inputHint": "接着说点什么",
   "inputHintOffline": "连上后才能发送，可以先写",
-  "openOffline": "连上后才能看到这个任务的内容。",
+  "openOffline": "连上后才能看到这个对话的内容。",
   "inputHintRunning": "想到什么直接说，助手马上调整",
   "send": "发送",
   "steer": "插话",
@@ -446,13 +446,13 @@
       }
     }
   },
-  "reasonBusy": "任务正忙，稍后再试",
+  "reasonBusy": "对话正忙，稍后再试",
   "reasonTurnEnded": "这一轮已经结束",
   "reasonTooLong": "内容太长，请缩短后再试",
   "reasonNoSteer": "这个助手不支持插话，请等这一轮结束",
   "needsAuthorization": "等待授权",
   "requestExpiredReason": "等待期间这一轮停下或结束了，或者助手撤回了请求，不用再处理。",
-  "approvalDecisionOn": "{decision, select, allowOnce{已在 {name} 上允许（本次）} allowSession{已在 {name} 上允许（本任务）} allowAlways{已在 {name} 上选择总是允许} deny{已在 {name} 上拒绝} other{已在 {name} 上取消}}",
+  "approvalDecisionOn": "{decision, select, allowOnce{已在 {name} 上允许（本次）} allowSession{已在 {name} 上允许（本对话）} allowAlways{已在 {name} 上选择总是允许} deny{已在 {name} 上拒绝} other{已在 {name} 上取消}}",
   "@approvalDecisionOn": {
     "placeholders": {
       "decision": {
@@ -463,7 +463,7 @@
       }
     }
   },
-  "approvalOption": "{decision, select, allowOnce{本次允许} allowSession{本任务允许} allowAlways{总是允许} deny{拒绝} other{取消}}",
+  "approvalOption": "{decision, select, allowOnce{本次允许} allowSession{本对话允许} allowAlways{总是允许} deny{拒绝} other{取消}}",
   "@approvalOption": {
     "placeholders": {
       "decision": {
@@ -471,7 +471,7 @@
       }
     }
   },
-  "approvalReviewing": "上级任务正在判断，你仍可直接作答",
+  "approvalReviewing": "上级对话正在判断，你仍可直接作答",
   "approvalWhere": "在 {computer} 上的 {project} 里执行",
   "@approvalWhere": {
     "placeholders": {
@@ -532,7 +532,7 @@
       }
     }
   },
-  "grantScope": "{scope, select, session{只在这个任务里有效。} project{对这个项目的所有任务有效。} other{对你的全部项目有效。}}",
+  "grantScope": "{scope, select, session{只在这个对话里有效。} project{对这个项目的所有对话有效。} other{对你的全部项目有效。}}",
   "@grantScope": {
     "placeholders": {
       "scope": {
@@ -658,7 +658,7 @@
       }
     }
   },
-  "delegationMorePermission": "当前任务为「{from}」。创建 {harness} 任务需要「{to}」。",
+  "delegationMorePermission": "当前对话为「{from}」。派出 {harness} 任务需要「{to}」。",
   "@delegationMorePermission": {
     "placeholders": {
       "from": {
@@ -680,7 +680,7 @@
       }
     }
   },
-  "delegationOption": "{decision, select, allowOnce{授权一次} allowSession{允许本任务} other{拒绝}}",
+  "delegationOption": "{decision, select, allowOnce{授权一次} allowSession{允许本对话} other{拒绝}}",
   "@delegationOption": {
     "placeholders": {
       "decision": {
@@ -688,7 +688,7 @@
       }
     }
   },
-  "delegationSessionHint": "选“允许本任务”后，本任务以后创建更高权限的任务时不再询问。",
+  "delegationSessionHint": "选“允许本对话”后，这个对话以后派出更高权限的任务时不再询问。",
   "delegationDecided": "创建授权：{decision}",
   "@delegationDecided": {
     "placeholders": {
@@ -838,7 +838,7 @@
       }
     }
   },
-  "removeBody": "在它的任务里写了还没发出的内容会丢失。\n\n这里只删除手机上的记录。要撤销这台手机的权限，请在那台电脑的 Tenon 设置里撤销配对。",
+  "removeBody": "在它的对话里写了还没发出的内容会丢失。\n\n这里只删除手机上的记录。要撤销这台手机的权限，请在那台电脑的 Tenon 设置里撤销配对。",
   "remove": "移除",
   "about": "关于",
   "appVersion": "版本",
@@ -849,7 +849,7 @@
   "olderDone": "已到开头",
   "fromEarlier": "来自更早的内容，还在等你处理",
   "approvalIncomplete": "内容不全，请到电脑上查看完整内容",
-  "pagingUpgrade": "{name} 上的 Tenon 版本太旧，手机打不开这个任务。请升级那台电脑上的 Tenon。",
+  "pagingUpgrade": "{name} 上的 Tenon 版本太旧，手机打不开这个对话。请升级那台电脑上的 Tenon。",
   "@pagingUpgrade": {
     "placeholders": {
       "name": {

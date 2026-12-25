@@ -248,7 +248,7 @@ void main() {
     await tester.show(find.text('连上电脑后才能提交。'));
     expect(button('a', '本次允许'), findsOneWidget);
     await tester.tapOn(find.text('打开对话'));
-    expect(find.text('连上后才能看到这个任务的内容。'), findsOneWidget);
+    expect(find.text('连上后才能看到这个对话的内容。'), findsOneWidget);
     expect(find.byType(RequestCard), findsNothing);
     restore();
     await tester.show(find.text('先跑测试'));
