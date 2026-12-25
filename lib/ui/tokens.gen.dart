@@ -48,7 +48,7 @@ abstract final class LightTokens {
   static const statusBackground = Color(0xff8069dc);
   static const statusError = Color(0xffbd2f28);
   static const statusErrorSurface = Color(0xfffce1df);
-  static const statusSuccess = Color(0xff1d7f39);
+  static const statusSuccess = Color(0xff1b7a36);
   static const statusSuccessSurface = Color(0xffdcf3e1);
   static const statusWaitingSurface = Color(0xfffdeedd);
   static const statusInterrupted = Color(0xff666b72);
