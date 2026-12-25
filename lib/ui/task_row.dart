@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/tasks.dart';
@@ -90,7 +91,7 @@ class ListRow extends StatelessWidget {
               if (open == false && arrow && toggle == null)
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
-                  child: Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
+                  child: Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
                 ),
             ],
           ),
@@ -204,7 +205,11 @@ class RowFrame extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Padding(
                     padding: EdgeInsets.only(left: (x - 27).clamp(0, 6)),
-                    child: Icon(open! ? Icons.expand_more : Icons.chevron_right, size: 16, color: colors.textTertiary),
+                    child: Icon(
+                      open! ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                      size: 16,
+                      color: colors.textTertiary,
+                    ),
                   ),
                 ),
               ),
@@ -330,7 +335,7 @@ class StatusMark extends StatelessWidget {
     final colors = context.colors;
     final (label, mark) = switch (status) {
       TaskStatus.waiting => (strings.statusWaiting, Dot(colors.waitingDot)),
-      TaskStatus.failed => (strings.statusFailed, Icon(Icons.error_outline, size: 16, color: colors.error)),
+      TaskStatus.failed => (strings.statusFailed, Icon(PhosphorIcons.warningCircle, size: 16, color: colors.error)),
       TaskStatus.running => (strings.statusRunning, _Hop(colors.running)),
       TaskStatus.background => (strings.statusBackground, _Hop(colors.background)),
       TaskStatus.unread || TaskStatus.idle => (strings.statusUnread, Dot(colors.unread)),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -31,7 +32,7 @@ class StepsRow extends StatelessWidget {
     return _Fold(
       id: foldId,
       header: [
-        if (current != null) const Spinner() else Icon(Icons.layers_outlined, size: 15, color: colors.textTertiary),
+        if (current != null) const Spinner() else Icon(PhosphorIcons.stack, size: 15, color: colors.textTertiary),
         Expanded(
           child: Text(
             current == null ? _summary(strings) : '${strings.stepKind(_kindOf(current).value)} ${stepDetail(current)}',
@@ -180,16 +181,16 @@ class _Step extends StatelessWidget {
   }
 
   static const _icons = {
-    ToolKind.read: Icons.description_outlined,
-    ToolKind.edit: Icons.edit_outlined,
-    ToolKind.delete: Icons.delete_outline,
-    ToolKind.move: Icons.drive_file_move_outline,
-    ToolKind.search: Icons.search,
-    ToolKind.execute: Icons.terminal,
-    ToolKind.think: Icons.psychology_outlined,
-    ToolKind.fetch: Icons.public,
-    ToolKind.switchMode: Icons.swap_horiz,
-    ToolKind.other: Icons.build_outlined,
+    ToolKind.read: PhosphorIcons.fileText,
+    ToolKind.edit: PhosphorIcons.pencilSimple,
+    ToolKind.delete: PhosphorIcons.trash,
+    ToolKind.move: PhosphorIcons.fileArrowUp,
+    ToolKind.search: PhosphorIcons.magnifyingGlass,
+    ToolKind.execute: PhosphorIcons.terminalWindow,
+    ToolKind.think: PhosphorIcons.brain,
+    ToolKind.fetch: PhosphorIcons.globe,
+    ToolKind.switchMode: PhosphorIcons.swap,
+    ToolKind.other: PhosphorIcons.wrench,
   };
 }
 
@@ -229,7 +230,11 @@ class _Fold extends StatelessWidget {
                     children: [
                       ...header,
                       if (body != null)
-                        Icon(open ? Icons.expand_less : Icons.expand_more, size: 16, color: colors.textTertiary),
+                        Icon(
+                          open ? PhosphorIcons.caretUp : PhosphorIcons.caretDown,
+                          size: 16,
+                          color: colors.textTertiary,
+                        ),
                     ],
                   ),
                 ),

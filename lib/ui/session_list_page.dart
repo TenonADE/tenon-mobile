@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -120,7 +121,7 @@ class _SessionListPageState extends State<SessionListPage> {
                       IconButton(
                         onPressed: () => Navigator.pop(context),
                         tooltip: strings.back,
-                        icon: Icon(Icons.arrow_back, size: 20, color: colors.textSecondary),
+                        icon: Icon(PhosphorIcons.caretLeft, size: 20, color: colors.textSecondary),
                       ),
                       Expanded(
                         child: Text(

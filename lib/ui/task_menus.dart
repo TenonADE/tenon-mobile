@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -40,7 +41,7 @@ class TaskMenus {
       [
         SheetItem(
           _strings.rename,
-          icon: Icons.edit_outlined,
+          icon: PhosphorIcons.pencilSimple,
           onTap: () => _rename(
             _strings.rename,
             _strings.taskName,
@@ -51,19 +52,19 @@ class TaskMenus {
         if (movable && !computer.organizable)
           SheetItem(
             pin == null ? _strings.pin : _strings.unpin,
-            icon: Icons.push_pin_outlined,
+            icon: PhosphorIcons.pushPin,
             onTap: () => _apply([_update(task, UpdateSession(sessionId: session.id, pinned: pin == null))]),
           ),
         if (movable && computer.organizable) ...[
-          SheetItem(_strings.pin, icon: Icons.push_pin_outlined, items: _pinItems(task)),
+          SheetItem(_strings.pin, icon: PhosphorIcons.pushPin, items: _pinItems(task)),
           if (task.snoozed)
-            SheetItem(_strings.snoozeCancel, icon: Icons.alarm_off, onTap: () => _snooze([task], null))
+            SheetItem(_strings.snoozeCancel, icon: PhosphorIcons.bellSlash, onTap: () => _snooze([task], null))
           else
-            SheetItem(_strings.snooze, icon: Icons.alarm, items: _snoozeItems([task])),
+            SheetItem(_strings.snooze, icon: PhosphorIcons.alarm, items: _snoozeItems([task])),
           if (task.groupable)
             _groupItem(
               _strings.chatGroup,
-              Icons.forum_outlined,
+              PhosphorIcons.chatsCircle,
               {
                 for (final ChatGroup(:id, :name) in tasks.chats.values)
                   if (id == task.groupId || tasks.accepts(id, task.folder, moving: task)) id: name,
@@ -73,7 +74,7 @@ class TaskMenus {
               none: _strings.chatGroupNone,
             ),
         ],
-        SheetItem(_strings.archive, icon: Icons.archive_outlined, divided: true, onTap: () => archive([task])),
+        SheetItem(_strings.archive, icon: PhosphorIcons.archive, divided: true, onTap: () => archive([task])),
       ],
     );
   }
@@ -110,7 +111,7 @@ class TaskMenus {
         if (tasks.accepts(id, first.folder))
           SheetItem(
             _strings.groupNewTask,
-            icon: Icons.add,
+            icon: PhosphorIcons.plus,
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
@@ -125,7 +126,7 @@ class TaskMenus {
           ),
         SheetItem(
           _strings.rename,
-          icon: Icons.edit_outlined,
+          icon: PhosphorIcons.pencilSimple,
           onTap: () => _rename(
             _strings.groupRename,
             _strings.groupName,
@@ -135,14 +136,14 @@ class TaskMenus {
         ),
         SheetItem(
           _strings.groupPin,
-          icon: Icons.push_pin_outlined,
+          icon: PhosphorIcons.pushPin,
           onTap: () => _apply([for (final task in members) _pin(task, PinScope.global)]),
         ),
-        SheetItem(_strings.groupSnooze, icon: Icons.alarm, items: _snoozeItems(members)),
-        SheetItem(_strings.groupArchive, icon: Icons.archive_outlined, onTap: () => archive(members)),
+        SheetItem(_strings.groupSnooze, icon: PhosphorIcons.alarm, items: _snoozeItems(members)),
+        SheetItem(_strings.groupArchive, icon: PhosphorIcons.archive, onTap: () => archive(members)),
         SheetItem(
           _strings.groupDissolve,
-          icon: Icons.layers_clear_outlined,
+          icon: PhosphorIcons.stackMinus,
           divided: true,
           onTap: () => _apply([computers.updateGroup(UpdateGroupList.sessions, id, null)]),
         ),
@@ -160,7 +161,7 @@ class TaskMenus {
         for (final Project(:id, :name) in projects)
           SheetItem(
             many ? _strings.renameOne(name) : _strings.rename,
-            icon: Icons.edit_outlined,
+            icon: PhosphorIcons.pencilSimple,
             onTap: () => _rename(
               _strings.rename,
               _strings.projectName,
@@ -171,7 +172,7 @@ class TaskMenus {
       if (computer.organizable)
         _groupItem(
           _strings.projectGroup,
-          Icons.folder_copy_outlined,
+          PhosphorIcons.folders,
           {for (final ProjectGroup(:id, :name) in tasks.projectGroups.values) id: name},
           folder.group?.id,
           (group) => _regroup(folder, group),
@@ -180,7 +181,7 @@ class TaskMenus {
         for (final project in projects)
           SheetItem(
             many ? _strings.removeComputer(project.name) : _strings.removeProject,
-            icon: Icons.delete_outline,
+            icon: PhosphorIcons.trash,
             divided: project == projects.first,
             onTap: () => _remove(computer, project),
           ),
@@ -194,12 +195,12 @@ class TaskMenus {
     showActionSheet(context, name, [
       SheetItem(
         _strings.rename,
-        icon: Icons.edit_outlined,
+        icon: PhosphorIcons.pencilSimple,
         onTap: () => _rename(_strings.groupRename, _strings.groupName, name, (name) => _apply([update(name)])),
       ),
       SheetItem(
         _strings.groupDissolve,
-        icon: Icons.layers_clear_outlined,
+        icon: PhosphorIcons.stackMinus,
         divided: true,
         onTap: () => _leaveThen(
           // 离线的电脑收不到解散，留着自己的成员。
@@ -296,7 +297,7 @@ class TaskMenus {
         ),
       SheetItem(
         _strings.groupCreate,
-        icon: Icons.add,
+        icon: PhosphorIcons.plus,
         divided: groups.isNotEmpty,
         onTap: () => _rename(
           _strings.groupCreateTitle,
@@ -305,7 +306,7 @@ class TaskMenus {
           (name) => join(Group(id: _newGroupId(), name: name)),
         ),
       ),
-      if (current != null) SheetItem(_strings.groupLeave, icon: Icons.remove, onTap: () => join(null)),
+      if (current != null) SheetItem(_strings.groupLeave, icon: PhosphorIcons.minus, onTap: () => join(null)),
     ],
   );
 

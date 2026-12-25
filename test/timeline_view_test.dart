@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/conversation.dart';
@@ -97,7 +98,7 @@ void main() {
     expect(button, findsOneWidget);
 
     // 让一个箭头和按钮一样高。
-    final arrows = find.byIcon(Icons.expand_more);
+    final arrows = find.byIcon(PhosphorIcons.caretDown);
     final offset = tester.getCenter(button).dy - tester.getCenter(arrows.hitTestable().first).dy;
     final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
     position.jumpTo(position.pixels - offset);
@@ -109,7 +110,7 @@ void main() {
     ).firstWhere((center) => (center.dy - y).abs() < 2);
     await tester.tapAt(arrow);
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.expand_less), findsOneWidget);
+    expect(find.byIcon(PhosphorIcons.caretUp), findsOneWidget);
     expect(button, findsOneWidget);
   });
 

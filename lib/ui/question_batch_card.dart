@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -190,7 +191,11 @@ class _Settled extends StatelessWidget {
           Row(
             spacing: 8,
             children: [
-              Icon(results == null ? Icons.skip_next : Icons.check, size: 15, color: colors.textTertiary),
+              Icon(
+                results == null ? PhosphorIcons.skipForward : PhosphorIcons.check,
+                size: 15,
+                color: colors.textTertiary,
+              ),
               Expanded(
                 child: Text(
                   results == null

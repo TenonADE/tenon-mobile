@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
@@ -113,7 +114,7 @@ class _Entry extends StatelessWidget {
               failed ? strings.statusFailed : strings.itemCount(count),
               style: context.sizes.meta(failed ? colors.error : colors.waiting),
             ),
-            Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
+            Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
           ],
         ),
       ),

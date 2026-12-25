@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -77,9 +78,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: Row(
                       spacing: 12,
                       children: [
-                        Icon(Icons.add_to_queue, size: 18, color: colors.link),
+                        Icon(PhosphorIcons.plus, size: 18, color: colors.link),
                         Expanded(child: Text(strings.addComputer, style: label)),
-                        Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
+                        Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
                       ],
                     ),
                   ),
@@ -108,7 +109,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           strings.recentRangeOption(view.range.name),
                           style: context.sizes.meta(colors.textTertiary),
                         ),
-                        Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
+                        Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
                       ],
                     ),
                   ),
@@ -185,7 +186,7 @@ class _ComputerRow extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(Icons.laptop_mac, size: 18, color: colors.textSecondary),
+            child: Icon(PhosphorIcons.laptop, size: 18, color: colors.textSecondary),
           ),
           Expanded(
             child: Column(
@@ -209,7 +210,7 @@ class _ComputerRow extends StatelessWidget {
           IconButton(
             onPressed: onRemove,
             tooltip: strings.removeComputer(host.name),
-            icon: Icon(Icons.delete_outline, size: 20, color: colors.textTertiary),
+            icon: Icon(PhosphorIcons.trash, size: 20, color: colors.textTertiary),
           ),
         ],
       ),

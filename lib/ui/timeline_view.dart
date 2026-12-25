@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -281,7 +282,7 @@ class TimelineViewState extends State<TimelineView> {
                   child: ActionChip(
                     onPressed: () => _reveal(asked.id),
                     avatar: Icon(
-                      _askedSide == AxisDirection.up ? Icons.arrow_upward : Icons.arrow_downward,
+                      _askedSide == AxisDirection.up ? PhosphorIcons.arrowUp : PhosphorIcons.arrowDown,
                       size: 16,
                       color: colors.waiting,
                     ),
@@ -296,7 +297,7 @@ class TimelineViewState extends State<TimelineView> {
                   onPressed: follow,
                   tooltip: strings.toBottom,
                   style: IconButton.styleFrom(backgroundColor: colors.raised, foregroundColor: colors.textSecondary),
-                  icon: const Icon(Icons.arrow_downward, size: 18),
+                  icon: const Icon(PhosphorIcons.arrowDown, size: 18),
                 ),
             ],
           ),

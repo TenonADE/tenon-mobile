@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -187,7 +188,7 @@ class _Answered extends StatelessWidget {
         ? strings.questionAnswered
         : strings.questionAnsweredOn(device);
     final line = InfoLine(
-      expired ? Icons.close : Icons.check,
+      expired ? PhosphorIcons.x : PhosphorIcons.check,
       '$title · $prompt',
       detail: expired
           ? strings.requestExpiredReason
@@ -436,10 +437,10 @@ class OptionIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Icon(
     switch ((multiple, selected)) {
-      (true, true) => Icons.check_box,
-      (true, false) => Icons.check_box_outline_blank,
-      (false, true) => Icons.radio_button_checked,
-      (false, false) => Icons.radio_button_unchecked,
+      (true, true) => PhosphorIcons.checkSquareFill,
+      (true, false) => PhosphorIcons.square,
+      (false, true) => PhosphorIcons.radioButtonFill,
+      (false, false) => PhosphorIcons.circle,
     },
     size: 20,
     color: selected ? context.colors.waiting : context.colors.textTertiary,

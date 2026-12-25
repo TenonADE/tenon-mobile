@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -112,7 +113,7 @@ class _SessionPageState extends State<SessionPage> {
                 IconButton(
                   onPressed: () => Navigator.pop(context),
                   tooltip: strings.back,
-                  icon: Icon(Icons.arrow_back, size: 20, color: colors.textSecondary),
+                  icon: Icon(PhosphorIcons.caretLeft, size: 20, color: colors.textSecondary),
                 ),
                 Expanded(
                   child: Column(
@@ -261,14 +262,14 @@ class _Composer extends StatelessWidget {
                     onPressed: online && !stopping ? conversation.stop : null,
                     tooltip: strings.stop,
                     color: colors.error,
-                    icon: stopping ? const Spinner() : const Icon(Icons.stop_circle_outlined, size: 24),
+                    icon: stopping ? const Spinner() : const Icon(PhosphorIcons.stopFill, size: 24),
                   ),
                 ValueListenableBuilder(
                   valueListenable: draft,
                   builder: (_, _, _) => IconButton.filled(
                     onPressed: online && conversation.canSend ? onSend : null,
                     tooltip: running ? strings.steer : strings.send,
-                    icon: sending ? const Spinner() : const Icon(Icons.arrow_upward, size: 20),
+                    icon: sending ? const Spinner() : const Icon(PhosphorIcons.arrowUp, size: 20),
                   ),
                 ),
               ],

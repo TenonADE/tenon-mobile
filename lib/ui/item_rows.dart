@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -39,12 +40,12 @@ class ItemRow extends StatelessWidget {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
       UserMessageItem(:final turnId, :final text) => switch (timeline.pluginTurns[turnId]) {
         null => _UserMessage(item),
-        final plugin => InfoLine(Icons.extension_outlined, strings.pluginWake(plugin), detail: text),
+        final plugin => InfoLine(PhosphorIcons.puzzlePiece, strings.pluginWake(plugin), detail: text),
       },
       AgentMessageItem(:final text) => MarkdownText(text),
       PlanItem() => _Plan(item),
       ErrorItem(:final message) => _ErrorCard(message),
-      NoticeItem(:final text) => InfoLine(Icons.info_outline, text, maxLines: null),
+      NoticeItem(:final text) => InfoLine(PhosphorIcons.info, text, maxLines: null),
       ApprovalItem() => ApprovalCard(
         item,
         tool: timeline.item(item.parentItemId),
@@ -54,26 +55,26 @@ class ItemRow extends StatelessWidget {
       QuestionBatchItem() => QuestionBatchCard(item),
       SubagentItem() => _Subagent(item),
       DelegationItem() => DelegationCard(item, incomplete: timeline.incomplete(item)),
-      HandoffItem() => InfoLine(Icons.swap_horiz, strings.handoff),
+      HandoffItem() => InfoLine(PhosphorIcons.swap, strings.handoff),
       ContextRefreshItem(:final status) => InfoLine(
-        Icons.layers_outlined,
+        PhosphorIcons.stack,
         status == ContextRefreshItemStatus.failed ? strings.contextRefreshFailed : strings.contextRefreshDone,
       ),
       CompactionItem(:final status) => InfoLine(
-        Icons.compress,
+        PhosphorIcons.arrowsInLineVertical,
         status == ItemStatus.running ? strings.compactionRunning : strings.compactionDone,
       ),
       PluginActivityItem(:final pluginId, :final phase, :final status) => InfoLine(
-        Icons.extension_outlined,
+        PhosphorIcons.puzzlePiece,
         strings.pluginActivity(pluginId, phase.value, strings.itemStatus(status.value)),
         color: status == PluginActivityItemStatus.failed ? colors.error : null,
       ),
       TopicProposalItem(:final topics) => InfoLine(
-        Icons.forum_outlined,
+        PhosphorIcons.chatsCircle,
         strings.topicProposal([for (final topic in topics) topic.title].join(' · ')),
       ),
       TopicResultItem(:final conclusion) => InfoLine(
-        Icons.forum_outlined,
+        PhosphorIcons.chatsCircle,
         strings.topicResult(conclusion),
         maxLines: null,
       ),
@@ -161,12 +162,12 @@ class _Subagent extends StatelessWidget {
                 children: [
                   Expanded(
                     child: InfoLine(
-                      Icons.smart_toy_outlined,
+                      PhosphorIcons.robot,
                       strings.subagent(waiting ? strings.statusWaiting : strings.itemStatus(status.value), title),
                       color: waiting ? colors.waiting : null,
                     ),
                   ),
-                  if (child != null) Icon(Icons.chevron_right, size: 16, color: colors.textTertiary),
+                  if (child != null) Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
                 ],
               ),
             ),
@@ -257,11 +258,11 @@ class _Plan extends StatelessWidget {
 
   static Icon _stepIcon(Strings strings, TenonColors colors, ItemStatus status) {
     final (icon, color) = switch (status) {
-      ItemStatus.pending => (Icons.circle_outlined, colors.starting),
-      ItemStatus.running => (Icons.radio_button_checked, colors.running),
-      ItemStatus.completed => (Icons.check_circle_outline, colors.success),
-      ItemStatus.failed => (Icons.cancel_outlined, colors.error),
-      ItemStatus.cancelled => (Icons.block, colors.interrupted),
+      ItemStatus.pending => (PhosphorIcons.circle, colors.starting),
+      ItemStatus.running => (PhosphorIcons.radioButtonFill, colors.running),
+      ItemStatus.completed => (PhosphorIcons.checkCircle, colors.success),
+      ItemStatus.failed => (PhosphorIcons.xCircle, colors.error),
+      ItemStatus.cancelled => (PhosphorIcons.prohibit, colors.interrupted),
     };
     return Icon(icon, size: 16, color: color, semanticLabel: strings.itemStatus(status.value));
   }
@@ -282,7 +283,7 @@ class _ErrorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          Icon(Icons.error_outline, size: 17, color: colors.error),
+          Icon(PhosphorIcons.warningCircle, size: 17, color: colors.error),
           Expanded(child: Text(message, style: context.sizes.ui(colors.textPrimary))),
         ],
       ),
@@ -315,7 +316,7 @@ class TurnStatus extends StatelessWidget {
       );
     }
     final (:status, :error, :reason) = timeline.lastEnd!;
-    if (status == EndStatus.cancelled) return InfoLine(Icons.block, strings.turnCancelled);
+    if (status == EndStatus.cancelled) return InfoLine(PhosphorIcons.prohibit, strings.turnCancelled);
     // 原因常常已经写成一条错误，不重复显示。
     final last = timeline.rows.lastOrNull?.entries.last.value;
     final repeated = last is ErrorItem && last.message == reason;

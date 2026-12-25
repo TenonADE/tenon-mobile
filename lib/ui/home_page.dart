@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
@@ -71,16 +72,15 @@ class _HomePageState extends State<HomePage> {
       NeedsYouPage(widget.computers, entries),
       SettingsPage(widget.computers),
     ];
-    NavigationDestination tab(IconData icon, String label, {int badge = 0}) => NavigationDestination(
-      icon: Badge.count(
-        count: badge,
-        isLabelVisible: badge > 0,
-        backgroundColor: colors.waiting,
-        textColor: colors.app,
-        child: Icon(icon),
-      ),
-      label: label,
+    Widget mark(IconData icon, int badge) => Badge.count(
+      count: badge,
+      isLabelVisible: badge > 0,
+      backgroundColor: colors.waiting,
+      textColor: colors.app,
+      child: Icon(icon),
     );
+    NavigationDestination tab(IconData icon, IconData selected, String label, {int badge = 0}) =>
+        NavigationDestination(icon: mark(icon, badge), selectedIcon: mark(selected, badge), label: label);
     return Scaffold(
       body: IndexedStack(
         index: _tab,
@@ -114,9 +114,9 @@ class _HomePageState extends State<HomePage> {
             selectedIndex: _tab,
             onDestinationSelected: (index) => setState(() => _tab = index),
             destinations: [
-              tab(Icons.checklist, strings.tasks),
-              tab(Icons.notifications_none, strings.needsYou, badge: countNeeds(entries)),
-              tab(Icons.settings_outlined, strings.settings),
+              tab(PhosphorIcons.listChecks, PhosphorIcons.listChecksFill, strings.tasks),
+              tab(PhosphorIcons.bell, PhosphorIcons.bellFill, strings.needsYou, badge: countNeeds(entries)),
+              tab(PhosphorIcons.gearSix, PhosphorIcons.gearSixFill, strings.settings),
             ],
           ),
         ),

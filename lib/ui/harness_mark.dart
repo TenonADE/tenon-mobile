@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:path_parsing/path_parsing.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'theme.dart';
 
@@ -18,7 +19,7 @@ class HarnessMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final marks = _marks(dark: Theme.of(context).brightness == Brightness.dark)[name?.toLowerCase()];
     final mark = marks == null
-        ? Icon(Icons.smart_toy_outlined, size: size, color: context.colors.textSecondary)
+        ? Icon(PhosphorIcons.robot, size: size, color: context.colors.textSecondary)
         : CustomPaint(size: const Size.square(size), painter: _MarkPainter(marks));
     if (!dim) return mark;
     return Opacity(

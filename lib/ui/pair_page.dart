@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
@@ -57,7 +58,7 @@ class _PairPageState extends State<PairPage> {
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     tooltip: strings.back,
-                    icon: Icon(Icons.chevron_left, color: colors.textPrimary),
+                    icon: Icon(PhosphorIcons.caretLeft, color: colors.textPrimary),
                   ),
                 Text(strings.pairTitle, style: context.sizes.page(colors.textPrimary)),
               ],
@@ -113,7 +114,7 @@ class _PairPageState extends State<PairPage> {
                       children: [
                         Padding(
                           padding: const EdgeInsets.only(top: 3),
-                          child: Icon(Icons.check, size: 15, color: colors.link),
+                          child: Icon(PhosphorIcons.check, size: 15, color: colors.link),
                         ),
                         Expanded(child: Text(grant, style: body)),
                       ],

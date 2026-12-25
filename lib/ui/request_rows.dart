@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -71,7 +72,7 @@ class ApprovalCard extends StatelessWidget {
       final allowed = decision != null && _allows(decision);
       final device = answeredElsewhere(item.answeredOn);
       return InfoLine(
-        allowed ? Icons.check : Icons.close,
+        allowed ? PhosphorIcons.check : PhosphorIcons.x,
         [
           if (decision == null)
             strings.requestExpired
@@ -188,7 +189,7 @@ class DelegationCard extends StatelessWidget {
     if (ask == null || !isWaiting(item)) {
       final decision = ask?.decision;
       return InfoLine(
-        Icons.send_outlined,
+        PhosphorIcons.paperPlaneTilt,
         [
           strings.delegation(strings.delegationStatus(delegation.state.value), firstLine(task)),
           if (decision != null) strings.delegationDecided(strings.delegationOption(decision.value)),
