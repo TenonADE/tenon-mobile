@@ -241,9 +241,49 @@ class TaskMenus {
   /// 左滑“稍后提醒”，直接选时间。
   void snooze(Task task) => showActionSheet(context, _strings.snooze, _snoozeItems([task]));
 
-  void archive(List<Task> tasks) => _apply([
-    for (final task in tasks) _update(task, UpdateSession(sessionId: task.session.id, archived: true)),
-  ], busy: _strings.archiveBusy);
+  /// Domo 派出的先确认。后台命令还在跑的由电脑拒绝，用户确认停掉后再归档，其余的不等。
+  Future<void> archive(List<Task> tasks) async {
+    final sent = [
+      for (final task in tasks)
+        if (task.behind != null) task,
+    ];
+    if (sent.isNotEmpty) {
+      final body = [
+        _strings.archiveSentBody,
+        for (final task in sent) _strings.archiveItem(titleOf(_strings, task), dispatchedBy(_strings, task)),
+      ].join('\n');
+      if (!await _confirm(_strings.archiveSentTitle, body, _strings.archive)) return;
+    }
+    // 要停的对话，和后台命令所在的那个，可能是它的下级。
+    final running = <Task, String?>{};
+    Future<void> send(Task task) async {
+      try {
+        await _update(task, UpdateSession(sessionId: task.session.id, archived: true));
+      } on RequestFailed catch (error) {
+        if (error.error case CommandError(code: 'BackgroundRunning', :final sessionId)) {
+          running[task] = sessionId;
+        } else {
+          rethrow;
+        }
+      }
+    }
+
+    await _apply([for (final task in tasks) send(task)], busy: _strings.archiveBusy);
+    if (running.isEmpty || !context.mounted) return;
+    final body = [
+      _strings.archiveStopBody,
+      for (final MapEntry(key: task, value: id) in running.entries)
+        _strings.archiveItem(titleOf(_strings, task), switch (this.tasks.find(id)) {
+          final below? when below != task => _strings.backgroundIn(titleOf(_strings, below)),
+          _ => _strings.background,
+        }),
+    ].join('\n');
+    if (!await _confirm(_strings.archiveStopTitle, body, _strings.archiveStop, danger: true)) return;
+    await _apply([
+      for (final task in running.keys)
+        _update(task, UpdateSession(sessionId: task.session.id, archived: true, stopBackground: true)),
+    ], busy: _strings.archiveBusy);
+  }
 
   List<SheetItem> _pinItems(Task task) {
     final scope = task.pin?.scope;
@@ -326,27 +366,36 @@ class TaskMenus {
   static Future<void> _update(Task task, UpdateSession command) => task.computer.client.request<Session>(command);
 
   Future<void> _remove(Computer computer, Project project) async {
-    if (await _confirm(_strings.removeProjectTitle(project.name), _strings.removeProjectBody, _strings.remove)) {
+    if (await _confirm(
+      _strings.removeProjectTitle(project.name),
+      _strings.removeProjectBody,
+      _strings.remove,
+      danger: true,
+    )) {
       await _apply([
         computer.client.request<Ok>(RemoveProject(projectId: project.id)),
       ], busy: _strings.removeProjectBusy);
     }
   }
 
-  Future<bool> _confirm(String title, String body, String action) async {
+  /// [danger] 是停掉、移除这类不能撤销的。
+  Future<bool> _confirm(String title, String body, String action, {bool danger = false}) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
+        scrollable: true,
         content: Text(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: context.colors.error),
+            style: danger
+                ? FilledButton.styleFrom(backgroundColor: context.colors.errorSolid, foregroundColor: Colors.white)
+                : null,
             child: Text(action),
           ),
         ],

@@ -127,6 +127,9 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get waitingDot => this['status.waiting-dot'];
   Color get waitingSurface => this['status.waiting-surface'];
   Color get error => this['status.error'];
+
+  /// 危险按钮的底，上面放白字。
+  Color get errorSolid => this['status.error-solid'];
   Color get errorSurface => this['status.error-surface'];
   Color get running => this['status.running'];
   Color get success => this['status.success'];
@@ -370,6 +373,7 @@ const _light = <String, Color>{
   'status.running': LightTokens.statusRunning,
   'status.background': LightTokens.statusBackground,
   'status.error': LightTokens.statusError,
+  'status.error-solid': LightTokens.statusErrorSolid,
   'status.error-surface': LightTokens.statusErrorSurface,
   'status.success': LightTokens.statusSuccess,
   'status.success-surface': LightTokens.statusSuccessSurface,
@@ -424,6 +428,7 @@ const _dark = <String, Color>{
   'status.running': DarkTokens.statusRunning,
   'status.background': DarkTokens.statusBackground,
   'status.error': DarkTokens.statusError,
+  'status.error-solid': DarkTokens.statusErrorSolid,
   'status.error-surface': DarkTokens.statusErrorSurface,
   'status.success': DarkTokens.statusSuccess,
   'status.success-surface': DarkTokens.statusSuccessSurface,
@@ -478,6 +483,7 @@ const _navy = <String, Color>{
   'status.running': NavyTokens.statusRunning,
   'status.background': NavyTokens.statusBackground,
   'status.error': NavyTokens.statusError,
+  'status.error-solid': NavyTokens.statusErrorSolid,
   'status.error-surface': NavyTokens.statusErrorSurface,
   'status.success': NavyTokens.statusSuccess,
   'status.success-surface': NavyTokens.statusSuccessSurface,

@@ -1035,6 +1035,101 @@ void main() {
     expect(find.text('未同步'), findsOneWidget);
   });
 
+  /// 拒绝归档 [running] 里的对话，值是后台命令所在的对话。确认停掉的照常归档。
+  void refuse(FakeDesk desk, Map<String, String> running) => desk.answer = (request) => switch (request.command) {
+    UpdateSession(:final sessionId, archived: true, :final stopBackground)
+        when stopBackground != true && running.containsKey(sessionId) =>
+      Error(
+        requestId: request.requestId,
+        error: CommandError(
+          code: 'BackgroundRunning',
+          message: 'Background work is still running',
+          sessionId: running[sessionId],
+        ),
+      ),
+    _ => null,
+  };
+
+  testWidgets('归档时后台命令还在跑先提示，取消就不动，确认后停掉再归档', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [
+      session('a', title: '跑测试', more: {'background': true}),
+    ];
+    refuse(desk, {'a': 'a'});
+    await launch(tester, [desk]);
+    await tester.show(mark('后台还在跑'));
+    Future<void> archive() async {
+      await hold(tester, '跑测试');
+      await tester.tapOn(inSheet('归档'));
+      await tester.show(find.text('停止后台命令并归档？'));
+    }
+
+    await archive();
+    expect(find.textContaining('“跑测试”：后台还在跑'), findsOneWidget);
+    await tester.tapOn(find.text('取消'));
+    expect(updates(desk), [
+      {'sessionId': 'a', 'archived': true},
+    ]);
+
+    await archive();
+    await tester.tapOn(find.text('停止并归档'));
+    await tester.waitFor(() => updates(desk).length == 3);
+    expect(updates(desk).last, {'sessionId': 'a', 'archived': true, 'stopBackground': true});
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('归档一组时只有后台还在跑的要确认，命令在子助手里的写明在哪里', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [
+      session('a', title: '写周报', more: chats('g', '周末')),
+      session('b', title: '跑测试', more: chats('g', '周末')),
+      session('kid', title: '看日志', parent: 'b'),
+    ];
+    refuse(desk, {'b': 'kid'});
+    await launch(tester, [desk]);
+    await hold(tester, '周末');
+    await tester.tapOn(inSheet('全部归档'));
+    await tester.show(find.textContaining('“跑测试”：“看日志”里的后台命令还在跑'));
+    expect(find.textContaining('“写周报”'), findsNothing);
+    await tester.tapOn(find.text('停止并归档'));
+    await tester.waitFor(() => updates(desk).length == 3);
+    expect(updates(desk).last, {'sessionId': 'b', 'archived': true, 'stopBackground': true});
+  });
+
+  testWidgets('归档 Domo 派出的任务先确认，正在回复的仍由电脑拒绝并说明', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [domo('agent', title: '管家'), session('job', title: '查价格', more: from('agent'))]
+      ..answer = (request) => switch (request.command) {
+        UpdateSession() => Error(
+          requestId: request.requestId,
+          error: const CommandError(code: 'SessionBusy', message: 'busy'),
+        ),
+        _ => null,
+      };
+    await launch(tester, [desk]);
+    await openSent(tester, '管家');
+    await hold(tester, '查价格');
+    for (final text in ['改名', '置顶', '归档']) {
+      expect(inSheet(text), findsOneWidget);
+    }
+    expect(inSheet('稍后提醒'), findsNothing);
+    await tester.tapOn(inSheet('归档'));
+    expect(find.text('归档 Domo 派出的任务？'), findsOneWidget);
+    expect(find.textContaining('“查价格”：由“管家”派出'), findsOneWidget);
+    await tester.tapOn(find.text('取消'));
+    expect(updates(desk), isEmpty);
+
+    await hold(tester, '查价格');
+    await tester.tapOn(inSheet('归档'));
+    await tester.tapOn(find.widgetWithText(FilledButton, '归档'));
+    await tester.waitFor(() => updates(desk).isNotEmpty);
+    expect(updates(desk).single, {'sessionId': 'job', 'archived': true});
+    await tester.show(find.byType(SnackBar));
+    expect(find.text('停止后台命令并归档？'), findsNothing);
+  });
+
   testWidgets('旧版电脑不能归档时没有“已归档”，长按不弹菜单', (tester) async {
     final desk = await start(tester);
     desk
