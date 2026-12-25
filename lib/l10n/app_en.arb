@@ -221,7 +221,7 @@
   "delegationSessionHint": "“Allow for this chat” skips future prompts when this chat dispatches tasks with higher permissions.",
   "delegationDecided": "Creation permission: {decision}",
   "linkCopied": "Link copied",
-  "inputHintBatch": "Rather not go one by one? Just say it here",
+  "inputHintBatch": "Reply here to skip",
   "batchWaiting": "{count, plural, one{1 question for you} other{{count} questions for you}}",
   "batchRecommended": "Recommended",
   "batchOwn": "Type your own",

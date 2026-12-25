@@ -714,7 +714,7 @@
     }
   },
   "linkCopied": "链接已复制",
-  "inputHintBatch": "不想逐题回答，可以直接在这里说",
+  "inputHintBatch": "直接发消息可跳过",
   "batchWaiting": "{count} 个问题等你回答",
   "@batchWaiting": {
     "placeholders": {

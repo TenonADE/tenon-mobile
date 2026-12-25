@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
@@ -162,6 +163,18 @@ void main() {
   });
 
   group('提问卡', () {
+    testWidgets('窄屏大字号下输入框里的跳过提示完整显示', (tester) async {
+      final desk = await start(tester);
+      tester.view.physicalSize = const Size(360 * 3, 844 * 3);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      desk.items['s'] = [batch('q')];
+      final hint = find.text('直接发消息可跳过');
+      await tester.openChat([desk], hint);
+      final text = find.descendant(of: hint, matching: find.byType(RichText));
+      expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse);
+    });
+
     for (final (name, chat) in [('普通对话', session('s', title: '主对话')), ('Domo 主对话', domo('s', title: '主对话'))]) {
       testWidgets('$name里逐题答、跳过、断线后核对，答完能看到选了什么', (tester) async {
         final desk = await start(tester);
