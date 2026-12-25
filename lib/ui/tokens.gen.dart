@@ -231,7 +231,9 @@ abstract final class TypeTokens {
 abstract final class SizeTokens {
   static const row = <double>[42.0, 44.0, 50.0];
   static const rowTall = <double>[60.0, 64.0, 72.0];
+  static const rowMedium = <double>[54.0, 58.0, 64.0];
   static const avatar = <double>[44.0, 46.0, 52.0];
+  static const avatarMedium = <double>[38.0, 40.0, 44.0];
   static const icon = <double>[18.0, 18.0, 20.0];
   static const iconToolbar = <double>[20.0, 20.0, 22.0];
   static const iconNav = <double>[22.0, 22.0, 24.0];
