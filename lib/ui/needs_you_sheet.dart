@@ -10,6 +10,7 @@ import '../state/conversation.dart';
 import '../state/timeline.dart';
 import 'connection_notice.dart';
 import 'item_rows.dart';
+import 'reply_card.dart';
 import 'session_page.dart';
 import 'theme.dart';
 
@@ -183,7 +184,12 @@ class _SheetState extends State<_Sheet> {
             _Slot(
               key: ValueKey(id),
               waiting: isWaiting(entry.value),
-              child: ItemRow(TimelineRow(id, [entry]), timeline),
+              child: isWaiting(entry.value)
+                  ? ItemRow(TimelineRow(id, [entry]), timeline)
+                  : ReplyCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: ItemRow(TimelineRow(id, [entry]), timeline),
+                    ),
             ),
         // 提问卡随消息发出，会话页里这些显示在输入框旁边。
         if (timeline.openBatch != null) ...[

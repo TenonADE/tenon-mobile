@@ -1016,7 +1016,7 @@ void main() {
         height: 700,
         running: null,
       );
-      final tip = find.byType(ActionChip);
+      final tip = find.ancestor(of: find.textContaining('等你回答'), matching: find.bySubtype<FilledButton>());
       await tester.pumpAndSettle();
       expect(find.text('1. 哪种格式？').hitTestable(), findsOneWidget);
       expect(tip, findsNothing);

@@ -59,7 +59,6 @@ class ConnectionNotice extends StatelessWidget {
       ConnectionStatus.incompatible => strings.incompatible(name),
     };
     return Container(
-      margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: switch (status) {

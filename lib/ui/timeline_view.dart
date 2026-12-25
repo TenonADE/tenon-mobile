@@ -7,8 +7,12 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/conversation.dart';
 import '../state/timeline.dart';
+import 'glass.dart';
 import 'item_rows.dart';
+import 'reply_card.dart';
+import 'round_button.dart';
 import 'theme.dart';
+import 'wall.dart';
 
 /// 消息流的滚动和折叠。
 ///
@@ -18,7 +22,14 @@ import 'theme.dart';
 ///
 /// 更早的一页接在上段的顶端，同样不影响正在看的位置。要翻页的会话不满一屏时也留在上段，否则接上时会跳动。
 class TimelineView extends StatefulWidget {
-  const TimelineView(this.timeline, {super.key, this.asked, this.older = OlderPage.idle, this.loadOlder});
+  const TimelineView(
+    this.timeline, {
+    super.key,
+    this.asked,
+    this.older = OlderPage.idle,
+    this.loadOlder,
+    this.inset = 0,
+  });
 
   final Timeline timeline;
 
@@ -28,6 +39,9 @@ class TimelineView extends StatefulWidget {
   /// 取更早一页的状态。离开头不到一屏时调用 [loadOlder]，由它保证不重复取。
   final OlderPage older;
   final void Function({bool retry})? loadOlder;
+
+  /// 顶部被悬浮的顶栏挡住这么高，内容从它下面穿过。
+  final double inset;
 
   @override
   State<TimelineView> createState() => TimelineViewState();
@@ -86,11 +100,11 @@ class TimelineViewState extends State<TimelineView> {
     _scroll.jumpTo(0);
   }
 
-  /// 把一行放到画面顶端，下面不够一屏时停在底部。
+  /// 把一行放到顶栏下面，下面不够一屏时停在底部。
   void _reveal(String id) {
     if (_short) return;
     _moveSplit(id);
-    _scroll.position.correctPixels(_scroll.position.viewportDimension);
+    _scroll.position.correctPixels(_scroll.position.viewportDimension - widget.inset);
   }
 
   /// 排版后看提问卡还在不在画面里，至少露出 [_peek] 才算在。
@@ -104,7 +118,7 @@ class TimelineViewState extends State<TimelineView> {
 
   static const _peek = 48;
 
-  bool _startsInView(String id) => (_boundsOf(_rows.indexWhere((row) => row.id == id))?.top ?? -1) >= 0;
+  bool _startsInView(String id) => (_boundsOf(_rows.indexWhere((row) => row.id == id))?.top ?? -1) >= widget.inset;
 
   /// 一行在画面里的位置，离画面太远、没有排版时为 null。
   Rect? _boundsOf(int index) {
@@ -120,7 +134,7 @@ class TimelineViewState extends State<TimelineView> {
       return index < split ? AxisDirection.up : AxisDirection.down;
     }
     if (bounds.top > context.size!.height - _peek) return AxisDirection.down;
-    return bounds.bottom < _peek ? AxisDirection.up : null;
+    return bounds.bottom < widget.inset + _peek ? AxisDirection.up : null;
   }
 
   RenderSliverMultiBoxAdaptor? get _upperList =>
@@ -183,7 +197,7 @@ class TimelineViewState extends State<TimelineView> {
       if (fits) return;
       // 展开后超出一屏时留在原位，新内容超出时开始跟随。
       _moveSplit(_toggled ? _rows.first.id : null);
-      _scroll.position.correctPixels(_toggled ? metrics.viewportDimension + metrics.pixels : 0);
+      _scroll.position.correctPixels(_toggled ? metrics.viewportDimension + metrics.pixels - widget.inset : 0);
     } else if (fits && !widget.timeline.paged) {
       _moveSplit(null, short: true);
       _scroll.position.correctPixels(0);
@@ -215,7 +229,9 @@ class TimelineViewState extends State<TimelineView> {
     final timeline = widget.timeline;
     _rows = [...timeline.rows, if (TurnStatus.visible(timeline)) TimelineRow('turn-status', const [])];
     if (_rows.isEmpty) {
-      return Center(child: Text(strings.emptyTask, style: context.sizes.meta(colors.textTertiary)));
+      return Center(
+        child: WallNote(child: Text(strings.emptyTask, style: context.sizes.meta(colors.textSecondary))),
+      );
     }
     var split = _short
         ? 0
@@ -239,66 +255,76 @@ class TimelineViewState extends State<TimelineView> {
           onNotification: _onScroll,
           child: Opacity(
             opacity: _placed ? 1 : 0,
-            child: _ScrollView(
-              controller: _scroll,
-              anchor: _short ? 0 : 1,
-              center: _lower,
-              slivers: [
-                if (timeline.paged)
-                  SliverToBoxAdapter(child: _Older(done: timeline.before == null, widget.older, widget.loadOlder)),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  sliver: SliverList.builder(
-                    key: _upper,
-                    itemCount: split,
-                    findChildIndexCallback: (key) => inside(split - 1 - indexOf(key), split),
-                    itemBuilder: (_, index) => _row(_rows[split - 1 - index]),
+            child: EdgeFade(
+              top: widget.inset > 0 ? (widget.inset - 24, widget.inset) : null,
+              bottom: const (0, _fade),
+              child: _ScrollView(
+                controller: _scroll,
+                anchor: _short ? 0 : 1,
+                center: _lower,
+                slivers: [
+                  if (!_short) SliverToBoxAdapter(child: SizedBox(height: widget.inset)),
+                  if (timeline.paged)
+                    SliverToBoxAdapter(child: _Older(done: timeline.before == null, widget.older, widget.loadOlder)),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    sliver: SliverList.builder(
+                      key: _upper,
+                      itemCount: split,
+                      findChildIndexCallback: (key) => inside(split - 1 - indexOf(key), split),
+                      itemBuilder: (_, index) => _row(split - 1 - index),
+                    ),
                   ),
-                ),
-                SliverPadding(
-                  key: _lower,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  sliver: SliverList.builder(
-                    itemCount: _rows.length - split,
-                    findChildIndexCallback: (key) => inside(indexOf(key) - split, _rows.length - split),
-                    itemBuilder: (_, index) => _row(_rows[split + index]),
+                  SliverPadding(
+                    key: _lower,
+                    padding: EdgeInsets.fromLTRB(10, _short ? widget.inset : 0, 10, 0),
+                    sliver: SliverList.builder(
+                      itemCount: _rows.length - split,
+                      findChildIndexCallback: (key) => inside(indexOf(key) - split, _rows.length - split),
+                      itemBuilder: (_, index) => _row(split + index),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-        // 两侧留空，不挡住步骤靠右的展开箭头。
+        // 两侧留空，不挡住我的消息和步骤的图标。
         Positioned(
           left: 64,
           right: 64,
-          bottom: 8,
+          bottom: _fade,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             spacing: 8,
             children: [
               if (widget.asked case final asked? when _askedSide != null)
                 Flexible(
-                  child: ActionChip(
-                    onPressed: () => _reveal(asked.id),
-                    avatar: Icon(
-                      _askedSide == AxisDirection.up ? PhosphorIcons.arrowUp : PhosphorIcons.arrowDown,
-                      size: 16,
-                      color: colors.waiting,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(borderRadius: TenonRadius.full, boxShadow: colors.shadow1),
+                    child: FilledButton.icon(
+                      onPressed: () => _reveal(asked.id),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(44, 44),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        backgroundColor: colors.raised,
+                        foregroundColor: colors.waiting,
+                      ),
+                      icon: Icon(
+                        _askedSide == AxisDirection.up ? PhosphorIcons.arrowUp : PhosphorIcons.arrowDown,
+                        size: 16,
+                      ),
+                      label: Text(
+                        strings.batchWaiting(asked.questions.length),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    label: Text(strings.batchWaiting(asked.questions.length)),
-                    labelStyle: context.sizes.meta(colors.waiting),
-                    backgroundColor: colors.raised,
-                    shape: const StadiumBorder(),
                   ),
                 ),
               if (_splitId != null)
-                IconButton(
-                  onPressed: follow,
-                  tooltip: strings.toBottom,
-                  style: IconButton.styleFrom(backgroundColor: colors.raised, foregroundColor: colors.textSecondary),
-                  icon: const Icon(PhosphorIcons.arrowDown, size: 18),
-                ),
+                RoundButton(PhosphorIcons.arrowDown, label: strings.toBottom, onPressed: follow, raised: true),
             ],
           ),
         ),
@@ -306,22 +332,68 @@ class TimelineViewState extends State<TimelineView> {
     );
   }
 
-  Widget _row(TimelineRow row) => Padding(
-    key: ValueKey(row.id),
-    padding: const EdgeInsets.only(top: 12),
+  /// 列表底部逐渐隐去的高度，末尾留出同样的空白。
+  static const _fade = 10.0;
+
+  /// 画在回复卡片里的行。我的消息、等用户处理的和从更早提过来的各自单独显示。
+  bool _inCard(TimelineRow row) {
+    if (row.entries.isEmpty) return true;
+    final item = row.entries.first.value;
+    return !isWaiting(item) && (item is! UserMessageItem || widget.timeline.pluginTurns.containsKey(item.turnId));
+  }
+
+  /// 这一行和上一行在同一张卡片里：同一轮里连着的内容。
+  bool _joins(int index) {
+    if (index <= 0 || index >= _rows.length) return false;
+    final (above, row) = (_rows[index - 1], _rows[index]);
+    if (above.earlier || row.earlier || !_inCard(above) || !_inCard(row)) return false;
+    final turns = {
+      for (final row in [above, row]) ?row.entries.firstOrNull?.value.turnId,
+    };
+    return turns.length < 2;
+  }
+
+  Widget _row(int index) {
+    final row = _rows[index];
+    final entry = row.entries.firstOrNull;
     // 分界线移动时整行跟着换列表，正在填写的输入框不会失去焦点。
-    child: row.entries.isEmpty
+    Widget child = entry == null
         ? TurnStatus(widget.timeline)
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 6,
-            children: [
-              if (row.earlier)
-                Text(Strings.of(context).fromEarlier, style: context.sizes.meta(context.colors.textTertiary)),
-              ItemRow(row, widget.timeline, key: GlobalObjectKey(row.entries.first)),
-            ],
-          ),
-  );
+        : ItemRow(row, widget.timeline, key: GlobalObjectKey(entry));
+    final first = !_joins(index);
+    if (_inCard(row)) {
+      final last = !_joins(index + 1);
+      // 步骤的一行有 44 高，自带上下留白。
+      final gap = entry?.value is ToolItem || entry?.value is ReasoningItem ? 0.0 : 6.0;
+      child = ReplyCard(
+        first: first,
+        last: last,
+        padding: EdgeInsets.fromLTRB(13, first ? gap + 5 : gap, 13, last ? gap + 5 : gap),
+        child: child,
+      );
+    }
+    return Padding(
+      key: ValueKey(row.id),
+      padding: EdgeInsets.only(top: first ? 10 : 0, bottom: index == _rows.length - 1 ? _fade : 0),
+      child: !row.earlier
+          ? child
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                Center(
+                  child: WallNote(
+                    child: Text(
+                      Strings.of(context).fromEarlier,
+                      style: context.sizes.meta(context.colors.textSecondary),
+                    ),
+                  ),
+                ),
+                child,
+              ],
+            ),
+    );
+  }
 }
 
 /// 消息流开头：正在取更早的内容、没取到，或者已经到头。各状态一样高，切换时不移位。
@@ -338,22 +410,28 @@ class _Older extends StatelessWidget {
     final colors = context.colors;
     final failed = !done && state == OlderPage.failed;
     return SizedBox(
-      height: 48,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: 8,
-        children: [
-          if (!done && !failed) const Spinner(),
-          Text(
-            done
-                ? strings.olderDone
-                : failed
-                ? strings.olderFailed
-                : strings.olderLoading,
-            style: context.sizes.meta(failed ? colors.error : colors.textTertiary),
+      height: 60,
+      child: Center(
+        child: WallNote(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              if (!done && !failed) const Spinner(),
+              Flexible(
+                child: Text(
+                  done
+                      ? strings.olderDone
+                      : failed
+                      ? strings.olderFailed
+                      : strings.olderLoading,
+                  style: context.sizes.meta(failed ? colors.error : colors.textSecondary),
+                ),
+              ),
+              if (failed) TextButton(onPressed: () => load?.call(retry: true), child: Text(strings.retry)),
+            ],
           ),
-          if (failed) TextButton(onPressed: () => load?.call(retry: true), child: Text(strings.retry)),
-        ],
+        ),
       ),
     );
   }

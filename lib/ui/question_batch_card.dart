@@ -46,28 +46,20 @@ class QuestionBatchCard extends StatelessWidget {
         : left > 0 && draft.answered > 0
         ? strings.batchLeft(left)
         : null;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: colors.waitingSurface, borderRadius: TenonRadius.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          Text(
-            strings.batchWaiting(questions.length),
-            style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
+    return WaitingCard(
+      title: strings.batchWaiting(questions.length),
+      children: [
+        for (final (index, question) in questions.indexed)
+          _Question(
+            question,
+            number: index + 1,
+            pick: draft.picks[index],
+            onChanged: supportsBatch && !batchLocked ? (change) => conversation.pick(item, index, change) : null,
           ),
-          for (final (index, question) in questions.indexed)
-            _Question(
-              question,
-              number: index + 1,
-              pick: draft.picks[index],
-              onChanged: supportsBatch && !batchLocked ? (change) => conversation.pick(item, index, change) : null,
-            ),
-          if (note != null)
-            Semantics(liveRegion: true, child: Text(note, style: context.sizes.meta(colors.textSecondary))),
-          if (supportsBatch) ...[
+        if (note != null)
+          Semantics(liveRegion: true, child: Text(note, style: context.sizes.meta(colors.textSecondary))),
+        if (supportsBatch)
+          ActionButtons([
             ActionButton(
               left > 0 && draft.answered > 0 ? strings.batchSend(draft.answered) : strings.send,
               primary: true,
@@ -78,9 +70,8 @@ class QuestionBatchCard extends StatelessWidget {
                 draft.answered > 0 ? strings.batchRest : strings.batchAll,
                 onPressed: canSend ? () => conversation.sendBatch(item, recommended: true) : null,
               ),
-          ],
-        ],
-      ),
+          ]),
+      ],
     );
   }
 }
@@ -180,49 +171,44 @@ class _Settled extends StatelessWidget {
     final answered = results?.where(isAnswered).length ?? 0;
     final skipped = questions.length - answered;
     final label = context.sizes.meta(colors.textSecondary);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          Row(
-            spacing: 8,
-            children: [
-              Icon(
-                results == null ? PhosphorIcons.skipForward : PhosphorIcons.check,
-                size: 15,
-                color: colors.textTertiary,
-              ),
-              Expanded(
-                child: Text(
-                  results == null
-                      ? strings.batchSkipped(skipped)
-                      : skipped > 0
-                      ? strings.batchPartial(answered, skipped)
-                      : strings.questionAnswered,
-                  style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500),
-                ),
-              ),
-            ],
-          ),
-          for (final (index, BatchQuestion(:question, :title, :options)) in questions.indexed)
-            Padding(
-              padding: const EdgeInsets.only(left: 23),
-              child: results == null
-                  ? Text(question, style: label)
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: label),
-                        _answer(context, options, results[index]),
-                      ],
-                    ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            Icon(
+              results == null ? PhosphorIcons.skipForward : PhosphorIcons.check,
+              size: 15,
+              color: colors.textTertiary,
             ),
-        ],
-      ),
+            Expanded(
+              child: Text(
+                results == null
+                    ? strings.batchSkipped(skipped)
+                    : skipped > 0
+                    ? strings.batchPartial(answered, skipped)
+                    : strings.questionAnswered,
+                style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+        for (final (index, BatchQuestion(:question, :title, :options)) in questions.indexed)
+          Padding(
+            padding: const EdgeInsets.only(left: 23),
+            child: results == null
+                ? Text(question, style: label)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: label),
+                      _answer(context, options, results[index]),
+                    ],
+                  ),
+          ),
+      ],
     );
   }
 

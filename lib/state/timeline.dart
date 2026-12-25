@@ -255,8 +255,8 @@ bool isWaiting(SessionItem item) => switch (item) {
 
 bool isStep(SessionItem item) => item is ToolItem || item is ReasoningItem;
 
-/// 改动里的一行，[mark] 为 `+`、`-` 或表示跳过未改动部分的 `@`。
-typedef DiffLine = ({String mark, String text});
+/// 改动里的一行，[mark] 为 `+`、`-` 或表示跳过未改动部分的 `@`。[number] 是在新文件里的行号，删掉的是旧文件里的。
+typedef DiffLine = ({String mark, String text, int? number});
 
 /// 协议的 hunk 只有改动行。没有 hunk 时把新旧全文各当成一段。
 List<DiffLine> diffLines(DiffContent diff) {
@@ -267,9 +267,9 @@ List<DiffLine> diffLines(DiffContent diff) {
       : [DiffHunk(oldStart: 1, newStart: 1, oldText: diff.oldText ?? '', newText: diff.newText ?? '')];
   return [
     for (final (index, hunk) in hunks.indexed) ...[
-      if (index > 0) (mark: '@', text: '@@ -${hunk.oldStart} +${hunk.newStart} @@'),
-      for (final text in split(hunk.oldText)) (mark: '-', text: text),
-      for (final text in split(hunk.newText)) (mark: '+', text: text),
+      if (index > 0) (mark: '@', text: '@@ -${hunk.oldStart} +${hunk.newStart} @@', number: null),
+      for (final (index, text) in split(hunk.oldText).indexed) (mark: '-', text: text, number: hunk.oldStart + index),
+      for (final (index, text) in split(hunk.newText).indexed) (mark: '+', text: text, number: hunk.newStart + index),
     ],
   ];
 }

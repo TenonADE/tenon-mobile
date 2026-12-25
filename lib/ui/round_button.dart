@@ -23,6 +23,8 @@ class RoundButton extends StatelessWidget {
         style: IconButton.styleFrom(
           fixedSize: const Size.square(44),
           padding: EdgeInsets.zero,
+          // 阴影和按钮一样大。
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           foregroundColor: colors.textPrimary,
           backgroundColor: raised ? colors.raised : colors.field,
         ),

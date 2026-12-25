@@ -144,32 +144,28 @@ class _Subagent extends StatelessWidget {
         final waiting = computer.waitingIn(childSessionId);
         // 刚创建时列表可能还没更新。
         final child = computer.sessions?.where((session) => session.id == childSessionId).firstOrNull;
-        return Material(
-          color: waiting ? colors.waitingSurface : colors.raised,
-          clipBehavior: Clip.antiAlias,
+        return InkWell(
           borderRadius: TenonRadius.md,
-          child: InkWell(
-            onTap: child == null
-                ? null
-                : () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(builder: (_) => SessionPage(computer, child, title: title)),
+          onTap: child == null
+              ? null
+              : () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => SessionPage(computer, child, title: title)),
+                ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: InfoLine(
+                    PhosphorIcons.robot,
+                    strings.subagent(waiting ? strings.statusWaiting : strings.itemStatus(status.value), title),
+                    color: waiting ? colors.waiting : null,
                   ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              child: Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: InfoLine(
-                      PhosphorIcons.robot,
-                      strings.subagent(waiting ? strings.statusWaiting : strings.itemStatus(status.value), title),
-                      color: waiting ? colors.waiting : null,
-                    ),
-                  ),
-                  if (child != null) Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
-                ],
-              ),
+                ),
+                if (child != null) Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
+              ],
             ),
           ),
         );
@@ -193,28 +189,44 @@ class _UserMessage extends StatelessWidget {
       if (references > 0) strings.references(references),
       for (final attachment in item.attachments ?? const <Attachment>[]) attachment.name,
     ];
+    final text = spokenText(item);
     return Align(
       alignment: Alignment.centerRight,
       child: FractionallySizedBox(
-        widthFactor: 0.86,
+        widthFactor: 0.84,
         child: Align(
           alignment: Alignment.centerRight,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(color: colors.mine, borderRadius: TenonRadius.lg),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(color: colors.mine, borderRadius: TenonRadius.lg, boxShadow: colors.shadow1),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 4,
               children: [
-                for (final note in notes) Text(note, style: context.sizes.meta(colors.textTertiary)),
-                if (spokenText(item) case final text when text.isNotEmpty)
-                  Text(text, style: context.sizes.ui(colors.textPrimary)),
+                for (final note in notes) Text(note, style: context.sizes.meta(colors.textSecondary)),
+                // 时间接在文字后面，放不下时换到下一行的右边。
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: 8,
+                  children: [
+                    if (text.isNotEmpty) Text(text, style: context.sizes.body(colors.textPrimary)),
+                    if (item.startedAt case final at?)
+                      Text(_sentAt(at), style: context.sizes.micro(colors.textSecondary)),
+                  ],
+                ),
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  static String _sentAt(int at) {
+    final time = DateTime.fromMillisecondsSinceEpoch(at);
+    final minutes = '${'${time.hour}'.padLeft(2, '0')}:${'${time.minute}'.padLeft(2, '0')}';
+    return DateUtils.isSameDay(time, DateTime.now()) ? minutes : '${time.month}/${time.day} $minutes';
   }
 }
 
@@ -227,32 +239,27 @@ class _Plan extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          Text(strings.plan, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
-          if (item.text case final text? when text.isNotEmpty) MarkdownText(text),
-          for (final PlanStep(:text, :status) in item.steps)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: [
-                Padding(padding: const EdgeInsets.only(top: 2), child: _stepIcon(strings, colors, status)),
-                Expanded(
-                  child: Text(
-                    text,
-                    style: context.sizes.ui(status == ItemStatus.running ? colors.textPrimary : colors.textSecondary),
-                  ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text(strings.plan, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
+        if (item.text case final text? when text.isNotEmpty) MarkdownText(text),
+        for (final PlanStep(:text, :status) in item.steps)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Padding(padding: const EdgeInsets.only(top: 2), child: _stepIcon(strings, colors, status)),
+              Expanded(
+                child: Text(
+                  text,
+                  style: context.sizes.ui(status == ItemStatus.running ? colors.textPrimary : colors.textSecondary),
                 ),
-              ],
-            ),
-        ],
-      ),
+              ),
+            ],
+          ),
+      ],
     );
   }
 

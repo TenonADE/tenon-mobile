@@ -158,6 +158,11 @@ class Computer extends ChangeNotifier {
   /// 已连上，读取没有出错，也能提供任务状态。
   bool get healthy => status == ConnectionStatus.open && error == null && reportsActivity;
 
+  /// 会话所在的分支。工作区游离在某次提交上时没有，不能把项目的分支当作它的。
+  String? branchOf(Session session) => session.workspace == null
+      ? projects.where((item) => item.id == session.projectId).firstOrNull?.repository?.branch
+      : session.workspace!.branch;
+
   /// Domo 上传的头像，没有上传或还没读到时为 null。
   Uint8List? avatarOf(Session session) => switch (session.superAgentSettings?.avatar) {
     AvatarImage(:final id) => _avatars[id],

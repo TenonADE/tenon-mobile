@@ -37,7 +37,9 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/ui/task_menus.dart` | 长按对话、分组和项目的菜单，左滑的操作。底部菜单在 `action_sheet.dart`，提醒时间在 `snooze.dart` |
 | `lib/ui/session_list_page.dart` | 搜索页和已归档页 |
 | `lib/ui/needs_you_sheet.dart` | 从“需要你”点开的底部弹层，用会话里的卡片处理一个会话的事 |
-| `lib/ui/session_page.dart` | 会话页：标题栏、消息流、输入框 |
+| `lib/ui/session_page.dart` | 会话页：悬浮的顶栏、消息流、输入栏 |
+| `lib/ui/wall.dart` | 会话页的背景 |
+| `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
 | `lib/ui/theme.dart` | 主题：按外观设置算出颜色、字号和尺寸，接到 Flutter。组件用 `context.colors` 和 `context.sizes` 取，不写数值 |
@@ -131,6 +133,12 @@ final cancel = computer.client.subscribe(
 ## 会话
 
 会话页的状态从 `computer.conversation(sessionId)` 取，离开页面后仍保留，重新配对同一台电脑也不丢。增量只通知 `Timeline` 里对应的那一行，不重建整个列表。
+
+消息流的样式：
+
+- 同一轮里连着的回复、步骤和说明在一张卡片里。列表按行排版，每行画卡片的一段（`ReplyCard` 的 `first`、`last`）。我的消息和等用户处理的事各是一张。
+- 内容从悬浮的顶栏下面穿过。顶栏高度由 `TimelineView.inset` 传入，定位和“在不在画面里”都从它下面算起。
+- 橙色只表示等用户处理，红色只表示失败，选中用强调色。
 
 断线和草稿：
 

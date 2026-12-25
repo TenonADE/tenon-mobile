@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -10,6 +12,7 @@ import 'item_rows.dart';
 import 'markdown.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
+import 'tokens.gen.dart';
 
 /// 连续的思考和工具调用。多于一步时合成一行摘要，点开后逐条列出。
 class StepsRow extends StatelessWidget {
@@ -27,30 +30,55 @@ class StepsRow extends StatelessWidget {
     final current = steps.where(_isRunning).lastOrNull;
     final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed && !timeline.denied(step)).length;
     final foldId = 'steps:$id';
-    // 运行中显示的是当前一步，全文在下面那一步里。
-    final full = current == null && _isOpen(context, foldId);
-    return _Fold(
-      id: foldId,
-      header: [
-        if (current != null) const Spinner() else Icon(PhosphorIcons.stack, size: 15, color: colors.textTertiary),
-        Expanded(
-          child: Text(
-            current == null ? _summary(strings) : '${strings.stepKind(_kindOf(current).value)} ${stepDetail(current)}',
-            maxLines: full ? null : 1,
-            overflow: full ? null : TextOverflow.ellipsis,
-            style: context.sizes.meta(colors.textPrimary),
-          ),
+    final open = _isOpen(context, foldId);
+    final kinds = {for (final step in steps) _kindOf(step)}.take(3).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Header(
+          id: foldId,
+          children: [
+            Icon(open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
+            // 运行中显示的是当前一步，全文在下面那一步里。
+            if (current != null)
+              ToolChip(_kindOf(current))
+            else
+              SizedBox(
+                width: 20 + 15.0 * (kinds.length - 1),
+                height: 20,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    for (final (index, kind) in kinds.indexed)
+                      Positioned(
+                        left: 15.0 * index,
+                        child: ToolChip(kind, outlined: index > 0),
+                      ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: Text(
+                current == null
+                    ? _summary(strings)
+                    : '${strings.stepKind(_kindOf(current).value)} ${stepDetail(current)}',
+                maxLines: open && current == null ? null : 1,
+                overflow: open && current == null ? null : TextOverflow.ellipsis,
+                style: context.sizes.meta(colors.textSecondary),
+              ),
+            ),
+            if (failed > 0) Text(strings.stepsFailed(failed), style: context.sizes.meta(colors.error)),
+            if (current != null) const Spinner(),
+          ],
         ),
-        if (failed > 0) Text(strings.stepsFailed(failed), style: context.sizes.meta(colors.error)),
+        if (open)
+          for (final step in steps) _step(step, rail: step != steps.last),
       ],
-      body: () => Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(spacing: 6, children: [for (final step in steps) _step(step)]),
-      ),
     );
   }
 
-  _Step _step(SessionItem step) => _Step(step, denied: _statusOf(step) == ItemStatus.failed && timeline.denied(step));
+  _Step _step(SessionItem step, {bool rail = false}) =>
+      _Step(step, denied: _statusOf(step) == ItemStatus.failed && timeline.denied(step), rail: rail);
 
   String _summary(Strings strings) {
     // 改同一个文件几次只算一个文件，没有路径的各算一次。
@@ -103,10 +131,13 @@ String stepDetail(SessionItem step) {
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.step, {required this.denied});
+  const _Step(this.step, {required this.denied, required this.rail});
 
   final SessionItem step;
   final bool denied;
+
+  /// 下面还有同一组的步骤，用竖线连到下一步。
+  final bool rail;
 
   @override
   Widget build(BuildContext context) {
@@ -120,38 +151,63 @@ class _Step extends StatelessWidget {
     final sections = _sections(context, step);
     // 命令和思考展开后正文里就有全文，标题不重复。不能展开的直接显示全文。
     final full = sections.isEmpty || (step is ToolItem && step.command == null && _isOpen(context, step.id));
-    return _Fold(
-      id: step.id,
-      header: [
-        if (status == ItemStatus.running)
-          const Spinner()
-        else
-          Icon(_icons[kind], size: 15, color: failed ? colors.error : colors.textTertiary),
-        Text(strings.stepKind(kind.value), style: context.sizes.meta(colors.textPrimary, weight: FontWeight.w500)),
-        Expanded(
-          child: Text(
-            stepDetail(step),
-            maxLines: full ? null : 1,
-            overflow: full ? null : TextOverflow.ellipsis,
-            style: kind == ToolKind.execute
-                ? context.sizes.code(colors.textSecondary)
-                : context.sizes.meta(colors.textSecondary),
-          ),
+    final time = _duration(step);
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Header(
+          id: sections.isEmpty ? null : step.id,
+          children: [
+            ToolChip(kind, failed: failed),
+            Text(strings.stepKind(kind.value), style: context.sizes.meta(colors.textBody, weight: FontWeight.w600)),
+            Expanded(
+              child: Text(
+                stepDetail(step),
+                maxLines: full ? null : 1,
+                overflow: full ? null : TextOverflow.ellipsis,
+                style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
+                    ? context.sizes.meta(colors.textSecondary)
+                    : context.sizes.code(colors.textSecondary),
+              ),
+            ),
+            if (diffs.isNotEmpty) DiffCount(diffs),
+            if (failed)
+              DecoratedBox(
+                decoration: BoxDecoration(color: colors.errorSurface, borderRadius: TenonRadius.full),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                  child: Text(strings.itemStatus(status.value), style: context.sizes.meta(colors.error)),
+                ),
+              )
+            else if (denied || status == ItemStatus.cancelled || status == ItemStatus.pending)
+              Text(
+                denied ? strings.approvalDecision('deny') : strings.itemStatus(status.value),
+                style: context.sizes.meta(colors.textTertiary),
+              ),
+            if (status == ItemStatus.running)
+              const Spinner()
+            else if (time != null)
+              Text(time, style: context.sizes.meta(colors.textTertiary)),
+          ],
         ),
-        if (diffs.isNotEmpty) DiffCount(diffs),
-        if (status == ItemStatus.failed || status == ItemStatus.cancelled || status == ItemStatus.pending)
-          Text(
-            denied ? strings.approvalDecision('deny') : strings.itemStatus(status.value),
-            style: context.sizes.meta(failed ? colors.error : colors.textTertiary),
+        if (sections.isNotEmpty && _isOpen(context, step.id))
+          Padding(
+            padding: const EdgeInsets.only(left: 29, bottom: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: sections),
           ),
       ],
-      body: sections.isEmpty
-          ? null
-          : () => Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: sections),
-            ),
     );
+    if (!rail) return column;
+    return CustomPaint(painter: _Rail(colors.borderSubtle), child: column);
+  }
+
+  /// 用了多久，不到一秒的不写。
+  static String? _duration(SessionItem step) {
+    final (startedAt, endedAt) = (step.startedAt, step.endedAt);
+    if (startedAt == null || endedAt == null || endedAt - startedAt < 1000) return null;
+    final time = Duration(milliseconds: endedAt - startedAt);
+    if (time.inMinutes < 1) return '${time.inSeconds}s';
+    return time.inHours < 1 ? '${time.inMinutes}m ${time.inSeconds % 60}s' : '${time.inHours}h ${time.inMinutes % 60}m';
   }
 
   static List<Widget> _sections(BuildContext context, SessionItem step) {
@@ -174,75 +230,93 @@ class _Step extends StatelessWidget {
       for (final item in content)
         switch (item) {
           MarkdownContent(:final text) => CodeBox(text),
-          DiffContent() => DiffView(item),
+          // 只改了一个文件时，增减行数已经写在上面。
+          DiffContent() => DiffView(item, count: content.length > 1),
           RefContent(:final title, :final uri) => Text('$title\n$uri', style: note),
         },
     ];
   }
+}
 
-  static const _icons = {
-    ToolKind.read: PhosphorIcons.fileText,
-    ToolKind.edit: PhosphorIcons.pencilSimple,
-    ToolKind.delete: PhosphorIcons.trash,
-    ToolKind.move: PhosphorIcons.fileArrowUp,
-    ToolKind.search: PhosphorIcons.magnifyingGlass,
-    ToolKind.execute: PhosphorIcons.terminalWindow,
-    ToolKind.think: PhosphorIcons.brain,
-    ToolKind.fetch: PhosphorIcons.globe,
-    ToolKind.switchMode: PhosphorIcons.swap,
-    ToolKind.other: PhosphorIcons.wrench,
-  };
+/// 从这一步的图标连到下一步的竖线。
+class _Rail extends CustomPainter {
+  const _Rail(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawLine(
+    const Offset(10, _Header.height / 2 + 13),
+    Offset(10, size.height + _Header.height / 2 - 13),
+    Paint()
+      ..color = color
+      ..strokeWidth = 1.5,
+  );
+
+  @override
+  bool shouldRepaint(_Rail old) => old.color != color;
+}
+
+/// 工具的彩色圆形图标。[outlined] 时描一圈卡片的底色，叠在前一个上面。
+class ToolChip extends StatelessWidget {
+  const ToolChip(this.kind, {super.key, this.failed = false, this.outlined = false});
+
+  final ToolKind kind;
+  final bool failed;
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = switch (kind) {
+      ToolKind.read => (PhosphorIcons.fileTextFill, ToolTokens.read),
+      ToolKind.edit => (PhosphorIcons.pencilSimpleFill, ToolTokens.edit),
+      ToolKind.delete => (PhosphorIcons.trashFill, ToolTokens.edit),
+      ToolKind.move => (PhosphorIcons.fileArrowUpFill, ToolTokens.edit),
+      ToolKind.search => (PhosphorIcons.magnifyingGlassFill, ToolTokens.search),
+      ToolKind.fetch => (PhosphorIcons.globeFill, ToolTokens.search),
+      ToolKind.execute => (PhosphorIcons.terminalWindowFill, ToolTokens.exec),
+      ToolKind.think => (PhosphorIcons.brainFill, ToolTokens.think),
+      ToolKind.switchMode => (PhosphorIcons.swapFill, ToolTokens.think),
+      ToolKind.other => (PhosphorIcons.wrenchFill, ToolTokens.think),
+    };
+    return Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: failed ? ToolTokens.fail : color,
+        border: outlined
+            ? Border.all(color: context.colors.raised, width: 1.5, strokeAlign: BorderSide.strokeAlignOutside)
+            : null,
+      ),
+      child: Icon(icon, size: 12, color: Colors.white),
+    );
+  }
 }
 
 bool _isOpen(BuildContext context, String id) => context.findAncestorStateOfType<TimelineViewState>()!.isOpen(id);
 
-/// 点一下展开的一块。[body] 为 null 时不能展开。
-class _Fold extends StatelessWidget {
-  const _Fold({required this.id, required this.header, required this.body});
+/// 点一下展开或收起的一行，[id] 为 null 时不能展开。
+class _Header extends StatelessWidget {
+  const _Header({required this.id, required this.children});
 
-  final String id;
-  final List<Widget> header;
-  final Widget Function()? body;
+  static const height = 44.0;
+
+  final String? id;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final open = body != null && _isOpen(context, id);
-    return Material(
-      color: colors.raised,
-      clipBehavior: Clip.antiAlias,
-      borderRadius: TenonRadius.md,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            expanded: body == null ? null : open,
-            child: InkWell(
-              onTap: body == null
-                  ? null
-                  : () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      ...header,
-                      if (body != null)
-                        Icon(
-                          open ? PhosphorIcons.caretUp : PhosphorIcons.caretDown,
-                          size: 16,
-                          color: colors.textTertiary,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (open) ...[Divider(height: 1, thickness: 1, color: colors.borderSubtle), body!()],
-        ],
+    final id = this.id;
+    return Semantics(
+      expanded: id == null ? null : _isOpen(context, id),
+      child: InkWell(
+        borderRadius: TenonRadius.md,
+        onTap: id == null ? null : () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: height),
+          child: Row(spacing: 9, children: children),
+        ),
       ),
     );
   }
@@ -271,7 +345,7 @@ class CodeBox extends StatelessWidget {
           child: SingleChildScrollView(
             reverse: true,
             primary: false,
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: SizedBox(
               width: double.infinity,
               child: Text(full ? text : tail(text, _limit).trimRight(), style: context.sizes.code(colors.textPrimary)),
@@ -314,12 +388,15 @@ class DiffCount extends StatelessWidget {
 
 /// 一个文件的改动。[full] 用于审批，显示收到的全部行，并标出新文件。
 class DiffView extends StatelessWidget {
-  const DiffView(this.diff, {super.key, this.full = false});
+  const DiffView(this.diff, {super.key, this.full = false, this.count = true});
 
   static const _limit = 200;
 
   final DiffContent diff;
   final bool full;
+
+  /// 写不写增减行数。
+  final bool count;
 
   @override
   Widget build(BuildContext context) {
@@ -337,38 +414,92 @@ class DiffView extends StatelessWidget {
           children: [
             Expanded(child: Text(diff.path, style: note)),
             if (full && diff.oldText == '') Text(strings.newFile, style: note),
-            DiffCount([diff]),
+            if (count) DiffCount([diff]),
           ],
         ),
-        if (lines.isNotEmpty)
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.all(8),
-              child: Text.rich(
-                TextSpan(
-                  style: context.sizes.code(colors.textBody),
-                  children: [
-                    for (final (index, (:mark, :text)) in lines.indexed)
-                      TextSpan(
-                        text: '${index > 0 ? '\n' : ''}${mark == '@' ? '' : '$mark '}$text',
-                        style: TextStyle(
-                          color: switch (mark) {
-                            '+' => colors.success,
-                            '-' => colors.error,
-                            _ => colors.textTertiary,
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        if (lines.isNotEmpty) _DiffLines(lines),
         if (diff.truncated || lines.length < all.length) Text(strings.diffTruncated, style: note),
       ],
     );
   }
+}
+
+/// 每行带行号，新增和删除的整行铺底色。
+class _DiffLines extends StatelessWidget {
+  const _DiffLines(this.lines);
+
+  final List<DiffLine> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final style = context.sizes.code(colors.textPrimary);
+    final digits = lines.map((line) => '${line.number ?? ''}'.length).reduce(max);
+    return LayoutBuilder(
+      builder: (context, constraints) => Container(
+        width: double.infinity,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: CustomPaint(
+              painter: _Stripes([
+                for (final line in lines)
+                  switch (line.mark) {
+                    '+' => colors.successSurface,
+                    '-' => colors.errorSurface,
+                    _ => null,
+                  },
+              ], height: MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: _Stripes.top),
+                child: Text.rich(
+                  TextSpan(
+                    style: style,
+                    children: [
+                      for (final (index, (:mark, :text, :number)) in lines.indexed) ...[
+                        TextSpan(
+                          text:
+                              '${index > 0 ? '\n' : ''}${'${number ?? ''}'.padLeft(digits)} ${mark == '@' ? '' : '$mark '}',
+                          style: TextStyle(color: colors.textSecondary),
+                        ),
+                        TextSpan(
+                          text: text,
+                          style: mark == '@' ? TextStyle(color: colors.textTertiary) : null,
+                        ),
+                      ],
+                    ],
+                  ),
+                  // 每行一样高，和底色对得上。
+                  strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Stripes extends CustomPainter {
+  const _Stripes(this.stripes, {required this.height});
+
+  static const top = 8.0;
+
+  final List<Color?> stripes;
+  final double height;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final (index, color) in stripes.indexed) {
+      if (color == null) continue;
+      canvas.drawRect(Rect.fromLTWH(0, top + index * height, size.width, height), Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Stripes old) => !listEquals(old.stripes, stripes) || old.height != height;
 }

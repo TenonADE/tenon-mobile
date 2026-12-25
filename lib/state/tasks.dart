@@ -124,10 +124,7 @@ class Task {
   /// 代表所在项目的那一个，“无项目”时为 null。
   Project? get project => folder.project;
 
-  /// 工作区游离在某次提交上时没有分支，不能把项目的分支当作它的。
-  String? get branch => session.workspace == null
-      ? computer.projects.where((item) => item.id == session.projectId).firstOrNull?.repository?.branch
-      : session.workspace!.branch;
+  String? get branch => computer.branchOf(session);
 
   /// 助手名。在其他电脑上运行的，要从那台电脑查。
   String? get harness => session.remote == null

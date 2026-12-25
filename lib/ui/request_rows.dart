@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -10,7 +11,9 @@ import '../l10n/strings.dart';
 import '../state/conversation.dart';
 import '../state/reply.dart';
 import '../state/timeline.dart';
+import 'connection_notice.dart';
 import 'item_rows.dart';
+import 'reply_card.dart';
 import 'step_rows.dart';
 import 'theme.dart';
 
@@ -107,16 +110,17 @@ class ApprovalCard extends StatelessWidget {
           const _Incomplete()
         else if (_diffs(tool).any((diff) => diff.truncated))
           Text(strings.diffTruncated, style: note),
-        for (final option in ApprovalDecision.values)
-          if (item.options.contains(option))
-            ActionButton(
-              strings.approvalOption(option.value),
-              primary: option == ApprovalDecision.allowOnce,
-              danger: option == ApprovalDecision.deny,
-              onPressed: submit == null || (incomplete && _allows(option))
-                  ? null
-                  : () => submit(DecideApproval(sessionId: sessionId, approvalId: item.id, decision: option)),
-            ),
+        ActionButtons([
+          for (final option in ApprovalDecision.values)
+            if (item.options.contains(option))
+              ActionButton(
+                strings.approvalOption(option.value),
+                primary: option == ApprovalDecision.allowOnce,
+                onPressed: submit == null || (incomplete && _allows(option))
+                    ? null
+                    : () => submit(DecideApproval(sessionId: sessionId, approvalId: item.id, decision: option)),
+              ),
+        ]),
       ],
     );
   }
@@ -212,15 +216,17 @@ class DelegationCard extends StatelessWidget {
         Text(strings.delegationMorePermission(mode(ask.parentMode), harness, mode(ask.requestedMode)), style: text),
         Text(task, style: text.copyWith(color: colors.textSecondary)),
         if (incomplete) const _Incomplete(),
-        for (final decision in DelegationDecision.values)
-          ActionButton(
-            strings.delegationOption(decision.value),
-            primary: decision == DelegationDecision.allowOnce,
-            danger: decision == DelegationDecision.deny,
-            onPressed: submit == null || (incomplete && decision != DelegationDecision.deny)
-                ? null
-                : () => submit(DecideDelegation(sessionId: sessionId, delegationId: delegation.id, decision: decision)),
-          ),
+        ActionButtons([
+          for (final decision in DelegationDecision.values)
+            ActionButton(
+              strings.delegationOption(decision.value),
+              primary: decision == DelegationDecision.allowOnce,
+              onPressed: submit == null || (incomplete && decision != DelegationDecision.deny)
+                  ? null
+                  : () =>
+                        submit(DecideDelegation(sessionId: sessionId, delegationId: delegation.id, decision: decision)),
+            ),
+        ]),
         Text(strings.delegationSessionHint, style: context.sizes.meta(colors.textSecondary)),
       ],
     );
@@ -252,77 +258,134 @@ class RequestCard extends StatelessWidget {
     final colors = context.colors;
     final RequestScope(:conversation, :online) = RequestScope.of(context);
     final reply = conversation.replyTo(itemId);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: colors.waitingSurface, borderRadius: TenonRadius.lg),
-      child: ListenableBuilder(
-        listenable: reply,
-        builder: (_, _) {
-          final (status, statusColor) = switch (reply) {
-            Reply(interrupted: true) => (strings.submitInterrupted, colors.textPrimary),
-            Reply(busy: true) => (strings.submitting, colors.textSecondary),
-            Reply(:final failure?) => (
-              strings.submitFailed(
-                failure is RequestFailed && failure.isCode('FrameTooLarge') ? strings.reasonTooLong : '$failure',
-              ),
-              colors.error,
+    return ListenableBuilder(
+      listenable: reply,
+      builder: (_, _) {
+        final (status, statusColor) = switch (reply) {
+          Reply(interrupted: true) => (strings.submitInterrupted, colors.textPrimary),
+          Reply(busy: true) => (strings.submitting, colors.textSecondary),
+          Reply(:final failure?) => (
+            strings.submitFailed(
+              failure is RequestFailed && failure.isCode('FrameTooLarge') ? strings.reasonTooLong : '$failure',
             ),
-            _ => (online ? null : strings.submitOffline, colors.textSecondary),
-          };
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
+            colors.error,
+          ),
+          _ => (online ? null : strings.submitOffline, colors.textSecondary),
+        };
+        return WaitingCard(
+          title: title,
+          children: [
+            Text(prompt, style: context.sizes.ui(colors.textPrimary)),
+            for (final note in notes) Text(note, style: context.sizes.meta(colors.textSecondary)),
+            ...body(reply, online && !reply.busy ? (command) => conversation.respond(itemId, command) : null),
+            if (status != null)
+              Semantics(liveRegion: true, child: Text(status, style: context.sizes.meta(statusColor))),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 等用户处理的卡片，橙点和橙色标题。
+class WaitingCard extends StatelessWidget {
+  const WaitingCard({super.key, required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ReplyCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Row(
+            spacing: 9,
             children: [
-              Text(title, style: context.sizes.meta(colors.waiting, weight: FontWeight.w600)),
-              Text(prompt, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500)),
-              for (final note in notes) Text(note, style: context.sizes.meta(colors.textSecondary)),
-              ...body(reply, online && !reply.busy ? (command) => conversation.respond(itemId, command) : null),
-              if (status != null)
-                Semantics(liveRegion: true, child: Text(status, style: context.sizes.meta(statusColor))),
+              Dot(colors.waitingDot),
+              Expanded(
+                child: Text(title, style: context.sizes.ui(colors.waiting, weight: FontWeight.w600)),
+              ),
             ],
-          );
-        },
+          ),
+          ...children,
+        ],
       ),
     );
   }
 }
 
-/// 卡片里占满一行的按钮，大小方便拇指点。
+/// 一排同样宽的按钮，最多三个一行。有一个放不下时减少每行的个数。
+class ActionButtons extends StatelessWidget {
+  const ActionButtons(this.buttons, {super.key});
+
+  final List<ActionButton> buttons;
+
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final widest = buttons.map((button) => button.widthIn(context)).fold(0.0, max);
+      final fits = ((constraints.maxWidth + _gap) / (widest + _gap)).floor();
+      // 四个排成两行两个。
+      final columns = min(max(1, fits), buttons.length == 4 ? 2 : 3);
+      return Column(
+        spacing: _gap,
+        children: [
+          for (var i = 0; i < buttons.length; i += columns)
+            Row(
+              spacing: _gap,
+              children: [for (final button in buttons.skip(i).take(columns)) Expanded(child: button)],
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// 卡片里的按钮，大小方便拇指点。
 class ActionButton extends StatelessWidget {
-  const ActionButton(this.label, {super.key, required this.onPressed, this.primary = false, this.danger = false});
+  const ActionButton(this.label, {super.key, required this.onPressed, this.primary = false});
 
   final String label;
   final VoidCallback? onPressed;
   final bool primary;
-  final bool danger;
+
+  static const _padding = 10.0;
+
+  static TextStyle _style(BuildContext context) =>
+      context.sizes.ui(context.colors.textPrimary, weight: FontWeight.w600);
+
+  /// 文字排成一行要多宽。
+  double widthIn(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: _style(context)),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width.ceilToDouble() + _padding * 2;
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    const size = Size.fromHeight(44);
-    const shape = RoundedRectangleBorder(borderRadius: TenonRadius.md);
-    return primary
-        ? FilledButton(
-            onPressed: onPressed,
-            style: FilledButton.styleFrom(
-              minimumSize: size,
-              shape: shape,
-              backgroundColor: colors.waiting,
-              foregroundColor: colors.app,
-            ),
-            child: Text(label),
-          )
-        : OutlinedButton(
-            onPressed: onPressed,
-            style: OutlinedButton.styleFrom(
-              minimumSize: size,
-              shape: shape,
-              backgroundColor: colors.raised,
-              side: BorderSide.none,
-              foregroundColor: danger ? colors.error : colors.textPrimary,
-            ),
-            child: Text(label),
-          );
+    return FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(44),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 8),
+        backgroundColor: primary ? null : colors.field,
+        foregroundColor: primary ? null : colors.textPrimary,
+      ),
+      child: Text(label, textAlign: TextAlign.center),
+    );
   }
 }

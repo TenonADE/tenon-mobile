@@ -1,11 +1,11 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
+import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -83,7 +83,7 @@ void main() {
     expect(find.text('第 119 段').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('“回到底部”不挡步骤的展开箭头', (tester) async {
+  testWidgets('“回到底部”不挡步骤的图标，点图标可以展开', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     addTearDown(tester.view.reset);
     final timeline = Timeline(
@@ -97,20 +97,20 @@ void main() {
     final button = find.byTooltip('回到底部').hitTestable();
     expect(button, findsOneWidget);
 
-    // 让一个箭头和按钮一样高。
-    final arrows = find.byIcon(PhosphorIcons.caretDown);
-    final offset = tester.getCenter(button).dy - tester.getCenter(arrows.hitTestable().first).dy;
+    // 让一个步骤的图标和按钮一样高。
+    final icons = find.byType(ToolChip);
+    final offset = tester.getCenter(button).dy - tester.getCenter(icons.hitTestable().first).dy;
     final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
     position.jumpTo(position.pixels - offset);
     await tester.pumpAndSettle();
     final y = tester.getCenter(button).dy;
-    final arrow = List.generate(
-      arrows.evaluate().length,
-      (i) => tester.getCenter(arrows.at(i)),
+    final icon = List.generate(
+      icons.evaluate().length,
+      (i) => tester.getCenter(icons.at(i)),
     ).firstWhere((center) => (center.dy - y).abs() < 2);
-    await tester.tapAt(arrow);
+    await tester.tapAt(icon);
     await tester.pumpAndSettle();
-    expect(find.byIcon(PhosphorIcons.caretUp), findsOneWidget);
+    expect(find.text('文件'), findsOneWidget);
     expect(button, findsOneWidget);
   });
 

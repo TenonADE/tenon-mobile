@@ -198,7 +198,7 @@ class _SessionListPageState extends State<SessionListPage> {
             project: computer.projects
                 .where((project) => project.id == item.session.projectId && project.kind != ProjectKind.scratch)
                 .firstOrNull,
-            branch: item.session.workspace?.branch,
+            branch: computer.branchOf(item.session),
             harness: computer.harnesses[item.session.runtimeId],
             isAgent: computer.coordinates(item.session),
             at: item.session.updatedAt ?? item.session.createdAt ?? 0,

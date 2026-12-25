@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -7,10 +9,14 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import 'connection_notice.dart';
+import 'glass.dart';
 import 'item_rows.dart';
+import 'reply_card.dart';
 import 'request_rows.dart';
+import 'tall_row.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
+import 'wall.dart';
 
 /// 一个任务的对话。
 class SessionPage extends StatefulWidget {
@@ -49,96 +55,190 @@ class _SessionPageState extends State<SessionPage> {
       if (popped && _conversation.timeline != null) widget.computer.leave(widget.session.id);
     },
     child: Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            ListenableBuilder(listenable: widget.computer, builder: (context, _) => _header(context)),
-            Expanded(
-              child: SessionScope(
-                widget.computer,
-                widget.session,
-                _conversation,
-                child: ListenableBuilder(
-                  listenable: _conversation,
-                  builder: (_, _) => switch (_conversation.timeline) {
-                    null => const Center(child: CircularProgressIndicator()),
-                    final timeline => TimelineView(
-                      timeline,
-                      key: _timeline,
-                      asked: _conversation.batchLocked ? null : timeline.openBatch,
-                      older: _conversation.older,
-                      loadOlder: _conversation.loadOlder,
+      body: Wall(
+        child: Builder(
+          builder: (context) {
+            final header = MediaQuery.paddingOf(context).top + 6 + _Header.heightOf(context);
+            return Stack(
+              children: [
+                Column(
+                  children: [
+                    Expanded(child: _content(header + 4)),
+                    ListenableBuilder(
+                      listenable: Listenable.merge([_conversation, _conversation.batch, widget.computer]),
+                      builder: (context, _) => _bottom(context),
                     ),
-                  },
+                  ],
                 ),
-              ),
-            ),
-            if (widget.session.readOnly)
-              const SizedBox(height: 12)
-            else
-              ListenableBuilder(
-                listenable: Listenable.merge([_conversation, _conversation.batch, widget.computer]),
-                builder: (_, _) => _Composer(
-                  _conversation,
-                  online: widget.computer._usable,
-                  onSend: () {
-                    _timeline.currentState?.follow();
-                    _conversation.send();
-                  },
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 6,
+                  left: 10,
+                  right: 10,
+                  child: ListenableBuilder(
+                    listenable: widget.computer,
+                    builder: (_, _) => _Header(widget.computer, widget.session, title: widget.title),
+                  ),
                 ),
-              ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     ),
   );
 
-  Widget _header(BuildContext context) {
+  Widget _content(double inset) => SessionScope(
+    widget.computer,
+    widget.session,
+    _conversation,
+    child: ListenableBuilder(
+      listenable: _conversation,
+      builder: (_, _) => switch (_conversation.timeline) {
+        null => const Center(child: CircularProgressIndicator()),
+        final timeline => TimelineView(
+          timeline,
+          key: _timeline,
+          inset: inset,
+          asked: _conversation.batchLocked ? null : timeline.openBatch,
+          older: _conversation.older,
+          loadOlder: _conversation.loadOlder,
+        ),
+      },
+    ),
+  );
+
+  /// 输入栏，上面可以有连接或发送出的问题。
+  Widget _bottom(BuildContext context) => Padding(
+    // 键盘收起时底部是系统的横条，可以贴近一些。
+    padding: EdgeInsets.fromLTRB(10, 0, 10, max(8, MediaQuery.paddingOf(context).bottom - 4)),
+    child: Column(
+      spacing: 6,
+      children: [
+        if (widget.computer.status != ConnectionStatus.open) _Raised(child: ConnectionNotice(widget.computer)),
+        if (_conversation.interrupted || _conversation.failure != null) _Raised(child: SendNotice(_conversation)),
+        if (!widget.session.readOnly)
+          _Composer(
+            _conversation,
+            online: widget.computer._usable,
+            onSend: () {
+              _timeline.currentState?.follow();
+              _conversation.send();
+            },
+          ),
+      ],
+    ),
+  );
+}
+
+/// 背景上的提示，垫一层卡片底色，免得半透明的底色透出背景。
+class _Raised extends StatelessWidget {
+  const _Raised({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.colors.raised,
+      borderRadius: TenonRadius.md,
+      boxShadow: context.colors.shadow1,
+    ),
+    child: child,
+  );
+}
+
+/// 悬浮在消息上的返回按钮和标题。
+class _Header extends StatelessWidget {
+  const _Header(this.computer, this.session, {required this.title});
+
+  final Computer computer;
+  final Session session;
+  final String? title;
+
+  /// 顶栏只有两行高，系统字号更大时只放大到这里。
+  static const _maxScale = 1.3;
+
+  static double heightOf(BuildContext context) {
+    final sizes = context.sizes;
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: _maxScale);
+    final lines = [sizes.title(Colors.black), sizes.meta(Colors.black)];
+    return max(46, lines.fold(6, (sum, style) => sum + scaler.scale(style.fontSize!) * style.height!));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final computer = widget.computer;
-    final session = computer._latest(widget.session);
+    final session = computer._latest(this.session);
     final project = computer._projectOf(session);
-    final title = session.title ?? widget.title ?? '';
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colors.borderSubtle)),
-      ),
-      child: Column(
+    final title = session.title ?? this.title ?? '';
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _maxScale,
+      child: Row(
+        spacing: 8,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  tooltip: strings.back,
-                  icon: Icon(PhosphorIcons.caretLeft, size: 20, color: colors.textSecondary),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title.isEmpty ? strings.untitledTask : title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.sizes.title(colors.textPrimary),
-                      ),
-                      Text(
-                        [?project?.name, computer.host.name].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.sizes.meta(colors.textTertiary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+          Glass(
+            shadows: colors.shadow1,
+            child: IconButton(
+              onPressed: () => Navigator.pop(context),
+              tooltip: strings.back,
+              style: IconButton.styleFrom(
+                fixedSize: const Size.square(44),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: Icon(PhosphorIcons.caretLeft, size: context.sizes.iconToolbar, color: colors.textPrimary),
             ),
           ),
-          if (computer.status != ConnectionStatus.open)
-            Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: ConnectionNotice(computer)),
+          Expanded(
+            child: Glass(
+              shadows: colors.shadow1,
+              child: Container(
+                height: heightOf(context),
+                padding: const EdgeInsets.fromLTRB(5, 0, 18, 0),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    TaskFace(
+                      computer,
+                      session,
+                      project: project,
+                      harness: session.remote == null ? computer.harnesses[session.runtimeId] : null,
+                      isAgent: computer._isAgent(session),
+                      size: 36,
+                      behind: colors.raised,
+                    ),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title.isEmpty ? strings.untitledTask : title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.sizes.title(colors.textPrimary),
+                          ),
+                          DefaultTextStyle.merge(
+                            style: context.sizes.meta(colors.textSecondary),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            child: project == null
+                                ? Text(computer.host.name)
+                                : WhereLine(
+                                    project: project.name,
+                                    branch: computer.branchOf(session),
+                                    computer: computer,
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -151,6 +251,10 @@ extension on Computer {
 
   /// 标题可能在打开后才生成，取列表里最新的。
   Session _latest(Session session) => sessions?.where((item) => item.id == session.id).firstOrNull ?? session;
+
+  /// 是 Domo，解绑后还带着话题的也算。
+  bool _isAgent(Session session) =>
+      coordinates(session) || (sessions?.any((item) => item.topicOf == session.id) ?? false);
 
   Project? _projectOf(Session session) =>
       projects.where((item) => item.id == session.projectId && item.kind != ProjectKind.scratch).firstOrNull;
@@ -206,7 +310,10 @@ class _Message extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.all(32),
-      child: Text(text, textAlign: TextAlign.center, style: context.sizes.ui(context.colors.textSecondary)),
+      child: ReplyCard(
+        padding: const EdgeInsets.all(16),
+        child: Text(text, textAlign: TextAlign.center, style: context.sizes.ui(context.colors.textSecondary)),
+      ),
     ),
   );
 }
@@ -223,62 +330,99 @@ class _Composer extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final Conversation(:running, :stopping, :sending, :timeline, :draft) = conversation;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Column(
-        spacing: 6,
+    return ValueListenableBuilder(
+      valueListenable: draft,
+      builder: (_, _, _) => Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        spacing: 8,
         children: [
-          if (conversation.interrupted || conversation.failure != null) SendNotice(conversation),
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
-            decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              spacing: 4,
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: draft,
-                    // 等结果时不能改，否则分不清哪些已经发出。
-                    readOnly: sending,
-                    minLines: 1,
-                    maxLines: 5,
-                    style: context.sizes.ui(sending ? colors.textTertiary : colors.textPrimary),
-                    decoration: InputDecoration(
-                      hintText: !online
-                          ? strings.inputHintOffline
-                          : timeline?.openBatch != null
-                          ? strings.inputHintBatch
-                          : running
-                          ? strings.inputHintRunning
-                          : strings.inputHint,
-                      hintStyle: TextStyle(color: colors.textTertiary),
-                      border: InputBorder.none,
-                    ),
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.xl, boxShadow: colors.shadow1),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: TextField(
+                  controller: draft,
+                  // 等结果时不能改，否则分不清哪些已经发出。
+                  readOnly: sending,
+                  minLines: 1,
+                  maxLines: 5,
+                  style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: !online
+                        ? strings.inputHintOffline
+                        : timeline?.openBatch != null
+                        ? strings.inputHintBatch
+                        : running
+                        ? strings.inputHintRunning
+                        : strings.inputHint,
+                    hintStyle: TextStyle(color: colors.textTertiary),
+                    hintMaxLines: 1,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    border: InputBorder.none,
                   ),
                 ),
-                if (running)
-                  IconButton(
-                    onPressed: online && !stopping ? conversation.stop : null,
-                    tooltip: strings.stop,
-                    color: colors.error,
-                    icon: stopping ? const Spinner() : const Icon(PhosphorIcons.stopFill, size: 24),
-                  ),
-                ValueListenableBuilder(
-                  valueListenable: draft,
-                  builder: (_, _, _) => IconButton.filled(
-                    onPressed: online && conversation.canSend ? onSend : null,
-                    tooltip: running ? strings.steer : strings.send,
-                    icon: sending ? const Spinner() : const Icon(PhosphorIcons.arrowUp, size: 20),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
+          if (running)
+            _RoundAction(
+              label: strings.stop,
+              color: colors.textPrimary,
+              iconColor: colors.raised,
+              onPressed: online && !stopping ? conversation.stop : null,
+              child: stopping ? const Spinner() : const Icon(PhosphorIcons.stopFill, size: 18),
+            ),
+          // 运行中没写字时只需要停止。
+          if (!running || sending || draft.text.isNotEmpty)
+            _RoundAction(
+              label: running ? strings.steer : strings.send,
+              color: colors.accent,
+              iconColor: colors.accentText,
+              onPressed: online && conversation.canSend ? onSend : null,
+              child: sending ? const Spinner() : const Icon(PhosphorIcons.arrowUp, size: 20),
+            ),
         ],
       ),
     );
   }
+}
+
+/// 输入栏旁边的圆按钮，不能点时是卡片底色。
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({
+    required this.label,
+    required this.color,
+    required this.iconColor,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final String label;
+  final Color color;
+  final Color iconColor;
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: context.colors.shadow1),
+    child: IconButton(
+      onPressed: onPressed,
+      tooltip: label,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(44),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        backgroundColor: color,
+        foregroundColor: iconColor,
+        disabledBackgroundColor: context.colors.raised,
+        disabledForegroundColor: context.colors.textTertiary,
+      ),
+      icon: child,
+    ),
+  );
 }
 
 /// 发送的结果还不确定，或者没有成功。

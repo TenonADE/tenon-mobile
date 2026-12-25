@@ -125,7 +125,7 @@ class QuestionCard extends StatelessWidget {
       // 出错的字段可能在画面外，按钮旁边也要有反应。
       if (reply.checked && errors.values.any((error) => error != null))
         Text(strings.formInvalid, style: context.sizes.meta(colors.error)),
-      ..._actions(reply, submit, accept: submit == null ? null : accept),
+      _actions(reply, submit, accept: submit == null ? null : accept),
     ];
   }
 
@@ -140,7 +140,7 @@ class QuestionCard extends StatelessWidget {
         Text(strings.urlWillOpen(url.host), style: context.sizes.meta(colors.textPrimary)),
         SelectableText('$url', style: context.sizes.code(colors.textSecondary)),
       ],
-      ..._actions(
+      _actions(
         reply,
         submit,
         acceptLabel: strings.urlConfirm,
@@ -158,7 +158,7 @@ class QuestionCard extends StatelessWidget {
   }
 
   /// 同意、拒绝和取消，只有请求给出的才显示。拒绝和取消不带已填的内容。
-  List<Widget> _actions(Reply reply, _Submit submit, {String? acceptLabel, required VoidCallback? accept}) => [
+  Widget _actions(Reply reply, _Submit submit, {String? acceptLabel, required VoidCallback? accept}) => ActionButtons([
     for (final QuestionOption(:id, :label) in item.options)
       if (id == 'accept')
         ActionButton(acceptLabel ?? label, primary: true, onPressed: accept)
@@ -167,7 +167,7 @@ class QuestionCard extends StatelessWidget {
           label,
           onPressed: submit == null ? null : () => submit(QuestionAnswer(selected: [id], text: '')),
         ),
-  ];
+  ]);
 }
 
 /// 处理过的提问。密文只说明不显示。
@@ -386,7 +386,7 @@ class OptionTile extends StatelessWidget {
                           TextSpan(
                             text: option.label,
                             children: [
-                              if (badge != null) TextSpan(text: '  $badge', style: context.sizes.meta(colors.waiting)),
+                              if (badge != null) TextSpan(text: '  $badge', style: context.sizes.meta(colors.link)),
                             ],
                           ),
                           style: context.sizes.ui(colors.textPrimary),
@@ -406,7 +406,7 @@ class OptionTile extends StatelessWidget {
   }
 }
 
-/// 选项的外框，选中时描边变色。
+/// 选项的底，选中时变色。
 class OptionFrame extends StatelessWidget {
   const OptionFrame({super.key, required this.selected, required this.child});
 
@@ -417,12 +417,9 @@ class OptionFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Material(
-      color: colors.field,
+      color: selected ? colors.selected : colors.field,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: TenonRadius.md,
-        side: BorderSide(color: selected ? colors.waiting : colors.field),
-      ),
+      borderRadius: TenonRadius.md,
       child: child,
     );
   }
@@ -443,7 +440,7 @@ class OptionIcon extends StatelessWidget {
       (false, false) => PhosphorIcons.circle,
     },
     size: 20,
-    color: selected ? context.colors.waiting : context.colors.textTertiary,
+    color: selected ? context.colors.link : context.colors.textTertiary,
   );
 }
 
@@ -496,7 +493,7 @@ class _Input extends StatelessWidget {
           filled: true,
           fillColor: colors.field,
           enabledBorder: border(colors.field),
-          focusedBorder: border(colors.waiting),
+          focusedBorder: border(colors.link),
         ),
       ),
     );
