@@ -117,7 +117,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
 abstract final class TenonRadius {
   static const md = BorderRadius.all(Radius.circular(RadiusTokens.radiusMd));
   static const xl = BorderRadius.all(Radius.circular(RadiusTokens.radiusXl));
-  static const xxl = BorderRadius.all(Radius.circular(RadiusTokens.radius2xl));
+  static const xxl = BorderRadius.all(Radius.circular(RadiusTokens.radiusXl));
 }
 
 extension TenonTheme on BuildContext {
