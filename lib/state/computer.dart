@@ -203,25 +203,26 @@ class Computer extends ChangeNotifier {
   bool waitingIn(String sessionId) =>
       (activityOf(sessionId)?.waitingCount ?? 0) > 0 || (_subagents[sessionId] ?? const []).any(waitingIn);
 
-  /// 最近一轮的状态和用户上次离开时不同。
+  /// 最近一轮的状态和用户上次看到的不同。
   bool unseen(String sessionId) => switch (activityOf(sessionId)) {
     null => false,
     final activity => !_seen.contains(host.id, activity),
   };
 
-  /// 用户看过会话并离开：记下看到的结果，到期的提醒也不再需要。
+  /// 用户看过会话并离开，到期的提醒不再需要。
   void leave(String sessionId) {
-    markSeen(activityOf(sessionId));
     final until = sessions?.where((session) => session.id == sessionId).firstOrNull?.snoozedUntil;
     if (until != null && until <= DateTime.now().millisecondsSinceEpoch && organizable) {
       // 没清掉时仍算到期，下次看过再清。
       client.request<Session>(UpdateSession(sessionId: sessionId, snoozedUntil: const Nullable(null))).ignore();
     }
-    notifyListeners();
   }
 
+  /// 用户看到了这个结果。
   void markSeen(ActivitySummary? activity) {
-    if (activity != null) _seen.add(host.id, activity);
+    if (activity == null || _seen.contains(host.id, activity)) return;
+    _seen.add(host.id, activity);
+    notifyListeners();
   }
 
   /// 轮次起止不触发列表更新，要从摘要里取。

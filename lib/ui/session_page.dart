@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -50,19 +51,47 @@ class _SessionPageState extends State<SessionPage> {
 
   late final Conversation _conversation = widget.computer.conversation(widget.session.id);
   final _timeline = GlobalKey<TimelineViewState>();
+  late final _changes = Listenable.merge([_conversation, widget.computer]);
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _all.add(this);
     _conversation.open(offline: widget.computer.status != ConnectionStatus.open);
+    _changes.addListener(_checkSeen);
+    _lifecycle = AppLifecycleListener(onResume: _checkSeen);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 盖在上面的页面关掉后再看一次。
+    if (ModalRoute.of(context)!.isCurrent) _checkSeen();
   }
 
   @override
   void dispose() {
     _all.remove(this);
+    _lifecycle.dispose();
+    _changes.removeListener(_checkSeen);
     _conversation.close();
     super.dispose();
+  }
+
+  /// 排版后再看，新内容可能把末尾推出画面。
+  void _checkSeen() => SchedulerBinding.instance
+    ..addPostFrameCallback((_) => _markSeen())
+    ..ensureVisualUpdate();
+
+  /// App 在前台、这一页在最上面、内容是最新的，而且停在末尾，才算看过这一轮的结果。
+  void _markSeen() {
+    if (!mounted || !ModalRoute.of(context)!.isCurrent || !_conversation.live || _conversation.running) return;
+    final appState = WidgetsBinding.instance.lifecycleState;
+    if (appState != null && appState != AppLifecycleState.resumed) return;
+    if (_timeline.currentState?.atEnd ?? false) {
+      widget.computer.markSeen(widget.computer.activityOf(widget.session.id));
+    }
   }
 
   @override
@@ -112,13 +141,19 @@ class _SessionPageState extends State<SessionPage> {
       listenable: _conversation,
       builder: (_, _) => switch (_conversation.timeline) {
         null => const Center(child: CircularProgressIndicator()),
-        final timeline => TimelineView(
-          timeline,
-          key: _timeline,
-          inset: inset,
-          asked: _conversation.batchLocked ? null : timeline.openBatch,
-          older: _conversation.older,
-          loadOlder: _conversation.loadOlder,
+        final timeline => NotificationListener<Notification>(
+          onNotification: (notification) {
+            if (notification is ScrollEndNotification || notification is ScrollMetricsNotification) _checkSeen();
+            return false;
+          },
+          child: TimelineView(
+            timeline,
+            key: _timeline,
+            inset: inset,
+            asked: _conversation.batchLocked ? null : timeline.openBatch,
+            older: _conversation.older,
+            loadOlder: _conversation.loadOlder,
+          ),
         ),
       },
     ),

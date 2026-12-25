@@ -672,7 +672,7 @@ void main() {
     desk.push(activity('agent', status: ExecutionStatus.failed, updatedAt: 3));
     await tester.show(own('出错了'));
     expect(mood(), AvatarMood.error);
-    computers.all.single.leave('agent');
+    computers.all.single.markSeen(computers.all.single.activityOf('agent'));
     await tester.pump();
     expect(mood(), AvatarMood.idle);
     desk

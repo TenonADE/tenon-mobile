@@ -6,7 +6,7 @@ import 'vault.dart';
 
 /// 用户在这台手机上看过的结果，按电脑和会话分开，写到磁盘上。
 ///
-/// 记的是离开会话时最近一轮的状态和时间，任一项不同就是新的结果。
+/// 记的是看到的最近一轮的状态和时间，任一项不同就是新的结果。
 class Seen {
   Seen._(this._vault, this._all);
 
@@ -18,7 +18,6 @@ class Seen {
   bool contains(String hostId, ActivitySummary activity) => _all[hostId]?[activity.sessionId] == _mark(activity);
 
   void add(String hostId, ActivitySummary activity) {
-    if (contains(hostId, activity)) return;
     (_all[hostId] ??= {})[activity.sessionId] = _mark(activity);
     _save();
   }

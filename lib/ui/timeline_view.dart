@@ -83,6 +83,9 @@ class TimelineViewState extends State<TimelineView> {
     super.dispose();
   }
 
+  /// 停在末尾，最新的内容都在画面里。
+  bool get atEnd => _placed && _splitId == null;
+
   bool isOpen(String id) => _expanded.contains(id);
 
   /// 展开或收起，点的那一行留在原位。

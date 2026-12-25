@@ -56,6 +56,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
 
+  void see(String id) => computers.all.single.markSeen(computers.all.single.activityOf(id));
   Tasks tasks([DateTime? now]) => Tasks(computers.all, now: now ?? _now);
   List<String> ids(Iterable<Task>? tasks) => [...?tasks?.map((task) => task.session.id)];
   Iterable<T> sent<T extends Command>([FakeDesk? from]) => (from ?? desk).commands.whereType<T>();
@@ -156,9 +157,8 @@ void main() {
       ('failed', true),
     ]);
 
-    computers.all.single
-      ..leave('done')
-      ..leave('failed');
+    see('done');
+    see('failed');
     expect(places(RecentRange.today)[TaskPlace.review], isNull);
     expect(places(RecentRange.today)[TaskPlace.needsYou], ['waiting']);
   });
@@ -229,7 +229,7 @@ void main() {
     await connect();
     desk.push(activity('a', status: ExecutionStatus.completed, updatedAt: 5));
     await until(() => computers.all.single.unseen('a'));
-    computers.all.single.leave('a');
+    see('a');
     computers.dispose();
     computers = await Computers.load();
     await until(() => computers.all.single.sessions != null);

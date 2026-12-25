@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/ui/brief.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
+import 'package:tenon_mobile/ui/timeline_view.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
@@ -380,6 +383,66 @@ void main() {
       desk.cut();
       await tester.waitFor(() => find.text('未同步').evaluate().length == 2);
       expect(find.text('在跑'), findsNothing);
+    });
+  });
+
+  group('已读', () {
+    /// 结束一轮，等手机收到。返回这时算不算看过。
+    Future<bool> finish(WidgetTester tester, FakeDesk desk, Computer computer, int at) async {
+      desk.push(activity('s', status: ExecutionStatus.completed, updatedAt: at));
+      await tester.waitFor(() => computer.activityOf('s')?.updatedAt == at);
+      await tester.pump();
+      return !computer.unseen('s');
+    }
+
+    testWidgets('看到末尾才算，往上翻时来的回复回到末尾才算', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [for (var i = 0; i < 40; i++) agent('a$i', '第 $i 段')];
+      final computer = (await tester.openChat([desk], find.text('第 39 段'))).all.first;
+      await tester.waitFor(() => desk.credited.contains('s'));
+      expect(await finish(tester, desk, computer, 1), isTrue);
+
+      await tester.drag(find.byType(TimelineView), const Offset(0, 300));
+      await tester.pump(const Duration(seconds: 1));
+      expect(await finish(tester, desk, computer, 2), isFalse);
+      await tester.tapOn(find.byTooltip('回到底部'));
+      expect(computer.unseen('s'), isFalse);
+
+      // 没看到末尾就返回，仍是未读。
+      await tester.drag(find.byType(TimelineView), const Offset(0, 300));
+      await tester.pump(const Duration(seconds: 1));
+      expect(await finish(tester, desk, computer, 3), isFalse);
+      await tester.tapOn(find.byTooltip('返回'));
+      expect(find.byType(SessionPage), findsNothing);
+      expect(computer.unseen('s'), isTrue);
+    });
+
+    testWidgets('App 在后台、被别的页面盖住、断线时都不算，恢复后才算', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..sessions.add(session('other', title: '另一个对话'))
+        ..items['s'] = [agent('a', '[去看](tenon://session/other)')];
+      final computer = (await tester.openChat([desk], find.text('去看'))).all.first;
+      await tester.waitFor(() => desk.credited.contains('s'));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      expect(await finish(tester, desk, computer, 1), isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(computer.unseen('s'), isFalse);
+
+      await tester.tapOn(find.text('去看'));
+      expect(await finish(tester, desk, computer, 2), isFalse);
+      await tester.tapOn(find.byTooltip('返回'));
+      expect(computer.unseen('s'), isFalse);
+
+      final restore = desk.cut();
+      await tester.waitFor(() => computer.status != ConnectionStatus.open);
+      desk.activities = [activity('s', status: ExecutionStatus.completed, updatedAt: 3)];
+      expect(computer.unseen('s'), isFalse);
+      restore();
+      await tester.waitFor(() => computer.activityOf('s')?.updatedAt == 3);
+      await tester.waitFor(() => !computer.unseen('s'));
     });
   });
 
