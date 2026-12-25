@@ -118,6 +118,7 @@ void main() {
     });
     await tester.show(find.textContaining('正在重连'));
     expect(find.text('离线'), findsOneWidget);
+    expect(find.textContaining('下面是上次同步的状态。'), findsOneWidget);
     // 离线时不能改，不弹菜单。
     await hold(tester, '新任务');
     expect(sheet, findsNothing);
@@ -678,7 +679,7 @@ void main() {
     desk
       ..push(activity('job', status: ExecutionStatus.running, updatedAt: 3))
       ..push(activity('agent', status: ExecutionStatus.completed, updatedAt: 4));
-    await tester.show(own('后台进行中'));
+    await tester.show(own('后台还在跑'));
     expect(mood(), AvatarMood.working);
   });
 

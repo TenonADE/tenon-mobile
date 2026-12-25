@@ -2,10 +2,11 @@ import 'dart:math';
 
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import '../connection/daemon_client.dart';
 import 'computer.dart';
 
-/// 对话在行尾显示的状态，越靠前越要紧。
-enum TaskStatus { waiting, failed, running, background, unread, idle }
+/// 对话在行尾显示的状态，越靠前越要紧。[stale] 是断线前还在进行，现在不知道。
+enum TaskStatus { waiting, failed, running, background, stale, unread, idle }
 
 /// 活动视图的分区，每个对话归入第一个符合的。
 enum TaskPlace { needsYou, review, running, recent, earlier }
@@ -98,18 +99,20 @@ class Task {
 
   /// 自己或子对话还在进行，等用户处理的也算。
   late final bool busy =
-      const {TaskStatus.waiting, TaskStatus.running, TaskStatus.background}.contains(status) ||
+      const {TaskStatus.waiting, TaskStatus.running, TaskStatus.background, TaskStatus.stale}.contains(status) ||
       children.any((task) => task.busy);
 
   late final TaskStatus status = () {
+    final live = computer.status == ConnectionStatus.open;
     if (_waiting) return TaskStatus.waiting;
-    if (_result == ExecutionStatus.running) return TaskStatus.running;
+    if (_result == ExecutionStatus.running) return live ? TaskStatus.running : TaskStatus.stale;
     if (due) return TaskStatus.unread;
     if (_result == ExecutionStatus.failed) return TaskStatus.failed;
+    if (session.background ?? false) return live ? TaskStatus.background : TaskStatus.stale;
     // 被中断的不等它派到别处的任务。
     if (_result == ExecutionStatus.cancelled) return TaskStatus.idle;
     if ([...dispatched, ...children.where((task) => task.isSubagent)].any((task) => task.busy)) {
-      return TaskStatus.background;
+      return live ? TaskStatus.background : TaskStatus.stale;
     }
     if (_result == ExecutionStatus.completed && !isSubagent && computer.unseen(session.id)) return TaskStatus.unread;
     return TaskStatus.idle;

@@ -36,7 +36,10 @@ class NeedsYouPage extends StatelessWidget {
               Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: PageTitle(strings.needsYou)),
               for (final computer in computers.all)
                 if (!computer.healthy)
-                  Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: ConnectionNotice(computer)),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: ConnectionNotice(computer, list: true),
+                  ),
               if (entries.isEmpty)
                 EmptyHint(
                   strings.nothingNeedsYou,

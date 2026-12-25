@@ -326,8 +326,10 @@ class StatusMark extends StatelessWidget {
     final (label, mark) = switch (status) {
       TaskStatus.waiting => (strings.statusWaiting, Dot(colors.waitingDot)),
       TaskStatus.failed => (strings.statusFailed, Icon(PhosphorIcons.warningCircle, size: 16, color: colors.error)),
-      TaskStatus.running => (strings.statusRunning, _Hop(colors.running)),
-      TaskStatus.background => (strings.statusBackground, _Hop(colors.background)),
+      TaskStatus.running => (strings.statusRunning, const _Hop()),
+      // 不动，和正在回复的跳动点区分开。
+      TaskStatus.background => (strings.background, Icon(PhosphorIcons.hourglass, size: 16, color: colors.background)),
+      TaskStatus.stale => (strings.workingStale, Icon(PhosphorIcons.cloudSlash, size: 16, color: colors.textTertiary)),
       TaskStatus.unread || TaskStatus.idle => (strings.statusUnread, Dot(colors.unread)),
     };
     return Semantics(
@@ -339,9 +341,7 @@ class StatusMark extends StatelessWidget {
 
 /// 进行中的三个点，依次跳动。
 class _Hop extends StatefulWidget {
-  const _Hop(this.color);
-
-  final Color color;
+  const _Hop();
 
   @override
   State<_Hop> createState() => _HopState();
@@ -365,7 +365,7 @@ class _HopState extends State<_Hop> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(size: const Size(17, 8), painter: _HopPainter(_controller, widget.color)),
+    child: CustomPaint(size: const Size(17, 8), painter: _HopPainter(_controller, context.colors.running)),
   );
 }
 

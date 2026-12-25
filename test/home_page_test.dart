@@ -136,11 +136,14 @@ void main() {
       await desk.host.sockets.last.close();
     });
     await tester.show(find.text('离线'));
-    expect(mark('进行中'), findsNWidgets(2));
+    // 断线的不再显示正在进行，写明是上次的状态。
+    expect(mark('进行中'), findsOneWidget);
+    expect(mark('上次同步时仍在进行，当前状态未知'), findsOneWidget);
     expect(find.textContaining('和 书房的 Mac 的连接断开了'), findsOneWidget);
+    expect(find.textContaining('下面是上次同步的状态。'), findsOneWidget);
     other.push(activity('b', status: ExecutionStatus.completed));
     await tester.show(mark('未读'));
-    expect(mark('进行中'), findsOneWidget);
+    expect(mark('进行中'), findsNothing);
 
     await tester.tapOn(tab('设置'));
     await tester.show(find.textContaining('连不上这台电脑'));

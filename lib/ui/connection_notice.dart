@@ -39,9 +39,12 @@ class Dot extends StatelessWidget {
 
 /// 一台电脑出了什么问题，说明怎么办。只在没连上、读取失败或版本太旧时显示。
 class ConnectionNotice extends StatelessWidget {
-  const ConnectionNotice(this.computer, {super.key});
+  const ConnectionNotice(this.computer, {super.key, this.list = false});
 
   final Computer computer;
+
+  /// 用在对话列表上面，断线时写明列表是上次同步的。
+  final bool list;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +61,7 @@ class ConnectionNotice extends StatelessWidget {
       ConnectionStatus.untrusted => strings.untrusted(name),
       ConnectionStatus.incompatible => strings.incompatible(name),
     };
+    final stale = list && status != ConnectionStatus.open && computer.sessions != null;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -72,7 +76,12 @@ class ConnectionNotice extends StatelessWidget {
         spacing: 8,
         children: [
           Dot(connectionColor(colors, status)),
-          Expanded(child: Text(text, style: context.sizes.meta(colors.textSecondary))),
+          Expanded(
+            child: Text(
+              [text, if (stale) strings.listStale].join('\n'),
+              style: context.sizes.meta(colors.textSecondary),
+            ),
+          ),
         ],
       ),
     );

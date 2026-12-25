@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/needs_you.dart';
 import 'package:tenon_mobile/state/tasks.dart';
@@ -484,6 +485,30 @@ void main() {
     ], unorderedEquals(['job', 'remote']));
     // Domo 派出的出错由 Domo 处理。
     expect(needsYou(all), isEmpty);
+  });
+
+  test('回复结束后后台命令还在跑的归运行中，和正在回复的状态不同；断线后都变成不知道', () async {
+    desk
+      ..sessions = [
+        session('run'),
+        session('bg', more: {'background': true}),
+        // 中断后命令没停也算。
+        session('cut', more: {'background': true}),
+      ]
+      ..activities = [
+        activity('run', status: ExecutionStatus.running),
+        activity('bg', status: ExecutionStatus.completed),
+        activity('cut', status: ExecutionStatus.cancelled),
+      ];
+    await connect();
+    Map<String, TaskStatus> all() => {for (final task in tasks().all) task.session.id: task.status};
+    expect(all(), {'run': TaskStatus.running, 'bg': TaskStatus.background, 'cut': TaskStatus.background});
+    expect(ids(tasks().byActivity(RecentRange.today)[TaskPlace.running]), hasLength(3));
+
+    desk.cut();
+    await until(() => computers.all.single.status == ConnectionStatus.reconnecting);
+    expect(all().values, everyElement(TaskStatus.stale));
+    expect(ids(tasks().byActivity(RecentRange.today)[TaskPlace.running]), hasLength(3));
   });
 
   test('显示设置写到磁盘，默认按文件夹和今天', () async {
