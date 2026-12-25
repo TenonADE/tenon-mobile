@@ -140,6 +140,63 @@ void main() {
     });
   });
 
+  group('提问卡', () {
+    for (final (name, chat) in [('普通对话', session('s', title: '主对话')), ('Domo 主对话', domo('s', title: '主对话'))]) {
+      testWidgets('$name里逐题答、跳过、断线后核对，答完能看到选了什么', (tester) async {
+        final desk = await start(tester);
+        desk
+          ..coordinator = 'lead'
+          ..sessions = [chat]
+          ..items['s'] = [agent('a', '有两件事要你定'), batch('q')];
+        await tester.openChat([desk], find.text('2 个问题等你回答'));
+        await tester.tapOn(find.text('JSON'));
+        expect(find.text('还有 1 题没答，可以跳过'), findsOneWidget);
+
+        // 发送途中断线。
+        final answered = desk.host.onMessage;
+        Request? lost;
+        desk.host.onMessage = (message, _) {
+          if (message case final Request request when request.command is SendTurn) lost = request;
+        };
+        await tester.tapOn(find.text('发送 1 个回答'));
+        await tester.waitFor(() => lost != null);
+        expect((lost!.command as SendTurn).answers!.toJson(), {
+          'itemId': 'q',
+          'results': [
+            {'option': 1},
+            <String, Object?>{},
+          ],
+        });
+        desk.host.onMessage = answered;
+        final again = <Request>[];
+        desk.answer = (request) {
+          if (request.command is SendTurn) again.add(request);
+          return null;
+        };
+        final restore = desk.cut();
+        await tester.show(find.textContaining('连上后会自动核对'));
+        desk.credited.clear();
+        restore();
+        await tester.waitFor(() => again.isNotEmpty && desk.credited.contains('s'));
+        expect(again.single.requestId, lost!.requestId);
+
+        desk.emit(
+          updated(
+            2,
+            batch(
+              'q',
+              status: QuestionBatchItemStatus.answered,
+              results: const [BatchResult(option: 1), BatchResult()],
+            ),
+          ),
+        );
+        await tester.show(find.text('回答了 1 题，跳过 1 题'));
+        expect(find.text('JSON'), findsOneWidget);
+        expect(find.text('跳过'), findsOneWidget);
+      });
+    }
+  });
+
   group('分叉', () {
     Session forked({String? topicOf}) => session(
       's',
