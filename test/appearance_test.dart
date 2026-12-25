@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'package:tenon_mobile/ui/theme_file.dart';
 import 'package:tenon_mobile/ui/tokens.gen.dart';
 
 import 'fake_desk.dart';
+import 'fake_picker.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -196,7 +198,7 @@ void main() {
     });
   });
 
-  testWidgets('外观页里选了立即生效，深色才有底调', (tester) async {
+  Future<Appearance> openAppearance(WidgetTester tester) async {
     tester
       ..usePhone()
       ..view.physicalSize = const Size(390 * 3, 1600 * 3);
@@ -216,6 +218,25 @@ void main() {
         ),
       ),
     );
+    return appearance;
+  }
+
+  testWidgets('系统文件选择器读取失败时提示导入失败，保留当前主题', (tester) async {
+    final appearance = await openAppearance(tester);
+    final theme = appearance.theme;
+    final before = FilePickerPlatform.instance;
+    addTearDown(() => FilePickerPlatform.instance = before);
+    FilePickerPlatform.instance = FakePicker(Uint8List(0))..failure = PlatformException(code: 'unknown_path');
+    await tester.ensureVisible(find.text('导入…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导入…'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('没能导入主题'), findsOneWidget);
+    expect(appearance.theme, theme);
+  });
+
+  testWidgets('外观页里选了立即生效，深色才有底调', (tester) async {
+    final appearance = await openAppearance(tester);
     expect(find.text('深色底调'), findsNothing);
     await tester.tap(find.text('深色'));
     await tester.pumpAndSettle();

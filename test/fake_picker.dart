@@ -7,6 +7,7 @@ class FakePicker extends FilePickerPlatform {
   FakePicker(this.bytes);
 
   Uint8List bytes;
+  Exception? failure;
 
   @override
   Future<PlatformFile?> pickFile({
@@ -21,7 +22,10 @@ class FakePicker extends FilePickerPlatform {
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),
-  }) async => _Photo(bytes);
+  }) async {
+    if (failure case final error?) throw error;
+    return _Photo(bytes);
+  }
 }
 
 base class _Photo extends PlatformFile {

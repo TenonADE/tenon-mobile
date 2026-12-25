@@ -138,9 +138,9 @@ class _ProjectSheetState extends State<_ProjectSheet> {
 
   Future<void> _pickImage() async {
     final strings = Strings.of(context);
-    final file = await FilePicker.pickFile(type: FileType.image);
-    if (file == null) return;
     try {
+      final file = await FilePicker.pickFile(type: FileType.image);
+      if (file == null) return;
       final image = await openPicture(await file.readAsBytes(), longest: 2048);
       if (!mounted) return image.dispose();
       setState(() {

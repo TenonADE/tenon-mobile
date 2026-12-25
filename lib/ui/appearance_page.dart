@@ -38,9 +38,9 @@ class AppearancePage extends StatelessWidget {
   Future<void> _pickImage(BuildContext context) async {
     final strings = Strings.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final file = await FilePicker.pickFile(type: FileType.image);
-    if (file == null) return;
     try {
+      final file = await FilePicker.pickFile(type: FileType.image);
+      if (file == null) return;
       final image = await openPicture(await file.readAsBytes(), longest: 1920);
       try {
         await appearance.useImage(await toJpeg(image));
@@ -60,10 +60,10 @@ class AppearancePage extends StatelessWidget {
   Future<void> _import(BuildContext context) async {
     final strings = Strings.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final picked = await FilePicker.pickFile();
-    if (picked == null) return;
     String result;
     try {
+      final picked = await FilePicker.pickFile();
+      if (picked == null) return;
       // 太大的不读进来。
       if ((await picked.length() ?? 0) > themeFileLimit) throw FormatException(strings.themeTooLarge);
       final (:file, :ignored) = parseTheme(await picked.readAsBytes(), strings);
