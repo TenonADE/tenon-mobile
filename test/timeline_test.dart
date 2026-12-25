@@ -173,6 +173,42 @@ void main() {
     });
   });
 
+  group('插件唤醒的一轮里谁写的', () {
+    // 快照里的 Turn.text 总是空的。
+    Snapshot page(List<SessionItem> items, {String? before}) => Snapshot.fromJson({
+      ...snapshot(0, items, before: before).toJson(),
+      'entities': [
+        {
+          ...turn('w', ExecutionStatus.completed).toJson(),
+          'origin': {'kind': 'plugin', 'pluginId': 'lead'},
+        },
+      ],
+    });
+    final wake = user('wake', '有任务做完了', turnId: 'w');
+    final steer = user('steer', '先别急', turnId: 'w');
+    List<String?> wakes(Timeline timeline) => [
+      for (final row in timeline.rows)
+        if (row.entries.single.value case final UserMessageItem item) timeline.wakeOf(item),
+    ];
+
+    test('唤醒和插话分在两页时，插话始终是用户写的', () {
+      final timeline = Timeline(page([steer, agent('b', '好', turnId: 'w')], before: 'steer'));
+      expect(wakes(timeline), [null]);
+      expect(timeline.isIncoming(steer), isFalse);
+      timeline.prepend(page([user('u', '开头'), wake, agent('a', '看一下', turnId: 'w')]));
+      expect(wakes(timeline), [null, 'lead', null]);
+    });
+
+    test('唤醒正好是一页的第一条时，接上前一页后认出来', () {
+      final timeline = Timeline(page([wake, agent('a', '看一下', turnId: 'w'), steer], before: 'wake'));
+      expect(wakes(timeline), [null, null]);
+      timeline.prepend(page([user('u', '开头')], before: 'u'));
+      expect(wakes(timeline), [null, 'lead', null]);
+    });
+
+    test('对话由唤醒开始时，第一条就是', () => expect(wakes(Timeline(page([wake, steer]))), ['lead', null]));
+  });
+
   group('顶栏的计划', () {
     const steps = {'甲': ItemStatus.completed, '乙': ItemStatus.running, '丙': ItemStatus.pending};
     List<ItemStatus> statuses(Timeline timeline) => [
