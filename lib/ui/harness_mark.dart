@@ -4,26 +4,27 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'theme.dart';
 
-/// 助手的品牌图标。[name] 是 harness 名，不认识的用通用图标。[dim] 时变灰。
+/// 助手的品牌图标。[name] 是 harness 名，不认识的用通用图标。[dim] 时变灰。[size] 默认和列表里的图标一样大。
 ///
 /// 路径和配色的来源与许可证见仓库根目录的 NOTICE，商标归各自所有者。
 class HarnessMark extends StatelessWidget {
-  const HarnessMark(this.name, {super.key, this.dim = false});
+  const HarnessMark(this.name, {super.key, this.size, this.dim = false});
 
   final String? name;
+  final double? size;
   final bool dim;
-
-  static const size = 18.0;
 
   @override
   Widget build(BuildContext context) {
-    final marks = _marks(dark: Theme.of(context).brightness == Brightness.dark)[name?.toLowerCase()];
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final size = this.size ?? context.sizes.icon;
+    final marks = _marks(dark: dark)[name?.toLowerCase()];
     final mark = marks == null
         ? Icon(PhosphorIcons.robot, size: size, color: context.colors.textSecondary)
-        : CustomPaint(size: const Size.square(size), painter: _MarkPainter(marks));
+        : CustomPaint(size: Size.square(size), painter: _MarkPainter(marks));
     if (!dim) return mark;
     return Opacity(
-      opacity: 0.5,
+      opacity: dark ? 0.8 : 0.55,
       child: ColorFiltered(colorFilter: ColorFilter.saturation(0), child: mark),
     );
   }

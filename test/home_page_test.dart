@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/task_row.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -29,8 +30,8 @@ void main() {
     return FakeDesk.start(name: name);
   }))!;
 
-  Finder tab(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
-  Finder badge(String count) => find.descendant(of: find.byType(NavigationBar), matching: find.text(count));
+  Finder tab(String label) => find.descendant(of: find.byType(TabDock), matching: find.text(label));
+  Finder badge(String count) => find.descendant(of: find.byType(TabDock), matching: find.text(count));
 
   testWidgets('角标是所有电脑的条目总数，从“需要你”直接处理子助手的事，也能进它的会话', (tester) async {
     final desk = await start(tester);
@@ -57,8 +58,7 @@ void main() {
     await tester.show(badge('3'));
     await tester.tapOn(tab('需要你'));
     expect(find.text('2 件'), findsOneWidget);
-    expect(find.text('1 件'), findsOneWidget);
-    expect(find.text('客厅的 Mac'), findsOneWidget);
+    expect(find.text('tenon · 客厅的 Mac'), findsOneWidget);
     expect(find.text('写周报'), findsOneWidget);
 
     await tester.tapOn(find.text('子助手 · 查资料'));
@@ -66,7 +66,7 @@ void main() {
     expect(find.byTooltip('返回'), findsNothing);
     await tester.tapOn(find.text('打开任务'));
     await tester.show(find.text('本次允许'));
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(TabDock), findsNothing);
     expect(find.byType(TextField), findsNothing);
 
     desk.push(activity('child'));
@@ -76,7 +76,7 @@ void main() {
 
     other.push(activity('b'));
     await tester.show(find.text('暂时没有要你处理的事'));
-    expect(find.byType(Badge).evaluate().map((item) => (item.widget as Badge).isLabelVisible), everyElement(isFalse));
+    expect(tester.widget<TabDock>(find.byType(TabDock)).tabs.map((tab) => tab.badge), everyElement(0));
   });
 
   testWidgets('切换页签和进出会话后，滚动位置不变', (tester) async {
@@ -220,6 +220,6 @@ void main() {
     await tester.tapOn(find.byTooltip('移除 客厅的 Mac'));
     await tester.tapOn(find.text('移除'));
     expect(find.text('连接电脑'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(TabDock), findsNothing);
   });
 }

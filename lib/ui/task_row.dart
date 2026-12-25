@@ -8,21 +8,9 @@ import '../state/tasks.dart';
 import 'connection_notice.dart';
 import 'theme.dart';
 
-/// 任务页第一层图标的左缘。
-const rowStart = 16.0;
-
-/// 图标到同行文字的距离，也是下一层的缩进：下一层的图标对齐上一层的文字。
-const rowStep = 28.0;
-
-/// 没有图标的标题只让里面的内容缩进半层。
-const rowHalf = 14.0;
-
-const _height = 44.0;
-
-/// 图标的边长，连线从它的中心出发。
-const rowIcon = 18.0;
-
 /// 任务页里的一行。电脑、项目、分组、对话和末尾各项都用它，[x] 是图标左缘。
+///
+/// 图标到文字的距离就是每一层的缩进，下一层的图标因此对齐上一层的文字。
 class ListRow extends StatelessWidget {
   const ListRow({
     required this.x,
@@ -74,11 +62,12 @@ class ListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final indent = context.sizes.indent;
     final subtitle = this.subtitle;
     Widget line = Row(
       children: [
         SizedBox(
-          width: rowStep,
+          width: indent,
           child: Align(alignment: Alignment.centerLeft, heightFactor: 1, child: icon),
         ),
         Expanded(
@@ -106,7 +95,7 @@ class ListRow extends StatelessWidget {
         children: [
           line,
           Padding(
-            padding: const EdgeInsets.only(left: rowStep),
+            padding: EdgeInsets.only(left: indent),
             child: Text(
               subtitle,
               maxLines: 1,
@@ -119,6 +108,7 @@ class ListRow extends StatelessWidget {
     }
     return RowFrame(
       x: x,
+      height: context.sizes.row,
       padding: subtitle == null ? EdgeInsets.zero : const EdgeInsets.only(top: 10, bottom: 8),
       open: open,
       toggle: toggle,
@@ -136,13 +126,13 @@ class ListRow extends StatelessWidget {
 class RowFrame extends StatelessWidget {
   const RowFrame({
     required this.x,
+    required this.height,
     required this.child,
     super.key,
     this.padding = EdgeInsets.zero,
     this.open,
     this.toggle,
     this.toggleLabel,
-    this.toggleHeight = _height,
     this.wires = const [],
     this.dim = false,
     this.onTap,
@@ -150,6 +140,9 @@ class RowFrame extends StatelessWidget {
   });
 
   final double x;
+
+  /// 最小高度，字号调大时再撑高。
+  final double height;
   final Widget child;
 
   /// 上下留的空。
@@ -158,8 +151,6 @@ class RowFrame extends StatelessWidget {
   final VoidCallback? toggle;
   final String? toggleLabel;
 
-  /// 箭头在顶部这么高的范围里居中，为 null 时在整行里居中。
-  final double? toggleHeight;
   final List<RowWire> wires;
   final bool dim;
   final VoidCallback? onTap;
@@ -176,7 +167,7 @@ class RowFrame extends StatelessWidget {
             ? null
             : _WirePainter(wires, x: x, arrow: toggle != null, color: colors.textTertiary.withValues(alpha: 0.45)),
         child: Container(
-          constraints: const BoxConstraints(minHeight: _height),
+          constraints: BoxConstraints(minHeight: height),
           padding: padding.copyWith(left: x, right: 16),
           alignment: Alignment.centerLeft,
           child: child,
@@ -190,10 +181,9 @@ class RowFrame extends StatelessWidget {
           Positioned(
             // 箭头在上一层图标的位置，第一层没有就靠边。点到自己的图标也算，箭头本身太窄。
             left: max(0, x - 33),
-            width: rowIcon + min(x, 33),
+            width: context.sizes.icon + min(x, 33),
             top: 0,
-            height: toggleHeight,
-            bottom: toggleHeight == null ? 0 : null,
+            height: height,
             child: Semantics(
               button: true,
               expanded: open,
@@ -318,7 +308,7 @@ class RowMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: rowIcon,
+    width: 18,
     child: Icon(icon, size: 14, semanticLabel: label, color: context.colors.textTertiary),
   );
 }
@@ -342,10 +332,7 @@ class StatusMark extends StatelessWidget {
     };
     return Semantics(
       label: label,
-      child: SizedBox(
-        width: rowIcon,
-        child: Center(heightFactor: 1, child: mark),
-      ),
+      child: SizedBox(width: 18, child: Center(heightFactor: 1, child: mark)),
     );
   }
 }

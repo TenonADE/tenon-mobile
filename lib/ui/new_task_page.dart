@@ -145,7 +145,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
                             style: context.sizes.meta(colors.textSecondary),
                           ),
                         ),
-                      Section(children: _fields(strings, enabled: !starting)),
+                      Section(divided: true, children: _fields(strings, enabled: !starting)),
                       if (_computer.status == ConnectionStatus.open && _computer.sessions != null && projects.isEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),

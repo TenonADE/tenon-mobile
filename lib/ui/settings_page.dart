@@ -62,11 +62,13 @@ class _SettingsPageState extends State<SettingsPage> {
     final label = context.sizes.ui(colors.textPrimary);
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24),
           children: [
-            PageTitle(strings.settings),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: PageTitle(strings.settings)),
             Section(
+              divided: true,
               title: strings.computers,
               children: [
                 for (final computer in widget.computers.all) _ComputerRow(computer, onRemove: () => _remove(computer)),
@@ -88,6 +90,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
             Section(
+              divided: true,
               title: strings.appearance,
               children: [
                 InkWell(
@@ -117,6 +120,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
             Section(
+              divided: true,
               title: strings.about,
               children: [
                 Padding(

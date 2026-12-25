@@ -7,6 +7,7 @@ import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/needs_you.dart';
 import '../state/tasks.dart';
+import 'glass.dart';
 import 'needs_you_page.dart';
 import 'sessions_page.dart';
 import 'settings_page.dart';
@@ -55,7 +56,6 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final colors = context.colors;
     final tasks = Tasks(widget.computers.all);
     const minute = Duration(minutes: 1);
     final reminder = tasks.nextReminder?.difference(tasks.now) ?? minute;
@@ -66,22 +66,15 @@ class _HomePageState extends State<HomePage> {
       SessionsPage(
         widget.computers,
         tasks,
-        needs: countNeeds(entries.where((entry) => !entry.agent)),
+        needs: countNeeds(entries.where((entry) => !entry.task.isAgent)),
         onNeeds: () => setState(() => _tab = 1),
       ),
       NeedsYouPage(widget.computers, entries),
       SettingsPage(widget.computers),
     ];
-    Widget mark(IconData icon, int badge) => Badge.count(
-      count: badge,
-      isLabelVisible: badge > 0,
-      backgroundColor: colors.waiting,
-      textColor: colors.app,
-      child: Icon(icon),
-    );
-    NavigationDestination tab(IconData icon, IconData selected, String label, {int badge = 0}) =>
-        NavigationDestination(icon: mark(icon, badge), selectedIcon: mark(selected, badge), label: label);
     return Scaffold(
+      // 内容从悬浮的底栏下面穿过，各页自己在末尾留空。
+      extendBody: true,
       body: IndexedStack(
         index: _tab,
         children: [
@@ -92,38 +85,109 @@ class _HomePageState extends State<HomePage> {
             ),
         ],
       ),
-      bottomNavigationBar: DecoratedBox(
-        // 画在前面，否则被页签的底色盖住。
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: colors.borderSubtle)),
-        ),
-        child: NavigationBarTheme(
-          data: NavigationBarThemeData(
-            iconTheme: WidgetStateProperty.resolveWith(
-              (states) => IconThemeData(size: 22, color: _tint(colors, states)),
-            ),
-            labelTextStyle: WidgetStateProperty.resolveWith(
-              (states) => context.sizes.micro(_tint(colors, states), weight: FontWeight.w500),
-            ),
-          ),
-          child: NavigationBar(
-            height: 60,
-            backgroundColor: colors.app,
-            indicatorColor: Colors.transparent,
-            selectedIndex: _tab,
-            onDestinationSelected: (index) => setState(() => _tab = index),
-            destinations: [
-              tab(PhosphorIcons.listChecks, PhosphorIcons.listChecksFill, strings.tasks),
-              tab(PhosphorIcons.bell, PhosphorIcons.bellFill, strings.needsYou, badge: countNeeds(entries)),
-              tab(PhosphorIcons.gearSix, PhosphorIcons.gearSixFill, strings.settings),
-            ],
+      bottomNavigationBar: TabDock(
+        selected: _tab,
+        onSelected: (index) => setState(() => _tab = index),
+        tabs: [
+          (icon: PhosphorIcons.listChecks, on: PhosphorIcons.listChecksFill, label: strings.tasks, badge: 0),
+          (icon: PhosphorIcons.bell, on: PhosphorIcons.bellFill, label: strings.needsYou, badge: countNeeds(entries)),
+          (icon: PhosphorIcons.gearSix, on: PhosphorIcons.gearSixFill, label: strings.settings, badge: 0),
+        ],
+      ),
+    );
+  }
+}
+
+typedef DockTab = ({IconData icon, IconData on, String label, int badge});
+
+/// 悬浮在内容上面的胶囊底栏。
+class TabDock extends StatelessWidget {
+  const TabDock({required this.tabs, required this.selected, required this.onSelected, super.key});
+
+  final List<DockTab> tabs;
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    // iPhone 底部的横条很窄，底栏可以压进它的安全区；Android 的三个按键不能压。
+    final inset = MediaQuery.viewPaddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, inset > 40 ? inset + 8 : 22),
+      child: Glass(
+        shadows: context.colors.shadow2,
+        child: Container(
+          height: 60,
+          padding: const EdgeInsets.all(4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final (index, tab) in tabs.indexed) Expanded(child: _tab(context, index, tab))],
           ),
         ),
       ),
     );
   }
 
-  static Color _tint(TenonColors colors, Set<WidgetState> states) =>
-      states.contains(WidgetState.selected) ? colors.link : colors.textTertiary;
+  Widget _tab(BuildContext context, int index, DockTab tab) {
+    final colors = context.colors;
+    final on = index == selected;
+    final color = on ? colors.link : colors.textSecondary;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Builder(
+        builder: (context) => Semantics(
+          button: true,
+          selected: on,
+          child: Material(
+            color: on ? colors.selected : Colors.transparent,
+            borderRadius: TenonRadius.full,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => onSelected(index),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(on ? tab.on : tab.icon, size: context.sizes.iconNav, color: color),
+                      Text(
+                        tab.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.sizes.micro(color, weight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  if (tab.badge > 0)
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: Transform.translate(offset: const Offset(13, 2), child: _badge(context, tab.badge)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _badge(BuildContext context, int count) => Container(
+    height: 18,
+    constraints: const BoxConstraints(minWidth: 18),
+    padding: const EdgeInsets.symmetric(horizontal: 5),
+    decoration: BoxDecoration(color: context.colors.waitingDot, borderRadius: TenonRadius.full),
+    child: Center(
+      widthFactor: 1,
+      child: Text(
+        '$count',
+        textScaler: TextScaler.noScaling,
+        style: context.sizes.micro(_onBadge, weight: FontWeight.w700).copyWith(height: 1),
+      ),
+    ),
+  );
+
+  /// 橙色底上的深字，深浅色相同。
+  static const _onBadge = Color(0xff1b1206);
 }

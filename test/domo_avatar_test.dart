@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,10 +7,7 @@ import 'package:tenon_mobile/ui/domo_avatar.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
-/// 1×1 的 PNG。
-final _png = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-);
+import 'fake_desk.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +27,8 @@ void main() {
         key: key,
         id: id,
         mood: mood,
+        size: 36,
+        behind: TenonColors.light.app,
         image: image,
       );
   Finder layer(String name) => find.byWidgetPredicate((widget) {
@@ -248,7 +245,7 @@ void main() {
     }
 
     const colors = TenonColors.light;
-    await tester.pumpWidget(host(avatar(AvatarMood.needs, name: null, image: _png)));
+    await tester.pumpWidget(host(avatar(AvatarMood.needs, name: null, image: pixel)));
     // 还没解码出来。
     expect(layer('needs'), findsOneWidget);
     await decode();
@@ -256,11 +253,11 @@ void main() {
     expect(dot(colors.waitingDot), findsOneWidget);
     await tester.pump();
     expect(tester.binding.hasScheduledFrame, isFalse);
-    await tester.pumpWidget(host(avatar(AvatarMood.working, name: null, image: _png)));
+    await tester.pumpWidget(host(avatar(AvatarMood.working, name: null, image: pixel)));
     expect(dot(colors.running), findsOneWidget);
-    await tester.pumpWidget(host(avatar(AvatarMood.error, name: null, image: _png)));
+    await tester.pumpWidget(host(avatar(AvatarMood.error, name: null, image: pixel)));
     expect(dot(colors.error), findsOneWidget);
-    await tester.pumpWidget(host(avatar(AvatarMood.idle, name: null, image: _png)));
+    await tester.pumpWidget(host(avatar(AvatarMood.idle, name: null, image: pixel)));
     for (final color in [colors.waitingDot, colors.running, colors.error]) {
       expect(dot(color), findsNothing);
     }

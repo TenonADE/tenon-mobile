@@ -78,6 +78,9 @@ class FakeDesk {
   /// 为 false 时模拟没有三种置顶、稍后提醒和分组的旧版电脑。
   bool organizes = true;
 
+  /// 为 false 时模拟不能改项目头像的旧版电脑。
+  bool projectAvatars = true;
+
   bool heartbeat = false;
   int pings = 0;
 
@@ -92,6 +95,9 @@ class FakeDesk {
 
   /// 各 Domo 上传的头像，按会话 ID 查。
   final avatars = <String, AvatarData>{};
+
+  /// 各项目上传的头像，按项目 ID 查。
+  final projectImages = <String, AvatarData>{};
 
   /// 返回不为 null 时代替默认的回复。
   Message? Function(Request request)? answer;
@@ -157,6 +163,7 @@ class FakeDesk {
             sessionOrganization: organizes,
             projectRemoval: true,
             displaySettings: true,
+            projectAvatars: projectAvatars,
             plugins: true,
             questionBatches: true,
             sessionActivity: reportsActivity,
@@ -184,6 +191,7 @@ class FakeDesk {
     }
     final result = switch (message.command) {
       ReadAvatar(:final sessionId) => avatars[sessionId]!,
+      ReadProjectAvatar(:final projectId) => projectImages[projectId]!,
       ListProjects() => ListProjectsResult(projects: projects),
       ListPlugins() => PluginList(
         plugins: [
@@ -224,6 +232,11 @@ class FakeDesk {
     if (message.command is ListSessions) afterList?.call();
   }
 }
+
+/// 1×1 的 PNG。
+final pixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
 
 /// 向 App 通知手机换到了哪种网络。
 late MockStreamHandlerEventSink phoneNetwork;

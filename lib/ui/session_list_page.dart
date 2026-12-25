@@ -7,9 +7,9 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/tasks.dart';
-import 'harness_mark.dart';
+import 'section.dart';
 import 'session_page.dart';
-import 'sessions_page.dart';
+import 'tall_row.dart';
 import 'task_menus.dart';
 import 'theme.dart';
 
@@ -100,7 +100,9 @@ class _SessionListPageState extends State<SessionListPage> {
     final strings = Strings.of(context);
     final colors = context.colors;
     return Scaffold(
+      backgroundColor: colors.sidebar,
       body: SafeArea(
+        bottom: false,
         child: ListenableBuilder(
           listenable: Listenable.merge([widget.computers, _query]),
           builder: (context, _) {
@@ -109,31 +111,17 @@ class _SessionListPageState extends State<SessionListPage> {
             final words = _query.text.trim().toLowerCase();
             final shown = [
               for (final row in rows)
-                if ('${row.title} ${row.place}'.toLowerCase().contains(words)) row,
+                if ('${row.title} ${row.project?.name ?? strings.noProject} ${row.computer.host.name}'
+                    .toLowerCase()
+                    .contains(words))
+                  row,
             ]..sort((a, b) => b.at.compareTo(a.at));
             final loading = widget.archived && computers.any((item) => item.manageable && _archived[item] == null);
             return Column(
               children: [
+                PageBar(widget.archived ? strings.archivedTasks : strings.search),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 16, 8),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        tooltip: strings.back,
-                        icon: Icon(PhosphorIcons.caretLeft, size: 20, color: colors.textSecondary),
-                      ),
-                      Expanded(
-                        child: Text(
-                          widget.archived ? strings.archivedTasks : strings.search,
-                          style: context.sizes.title(colors.textPrimary),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: TextField(
                     controller: _query,
                     autofocus: !widget.archived,
@@ -141,16 +129,21 @@ class _SessionListPageState extends State<SessionListPage> {
                     decoration: InputDecoration(
                       hintText: widget.archived ? strings.searchArchivedHint : strings.searchTasksHint,
                       hintStyle: TextStyle(color: colors.textTertiary),
+                      prefixIcon: Icon(
+                        PhosphorIcons.magnifyingGlass,
+                        size: context.sizes.icon,
+                        color: colors.textTertiary,
+                      ),
                       isDense: true,
                       filled: true,
-                      fillColor: colors.textPrimary.withValues(alpha: 0.08),
-                      border: const OutlineInputBorder(borderRadius: TenonRadius.md, borderSide: BorderSide.none),
+                      fillColor: colors.field,
+                      border: const OutlineInputBorder(borderRadius: TenonRadius.full, borderSide: BorderSide.none),
                     ),
                   ),
                 ),
                 Expanded(
                   child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 8),
                     itemCount: shown.isEmpty ? 1 : shown.length,
                     itemBuilder: (_, index) => shown.isEmpty
                         ? Padding(
@@ -175,22 +168,21 @@ class _SessionListPageState extends State<SessionListPage> {
     );
   }
 
-  List<_Item> _taskRows(Strings strings) {
-    final tasks = Tasks(widget.computers.all);
-    return [
-      for (final task in tasks.all)
-        if (!task.isSubagent)
-          (
-            title: titleOf(strings, task),
-            place: _place(folderName(strings, task), task.computer),
-            at: task.latest,
-            harness: task.harness,
-            computer: task.computer,
-            session: task.session,
-            onRestore: null,
-          ),
-    ];
-  }
+  List<_Item> _taskRows(Strings strings) => [
+    for (final task in Tasks(widget.computers.all).all)
+      if (!task.isSubagent)
+        (
+          title: titleOf(strings, task),
+          computer: task.computer,
+          session: task.session,
+          project: task.project,
+          branch: task.branch,
+          harness: task.harness,
+          isAgent: task.isAgent,
+          at: task.latest,
+          onRestore: null,
+        ),
+  ];
 
   List<_Item> _archivedRows(Strings strings) => [
     for (final MapEntry(key: computer, value: items) in _archived.entries)
@@ -201,33 +193,29 @@ class _SessionListPageState extends State<SessionListPage> {
               null || '' => strings.untitledTask,
               final title => title,
             },
-            place: _place(
-              computer.projects
-                      .where((project) => project.id == item.session.projectId && project.kind != ProjectKind.scratch)
-                      .firstOrNull
-                      ?.name ??
-                  strings.noProject,
-              computer,
-            ),
-            at: item.session.updatedAt ?? item.session.createdAt ?? 0,
-            harness: computer.harnesses[item.session.runtimeId],
             computer: computer,
             session: item.session,
+            project: computer.projects
+                .where((project) => project.id == item.session.projectId && project.kind != ProjectKind.scratch)
+                .firstOrNull,
+            branch: item.session.workspace?.branch,
+            harness: computer.harnesses[item.session.runtimeId],
+            isAgent: computer.coordinates(item.session),
+            at: item.session.updatedAt ?? item.session.createdAt ?? 0,
             onRestore: computer.manageable ? () => _restore(computer, item) : null,
           ),
   ];
-
-  String _place(String project, Computer computer) =>
-      [project, if (widget.computers.all.length > 1) computer.host.name].join(' · ');
 }
 
 typedef _Item = ({
   String title,
-  String place,
-  int at,
-  String? harness,
   Computer computer,
   Session session,
+  Project? project,
+  String? branch,
+  String? harness,
+  bool isAgent,
+  int at,
   VoidCallback? onRestore,
 });
 
@@ -239,47 +227,35 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final colors = context.colors;
-    final (:title, :place, :at, :harness, :computer, :session, :onRestore) = item;
-    return InkWell(
-      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session))),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 9, 8, 9),
-        child: Row(
-          children: [
-            HarnessMark(harness, dim: true),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.sizes.ui(colors.textPrimary),
-                  ),
-                  Text(
-                    [place, if (at > 0) timeAgo(strings, at)].join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.sizes.meta(colors.textTertiary),
-                  ),
-                ],
-              ),
-            ),
-            if (onRestore != null)
-              TextButton(
-                onPressed: onRestore,
-                child: Semantics(
-                  label: strings.restoreTask(title),
-                  excludeSemantics: true,
-                  child: Text(strings.restore),
-                ),
-              ),
-          ],
-        ),
+    final (:title, :computer, :session, :project, :branch, :harness, :isAgent, :at, :onRestore) = item;
+    final row = TallRow(
+      x: 16,
+      avatar: TaskFace(
+        computer,
+        session,
+        project: project,
+        harness: harness,
+        isAgent: isAgent,
+        size: context.sizes.avatar,
+        behind: context.colors.sidebar,
       ),
+      name: title,
+      time: clock(at, DateTime.now()),
+      below: isAgent
+          ? Text(computer.host.name)
+          : WhereLine(project: project?.name ?? strings.noProject, branch: branch, computer: computer),
+      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session))),
+    );
+    if (onRestore == null) return row;
+    return Row(
+      children: [
+        Expanded(child: row),
+        TextButton(
+          onPressed: onRestore,
+          child: Semantics(label: strings.restoreTask(title), excludeSemantics: true, child: Text(strings.restore)),
+        ),
+        const SizedBox(width: 8),
+      ],
     );
   }
 }

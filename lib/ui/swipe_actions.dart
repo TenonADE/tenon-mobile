@@ -6,11 +6,21 @@ typedef SwipeAction = ({IconData icon, String label, bool primary, VoidCallback 
 
 /// 向左滑出按钮的一行。[opened] 记着整个列表里滑开的那一行，同一时间只有一行。
 class SwipeActions extends StatefulWidget {
-  const SwipeActions({required this.id, required this.opened, required this.actions, required this.child, super.key});
+  const SwipeActions({
+    required this.id,
+    required this.opened,
+    required this.actions,
+    required this.color,
+    required this.child,
+    super.key,
+  });
 
   final String id;
   final ValueNotifier<String?> opened;
   final List<SwipeAction> actions;
+
+  /// 所在的底色，盖住后面的按钮。
+  final Color color;
   final Widget child;
 
   @override
@@ -90,14 +100,13 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
             ],
           ),
         ),
-        // 不透明，盖住后面的按钮。
-        child: Material(color: colors.app, child: widget.child),
+        child: Material(color: widget.color, child: widget.child),
       ),
     );
   }
 
   Widget _button(TenonColors colors, SwipeAction action) {
-    final color = action.primary ? colors.accentText : colors.app;
+    final color = action.primary ? colors.accentText : colors.raised;
     return Material(
       color: action.primary ? colors.accent : colors.interrupted,
       child: InkWell(

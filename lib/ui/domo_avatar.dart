@@ -11,7 +11,15 @@ import 'theme.dart';
 ///
 /// 状态对读屏不可见，旁边要另外写明。
 class DomoAvatar extends StatelessWidget {
-  const DomoAvatar(this.avatar, {required this.id, required this.mood, super.key, this.image});
+  const DomoAvatar(
+    this.avatar, {
+    required this.id,
+    required this.mood,
+    required this.size,
+    required this.behind,
+    super.key,
+    this.image,
+  });
 
   /// 没设时用默认形象。
   final Avatar? avatar;
@@ -23,8 +31,10 @@ class DomoAvatar extends StatelessWidget {
   /// 上传的图片。没读到时为 null，显示默认形象。
   final Uint8List? image;
 
-  static const size = 36.0;
-  static const _radius = BorderRadius.all(Radius.circular(size * 0.26));
+  final double size;
+
+  /// 所在的底色，隔开角上的点。
+  final Color behind;
 
   @override
   Widget build(BuildContext context) {
@@ -35,8 +45,8 @@ class DomoAvatar extends StatelessWidget {
     final figure = FutureBuilder(
       future: AvatarSet.load(DefaultAssetBundle.of(context)),
       builder: (context, set) => switch (set.data) {
-        null => const SizedBox.square(dimension: size),
-        final all => _Figure(all, all.figure(builtin?.name), color: builtin?.color, id: id, mood: mood),
+        null => SizedBox.square(dimension: size),
+        final all => _Figure(all, all.figure(builtin?.name), color: builtin?.color, id: id, mood: mood, size: size),
       },
     );
     final image = this.image;
@@ -53,7 +63,7 @@ class DomoAvatar extends StatelessWidget {
       width: size,
       height: size,
       fit: BoxFit.cover,
-      cacheWidth: _pixels(context),
+      cacheWidth: _pixels(context, size),
       excludeFromSemantics: true,
       errorBuilder: (_, _, _) => figure,
       frameBuilder: (_, picture, frame, ready) => !ready && frame == null
@@ -61,7 +71,7 @@ class DomoAvatar extends StatelessWidget {
           : Stack(
               clipBehavior: Clip.none,
               children: [
-                ClipRRect(borderRadius: _radius, child: picture),
+                ClipOval(child: picture),
                 if (dot != null)
                   Positioned(
                     right: -3,
@@ -72,7 +82,7 @@ class DomoAvatar extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: dot,
                         shape: BoxShape.circle,
-                        border: Border.all(color: colors.app, width: 2),
+                        border: Border.all(color: behind, width: 2),
                       ),
                     ),
                   ),
@@ -81,18 +91,19 @@ class DomoAvatar extends StatelessWidget {
     );
   }
 
-  static int _pixels(BuildContext context) => (size * MediaQuery.devicePixelRatioOf(context)).ceil();
+  static int _pixels(BuildContext context, double size) => (size * MediaQuery.devicePixelRatioOf(context)).ceil();
 }
 
-/// 内置形象。底色和圆角不动，图层按状态动。
+/// 内置形象。圆形的底不动，图层按状态动。
 class _Figure extends StatefulWidget {
-  const _Figure(this.all, this.figure, {required this.color, required this.id, required this.mood});
+  const _Figure(this.all, this.figure, {required this.color, required this.id, required this.mood, required this.size});
 
   final AvatarSet all;
   final AvatarFigure figure;
   final String? color;
   final String id;
   final AvatarMood mood;
+  final double size;
 
   @override
   State<_Figure> createState() => _FigureState();
@@ -167,21 +178,24 @@ class _FigureState extends State<_Figure> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     _still = MediaQuery.disableAnimationsOf(context);
-    final _Figure(:all, :figure, :color, :mood) = widget;
+    final _Figure(:all, :figure, :color, :mood, :size) = widget;
     return RepaintBoundary(
-      child: ClipRRect(
-        borderRadius: DomoAvatar._radius,
+      child: ClipOval(
         child: ColoredBox(
           color: all.background(figure, color, Theme.of(context).brightness),
           child: SizedBox.square(
-            dimension: DomoAvatar.size,
+            dimension: size,
             child: Flow.unwrapped(
               clipBehavior: Clip.none,
               delegate: _Layers(this, figure, mood, still: _still),
               // 各状态的图层都先备好，换状态时不会闪一下。
               children: [
                 for (final layer in all.layers)
-                  Image.asset(figure.asset(layer), cacheWidth: DomoAvatar._pixels(context), excludeFromSemantics: true),
+                  Image.asset(
+                    figure.asset(layer),
+                    cacheWidth: DomoAvatar._pixels(context, size),
+                    excludeFromSemantics: true,
+                  ),
               ],
             ),
           ),

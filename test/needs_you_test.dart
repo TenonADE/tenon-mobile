@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/needs_you_page.dart';
 import 'package:tenon_mobile/ui/request_rows.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
@@ -43,7 +44,7 @@ void main() {
       await tester.runAsync(desk.host.close);
     });
     await tester.waitFor(() => computers.all.single.sessions != null);
-    await tester.tapOn(find.descendant(of: find.byType(NavigationBar), matching: find.text('需要你')));
+    await tester.tapOn(find.descendant(of: find.byType(TabDock), matching: find.text('需要你')));
   }
 
   /// 卡片刚出现或移位后要等一会儿才接受点击，用的是真实时间。

@@ -72,6 +72,7 @@ void main() {
     expect(hello.features!.toJson(), {
       'plugins': true,
       'displaySettings': true,
+      'projectAvatars': true,
       'projectRemoval': true,
       'sessionManagement': true,
       'sessionOrganization': true,

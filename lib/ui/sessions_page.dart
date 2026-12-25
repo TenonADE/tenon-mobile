@@ -8,18 +8,20 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/tasks.dart';
 import '../state/view_settings.dart';
-import 'agent_row.dart';
 import 'avatar_set.dart';
 import 'connection_notice.dart';
-import 'domo_avatar.dart';
+import 'glass.dart';
 import 'harness_mark.dart';
 import 'new_task_page.dart';
 import 'place_icon.dart';
+import 'project_face.dart';
+import 'round_button.dart';
 import 'section.dart';
 import 'session_list_page.dart';
 import 'session_page.dart';
 import 'snooze.dart';
 import 'swipe_actions.dart';
+import 'tall_row.dart';
 import 'task_menus.dart';
 import 'task_row.dart';
 import 'theme.dart';
@@ -59,7 +61,17 @@ class _SessionsPageState extends State<SessionsPage> {
   Tasks get _tasks => widget.tasks;
   ViewSettings get _view => widget.computers.view;
   TaskMenus get _menus => TaskMenus(context, widget.computers, _tasks);
-  bool get _many => _tasks.computers.length > 1;
+
+  /// 活动视图是灰底上的卡片，按文件夹是整片底色。
+  bool get _cards => _view.activity;
+  Color get _behind => _cards ? context.colors.raised : context.colors.sidebar;
+
+  /// 第一层图标和头像的左缘，在卡片里从卡片算起。
+  double get _start => _cards ? 14 : 16;
+
+  /// 每一层的缩进。没有图标的标题只让里面的内容缩进半层。
+  double get _step => context.sizes.indent;
+  double get _half => _step / 2;
 
   @override
   void dispose() {
@@ -74,66 +86,101 @@ class _SessionsPageState extends State<SessionsPage> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final computers = _tasks.computers;
-    final activity = _view.activity;
-    Widget button(IconData icon, String label, VoidCallback onPressed, {bool? on}) => Semantics(
-      toggled: on,
-      child: IconButton(
-        onPressed: onPressed,
-        tooltip: label,
-        icon: Icon(icon, size: 22),
-        style: IconButton.styleFrom(
-          fixedSize: const Size.square(40),
-          foregroundColor: on ?? false ? colors.link : colors.textSecondary,
-          backgroundColor: on ?? false ? colors.selected : null,
-          shape: const RoundedRectangleBorder(borderRadius: TenonRadius.md),
-        ),
-      ),
-    );
+    // 底栏悬浮在列表上面，这里含它的高度。
+    final bottom = MediaQuery.paddingOf(context).bottom;
     void push(Widget page) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    void show({required bool activity}) {
+      if (_foot == _Foot.earlier) _foot = null;
+      _view.activity = activity;
+    }
+
     return Scaffold(
+      backgroundColor: _cards ? colors.app : colors.sidebar,
       body: SafeArea(
-        child: Column(
+        bottom: false,
+        child: Stack(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(rowStart, 4, 8, 4),
-              child: Row(
-                children: [
-                  Expanded(child: PageTitle(strings.tasks)),
-                  button(PhosphorIcons.magnifyingGlass, strings.search, () => push(SessionListPage(widget.computers))),
-                  button(PhosphorIcons.funnel, strings.activityView, () {
-                    if (_foot == _Foot.earlier) _foot = null;
-                    _view.activity = !activity;
-                  }, on: activity),
-                  button(PhosphorIcons.plus, strings.newTask, () => push(NewTaskPage(widget.computers))),
-                ],
-              ),
-            ),
-            Expanded(
-              child: NotificationListener<ScrollStartNotification>(
-                onNotification: (_) {
-                  _swiped.value = null;
-                  return false;
-                },
-                child: ListView(
-                  padding: const EdgeInsets.only(bottom: 20),
-                  children: [
-                    for (final computer in computers)
-                      if (!computer.healthy)
-                        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: ConnectionNotice(computer)),
-                    if (_tasks.all.isEmpty)
-                      EmptyHint(
-                        strings.noTasks,
-                        strings.noTasksHint,
-                        loading: computers.any((computer) => computer.loading),
-                      )
-                    else ...[
-                      // 两种视图共用，切换时不移位。
-                      for (final agent in _tasks.agents) ..._task(strings, agent, rowStart),
-                      ..._needs(strings),
-                      ...activity ? _byActivity(strings) : _byFolder(strings),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: RoundButton(
+                      PhosphorIcons.magnifyingGlass,
+                      label: strings.search,
+                      raised: _cards,
+                      onPressed: () => push(SessionListPage(widget.computers)),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 3, 16, 5),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      PageTitle(strings.tasks),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          _chip(strings.byFolder, on: !_cards, () => show(activity: false)),
+                          _chip(strings.byActivity, on: _cards, () => show(activity: true)),
+                        ],
+                      ),
                     ],
-                    ..._footer(strings),
-                  ],
+                  ),
+                ),
+                Expanded(
+                  child: NotificationListener<ScrollStartNotification>(
+                    onNotification: (_) {
+                      _swiped.value = null;
+                      return false;
+                    },
+                    child: EdgeFade(
+                      bottom: (24, 84),
+                      child: ListView(
+                        // 最后一行要能滚到悬浮按钮上面。
+                        padding: EdgeInsets.only(bottom: bottom + 98),
+                        children: [
+                          for (final computer in computers)
+                            if (!computer.healthy)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                                child: ConnectionNotice(computer),
+                              ),
+                          if (_tasks.all.isEmpty)
+                            EmptyHint(
+                              strings.noTasks,
+                              strings.noTasksHint,
+                              loading: computers.any((computer) => computer.loading),
+                            )
+                          else
+                            ..._cards ? _byActivity(strings) : _byFolder(strings),
+                          ..._footer(strings),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Positioned(
+              right: 18,
+              bottom: bottom + 14,
+              child: DecoratedBox(
+                decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: colors.shadow2),
+                child: IconButton(
+                  onPressed: () => push(NewTaskPage(widget.computers)),
+                  tooltip: strings.newTask,
+                  icon: const Icon(PhosphorIcons.notePencilFill, size: 24),
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size.square(56),
+                    foregroundColor: Colors.white,
+                    backgroundColor: colors.vivid,
+                  ),
                 ),
               ),
             ),
@@ -143,69 +190,97 @@ class _SessionsPageState extends State<SessionsPage> {
     );
   }
 
-  /// 全局置顶，然后是跨电脑的项目分组和各台电脑。
+  /// 切换视图的胶囊，看上去高 34，点击范围 44。
+  Widget _chip(String label, VoidCallback onTap, {required bool on}) {
+    final colors = context.colors;
+    return Flexible(
+      child: Semantics(
+        button: true,
+        selected: on,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 34),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                borderRadius: TenonRadius.full,
+                color: on
+                    ? colors.selected
+                    : _cards
+                    ? colors.raised
+                    : colors.field,
+              ),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.sizes.ui(
+                    on ? colors.link : colors.textSecondary,
+                    weight: on ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 一张卡片，没有内容时不显示。
+  List<Widget> _card(List<Widget> rows, {String? title}) => [
+    if (rows.isNotEmpty) Section(title: title, children: rows),
+  ];
+
+  Widget get _line => Divider(height: 13, thickness: 1, color: context.colors.borderSubtle);
+
+  /// Domo、需要你和全局置顶，然后是跨电脑的项目分组和各台电脑。
   List<Widget> _byFolder(Strings strings) => [
-    for (final task in _tasks.pinned) ..._task(strings, task, rowStart, note: folderName(strings, task), pinned: true),
+    if (_tasks.agents.isNotEmpty) ...[for (final agent in _tasks.agents) ..._task(strings, agent, _start), _line],
+    ..._needs(strings),
+    for (final task in _tasks.pinned) ..._task(strings, task, _start, note: folderName(strings, task), pinned: true),
     if (_tasks.spread case final groups when groups.isNotEmpty) ...[
-      const SizedBox(height: 16),
+      const SizedBox(height: 12),
       for (final group in groups) ..._projectGroup(strings, group),
     ],
     for (final computer in _tasks.computers) ..._computer(strings, computer),
   ];
 
   List<Widget> _byActivity(Strings strings) {
-    const x = rowStart + rowHalf;
     final places = _tasks.byActivity(_view.range);
     final running = places[TaskPlace.running] ?? const <Task>[];
+    List<Widget> rows(Iterable<Task> tasks, {bool pinned = false}) => [
+      for (final task in tasks) ..._task(strings, task, _start, pinned: pinned),
+    ];
     return [
-      ..._section(strings.pinned, [
-        for (final task in _tasks.pinned)
-          if (!task.needsUser) ..._task(strings, task, x, note: folderName(strings, task)),
-      ]),
-      ..._section(strings.toReview, [
-        for (final task in places[TaskPlace.review] ?? const <Task>[])
-          ..._task(
-            strings,
-            task,
-            x,
-            time: false,
-            subtitle: task.due ? '${strings.snoozeDue} · ${folderName(strings, task)}' : _where(strings, task),
-          ),
-      ]),
-      ..._section(
-        strings.runningCount(running.length),
-        _limited(strings, running, 'running', x, (task) => _brief(strings, task, x)),
+      ..._card(rows(_tasks.agents)),
+      ..._card(_needs(strings)),
+      ..._card(title: strings.pinned, rows(_tasks.pinned.where((task) => !task.needsUser), pinned: true)),
+      ..._card(title: strings.toReview, rows(places[TaskPlace.review] ?? const [])),
+      ..._card(
+        title: strings.runningCount(running.length),
+        _limited(strings, running, 'running', _start + context.sizes.avatar + tallGap, (task) => rows([task])),
       ),
-      ..._section(strings.recentRangeOption(_view.range.name), [
-        for (final task in places[TaskPlace.recent] ?? const <Task>[]) ..._brief(strings, task, x),
-      ]),
+      ..._card(title: strings.recentRangeOption(_view.range.name), rows(places[TaskPlace.recent] ?? const [])),
     ];
   }
-
-  /// 活动视图的一个分区，没有内容时不显示。
-  List<Widget> _section(String title, List<Widget> rows) => [
-    if (rows.isNotEmpty) ...[
-      Padding(
-        padding: const EdgeInsets.fromLTRB(rowStart, 20, 16, 6),
-        child: Text(title, style: context.sizes.ui(context.colors.textTertiary, weight: FontWeight.w500)),
-      ),
-      ...rows,
-    ],
-  ];
 
   /// “稍后提醒”和“更早”在原处展开，“已归档”进单独一页。
   List<Widget> _footer(Strings strings) {
     final colors = context.colors;
-    const x = rowStart + rowHalf;
-    final earlier = _view.activity
-        ? _tasks.byActivity(_view.range)[TaskPlace.earlier] ?? const <Task>[]
-        : const <Task>[];
+    final earlier = _cards ? _tasks.byActivity(_view.range)[TaskPlace.earlier] ?? const <Task>[] : const <Task>[];
     final style = context.sizes.ui(colors.textSecondary);
-    Widget icon(IconData icon) => Icon(icon, size: 18, color: colors.textSecondary);
-    List<Widget> item(_Foot item, IconData mark, String title, List<Task> tasks, List<Widget> Function() rows) => [
-      if (tasks.isNotEmpty)
+    Widget icon(IconData icon) => Icon(icon, size: context.sizes.icon, color: colors.textTertiary);
+    List<Widget> item(_Foot item, IconData mark, String title, List<Task> tasks, List<Widget> Function(Task) row) => [
+      if (tasks.isNotEmpty) ...[
         ListRow(
-          x: rowStart,
+          x: _start,
           icon: icon(mark),
           title: title,
           style: style,
@@ -213,27 +288,19 @@ class _SessionsPageState extends State<SessionsPage> {
           trailing: [RowNote('${tasks.length}')],
           onTap: () => setState(() => _foot = _foot == item ? null : item),
         ),
-      if (_foot == item) ...rows(),
+        if (_foot == item)
+          for (final task in tasks) ...row(task),
+      ],
     ];
-    return [
-      Divider(height: 35, thickness: 1, indent: rowStart, endIndent: 16, color: colors.borderSubtle),
-      ...item(_Foot.snoozed, PhosphorIcons.alarm, strings.snooze, _tasks.snoozed, () {
-        return [
-          for (final task in _tasks.snoozed)
-            ..._task(
-              strings,
-              task,
-              x,
-              note: snoozeText(strings, DateTime.fromMillisecondsSinceEpoch(task.session.snoozedUntil!), _tasks.now),
-              time: false,
-            ),
-        ];
+    final x = _cards ? _start : _start + _half;
+    final rows = [
+      ...item(_Foot.snoozed, PhosphorIcons.alarm, strings.snooze, _tasks.snoozed, (task) {
+        final at = DateTime.fromMillisecondsSinceEpoch(task.session.snoozedUntil!);
+        return _task(strings, task, x, time: snoozeText(strings, at, _tasks.now));
       }),
-      ...item(_Foot.earlier, PhosphorIcons.clock, strings.earlier, earlier, () {
-        return [for (final task in earlier) ..._task(strings, task, x, note: folderName(strings, task))];
-      }),
+      ...item(_Foot.earlier, PhosphorIcons.clock, strings.earlier, earlier, (task) => _task(strings, task, x)),
       ListRow(
-        x: rowStart,
+        x: _start,
         icon: icon(PhosphorIcons.archive),
         title: strings.archivedTasks,
         style: style,
@@ -243,19 +310,17 @@ class _SessionsPageState extends State<SessionsPage> {
         ),
       ),
     ];
+    return _cards ? _card(rows) : [const SizedBox(height: 12), _line, ...rows];
   }
 
   List<Widget> _needs(Strings strings) => [
     if (widget.needs > 0)
       ListRow(
-        x: rowStart,
-        icon: Icon(PhosphorIcons.warningCircle, size: 18, color: context.colors.waiting),
+        x: _start,
+        icon: Icon(PhosphorIcons.warningCircle, size: context.sizes.icon, color: context.colors.waiting),
         title: strings.needsCount(widget.needs),
-        style: context.sizes.title(context.colors.waiting),
-        after: Padding(
-          padding: const EdgeInsets.only(left: 4),
-          child: Icon(PhosphorIcons.caretRight, size: 16, color: context.colors.textTertiary),
-        ),
+        style: context.sizes.ui(context.colors.waiting, weight: FontWeight.w600),
+        trailing: [const RowMark(PhosphorIcons.caretRight)],
         onTap: widget.onNeeds,
       ),
   ];
@@ -272,10 +337,15 @@ class _SessionsPageState extends State<SessionsPage> {
       for (final folder in folders) ...folder.all,
     ]);
     return [
-      const SizedBox(height: 24),
+      const SizedBox(height: 12),
       ListRow(
-        x: rowStart,
-        icon: PlaceIcon(computer.icon, fallback: PhosphorIcons.monitor, size: 20, color: colors.textPrimary),
+        x: _start,
+        icon: PlaceIcon(
+          computer.icon,
+          fallback: PhosphorIcons.monitor,
+          size: context.sizes.icon,
+          color: colors.textPrimary,
+        ),
         title: computer.host.name,
         style: context.sizes.title(colors.textPrimary),
         open: open,
@@ -295,17 +365,17 @@ class _SessionsPageState extends State<SessionsPage> {
         onTap: () => _view.toggle(key),
       ),
       if (open) ...[
-        for (final task in pins) ..._task(strings, task, rowStart, note: folderName(strings, task), pinned: true),
+        for (final task in pins) ..._task(strings, task, _start, note: folderName(strings, task), pinned: true),
         for (final group in groups) ..._projectGroup(strings, group),
         if (pins.isNotEmpty || groups.isNotEmpty) const SizedBox(height: 8),
-        ..._folders(strings, folders, rowStart),
+        ..._folders(strings, folders, _start),
       ],
     ];
   }
 
   /// 项目分组，先是成员在不同项目里的对话分组，然后是各个项目。
   List<Widget> _projectGroup(Strings strings, ProjectGroup group) {
-    const x = rowStart + rowHalf;
+    final x = _start + _half;
     final key = 'group:${group.id}';
     final computers = {for (final folder in group.folders) folder.computer};
     return _group(
@@ -313,7 +383,7 @@ class _SessionsPageState extends State<SessionsPage> {
       name: group.name,
       count: group.folders.length,
       tasks: group.all,
-      x: rowStart,
+      x: _start,
       dim: computers.every((computer) => computer.status != ConnectionStatus.open),
       onLongPress: computers.any((computer) => computer.organizable) ? () => _menus.projectGroup(group) : null,
       rows: () => [
@@ -336,11 +406,15 @@ class _SessionsPageState extends State<SessionsPage> {
     final Folder(:computer, :project, :pins, :chats, :tasks, :key) = folder;
     final open = !_view.folded(key);
     final urgent = Tasks.mostUrgent(folder.all);
-    final inner = x + rowStep;
+    final inner = x + _step;
     return [
       ListRow(
         x: x,
-        icon: PlaceIcon(project?.icon, fallback: open ? PhosphorIcons.folderOpen : PhosphorIcons.folder, size: 18),
+        icon: ProjectIcon(
+          project,
+          image: computer.imageOf(project),
+          folder: open ? PhosphorIcons.folderOpen : PhosphorIcons.folder,
+        ),
         title: project?.name ?? strings.noProject,
         style: context.sizes.ui(context.colors.textPrimary),
         open: open,
@@ -354,7 +428,7 @@ class _SessionsPageState extends State<SessionsPage> {
         for (final chat in chats) ..._chatGroup(strings, chat, key, inner),
         // 在进行和等处理的不收起。
         ..._limited(strings, tasks, key, inner, (task) => _task(strings, task, inner), keep: (task) => task.busy),
-        if (folder.all.isEmpty && !folder.moved) _hint(strings.noTasks, inner + rowStep),
+        if (folder.all.isEmpty && !folder.moved) _hint(strings.noTasks, inner + _step),
       ],
     ];
   }
@@ -362,7 +436,7 @@ class _SessionsPageState extends State<SessionsPage> {
   Widget _hint(String text, double x, {VoidCallback? onTap}) => InkWell(
     onTap: onTap,
     child: Container(
-      constraints: const BoxConstraints(minHeight: 44),
+      constraints: BoxConstraints(minHeight: context.sizes.row),
       padding: EdgeInsets.only(left: x, right: 16),
       alignment: Alignment.centerLeft,
       child: Text(text, style: context.sizes.ui(context.colors.textTertiary)),
@@ -383,7 +457,7 @@ class _SessionsPageState extends State<SessionsPage> {
         ..._task(
           strings,
           task,
-          x + rowHalf,
+          x + _half,
           subtitle: placed ? '${folderName(strings, task)} · ${task.computer.host.name}' : null,
         ),
     ],
@@ -406,7 +480,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final hidden = tasks.length - kept.length;
     return [
       for (final task in hidden < 2 || _expanded.contains(more) ? tasks : kept) ...row(task),
-      if (hidden >= 2) _more(strings, more, hidden, x + rowStep),
+      if (hidden >= 2) _more(strings, more, hidden, x + _step),
     ];
   }
 
@@ -429,12 +503,12 @@ class _SessionsPageState extends State<SessionsPage> {
     return [
       ListRow(
         x: x,
-        icon: Icon(open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight, size: 18, color: colors.textTertiary),
+        icon: Icon(open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
         title: name,
-        style: context.sizes.ui(colors.textSecondary, weight: FontWeight.w500),
+        style: context.sizes.ui(colors.textTertiary, weight: FontWeight.w500),
         after: Padding(
           padding: const EdgeInsets.only(left: 6),
-          child: Text('$count', style: context.sizes.ui(colors.textTertiary)),
+          child: Text('$count', style: context.sizes.meta(colors.textTertiary)),
         ),
         open: open,
         arrow: false,
@@ -447,31 +521,23 @@ class _SessionsPageState extends State<SessionsPage> {
     ];
   }
 
-  /// 单行，行尾写项目名。
-  List<Widget> _brief(Strings strings, Task task, double x) =>
-      _task(strings, task, x, note: folderName(strings, task), time: false);
-
-  /// 项目、分支、电脑和时间。
-  String _where(Strings strings, Task task) => [
-    folderName(strings, task),
-    ?task.branch,
-    if (_many) task.computer.host.name,
-    timeAgo(strings, task.latest),
-  ].join(' · ');
-
-  /// 一个对话或 Domo，以及展开的子对话。行尾有状态就显示状态，没有才显示时间。[nested] 是挂在别的对话下面的，话题不画连线。
+  /// 一个对话或 Domo，以及展开的子对话。[nested] 是挂在别的对话下面的，话题不画连线。
+  ///
+  /// Domo 和活动视图里的对话是两行带头像的，其余是单行，行尾有状态就显示状态，没有才显示时间。[note] 和
+  /// [subtitle] 只用于单行。[time] 代替最近活动的时间。
   List<Widget> _task(
     Strings strings,
     Task task,
     double x, {
     String? note,
     String? subtitle,
-    bool time = true,
+    String? time,
     bool pinned = false,
     bool nested = false,
     List<RowWire> wires = const [],
   }) {
     final colors = context.colors;
+    final sizes = context.sizes;
     final Task(:computer, :session, :children) = task;
     final open = _expanded.contains(session.id);
     final status = switch (task.needBelow) {
@@ -487,71 +553,93 @@ class _SessionsPageState extends State<SessionsPage> {
       MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: task.isSubagent ? title : null)),
     );
     final menu = TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
-    final end = [
-      if (status != TaskStatus.idle)
-        StatusMark(status)
-      else if (time && !pinned && task.latest > 0)
-        RowNote(_shortAgo(task.latest), whole: true),
-    ];
-    final row = task.isAgent
-        ? AgentRow(
-            x: x,
-            avatar: DomoAvatar(
-              session.superAgentSettings?.avatar,
-              id: session.id,
-              image: computer.avatarOf(session),
-              mood: switch (status) {
-                TaskStatus.waiting => AvatarMood.needs,
-                // 看过的出错不再提醒，收起时话题里没看过的也算。
-                TaskStatus.failed when task.failureUnseen || !open && task.needBelow != null => AvatarMood.error,
-                TaskStatus.running || TaskStatus.background => AvatarMood.working,
-                _ => AvatarMood.idle,
-              },
+    final mark = status == TaskStatus.idle ? null : StatusMark(status);
+    final pin = pinned ? RowMark(PhosphorIcons.pushPinFill, label: strings.pinned) : null;
+    final tall = task.isAgent || _cards && !nested;
+    final Widget row;
+    if (task.isAgent) {
+      final text = computer.activityOf(session.id)?.text;
+      final topics = children.where((child) => child.isTopic).length;
+      row = TallRow(
+        x: x,
+        avatar: TaskFace.of(
+          task,
+          size: sizes.avatar,
+          behind: _behind,
+          mood: switch (status) {
+            TaskStatus.waiting => AvatarMood.needs,
+            // 看过的出错不再提醒，收起时话题里没看过的也算。
+            TaskStatus.failed when task.failureUnseen || !open && task.needBelow != null => AvatarMood.error,
+            TaskStatus.running || TaskStatus.background => AvatarMood.working,
+            _ => AvatarMood.idle,
+          },
+        ),
+        name: title,
+        // 要决定什么、出错原因、正在做什么或最近的回复，由电脑取好。没有时写电脑名。
+        beside: text == null ? null : computer.host.name,
+        below: Text(text ?? computer.host.name),
+        time: time ?? clock(task.latest, _tasks.now),
+        end: [
+          ?mark,
+          if (topics > 0)
+            RowNote(strings.topicCount(topics))
+          else if (task.dispatched.isNotEmpty)
+            RowNote(strings.dispatchedCount(task.dispatched.length)),
+        ],
+        open: open,
+        toggle: toggle,
+        toggleLabel: strings.childTasks(title),
+        dim: dim,
+        onTap: enter,
+        onLongPress: menu,
+      );
+    } else if (tall) {
+      row = TallRow(
+        x: x,
+        avatar: TaskFace.of(task, size: sizes.avatar, behind: _behind),
+        name: title,
+        below: task.due
+            ? Text('${strings.snoozeDue} · ${folderName(strings, task)}')
+            : WhereLine(project: folderName(strings, task), branch: task.branch, computer: computer),
+        time: time ?? clock(task.latest, _tasks.now),
+        end: [if (children.isNotEmpty && !open) RowNote('+${children.length}', whole: true), ?pin, ?mark],
+        open: open,
+        toggle: toggle,
+        toggleLabel: strings.childTasks(title),
+        dim: dim,
+        onTap: enter,
+        onLongPress: menu,
+      );
+    } else {
+      row = ListRow(
+        x: x,
+        icon: HarnessMark(task.harness, dim: status == TaskStatus.idle),
+        title: title,
+        style: sizes.ui(unread ? colors.textPrimary : colors.textBody, weight: unread ? FontWeight.w600 : null),
+        subtitle: subtitle,
+        open: children.isEmpty ? null : open,
+        toggle: toggle,
+        toggleLabel: strings.childTasks(title),
+        wires: wires,
+        dim: dim,
+        trailing: [
+          if (note != null) RowNote(note),
+          if (children.isNotEmpty && !open) RowNote('+${children.length}', whole: true),
+          if (session.delegatedFrom != null && !nested)
+            RowMark(
+              task.byAgent ? PhosphorIcons.robot : PhosphorIcons.arrowElbowDownRight,
+              label: dispatchedBy(strings, task),
             ),
-            name: title,
-            unread: unread,
-            trailing: [RowNote(computer.host.name), ...end],
-            text: computer.activityOf(session.id)?.text,
-            count: switch (children.where((child) => child.isTopic).length) {
-              0 when task.dispatched.isEmpty => null,
-              0 => strings.dispatchedCount(task.dispatched.length),
-              final topics => strings.topicCount(topics),
-            },
-            open: children.isEmpty ? null : open,
-            toggle: toggle,
-            toggleLabel: strings.childTasks(title),
-            dim: dim,
-            onTap: enter,
-            onLongPress: menu,
-          )
-        : ListRow(
-            x: x,
-            icon: HarnessMark(task.harness, dim: status == TaskStatus.idle),
-            title: title,
-            style: context.sizes.ui(
-              unread ? colors.textPrimary : colors.textBody,
-              weight: unread ? FontWeight.w600 : null,
-            ),
-            subtitle: subtitle,
-            open: children.isEmpty ? null : open,
-            toggle: toggle,
-            toggleLabel: strings.childTasks(title),
-            wires: wires,
-            dim: dim,
-            trailing: [
-              if (note != null && note.isNotEmpty) RowNote(note),
-              if (children.isNotEmpty && !open) RowNote('+${children.length}'),
-              if (session.delegatedFrom != null && !nested && !_view.activity)
-                RowMark(
-                  task.byAgent ? PhosphorIcons.robot : PhosphorIcons.arrowElbowDownRight,
-                  label: dispatchedBy(strings, task),
-                ),
-              if (pinned) RowMark(PhosphorIcons.pushPinFill, label: strings.pinned),
-              ...end,
-            ],
-            onTap: enter,
-            onLongPress: menu,
-          );
+          ?pin,
+          if (mark != null)
+            mark
+          else if (!pinned && (time != null || task.latest > 0))
+            RowNote(time ?? shortAgo(task.latest, _tasks.now), whole: true),
+        ],
+        onTap: enter,
+        onLongPress: menu,
+      );
+    }
     // Domo 的子对话是话题，先只列几个，在进行和等处理的始终显示。
     final all = _expanded.contains('more:${session.id}');
     final shown = [
@@ -559,8 +647,9 @@ class _SessionsPageState extends State<SessionsPage> {
         if (!task.isAgent || all || index < _visibleTopics || Tasks.mostUrgent([child]).index < TaskStatus.unread.index)
           child,
     ];
-    final inner = x + (task.isAgent ? agentStep : rowStep);
-    final center = x + (task.isAgent ? DomoAvatar.size : rowIcon) / 2;
+    // 下一层的图标对齐这一层的文字，连线从这一层图标的中心出发。
+    final inner = x + (tall ? sizes.avatar + tallGap : _step);
+    final center = x + (tall ? sizes.avatar : sizes.icon) / 2;
     return [
       if (!TaskMenus.editable(task))
         row
@@ -569,6 +658,7 @@ class _SessionsPageState extends State<SessionsPage> {
           key: ValueKey(session.id),
           id: session.id,
           opened: _swiped,
+          color: _behind,
           actions: [
             if (TaskMenus.snoozable(task, nested: nested))
               (icon: PhosphorIcons.alarmFill, label: strings.snooze, primary: true, onTap: () => _menus.snooze(task)),
@@ -591,23 +681,8 @@ class _SessionsPageState extends State<SessionsPage> {
             wires: child.isTopic ? const [] : [...wires, (x: center, continues: child != shown.last)],
           ),
         if (task.isAgent && (all || shown.length < children.length))
-          _more(strings, 'more:${session.id}', children.length - shown.length, inner + rowStep),
+          _more(strings, 'more:${session.id}', children.length - shown.length, inner + _step),
       ],
     ];
   }
-
-  /// 行尾用的最短写法，例如“5m”“3h”“2d”，不到一分钟也算 1m。
-  String _shortAgo(int at) {
-    final elapsed = _tasks.now.difference(DateTime.fromMillisecondsSinceEpoch(at));
-    if (elapsed.inHours < 1) return '${elapsed.inMinutes < 1 ? 1 : elapsed.inMinutes}m';
-    return elapsed.inDays < 1 ? '${elapsed.inHours}h' : '${elapsed.inDays}d';
-  }
-}
-
-String timeAgo(Strings strings, int at) {
-  final elapsed = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(at));
-  if (elapsed.inMinutes < 1) return strings.justNow;
-  if (elapsed.inHours < 1) return strings.minutesAgo(elapsed.inMinutes);
-  if (elapsed.inDays < 1) return strings.hoursAgo(elapsed.inHours);
-  return strings.daysAgo(elapsed.inDays);
 }

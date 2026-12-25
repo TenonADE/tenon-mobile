@@ -1,13 +1,18 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/needs_you.dart';
+import '../state/tasks.dart';
+import 'avatar_set.dart';
 import 'connection_notice.dart';
+import 'glass.dart';
 import 'needs_you_sheet.dart';
 import 'section.dart';
 import 'session_page.dart';
+import 'tall_row.dart';
+import 'task_menus.dart';
+import 'task_row.dart';
 import 'theme.dart';
 
 /// 所有电脑上等用户处理的任务和子助手，点开在弹层里处理。出错还没看过的直接进会话。
@@ -22,21 +27,26 @@ class NeedsYouPage extends StatelessWidget {
     final strings = Strings.of(context);
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          children: [
-            PageTitle(strings.needsYou),
-            for (final computer in computers.all)
-              if (!computer.healthy) ConnectionNotice(computer),
-            if (entries.isEmpty)
-              EmptyHint(
-                strings.nothingNeedsYou,
-                strings.nothingNeedsYouHint,
-                loading: computers.all.any((computer) => computer.loading),
-              )
-            else
-              Section(children: [for (final entry in entries) _Entry(entry)]),
-          ],
+        bottom: false,
+        child: EdgeFade(
+          bottom: (24, 84),
+          child: ListView(
+            padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24),
+            children: [
+              Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: PageTitle(strings.needsYou)),
+              for (final computer in computers.all)
+                if (!computer.healthy)
+                  Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: ConnectionNotice(computer)),
+              if (entries.isEmpty)
+                EmptyHint(
+                  strings.nothingNeedsYou,
+                  strings.nothingNeedsYouHint,
+                  loading: computers.all.any((computer) => computer.loading),
+                )
+              else
+                Section(children: [for (final entry in entries) _Entry(entry)]),
+            ],
+          ),
         ),
       ),
     );
@@ -52,8 +62,7 @@ class _Entry extends StatelessWidget {
   Future<void> _handle(BuildContext context, String title) async {
     // 处理完后这一行就没了，不能再用它的 context。
     final navigator = Navigator.of(context);
-    final computer = entry.computer;
-    final session = entry.session;
+    final Task(:computer, :session) = entry.task;
     if (entry.failed) {
       await navigator.push(MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: title)));
       return;
@@ -71,53 +80,36 @@ class _Entry extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final (:computer, :session, :task, :number, :count, :failed, agent: _) = entry;
-    final name = switch (task.title) {
-      null || '' => strings.untitledTask,
-      final title => title,
-    };
+    final (:task, :count, :failed) = entry;
+    final Task(:computer, :session, :root, :number) = task;
     // 直接处理子助手的会话，上级会话里可能还没有它那一行。
-    final title = session.id == task.id
-        ? name
+    final title = !task.isSubagent
+        ? titleOf(strings, task)
         : number == null
-        ? strings.subagentOf(name)
-        : strings.subagentNumbered(number, name);
-    return InkWell(
-      onTap: () => _handle(context, title),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-        child: Row(
-          spacing: 10,
-          children: [
-            Dot(failed ? colors.error : colors.waitingDot),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.sizes.ui(colors.textPrimary),
-                  ),
-                  Text(
-                    computer.host.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.sizes.meta(colors.textTertiary),
-                  ),
-                ],
-              ),
-            ),
-            Text(
-              failed ? strings.statusFailed : strings.itemCount(count),
-              style: context.sizes.meta(failed ? colors.error : colors.waiting),
-            ),
-            Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
-          ],
-        ),
+        ? strings.subagentOf(titleOf(strings, root))
+        : strings.subagentNumbered(number, titleOf(strings, root));
+    final place = [if (!task.isAgent) folderName(strings, task), computer.host.name].join(' · ');
+    return TallRow(
+      x: 14,
+      avatar: TaskFace.of(
+        task,
+        size: context.sizes.avatar,
+        behind: colors.raised,
+        mood: failed ? AvatarMood.error : AvatarMood.needs,
       ),
+      name: title,
+      beside: place,
+      time: clock(computer.activeAt(session), DateTime.now()),
+      // 要决定什么或出错的原因，由电脑取好。
+      below: Text(
+        computer.activityOf(session.id)?.text ?? (failed ? strings.statusFailed : strings.statusWaiting),
+        style: TextStyle(color: failed ? colors.error : colors.waiting),
+      ),
+      end: [
+        if (count > 1) RowNote(strings.itemCount(count), whole: true),
+        StatusMark(failed ? TaskStatus.failed : TaskStatus.waiting),
+      ],
+      onTap: () => _handle(context, title),
     );
   }
 }

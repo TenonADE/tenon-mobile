@@ -105,7 +105,6 @@
   "statusWaiting": "等你处理",
   "statusFailed": "出错了",
   "statusOffline": "离线",
-  "justNow": "刚刚",
   "connecting": "正在连接 {name}…",
   "@connecting": {
     "placeholders": {
@@ -167,30 +166,6 @@
   "pairRefused": "电脑没有接受这台手机，请重新生成邀请再试。",
   "pairIncompatible": "电脑和手机的版本不兼容，请都更新到最新版。",
   "pairUnreachable": "连不上这台电脑。请确认它已开机并运行 Tenon，而且和手机在同一个网络或 VPN 里。",
-  "minutesAgo": "{count}分钟前",
-  "@minutesAgo": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "hoursAgo": "{count}小时前",
-  "@hoursAgo": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "daysAgo": "{count}天前",
-  "@daysAgo": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "stepKind": "{kind, select, read{读取} edit{编辑} delete{删除} move{移动} search{搜索} execute{运行} think{思考} fetch{打开} switch_mode{切换模式} other{调用}}",
   "@stepKind": {
     "placeholders": {
@@ -798,7 +773,8 @@
     }
   },
   "search": "搜索",
-  "activityView": "活动视图",
+  "byFolder": "按文件夹",
+  "byActivity": "活动",
   "needsCount": "{count} 件需要你",
   "@needsCount": {
     "placeholders": {

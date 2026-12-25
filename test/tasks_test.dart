@@ -151,7 +151,10 @@ void main() {
     });
     expect(places(RecentRange.hours12)[TaskPlace.recent], ['morning']);
     expect(places(RecentRange.hours24)[TaskPlace.recent], ['morning', 'night']);
-    expect(needsYou(tasks()).map((entry) => (entry.session.id, entry.failed)), [('waiting', false), ('failed', true)]);
+    expect(needsYou(tasks()).map((entry) => (entry.task.session.id, entry.failed)), [
+      ('waiting', false),
+      ('failed', true),
+    ]);
 
     computers.all.single
       ..leave('done')
@@ -194,7 +197,7 @@ void main() {
     expect(all.pinned.single.needsUser, isFalse);
     expect(ids(all.snoozed), ['quiet']);
     expect(
-      needsYou(all).map((entry) => entry.session.id),
+      needsYou(all).map((entry) => entry.task.session.id),
       unorderedEquals(['helper', 'kid', 'below', 'asked', 'broken', 'failed']),
     );
   });

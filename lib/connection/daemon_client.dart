@@ -55,6 +55,7 @@ class DaemonClient {
     directChannel: true,
     plugins: true,
     displaySettings: true,
+    projectAvatars: true,
     projectRemoval: true,
     sessionOrganization: true,
   );

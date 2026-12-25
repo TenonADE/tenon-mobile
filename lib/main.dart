@@ -1,4 +1,5 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n/strings.dart';
@@ -60,6 +61,13 @@ class _TenonAppState extends State<TenonApp> {
         themeMode: ThemeMode.values.byName(appearance.mode.name),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,
+        // 手机状态栏的字跟着 App 的深浅，不跟系统。
+        builder: (context, child) => AnnotatedRegion(
+          value: Theme.of(context).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          child: child!,
+        ),
         home: home,
       ),
       child: ListenableBuilder(

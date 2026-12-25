@@ -114,6 +114,7 @@ class Computer extends ChangeNotifier {
 
   late final _projects = _Refresh(() async {
     projects = (await client.request<ListProjectsResult>(const ListProjects(subscribe: true))).projects;
+    unawaited(_readAvatars());
   }, _onRefreshed);
   late final _sessions = _Refresh(() async {
     final result = await client.request<ListSessionsResult>(const ListSessions(subscribe: true));
@@ -159,6 +160,12 @@ class Computer extends ChangeNotifier {
 
   /// Domo 上传的头像，没有上传或还没读到时为 null。
   Uint8List? avatarOf(Session session) => switch (session.superAgentSettings?.avatar) {
+    AvatarImage(:final id) => _avatars[id],
+    _ => null,
+  };
+
+  /// 项目上传的头像，没有上传或还没读到时为 null。
+  Uint8List? imageOf(Project? project) => switch (project?.avatar) {
     AvatarImage(:final id) => _avatars[id],
     _ => null,
   };
@@ -267,23 +274,26 @@ class Computer extends ChangeNotifier {
     }
   }
 
-  /// 读取列表里还没有的头像图片，删掉不再用的。没读到的下次读列表时再读。
+  /// 读取两个列表里还没有的头像图片，删掉不再用的。没读到的下次读列表时再读。
   Future<void> _readAvatars() async {
-    if (!client.supports((features) => features.sessionOrganization)) return;
-    final used = {
-      for (final session in sessions!)
-        if (session.superAgentSettings?.avatar case AvatarImage(:final id)) id: session.id,
+    final used = <String, Command>{
+      if (client.supports((features) => features.sessionOrganization))
+        for (final session in sessions ?? const <Session>[])
+          if (session.superAgentSettings?.avatar case AvatarImage(:final id)) id: ReadAvatar(sessionId: session.id),
+      if (client.supports((features) => features.projectAvatars))
+        for (final project in projects)
+          if (project.avatar case AvatarImage(:final id)) id: ReadProjectAvatar(projectId: project.id),
     };
     _avatars.removeWhere((id, _) => !used.containsKey(id));
     await [
-      for (final MapEntry(key: id, value: sessionId) in used.entries)
-        if (!_avatars.containsKey(id) && _readingAvatars.add(id)) _readAvatar(id, sessionId),
+      for (final MapEntry(key: id, value: command) in used.entries)
+        if (!_avatars.containsKey(id) && _readingAvatars.add(id)) _readAvatar(id, command),
     ].wait;
   }
 
-  Future<void> _readAvatar(String id, String sessionId) async {
+  Future<void> _readAvatar(String id, Command command) async {
     try {
-      final image = await client.request<AvatarData>(ReadAvatar(sessionId: sessionId));
+      final image = await client.request<AvatarData>(command);
       // 读取前可能又换了，以返回的 ID 为准。
       _avatars[image.id] = base64Decode(image.data);
       notifyListeners();

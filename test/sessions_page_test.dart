@@ -1,15 +1,19 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
-import 'package:tenon_mobile/ui/agent_row.dart';
 import 'package:tenon_mobile/ui/avatar_set.dart';
 import 'package:tenon_mobile/ui/domo_avatar.dart';
 import 'package:tenon_mobile/ui/harness_mark.dart';
+import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
+import 'package:tenon_mobile/ui/tall_row.dart';
 import 'package:tenon_mobile/ui/task_row.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -142,7 +146,7 @@ void main() {
       ..activities = [activity('a', waiting: 2)];
     await launch(tester, [desk]);
     await tester.tapOn(find.text('2 件需要你'));
-    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1);
+    expect(tester.widget<TabDock>(find.byType(TabDock)).selected, 1);
   });
 
   testWidgets('长按对话：三种置顶三选一，再点取消；提醒、分组、改名、归档', (tester) async {
@@ -522,16 +526,16 @@ void main() {
     expect(sheet, findsNothing);
   });
 
-  testWidgets('Domo 两行：名字、电脑名和状态，电脑给的文字和话题数，两种视图一样', (tester) async {
+  testWidgets('Domo 两行：名字和电脑名，电脑给的文字、话题数或派出数，两种视图一样', (tester) async {
     final desk = await start(tester);
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final at = DateTime.now().subtract(const Duration(days: 3)).millisecondsSinceEpoch;
     desk
       ..coordinator = 'lead'
       ..sessions = [
-        domo('agent', title: '管家', updatedAt: now - 180000),
-        session('t1', title: '搬家', projectId: 'tmp', more: {'topicOf': 'agent'}),
-        session('t2', title: '装修', projectId: 'tmp', more: {'topicOf': 'agent'}),
-        domo('other', title: '发版', updatedAt: now - 200000),
+        domo('agent', title: '管家', updatedAt: at),
+        session('t1', title: '搬家', projectId: 'tmp', updatedAt: at, more: {'topicOf': 'agent'}),
+        session('t2', title: '装修', projectId: 'tmp', updatedAt: at, more: {'topicOf': 'agent'}),
+        domo('other', title: '发版', updatedAt: at),
         session(
           'job',
           title: '打包',
@@ -539,45 +543,29 @@ void main() {
             'delegatedFrom': {'sessionId': 'other', 'delegationId': 'd'},
           },
         ),
-        domo('quiet', title: '新来的', updatedAt: now - 300000),
       ]
-      ..activities = [activity('agent', status: ExecutionStatus.completed, updatedAt: now - 180000, text: '两边都谈好了')];
+      ..activities = [activity('agent', status: ExecutionStatus.completed, updatedAt: at, text: '两边都谈好了')];
     await launch(tester, [desk]);
     await tester.show(find.text('两边都谈好了'));
-    Finder row(String title) => find.ancestor(of: find.text(title), matching: find.byType(AgentRow));
+    Finder row(String title) => find.ancestor(of: find.text(title), matching: find.byType(TallRow));
     Finder inRow(String title, String text) => find.descendant(of: row(title), matching: find.text(text));
-    AvatarMood mood(String title) =>
-        tester.widget<DomoAvatar>(find.descendant(of: row(title), matching: find.byType(DomoAvatar))).mood;
 
     void check() {
-      for (final title in ['管家', '发版', '新来的']) {
+      for (final title in ['管家', '发版']) {
         expect(inRow(title, '书房的 Mac'), findsOneWidget);
-        expect(mood(title), AvatarMood.idle);
+        expect(inRow(title, '3d'), findsOneWidget);
+        final avatar = find.descendant(of: row(title), matching: find.byType(DomoAvatar));
+        expect(tester.widget<DomoAvatar>(avatar).mood, AvatarMood.idle);
       }
-      expect(inRow('管家', '3m'), findsOneWidget);
       expect(tester.getCenter(find.text('2 个话题')).dy, tester.getCenter(find.text('两边都谈好了')).dy);
-      expect(tester.getTopLeft(find.text('2 个话题')).dx, greaterThan(200));
-      // 电脑没给文字时，派出数写在第二行开头；什么都没有时名字和头像居中对齐。
-      expect(tester.getTopLeft(inRow('发版', '派出 1')).dx, tester.getTopLeft(find.text('发版')).dx);
-      expect(find.descendant(of: row('新来的'), matching: find.byType(Text)), findsNWidgets(3));
-      expect(
-        tester.getCenter(find.text('新来的')).dy,
-        moreOrLessEquals(tester.getCenter(find.descendant(of: row('新来的'), matching: find.byType(DomoAvatar))).dy),
-      );
+      // 电脑没给文字时，电脑名写在第二行。
+      expect(tester.getCenter(inRow('发版', '书房的 Mac')).dy, tester.getCenter(inRow('发版', '派出 1')).dy);
     }
 
-    List<Rect> places() => [
-      for (final element in find.byType(AgentRow).evaluate()) tester.getRect(find.byWidget(element.widget)),
-    ];
-
     check();
-    final before = places();
-    expect(before, hasLength(3));
-    await tester.tapOn(find.byTooltip('活动视图'));
+    await tester.tapOn(find.text('活动'));
     check();
-    // 切换视图时不移位，上面也没有小标题。
-    expect(places(), before);
-    await tester.tapOn(find.byTooltip('活动视图'));
+    await tester.tapOn(find.text('按文件夹'));
 
     // 话题的图标对齐 Domo 的名字。
     await tester.tapOn(find.bySemanticsLabel('“管家”的子任务'));
@@ -586,6 +574,69 @@ void main() {
       tester.getTopLeft(find.descendant(of: topic, matching: find.byType(HarnessMark))).dx,
       tester.getTopLeft(find.text('管家')).dx,
     );
+  });
+
+  testWidgets('活动视图的对话写明项目、分支和电脑，窄了先缩短分支；带项目头像和助手图标', (tester) async {
+    final desk = await start(tester, name: 'Mac');
+    final now = DateTime.now();
+    desk
+      ..projects = [
+        const Project(
+          id: 'p',
+          deviceId: 'host',
+          name: 'my-web',
+          path: '/my-web',
+          repository: ProjectRepository(
+            id: 'r',
+            root: '/my-web',
+            worktree: false,
+            branch: 'feat/a-branch-with-a-very-long-name',
+          ),
+        ),
+      ]
+      ..sessions = [session('a', title: '写周报', updatedAt: now.millisecondsSinceEpoch)];
+    await launch(tester, [desk]);
+    await tester.tapOn(find.text('活动'));
+    final row = find.byType(TallRow);
+    Finder inRow(Finder finder) => find.descendant(of: row, matching: finder);
+    expect(inRow(find.text('We')), findsOneWidget);
+    expect(inRow(find.byType(HarnessMark)), findsOneWidget);
+    expect(inRow(find.textContaining(RegExp(r'^\d\d:\d\d$'))), findsOneWidget);
+    bool cut(String text) => tester
+        .renderObject<RenderParagraph>(find.descendant(of: inRow(find.text(text)), matching: find.byType(RichText)))
+        .didExceedMaxLines;
+    expect(cut('my-web'), isFalse);
+    expect(cut('Mac'), isFalse);
+    expect(cut('feat/a-branch-with-a-very-long-name'), isTrue);
+  });
+
+  testWidgets('项目上传的头像按图片 ID 读取，文件夹里是小圆图；旧版电脑不读', (tester) async {
+    final desk = await start(tester);
+    const picture = Project(
+      id: 'p',
+      deviceId: 'host',
+      name: 'tenon',
+      path: '/tenon',
+      avatar: AvatarImage(id: 'one'),
+    );
+    desk
+      ..projects = [picture]
+      ..projectImages['p'] = AvatarData(id: 'one', mimeType: AvatarDataMimeType.imagePng, data: base64Encode(pixel))
+      ..sessions = [session('a', title: '写周报')];
+    final old = await start(tester, name: '客厅的 Mac');
+    old
+      ..projectAvatars = false
+      ..projects = [picture];
+    final computers = await launch(tester, [desk, old]);
+    await tester.waitFor(() => computers.all.first.imageOf(picture) != null);
+    await tester.pump();
+    expect(find.byType(Image), findsOneWidget);
+    expect(desk.commands.whereType<ReadProjectAvatar>(), hasLength(1));
+    expect(old.commands.whereType<ReadProjectAvatar>(), isEmpty);
+    desk.send(const ListChanged(list: ListChangedList.projects));
+    await tester.waitFor(() => desk.commands.whereType<ListProjects>().length == 2);
+    await tester.pump();
+    expect(desk.commands.whereType<ReadProjectAvatar>(), hasLength(1));
   });
 
   testWidgets('Domo 的头像和行尾状态一致：等处理、没看过的出错、在跑、后台、闲置，读屏能读到', (tester) async {
@@ -605,7 +656,7 @@ void main() {
       ..activities = [activity('agent', status: ExecutionStatus.failed, updatedAt: 1, text: '额度用完了')];
     final computers = await launch(tester, [desk]);
     await tester.show(find.text('额度用完了'));
-    final row = find.byType(AgentRow);
+    final row = find.byType(TallRow);
     Finder own(String label) => find.descendant(of: row, matching: mark(label));
     AvatarMood mood() => tester.widget<DomoAvatar>(find.byType(DomoAvatar)).mood;
     // 第一次读到时已有的出错算看过。
@@ -641,10 +692,10 @@ void main() {
       ]
       ..activities = [activity('agent', waiting: 2)];
     await launch(tester, [desk]);
-    final bar = find.byType(NavigationBar);
+    final bar = find.byType(TabDock);
     await tester.show(find.descendant(of: bar, matching: find.text('2')));
     expect(find.textContaining('件需要你'), findsNothing);
-    await tester.tapOn(find.byTooltip('活动视图'));
+    await tester.tapOn(find.text('活动'));
     expect(find.textContaining('件需要你'), findsNothing);
 
     desk.push(activity('topic', waiting: 1));
@@ -698,7 +749,7 @@ void main() {
         domo('agent', title: '管家', avatar: {'type': 'image', 'id': 'x'}),
       ];
     await launch(tester, [desk]);
-    await tester.show(find.byType(AgentRow));
+    await tester.show(find.byType(TallRow));
     expect(find.descendant(of: find.byType(DomoAvatar), matching: find.byType(Image)), findsNWidgets(6));
     expect(desk.commands.whereType<ReadAvatar>(), isEmpty);
     expect(tester.takeException(), isNull);
@@ -721,7 +772,7 @@ void main() {
       ..activities = [activity('run', status: ExecutionStatus.running)];
     final computers = await launch(tester, [desk]);
     expect(find.text('更早'), findsNothing);
-    await tester.tapOn(find.byTooltip('活动视图'));
+    await tester.tapOn(find.text('活动'));
     expect(find.text('运行中 1'), findsOneWidget);
     expect(find.text('四十小时前'), findsNothing);
     expect(find.textContaining('同组'), findsNWidgets(2));
@@ -751,7 +802,7 @@ void main() {
     run(7);
     await launch(tester, [desk]);
     expect(find.textContaining('任务 '), findsNWidgets(7));
-    await tester.tapOn(find.byTooltip('活动视图'));
+    await tester.tapOn(find.text('活动'));
     expect(find.text('运行中 7'), findsOneWidget);
     expect(find.textContaining('任务 '), findsNWidgets(5));
     expect(find.text('任务 6'), findsNothing);
@@ -773,7 +824,7 @@ void main() {
       ..sessions = [session('a', title: '写周报'), session('b', title: '查数据', parent: 'a')]
       ..activities = [activity('a', status: ExecutionStatus.running), activity('b', waiting: 1)];
     await launch(tester, [desk]);
-    await tester.tapOn(find.byTooltip('活动视图'));
+    await tester.tapOn(find.text('活动'));
     expect(find.text('1 件需要你'), findsOneWidget);
     expect(find.text('运行中 1'), findsOneWidget);
     expect(find.text('写周报'), findsOneWidget);
@@ -876,11 +927,14 @@ void main() {
     await launch(tester, [desk, other]);
     tester.view.physicalSize = const Size(320 * 3, 568 * 3);
     await tester.pump();
-    await tester.tapOn(find.byTooltip('活动视图'));
-    await tester.tapOn(find.byTooltip('活动视图'));
+    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('按文件夹'));
     expect(tester.getSize(find.textContaining('名字很长很长')).width, greaterThan(60));
     await tester.scrollUntilVisible(find.textContaining('一个标题很长'), 100, scrollable: find.byType(Scrollable).first);
     expect(tester.getSize(find.textContaining('一个标题很长')).width, greaterThan(60));
+    // 滚到悬浮的底栏上面。
+    await Scrollable.ensureVisible(tester.element(find.textContaining('一个标题很长')), alignment: 0.3);
+    await tester.pump();
     await hold(tester, '一个标题很长很长的任务，说了好多好多事情');
     await tester.tapOn(inSheet('稍后提醒'));
     // 溢出会作为异常让测试失败。

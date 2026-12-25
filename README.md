@@ -27,10 +27,12 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/state/new_task.dart` | 在一台电脑上新建任务：第一条消息、默认选择、创建和断线后的核对 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
-| `lib/ui/home_page.dart` | 底部三个页签和角标。三页在 `sessions_page.dart`、`needs_you_page.dart`、`settings_page.dart` |
+| `lib/ui/home_page.dart` | 悬浮的底栏、三个页签和角标。三页在 `sessions_page.dart`、`needs_you_page.dart`、`settings_page.dart` |
 | `lib/ui/new_task_page.dart` | 新建任务页：第一条消息，选电脑、项目、助手、模型及其选项、权限和计划模式 |
-| `lib/ui/task_row.dart` | 任务页的一行：缩进、箭头、连线和行尾状态 |
-| `lib/ui/agent_row.dart` | 任务页里的一个 Domo：头像和两行文字 |
+| `lib/ui/task_row.dart` | 按文件夹时的单行：缩进、箭头、连线和行尾状态 |
+| `lib/ui/tall_row.dart` | 带头像的两行：Domo、活动视图和搜索里的对话、“需要你”里的事 |
+| `lib/ui/project_face.dart` | 项目的头像和单行列表里的项目图标，自动分配的颜色和字母在这里算 |
+| `lib/ui/glass.dart` | 悬浮的玻璃底，以及列表在它下面逐渐隐去 |
 | `lib/ui/domo_avatar.dart` | Domo 的头像：内置形象的动画，以及上传的图片。形象、底色和动作的计算在 `avatar_set.dart` |
 | `lib/ui/task_menus.dart` | 长按对话、分组和项目的菜单，左滑的操作。底部菜单在 `action_sheet.dart`，提醒时间在 `snooze.dart` |
 | `lib/ui/session_list_page.dart` | 搜索页和已归档页 |
@@ -175,14 +177,16 @@ final cancel = computer.client.subscribe(
 - 能不能加入分组由手机检查（`Tasks.accepts()`），电脑不拒绝。同一仓库的几个 worktree 算一个项目，同一台电脑的“无项目”也算一个。从分组新建时换到不符合的项目，写明不会加入。
 - 项目离开项目分组或分组解散前，先让 `Tasks.leaving()` 列出的对话退出跨项目的对话分组，全部成功后才改项目。离线电脑上的对话改不了，不计入件数。
 - Domo 是绑定了协调插件的会话，或带着话题的会话。它自己要处理的事只标在自己那一行，不计入任务页的“N 件需要你”，仍计入“需要你”页签。
-- Domo 第二行直接显示 `ActivitySummary.text`，行尾是话题数，没有话题时是派出数。电脑没给文字时，数量写到第二行开头；数量也没有时只留一行。
+- Domo 第二行直接显示 `ActivitySummary.text`，电脑没给文字时写电脑名。行尾是话题数，没有话题时是派出数。
+- 活动视图是灰底上的卡片，对话都是两行：项目头像和助手图标，第二行写项目、分支和电脑，窄了先缩短分支。子对话点开后仍是单行。按文件夹是整片底色，对话是单行。
+- 列表从悬浮的底栏下面穿过，各页自己在末尾留空。底栏的高度含在 `MediaQuery.paddingOf(context).bottom` 里。
 
 Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 - 状态取自这一行行尾的状态，不另外判断。看过的出错按闲置显示。收起时，话题里更要紧的状态也算。
 - 动作按全局时间播放，相位由会话 ID 错开，所以列表重排、刷新或重建后都接着原来的位置。
 - 每一帧由上一次绘制触发，没画出来就停：滚出屏幕、切到别的页签或 App 进后台时都不再请求新的帧，重新画出来时接着动。
-- 上传的图片在读到会话列表后用 `ReadAvatar` 读取，按图片 `id` 存在内存里，不再使用时删掉。没读到时显示默认形象，下次读列表时再读。
+- 上传的图片在读到会话列表后用 `ReadAvatar` 读取，按图片 `id` 存在内存里，不再使用时删掉。没读到时显示默认形象，下次读列表时再读。项目的图片用 `ReadProjectAvatar`（`projectAvatars`），规则相同，没读到时显示字母。
 
 任务列表的状态来自活动摘要（`sessionActivity`），不订阅会话，规则见 `../protocol/docs/v4.md` 的“活动摘要”：
 
