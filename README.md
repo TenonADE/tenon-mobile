@@ -44,7 +44,7 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/ui/wall.dart` | 会话页的背景 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
-| `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
+| `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，话题的提议和交回在 `topic_rows.dart`，派出的任务在 `delegation_brief.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
 | `lib/ui/appearance_page.dart` | 设置 → 外观。取色在 `color_sheet.dart`，主题文件的校验和导出在 `theme_file.dart` |
 | `lib/ui/theme.dart` | 主题：按外观设置算出颜色、字号和尺寸，接到 Flutter。组件用 `context.colors` 和 `context.sizes` 取，不写数值 |
 | `lib/ui/place_icon.dart` | 电脑和项目的图标，以及内置图标的名字。界面图标都取自 `phosphoricons_flutter`，官方的 `phosphor_flutter` 停更且在 Flutter 3.50 上编译不过 |
@@ -144,6 +144,9 @@ final cancel = computer.client.subscribe(
 - 插件、其他对话和派出的任务发来的消息（`origin`）不画成我的消息，写明来自谁。查不到名字时只写类别，不显示 ID。
 - 从一个对话打开另一个用 `SessionPage.open`，已经在下面某一页开着时退回那一页。
 - 内容从悬浮的顶栏下面穿过。顶栏高度由 `TimelineView.inset` 传入，定位和“在不在画面里”都从它下面算起。
+- 话题和派出的任务是带圆图标开头的卡片（`brief.dart`），点开头打开对应的对话。对话不在列表里时不能点，电脑没和手机配对时写明原因。结论太长时先收起一部分。
+- 话题交回写明主对话是否已收到（`deliveredToTurnId`）。同一话题有新的一次交回后，旧的只留开头。
+- 话题提议可以选助手和模型再开始（`OpenTopic`，`topics`），没选时沿用主对话，权限不高于主对话（`topicConfig`，和桌面端一致）。旧版电脑只列出提议。
 - 橙色只表示等用户处理，红色只表示失败，选中用强调色。
 
 状态只写确实知道的：

@@ -1070,7 +1070,7 @@ void main() {
     });
   });
 
-  testWidgets('派活授权写明派给谁和权限，决定后收成一行', (tester) async {
+  testWidgets('派活授权写明派给谁和权限', (tester) async {
     await open(tester, [_delegation()]);
     expect(find.text('交给 Pi'), findsOneWidget);
     expect(find.text('当前任务为「让助手自己判断」。创建 Pi 任务需要「完全放手」。'), findsOneWidget);
@@ -1078,9 +1078,6 @@ void main() {
     await tap(tester, '拒绝');
     final command = sent<DecideDelegation>().single.command as DecideDelegation;
     expect((command.delegationId, command.decision), ('d', DelegationDecision.deny));
-    await receive(tester, updated(2, _delegation(state: 'cancelled', decision: 'deny')));
-    expect(find.text('交办 · 已取消 · 跑完整测试 · 创建授权 · 拒绝'), findsOneWidget);
-    expect(find.byType(ActionButton), findsNothing);
   });
 
   testWidgets('派活授权的内容被截短时只能拒绝，收到完整内容后才能授权', (tester) async {
@@ -1100,10 +1097,5 @@ void main() {
     await wait(tester);
     await tap(tester, '授权一次');
     expect((sent<DecideDelegation>().single.command as DecideDelegation).decision, DelegationDecision.allowOnce);
-  });
-
-  testWidgets('不需要授权的派活只显示状态', (tester) async {
-    await open(tester, [_delegation(decision: 'allowOnce')]);
-    expect(find.byType(ActionButton), findsNothing);
   });
 }

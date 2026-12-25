@@ -113,6 +113,12 @@ class Timeline {
   DelegationItem? delegation(String id) =>
       _items.whereType<DelegationItem>().where((item) => item.delegation.id == id).firstOrNull;
 
+  /// 这个话题最近一次交回的序号。
+  int latestRevision(String topicSessionId) => [
+    for (final item in _items)
+      if (item is TopicResultItem && item.topicSessionId == topicSessionId) item.revision,
+  ].fold(0, max);
+
   /// 不是用户说的，而是插件、其他对话或派出的任务发来的。
   bool isIncoming(UserMessageItem item) => item.origin != null || wakeOf(item) != null;
 

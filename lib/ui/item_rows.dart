@@ -4,6 +4,8 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/timeline.dart';
+import 'brief.dart';
+import 'delegation_brief.dart';
 import 'markdown.dart';
 import 'question_batch_card.dart';
 import 'question_card.dart';
@@ -11,6 +13,7 @@ import 'request_rows.dart';
 import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
+import 'topic_rows.dart';
 import 'wall.dart';
 
 /// 消息流里的一行，条目内容变化时只重建自己。
@@ -52,7 +55,8 @@ class ItemRow extends StatelessWidget {
       QuestionItem() => QuestionCard(item),
       QuestionBatchItem() => QuestionBatchCard(item),
       SubagentItem() => _Subagent(item),
-      DelegationItem() => DelegationCard(item, incomplete: timeline.incomplete(item)),
+      DelegationItem() =>
+        isWaiting(item) ? DelegationCard(item, incomplete: timeline.incomplete(item)) : DelegationBrief(item),
       HandoffItem() => Center(
         child: WallNote(child: Text(strings.handoff, style: context.sizes.meta(colors.textSecondary))),
       ),
@@ -76,15 +80,8 @@ class ItemRow extends StatelessWidget {
         ),
         color: status == PluginActivityItemStatus.failed ? colors.error : null,
       ),
-      TopicProposalItem(:final topics) => InfoLine(
-        PhosphorIcons.chatsCircle,
-        strings.topicProposal([for (final topic in topics) topic.title].join(' · ')),
-      ),
-      TopicResultItem(:final conclusion) => InfoLine(
-        PhosphorIcons.chatsCircle,
-        strings.topicResult(conclusion),
-        maxLines: null,
-      ),
+      TopicProposalItem() => TopicProposal(item),
+      TopicResultItem() => TopicResult(item, timeline),
     };
   }
 }
@@ -136,8 +133,8 @@ String? _pluginName(BuildContext context, String id) =>
     SessionScope.of(context).computer.pluginName(id, Localizations.localeOf(context).languageCode);
 
 /// 点开另一个对话的一行说明，[onTap] 为 null 时没有可以打开的。
-class LinkLine extends StatelessWidget {
-  const LinkLine(this.icon, this.text, {super.key, this.detail, this.color, required this.onTap});
+class _LinkLine extends StatelessWidget {
+  const _LinkLine(this.icon, this.text, {this.detail, this.color, required this.onTap});
 
   final IconData icon;
   final String text;
@@ -180,11 +177,13 @@ class _Subagent extends StatelessWidget {
       listenable: computer,
       builder: (context, _) {
         final waiting = computer.waitingIn(childSessionId);
+        final running = const {'pending', 'running'}.contains(status.value);
         // 刚创建时列表可能还没更新。
         final child = computer.sessions?.where((session) => session.id == childSessionId).firstOrNull;
-        return LinkLine(
+        return _LinkLine(
           PhosphorIcons.robot,
           strings.subagent(waiting ? strings.statusWaiting : strings.itemStatus(status.value), title),
+          detail: running && !RequestScope.of(context).live ? strings.lastSynced : null,
           color: waiting ? context.colors.waiting : null,
           onTap: child == null ? null : () => SessionPage.open(context, computer, child, title: title),
         );
@@ -207,31 +206,54 @@ class _Incoming extends StatelessWidget {
     return ListenableBuilder(
       listenable: computer,
       builder: (context, _) {
-        final UserMessageItem(:origin, :text) = item;
+        final UserMessageItem(:origin) = item;
         final plugin = origin == null ? timeline.wakeOf(item) : origin.pluginId;
         if (plugin != null) {
-          return InfoLine(PhosphorIcons.puzzlePiece, switch (_pluginName(context, plugin)) {
+          return _card(context, PhosphorIcons.puzzlePiece, switch (_pluginName(context, plugin)) {
             null => strings.fromPluginUnknown,
             final name => origin == null ? strings.pluginWake(name) : strings.fromPlugin(name),
-          }, detail: text);
+          });
         }
         final task = timeline.delegation(origin!.delegationId ?? '');
         final from = computer.find(origin.sessionId ?? task?.delegation.childSessionId ?? '');
         final name = from?.session.title ?? '';
-        return LinkLine(
-          PhosphorIcons.gitBranch,
-          switch (origin.kind) {
-            UserMessageItemOriginKind.delegation =>
-              task == null ? strings.fromTaskUnknown : strings.fromTask(firstLine(task.task)),
-            _ when name.isNotEmpty => strings.fromChat(name),
-            _ => origin.remote == true ? strings.fromChatElsewhere : strings.fromChatUnknown,
-          },
-          detail: text,
-          onTap: from == null ? null : () => SessionPage.open(context, from.computer, from.session),
+        final open = from == null ? null : () => SessionPage.open(context, from.computer, from.session);
+        if (origin.kind == UserMessageItemOriginKind.delegation) {
+          final text = task == null ? strings.fromTaskUnknown : strings.fromTask(firstLine(task.task));
+          return _card(context, PhosphorIcons.paperPlaneTilt, text, onTap: open);
+        }
+        return _card(
+          context,
+          PhosphorIcons.chatText,
+          name.isNotEmpty
+              ? strings.fromChat(name)
+              : origin.remote == true
+              ? strings.fromChatElsewhere
+              : strings.fromChatUnknown,
+          onTap: open,
         );
       },
     );
   }
+
+  Widget _card(BuildContext context, IconData icon, String source, {VoidCallback? onTap}) => InkWell(
+    borderRadius: TenonRadius.md,
+    onTap: onTap,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(child: InfoLine(icon, source)),
+            if (onTap != null) Icon(PhosphorIcons.caretRight, size: 14, color: context.colors.textTertiary),
+          ],
+        ),
+        LongText('${item.id}/text', item.text),
+      ],
+    ),
+  );
 }
 
 class _UserMessage extends StatelessWidget {

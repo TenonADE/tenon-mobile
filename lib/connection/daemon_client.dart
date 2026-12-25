@@ -58,6 +58,7 @@ class DaemonClient {
     projectAvatars: true,
     projectRemoval: true,
     sessionOrganization: true,
+    topics: true,
   );
 
   static const _relayDelays = [

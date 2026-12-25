@@ -83,6 +83,7 @@ void main() {
       'heartbeat': true,
       'hostRoutes': true,
       'directChannel': true,
+      'topics': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);
@@ -96,7 +97,7 @@ void main() {
     await open();
     expect(batches(), isTrue);
     // 电脑支持但手机没有声明的不算。
-    expect(client.supports((features) => features.topics), isFalse);
+    expect(client.supports((features) => features.fileSearch), isFalse);
     links.last.drop();
     await settle();
     expect(batches(), isTrue);

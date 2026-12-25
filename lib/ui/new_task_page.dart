@@ -11,13 +11,11 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/new_task.dart';
 import '../state/tasks.dart';
+import 'choose.dart';
 import 'connection_notice.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'theme.dart';
-
-/// 选择列表里的一项。[onTap] 为 null 时不能选，[detail] 说明原因。
-typedef _Option = ({String title, String? detail, bool selected, bool danger, VoidCallback? onTap});
 
 /// 新建任务：写第一条消息，选在哪里、由谁、怎么做。
 class NewTaskPage extends StatefulWidget {
@@ -192,7 +190,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     Widget field(
       String label,
       String value,
-      List<_Option> Function(Strings) options, {
+      List<Option> Function(Strings) options, {
       String? detail,
       bool danger = false,
       VoidCallback? onOpen,
@@ -205,7 +203,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
       onTap: enabled
           ? () {
               onOpen?.call();
-              _choose(label, () => options(strings));
+              // 内容随连接和助手状态更新。
+              choose(context, label, () => options(strings), listenable: Listenable.merge([widget.computers, _task]));
             }
           : null,
     );
@@ -215,7 +214,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       field(
         strings.assistant,
         runtime != null
-            ? _nameOf(runtime)
+            ? capitalize(runtime.harness)
             : checking
             ? strings.loadingAssistants
             : strings.notChosen,
@@ -229,7 +228,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
         onOpen: () => _task.load(recheck: true),
       ),
       if (runtime != null) ...[
-        field(strings.model, _modelOf(runtime, config.modelId) ?? _defaultModel(strings, runtime), _modelOptions),
+        field(strings.model, modelOf(runtime, config.modelId) ?? defaultModel(strings, runtime), _modelOptions),
         for (final option in modelOptions)
           field(labelOf(option), _valueOf(strings, option, config), (strings) => _valueOptions(strings, option)),
         if (runtime.capabilities case RuntimeCapabilities(:final permissionModes, :final planMode)
@@ -245,38 +244,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     ];
   }
 
-  /// 打开选择列表，内容随连接和助手状态更新。
-  Future<void> _choose(String title, List<_Option> Function() options) => showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
-        child: ListenableBuilder(
-          listenable: Listenable.merge([widget.computers, _task]),
-          builder: (context, _) {
-            final all = options();
-            return ListView.builder(
-              shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              itemCount: all.length + 1,
-              itemBuilder: (_, index) => index == 0
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                      child: Text(
-                        title,
-                        style: context.sizes.meta(context.colors.textTertiary, weight: FontWeight.w600),
-                      ),
-                    )
-                  : _OptionRow(all[index - 1]),
-            );
-          },
-        ),
-      ),
-    ),
-  );
-
-  List<_Option> _computerOptions(Strings strings) => [
+  List<Option> _computerOptions(Strings strings) => [
     for (final computer in widget.computers.all)
       (
         title: computer.host.name,
@@ -295,35 +263,28 @@ class _NewTaskPageState extends State<NewTaskPage> {
       ),
   ];
 
-  List<_Option> _projectOptions(Strings strings) => [
+  List<Option> _projectOptions(Strings strings) => [
     for (final Project(:id, :name, :path) in _task.projects)
       (title: name, detail: path, selected: id == _task.project?.id, danger: false, onTap: () => _task.pickProject(id)),
   ];
 
-  List<_Option> _runtimeOptions(Strings strings) => [
+  List<Option> _runtimeOptions(Strings strings) => [
     for (final runtime in _task.runtimes ?? const <Runtime>[])
-      (
-        title: _nameOf(runtime),
-        detail: switch (runtime.discoveryStatus) {
-          null || RuntimeDiscoveryStatus.ready => runtime.accountId,
-          RuntimeDiscoveryStatus.discovering => strings.assistantDiscovering,
-          RuntimeDiscoveryStatus.notInstalled => strings.assistantNotInstalled,
-          RuntimeDiscoveryStatus.notLoggedIn => strings.assistantNotLoggedIn,
-          RuntimeDiscoveryStatus.failed => strings.assistantUnavailable(runtime.discoveryError!),
-        },
+      runtimeOption(
+        strings,
+        runtime,
         selected: runtime.id == _task.runtime?.id,
-        danger: false,
-        onTap: NewTask.usable(runtime) ? () => _task.pickRuntime(runtime.id) : null,
+        onTap: () => _task.pickRuntime(runtime.id),
       ),
   ];
 
-  List<_Option> _modelOptions(Strings strings) {
+  List<Option> _modelOptions(Strings strings) {
     final runtime = _task.runtime;
     if (runtime == null) return const [];
     final picked = _task.config.modelId;
     return [
       (
-        title: _defaultModel(strings, runtime),
+        title: defaultModel(strings, runtime),
         detail: strings.defaultModelHint,
         selected: picked == null,
         danger: false,
@@ -341,9 +302,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }
 
   /// 一个模型选项的各个取值。助手没说默认是哪个时，多一项“默认”。
-  List<_Option> _valueOptions(Strings strings, ModelOptionDescriptor option) {
+  List<Option> _valueOptions(Strings strings, ModelOptionDescriptor option) {
     final value = _task.config.options?[option.id];
-    _Option row(String title, Object? next, {required bool selected}) =>
+    Option row(String title, Object? next, {required bool selected}) =>
         (title: title, detail: null, selected: selected, danger: false, onTap: () => _task.pickOption(option.id, next));
     return switch (option) {
       SelectOptionDescriptor(:final options, :final defaultValue) => [
@@ -358,7 +319,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     };
   }
 
-  List<_Option> _modeOptions(Strings strings) {
+  List<Option> _modeOptions(Strings strings) {
     final runtime = _task.runtime;
     if (runtime == null) return const [];
     final plan = _task.config.planMode == true;
@@ -392,16 +353,6 @@ class _NewTaskPageState extends State<NewTaskPage> {
         ),
     ];
   }
-
-  static String _nameOf(Runtime runtime) => runtime.harness[0].toUpperCase() + runtime.harness.substring(1);
-
-  static String? _modelOf(Runtime runtime, String? id) =>
-      runtime.models.where((model) => model.id == id).firstOrNull?.label ?? id;
-
-  static String _defaultModel(Strings strings, Runtime runtime) => switch (_modelOf(runtime, runtime.defaultModelId)) {
-    null => strings.defaultModel,
-    final name => strings.defaultModelNamed(name),
-  };
 
   /// 各助手给深度起的编号不同，取值是同一套英文词，不翻译，和桌面端一致。
   static String _optionKey(ModelOptionDescriptor option) =>
@@ -531,58 +482,6 @@ class _Field extends StatelessWidget {
             ),
             Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _OptionRow extends StatelessWidget {
-  const _OptionRow(this.option);
-
-  final _Option option;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final (:title, :detail, :selected, :danger, :onTap) = option;
-    return Semantics(
-      selected: selected,
-      enabled: onTap != null,
-      child: InkWell(
-        onTap: onTap == null
-            ? null
-            : () {
-                Navigator.pop(context);
-                onTap();
-              },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          child: Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
-                  children: [
-                    Text(
-                      title,
-                      style: context.sizes.ui(
-                        onTap == null
-                            ? colors.textTertiary
-                            : danger
-                            ? colors.error
-                            : colors.textPrimary,
-                      ),
-                    ),
-                    if (detail != null) Text(detail, style: context.sizes.meta(colors.textSecondary)),
-                  ],
-                ),
-              ),
-              if (selected) Icon(PhosphorIcons.check, size: context.sizes.icon, color: colors.link),
-            ],
-          ),
         ),
       ),
     );

@@ -78,6 +78,9 @@ class Computer extends ChangeNotifier {
   /// 用户给这台电脑选的图标。
   DisplayIcon? icon;
 
+  /// 连上时读到的助手。
+  List<Runtime> runtimes = const [];
+
   /// 各助手的名称，按 Runtime ID 查。
   Map<String, String> harnesses = const {};
 
@@ -291,6 +294,7 @@ class Computer extends ChangeNotifier {
           if (manifest.contributes.coordinator ?? false) manifest.id,
       };
       _pluginNames = {for (final PluginInfo(:manifest) in plugins.plugins) manifest.id: ?manifest.name};
+      this.runtimes = runtimes.runtimes;
       harnesses = {for (final Runtime(:id, :harness) in runtimes.runtimes) id: harness};
       notifyListeners();
     } on ParallelWaitError catch (error) {

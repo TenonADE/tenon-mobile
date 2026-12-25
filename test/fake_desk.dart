@@ -60,6 +60,75 @@ Session domo(String id, {String? title, int? updatedAt, Map<String, Object?>? av
   },
 );
 
+Runtime runtime(
+  String id, {
+  String? harness,
+  String? status,
+  List<String> modes = const ['approval-required', 'auto-accept-edits', 'auto', 'full-access'],
+  String? defaultMode = 'auto-accept-edits',
+  bool planMode = false,
+}) => Runtime.fromJson({
+  'type': 'Runtime',
+  'id': id,
+  'deviceId': 'host',
+  'harness': harness ?? id,
+  'accountId': 'default',
+  'discoveryStatus': ?status,
+  'defaultModelId': 'small',
+  'models': [
+    for (final model in ['small', 'big']) {'id': model, 'label': model.toUpperCase(), 'optionDescriptors': <Object>[]},
+    {
+      'id': 'deep',
+      'label': 'DEEP',
+      'optionDescriptors': [
+        _effort(['low', 'high', 'max']),
+        {'type': 'boolean', 'id': 'fast', 'label': 'Fast mode'},
+      ],
+    },
+    {
+      'id': 'wide',
+      'label': 'WIDE',
+      'optionDescriptors': [
+        {
+          ..._effort(['low', 'high']),
+          'defaultValue': 'low',
+        },
+      ],
+    },
+  ],
+  'capabilities': {
+    for (final name in [
+      'resume',
+      'steer',
+      'sessionMcp',
+      'disableBuiltinTools',
+      'nativeRemoteExec',
+      'permissionRequest',
+      'subSessions',
+      'usageReport',
+      'reasoning',
+      'plan',
+      'subagents',
+      'fork',
+      'contextCompaction',
+      'imageInput',
+    ])
+      name: false,
+    'planMode': planMode,
+    'permissionModes': modes,
+    'defaultPermissionMode': ?defaultMode,
+  },
+});
+
+Map<String, Object?> _effort(List<String> ids) => {
+  'type': 'select',
+  'id': 'effort',
+  'label': 'Reasoning effort',
+  'options': [
+    for (final id in ids) {'id': id, 'label': id},
+  ],
+};
+
 /// 测试用的电脑，带会话列表和活动摘要。
 class FakeDesk {
   FakeDesk._(this.host) {
@@ -90,6 +159,9 @@ class FakeDesk {
 
   /// 为 false 时模拟不能改项目头像的旧版电脑。
   bool projectAvatars = true;
+
+  /// 为 false 时模拟不能开话题的旧版电脑。
+  bool topics = true;
 
   bool heartbeat = false;
   int pings = 0;
@@ -185,6 +257,7 @@ class FakeDesk {
             sessionActivity: reportsActivity,
             snapshotPaging: paging,
             heartbeat: heartbeat,
+            topics: topics,
           ),
         ),
       );

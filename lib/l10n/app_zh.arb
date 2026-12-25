@@ -213,17 +213,6 @@
       }
     }
   },
-  "delegation": "交办 · {status} · {task}",
-  "@delegation": {
-    "placeholders": {
-      "status": {
-        "type": "String"
-      },
-      "task": {
-        "type": "String"
-      }
-    }
-  },
   "delegationStatus": "{state, select, queued{排队中} accepted{已受理} running{进行中} awaiting_input{等待输入} reported{已回报} completed{已完成} failed{失败} cancelled{已取消} other{状态未知}}",
   "@delegationStatus": {
     "placeholders": {
@@ -237,22 +226,6 @@
   "contextRefreshFailed": "整理对话没有成功，接着用原来的对话",
   "compactionRunning": "正在压缩上下文",
   "compactionDone": "上下文已压缩",
-  "topicProposal": "提议的话题：{titles}",
-  "@topicProposal": {
-    "placeholders": {
-      "titles": {
-        "type": "String"
-      }
-    }
-  },
-  "topicResult": "话题结论：{conclusion}",
-  "@topicResult": {
-    "placeholders": {
-      "conclusion": {
-        "type": "String"
-      }
-    }
-  },
   "pluginActivity": "{plugin} · {phase, select, prepare{准备工作区} turnStarting{轮次开始前} other{轮次结束前}} · {status}",
   "@pluginActivity": {
     "placeholders": {
@@ -346,6 +319,73 @@
   },
   "emptyTask": "还没有对话，在下方输入开始。",
   "toBottom": "回到底部",
+  "topic": "话题",
+  "topicConclusion": "话题交回的结论",
+  "topicTimes": "第 {count} 次交回",
+  "@topicTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "topicOutdated": "已有更新",
+  "topicDelivered": "主对话已收到",
+  "topicUndelivered": "主对话尚未确认收到",
+  "topicHanded": "已交给主对话",
+  "topicShowOld": "展开这次的结论",
+  "topicToDecide": "要定：{text}",
+  "@topicToDecide": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "topicStart": "开始",
+  "topicStarting": "正在开始…",
+  "topicStartUnconfirmed": "等连上后核对",
+  "topicStartAll": "全部开始",
+  "topicStarted": "已开始",
+  "topicStartFailed": "没能开始：{reason}",
+  "@topicStartFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "topicPermission": "权限高于主对话，不能选",
+  "topicSameAssistant": "和主对话一样",
+  "briefMore": "展开全部",
+  "openIssues": "遗留问题",
+  "resultDecision": "需要你决定",
+  "resultFull": "查看完整回复",
+  "resultBrief": "只看结论",
+  "resultOutcome": "{outcome, select, partial{只做完一部分} other{遇到阻碍，没法继续}}",
+  "@resultOutcome": {
+    "placeholders": {
+      "outcome": {
+        "type": "String"
+      }
+    }
+  },
+  "resultNotSubmitted": "没有提交摘要，以下截自最后的回复",
+  "delegationWorkspace": "独立工作区",
+  "delegationCancelPending": "取消待确认",
+  "delegationNoReply": "（无回复）",
+  "delegationPending": "{count} 件事等你处理，点开对话处理",
+  "@delegationPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "delegationUnknownNote": "和那台电脑的连接中断了，结果不明。重新连上后会去核对，不会自动重跑",
+  "delegationCancelPendingNote": "已请求取消，等那台电脑确认",
+  "delegationUnpaired": "这台手机没有和那台电脑配对，在这里打不开这个对话",
+  "lastSynced": "上次同步的状态",
   "working": "正在处理…",
   "stepAwaiting": "等待批准",
   "workingStale": "上次同步时仍在进行，当前状态未知",
@@ -630,7 +670,7 @@
     }
   },
   "delegationSessionHint": "选“允许本任务”后，本任务以后创建更高权限的任务时不再询问。",
-  "delegationDecided": "创建授权 · {decision}",
+  "delegationDecided": "创建授权：{decision}",
   "@delegationDecided": {
     "placeholders": {
       "decision": {

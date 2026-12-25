@@ -10,7 +10,7 @@ import '../connection/identity.dart';
 import '../l10n/strings.dart';
 import '../state/conversation.dart';
 import '../state/reply.dart';
-import '../state/timeline.dart';
+import 'choose.dart';
 import 'connection_notice.dart';
 import 'item_rows.dart';
 import 'reply_card.dart';
@@ -179,7 +179,7 @@ class _Incomplete extends StatelessWidget {
   );
 }
 
-/// 派活。要创建更高权限的任务时先由用户授权，其他时候只有一行状态。
+/// 派活要创建更高权限的任务，等用户授权。
 class DelegationCard extends StatelessWidget {
   const DelegationCard(this.item, {super.key, required this.incomplete});
 
@@ -192,29 +192,18 @@ class DelegationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final DelegationItem(:delegation, :task, :reason) = item;
-    final ask = delegation.permissionRequest;
-    if (ask == null || !isWaiting(item)) {
-      final decision = ask?.decision;
-      return InfoLine(
-        PhosphorIcons.paperPlaneTilt,
-        [
-          strings.delegation(strings.delegationStatus(delegation.state.value), firstLine(task)),
-          if (decision != null) strings.delegationDecided(strings.delegationOption(decision.value)),
-        ].join(' · '),
-        detail: decision == DelegationDecision.deny ? null : reason,
-      );
-    }
+    final DelegationItem(:delegation, :task) = item;
+    final ask = delegation.permissionRequest!;
     final RequestScope(:nameOf, conversation: Conversation(:sessionId)) = RequestScope.of(context);
     String mode(DelegationPermissionMode mode) => strings.permissionMode(mode.value.replaceAll('-', '_'));
-    final harness = ask.harness[0].toUpperCase() + ask.harness.substring(1);
+    final harness = capitalize(ask.harness);
     final text = context.sizes.ui(colors.textPrimary);
     return RequestCard(
       itemId: item.id,
       title: strings.needsAuthorization,
       prompt: switch (delegation.targetPeerId) {
         null => strings.delegationTo(harness),
-        final peerId => strings.delegationToTarget(harness, nameOf(peerId) ?? delegation.deviceId),
+        final peerId => strings.delegationToTarget(harness, nameOf(peerId) ?? strings.otherComputer),
       },
       body: (_, submit) => [
         Text(strings.delegationMorePermission(mode(ask.parentMode), harness, mode(ask.requestedMode)), style: text),
@@ -354,11 +343,14 @@ class ActionButtons extends StatelessWidget {
 
 /// 卡片里的按钮，大小方便拇指点。
 class ActionButton extends StatelessWidget {
-  const ActionButton(this.label, {super.key, required this.onPressed, this.primary = false});
+  const ActionButton(this.label, {super.key, required this.onPressed, this.primary = false, this.color});
 
   final String label;
   final VoidCallback? onPressed;
   final bool primary;
+
+  /// 不是 [primary] 时的底色，放在灰底上时要换。
+  final Color? color;
 
   static const _padding = 10.0;
 
@@ -386,7 +378,7 @@ class ActionButton extends StatelessWidget {
         minimumSize: const Size.fromHeight(44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 8),
-        backgroundColor: primary ? null : colors.field,
+        backgroundColor: primary ? null : color ?? colors.field,
         foregroundColor: primary ? null : colors.textPrimary,
       ),
       child: Text(label, textAlign: TextAlign.center),

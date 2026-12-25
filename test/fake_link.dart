@@ -57,7 +57,7 @@ Future<Link>? Function(Transport, Future<void>) directOnly(Future<Link> Function
 const welcome = Welcome(
   versions: protocolVersions,
   version: 4,
-  features: PeerFeatures(questionBatches: true, topics: true, snapshotPaging: true),
+  features: PeerFeatures(questionBatches: true, fileSearch: true, snapshotPaging: true),
 );
 
 /// 不支持任何可选能力的旧版电脑。

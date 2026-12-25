@@ -45,9 +45,13 @@ class FakeHost {
 
   String get address => '127.0.0.1:${_server.port}';
 
+  static String _encode(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
+
+  /// 其他电脑用来指认它的公钥。
+  String get peerId => _encode(publicKeyOf(_secretKey));
+
   String link({List<String>? addresses, Uint8List? secret}) {
-    String encode(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
-    return 'tenon://pair?v=1&id=host&pk=${encode(publicKeyOf(_secretKey))}&secret=${encode(secret ?? _inviteSecret)}'
+    return 'tenon://pair?v=1&id=host&pk=$peerId&secret=${_encode(secret ?? _inviteSecret)}'
         '${[
           for (final address in addresses ?? [this.address]) '&addr=$address',
         ].join()}';

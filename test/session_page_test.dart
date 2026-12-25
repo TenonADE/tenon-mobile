@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/ui/brief.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -17,6 +18,9 @@ Future<FakeDesk> start(WidgetTester tester, {double height = 844, String name = 
   }))!;
   return desk..sessions = [session('s', title: '主对话')];
 }
+
+/// 卡片开头的一行说明。各段之间的点前面是不换行的空格。
+Finder _notes(String text) => find.text(text.replaceAll(' · ', '\u00a0· '));
 
 /// 其他对话、插件或派出的任务发来的消息。
 UserMessageItem _incoming(String id, String text, Map<String, Object?> origin) =>
@@ -94,6 +98,230 @@ void main() {
         expect(find.text(text), findsOneWidget);
       }
       expect(find.textContaining('secret'), findsNothing);
+    });
+  });
+
+  group('话题交回', () {
+    testWidgets('显示结论、遗留问题和主对话是否已收到，点开头打开话题', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..sessions.add(session('topic', title: '缓存放哪'))
+        ..items['s'] = [
+          _result('放在 **内存** 里', issues: ['重启后会丢', '多台电脑不共享']),
+        ];
+      await tester.openChat([desk], find.text('缓存放哪'));
+      expect(_notes('话题交回的结论 · 主对话尚未确认收到'), findsOneWidget);
+      expect(find.text('放在 内存 里', findRichText: true), findsOneWidget);
+      expect(find.text('遗留问题 2'), findsOneWidget);
+      expect(find.text('重启后会丢'), findsOneWidget);
+
+      await tester.waitFor(() => desk.credited.contains('s'));
+      desk.emit(updated(2, _result('放在内存里', delivered: true)));
+      await tester.show(_notes('话题交回的结论 · 主对话已收到'));
+      expect(find.textContaining('遗留问题'), findsNothing);
+
+      desk.items['topic'] = [_result('放在内存里')];
+      await tester.tapOn(find.text('缓存放哪'));
+      // 话题里写的是已经交出去，点它回到主对话。
+      await tester.tapOn(find.text('已交给主对话'));
+      expect(find.byType(SessionPage), findsOneWidget);
+      expect(find.text('主对话'), findsOneWidget);
+    });
+
+    testWidgets('被新的一次取代后只留开头，可以展开', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        _result('先放内存', id: 'r1', delivered: true),
+        _result('改放磁盘', id: 'r2', revision: 2, delivered: true),
+      ];
+      await tester.openChat([desk], find.text('改放磁盘'));
+      expect(_notes('第 1 次交回 · 已有更新'), findsOneWidget);
+      expect(_notes('第 2 次交回 · 主对话已收到'), findsOneWidget);
+      expect(find.text('先放内存'), findsNothing);
+      await tester.tapOn(find.text('展开这次的结论'));
+      expect(find.text('先放内存'), findsOneWidget);
+    });
+
+    testWidgets('长的结论先收起一部分', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        _result([for (var i = 0; i < 30; i++) '第 $i 点'].join('\n\n')),
+      ];
+      await tester.openChat([desk], find.text('第 0 点'));
+      final short = tester.getSize(find.byType(LongText)).height;
+      await tester.tapOn(find.text('展开全部'));
+      expect(tester.getSize(find.byType(LongText)).height, greaterThan(short * 2));
+      expect(find.text('收起', skipOffstage: false), findsOneWidget);
+    });
+  });
+
+  group('话题提议', () {
+    Future<FakeDesk> propose(WidgetTester tester, {String? started}) async {
+      final desk = await start(tester, height: 1200);
+      return desk
+        ..runtimes = [
+          runtime('r', harness: 'codex'),
+          runtime('claude'),
+          runtime('pi', modes: ['full-access'], defaultMode: 'full-access'),
+        ]
+        ..items['s'] = [
+          TopicProposalItem.fromJson({
+            'type': 'topicProposal',
+            'id': 'p',
+            'turnId': 't',
+            'status': 'completed',
+            'topics': [
+              {'id': '1', 'title': '缓存', 'message': 'm', 'toDecide': '放内存还是磁盘', 'topicSessionId': ?started},
+              {'id': '2', 'title': '登录', 'message': 'm', 'toDecide': '要不要短信'},
+            ],
+          }),
+        ];
+    }
+
+    List<OpenTopic> opened(FakeDesk desk) => desk.commands.whereType<OpenTopic>().toList();
+
+    testWidgets('选好助手和模型再开始，权限高于主对话的不能选', (tester) async {
+      final desk = await propose(tester);
+      await tester.openChat([desk], find.text('缓存'));
+      expect(find.text('要定：放内存还是磁盘'), findsOneWidget);
+      await tester.waitFor(() => find.text('Codex').evaluate().length == 2);
+
+      await tester.tapOn(find.text('Codex').first);
+      expect(find.text('权限高于主对话，不能选'), findsOneWidget);
+      await tester.tapOn(find.text('Claude'));
+      await tester.tapOn(find.textContaining('SMALL').first);
+      await tester.tapOn(find.text('BIG'));
+      await tester.tapOn(find.text('开始').first);
+      await tester.waitFor(() => opened(desk).isNotEmpty);
+      expect(opened(desk).single.toJson(), {
+        'type': 'OpenTopic',
+        'sessionId': 's',
+        'proposal': {'itemId': 'p', 'topicId': '1'},
+        'runtimeId': 'claude',
+        'config': {'modelId': 'big', 'permissionMode': 'auto'},
+      });
+
+      await tester.tapOn(find.text('全部开始'));
+      await tester.waitFor(() => opened(desk).length == 2);
+      expect(opened(desk).last.toJson(), {
+        'type': 'OpenTopic',
+        'sessionId': 's',
+        'proposal': {'itemId': 'p', 'topicId': '2'},
+      });
+    });
+
+    testWidgets('没能开始时写明原因，可以再试', (tester) async {
+      final desk = await propose(tester);
+      desk.answer = (request) => request.command is OpenTopic
+          ? Error(
+              requestId: request.requestId,
+              error: const CommandError(code: 'Oops', message: '目录不见了'),
+            )
+          : null;
+      await tester.openChat([desk], find.text('缓存'));
+      await tester.tapOn(find.text('开始').first);
+      await tester.show(find.textContaining('没能开始：'));
+      await tester.tapOn(find.text('开始').first);
+      await tester.waitFor(() => opened(desk).length == 2);
+    });
+
+    testWidgets('已开始的点开对应的对话，旧版电脑只列出提议', (tester) async {
+      final desk = await propose(tester, started: 'topic');
+      desk
+        ..topics = false
+        ..sessions.add(session('topic', title: '缓存放哪'));
+      await tester.openChat([desk], _notes('已开始 · 要定：放内存还是磁盘'));
+      expect(find.text('开始'), findsNothing);
+      expect(find.text('全部开始'), findsNothing);
+      await tester.tapOn(find.text('缓存'));
+      expect(find.text('缓存放哪'), findsOneWidget);
+    });
+  });
+
+  group('派出的任务', () {
+    testWidgets('标明状态、助手、电脑和独立工作区，点开那台电脑上的对话', (tester) async {
+      final desk = await start(tester);
+      final other = await start(tester, name: '机房的 Mac');
+      desk.items['s'] = [
+        _delegation(
+          more: {
+            'targetPeerId': other.host.peerId,
+            'childSessionId': 'child',
+            'workspace': {'path': '/w', 'repositories': <String>[], 'notice': ''},
+          },
+        ),
+      ];
+      other
+        ..runtimes = [runtime('r', harness: 'codex')]
+        ..sessions = [session('child', title: '跑测试的对话')];
+      await tester.openChat([desk, other], find.text('跑测试'));
+      await tester.show(_notes('进行中 · 交给 Codex · 机房的 Mac · 独立工作区'));
+      await tester.tapOn(find.text('跑测试'));
+      expect(find.text('跑测试的对话'), findsOneWidget);
+    });
+
+    testWidgets('没和手机配对的电脑写明打不开，不露出设备 ID', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        _delegation(more: {'targetPeerId': 'unknown', 'childSessionId': 'child'}),
+      ];
+      await tester.openChat([desk], find.text('跑测试'));
+      expect(_notes('进行中 · 另一台电脑'), findsOneWidget);
+      expect(find.text('这台手机没有和那台电脑配对，在这里打不开这个对话'), findsOneWidget);
+    });
+
+    testWidgets('显示交回的结论、遗留问题和要用户决定的事，可以看完整回复', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        _delegation(
+          state: 'completed',
+          item: {
+            'receipt': {
+              'turnId': 'x',
+              'revision': 1,
+              'status': 'completed',
+              'text': '完整的回复',
+              'summary': {
+                'submitted': true,
+                'outcome': 'partial',
+                'text': '改好了两处',
+                'openIssues': ['还差文档'],
+                'decision': '要不要升级依赖',
+              },
+            },
+          },
+        ),
+      ];
+      await tester.openChat([desk], find.text('改好了两处'));
+      for (final text in ['只做完一部分', '遗留问题 1', '还差文档', '需要你决定', '要不要升级依赖']) {
+        expect(find.text(text), findsOneWidget);
+      }
+      await tester.tapOn(find.text('查看完整回复'));
+      expect(find.text('完整的回复'), findsOneWidget);
+      expect(find.text('改好了两处'), findsNothing);
+    });
+
+    testWidgets('断线后写明是上次同步的状态，没有授权的写明已拒绝', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        _delegation(),
+        _delegation(
+          state: 'cancelled',
+          more: {
+            'permissionRequest': {
+              'harness': 'pi',
+              'parentMode': 'auto',
+              'requestedMode': 'full-access',
+              'decision': 'deny',
+            },
+          },
+          item: {'id': 'denied'},
+        ),
+      ];
+      await tester.openChat([desk], _notes('进行中 · 书房的 Mac'));
+      expect(_notes('已取消 · 书房的 Mac · 创建授权：拒绝'), findsOneWidget);
+      desk.cut();
+      await tester.show(_notes('进行中 · 上次同步的状态 · 书房的 Mac'));
     });
   });
 
@@ -209,8 +437,8 @@ void main() {
     await tester.openChat([desk], find.text('用户的话'));
     for (final text in [
       '用户的话', '回复正文', '出了问题', '一条说明', '上下文已压缩', '第一步', //
-      '换了助手，对话从这里继续', '较早的对话已整理', '插件 · 准备工作区 · 已完成', '提议的话题：缓存',
-      '话题结论：用内存', '交办 · 进行中 · 跑测试', '已失效 · 要运行命令吗？', '甲', '回答不显示在记录里',
+      '换了助手，对话从这里继续', '较早的对话已整理', '插件 · 准备工作区 · 已完成', '缓存',
+      '用内存', '跑测试', '已失效 · 要运行命令吗？', '甲', '回答不显示在记录里',
     ]) {
       expect(find.text(text, findRichText: true), findsWidgets, reason: text);
     }
@@ -250,12 +478,20 @@ DelegationItem _delegation({
   ...item,
 });
 
-TopicResultItem _result(String conclusion) => TopicResultItem(
-  id: 'r',
+TopicResultItem _result(
+  String conclusion, {
+  String id = 'r',
+  int revision = 1,
+  List<String>? issues,
+  bool delivered = false,
+}) => TopicResultItem(
+  id: id,
   status: 'completed',
   topicSessionId: 'topic',
   mainSessionId: 's',
-  revision: 1,
+  revision: revision,
   conclusion: conclusion,
+  openIssues: issues,
+  deliveredToTurnId: delivered ? 'x' : null,
   recordPath: '/topics/a',
 );

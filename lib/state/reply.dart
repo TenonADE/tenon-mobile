@@ -3,7 +3,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 
-/// 对一条审批、提问或派活授权的处理：填写中的内容和提交状态。
+/// 对一条审批、提问、派活授权或话题提议的处理：填写中的内容和提交状态。
 ///
 /// 放在会话状态里而不是界面里，卡片滚出画面、断线或离开页面都不丢。只在内存里，请求处理完就丢弃。
 class Reply extends ChangeNotifier {
@@ -17,6 +17,9 @@ class Reply extends ChangeNotifier {
 
   /// MCP 表单各字段的编辑值：文本和数字是原始文字，是否为 bool，单选为 ID，多选为 ID 列表。
   final fields = <String, Object?>{};
+
+  /// 开始话题时选的助手和配置，没选时沿用主对话的。
+  ({String runtimeId, SessionConfig config})? assistant;
 
   /// 提交过一次，开始显示表单里的错误。
   bool checked = false;
