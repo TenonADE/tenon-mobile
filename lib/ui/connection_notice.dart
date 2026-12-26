@@ -21,6 +21,36 @@ String? relayProblem(Strings strings, DialFailure? failure) => switch (failure) 
   DialFailure.unreachable || DialFailure.handshake || null => null,
 };
 
+/// 电脑当前的连接态文案（直连/WebRTC/Relay/连接中/重连中/不再信任/版本不兼容）。
+String computerConnectionState(Strings strings, Computer computer) => switch (computer.status) {
+  ConnectionStatus.open => switch (computer.client.transport) {
+    Transport.webrtc => strings.stateWebRtc,
+    Transport.relay => strings.stateRelay,
+    _ => strings.stateDirect,
+  },
+  ConnectionStatus.connecting => strings.stateConnecting,
+  ConnectionStatus.reconnecting => strings.stateReconnecting,
+  ConnectionStatus.untrusted => strings.stateUntrusted,
+  ConnectionStatus.incompatible => strings.stateIncompatible,
+};
+
+/// 电脑连接或读取异常的详细原因，正常时为 null。
+String? computerConnectionReason(Strings strings, Computer computer) {
+  final Computer(:host, :status, :error) = computer;
+  return switch (status) {
+    ConnectionStatus.open when error != null => strings.loadFailed(host.name, error),
+    ConnectionStatus.open when !computer.reportsActivity => strings.activityUpgrade(host.name),
+    ConnectionStatus.open => null,
+    ConnectionStatus.connecting || ConnectionStatus.reconnecting => switch (computer.client.failure) {
+      DialFailure.unreachable => strings.pairUnreachable,
+      DialFailure.handshake => strings.reasonWrongComputer,
+      final failure => relayProblem(strings, failure),
+    },
+    ConnectionStatus.untrusted => strings.reasonUntrusted,
+    ConnectionStatus.incompatible => strings.pairIncompatible,
+  };
+}
+
 class Dot extends StatelessWidget {
   const Dot(this.color, {super.key});
 

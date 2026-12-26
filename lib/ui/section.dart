@@ -1,9 +1,12 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import 'round_button.dart';
 import 'theme.dart';
+import 'tokens.gen.dart';
 
 /// 底部页签里各页的大标题。
 class PageTitle extends StatelessWidget {
@@ -48,11 +51,12 @@ class PageBar extends StatelessWidget {
   );
 }
 
-/// 灰底上的一张卡片，标题在卡片里面。[divided] 时行间有分隔线。
+/// 灰底上的一张卡片，分组标题放在卡片上方外部。[divided] 时行间有分隔线。
 class Section extends StatelessWidget {
-  const Section({required this.children, super.key, this.title, this.divided = false});
+  const Section({required this.children, super.key, this.title, this.trailing, this.divided = false});
 
   final String? title;
+  final Widget? trailing;
   final bool divided;
   final List<Widget> children;
 
@@ -60,31 +64,58 @@ class Section extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      child: Material(
-        color: colors.raised,
-        borderRadius: TenonRadius.lg,
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (title case final title?)
-                Container(
-                  constraints: const BoxConstraints(minHeight: 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  alignment: Alignment.centerLeft,
-                  child: Text(title, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
-                ),
-              for (final (index, child) in children.indexed) ...[
-                if (divided && index > 0)
-                  Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: colors.borderSubtle),
-                child,
-              ],
-            ],
+      padding: const EdgeInsets.fromLTRB(SpaceTokens.space12, 0, SpaceTokens.space12, SpaceTokens.space12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title != null || trailing != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                SpaceTokens.space16,
+                SpaceTokens.space4,
+                trailing == null ? SpaceTokens.space16 : SpaceTokens.space4,
+                SpaceTokens.space4,
+              ),
+              child: Row(
+                children: [
+                  if (title case final title?)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: SpaceTokens.space4),
+                        child: Text(title, style: context.sizes.meta(colors.textSecondary, weight: FontWeight.w600)),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  ?trailing,
+                ],
+              ),
+            ),
+          Material(
+            color: colors.raised,
+            borderRadius: TenonRadius.lg,
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: SpaceTokens.space4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, child) in children.indexed) ...[
+                    if (divided && index > 0)
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        indent: SpaceTokens.space16,
+                        endIndent: SpaceTokens.space16,
+                        color: colors.borderSubtle,
+                      ),
+                    child,
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -107,16 +138,16 @@ class SettingRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 50),
+        constraints: BoxConstraints(minHeight: max(44, context.sizes.row)),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
           child: Row(
-            spacing: 12,
+            spacing: SpaceTokens.space12,
             children: [
               if (icon case final icon?) Icon(icon, size: context.sizes.iconToolbar, color: colors.link),
               Expanded(child: Text(label, style: context.sizes.ui(colors.textPrimary))),
               if (value case final value?) Text(value, style: context.sizes.meta(colors.textTertiary)),
-              if (onTap != null) Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
+              if (onTap != null) Icon(PhosphorIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
             ],
           ),
         ),

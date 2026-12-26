@@ -56,6 +56,7 @@ class Computer extends ChangeNotifier {
         notifyListeners();
       },
       onRoutes: _onRoutes,
+      onRuntimeUpdated: _onRuntimeUpdated,
     )..start();
   }
 
@@ -273,7 +274,9 @@ class Computer extends ChangeNotifier {
     }
     if (next == ConnectionStatus.open) {
       // 先于会话列表，免得 Domo 先当成普通任务显示。
-      if (!switched) unawaited(_readLabels());
+      if (!switched) unawaited(_readPlugins());
+      // 按连接订阅的助手目录在切换连接途径后也必须重新订阅，才能继续收到 RuntimeUpdated。
+      unawaited(_readRuntimes());
       _projects.run();
       _sessions.run();
       if (!switched) {
@@ -286,26 +289,95 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 读取助手和插件的名称。没读到时只影响图标、来源的名称和 Domo 的位置。
-  Future<void> _readLabels() async {
+  /// 读取插件的名称和协调插件列表。没读到时只影响来源的名称和 Domo 的位置。
+  Future<void> _readPlugins() async {
+    if (!client.supports((features) => features.plugins)) return;
     try {
-      final (plugins, runtimes) = await (
-        client.supports((features) => features.plugins)
-            ? client.request<PluginList>(const ListPlugins())
-            : Future.value(const PluginList(plugins: [])),
-        client.request<ListRuntimesResult>(const ListRuntimes()),
-      ).wait;
+      final plugins = await client.request<PluginList>(const ListPlugins());
       _coordinators = {
         for (final PluginInfo(:manifest) in plugins.plugins)
           if (manifest.contributes.coordinator ?? false) manifest.id,
       };
       _pluginNames = {for (final PluginInfo(:manifest) in plugins.plugins) manifest.id: ?manifest.name};
-      this.runtimes = runtimes.runtimes;
-      harnesses = {for (final Runtime(:id, :harness) in runtimes.runtimes) id: harness};
       notifyListeners();
-    } on ParallelWaitError catch (error) {
-      debugPrint('读取助手和插件失败: $error');
+    } on Disconnected {
+      // 重连后会重新读取。
+    } on Exception catch (error) {
+      debugPrint('读取插件失败: $error');
     }
+  }
+
+  /// 订阅并读取助手列表。切换连接途径时也需在新连接上重新订阅。
+  Future<void> _readRuntimes() async {
+    try {
+      final result = await client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true));
+      runtimes = result.runtimes;
+      harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
+      notifyListeners();
+    } on Disconnected {
+      // 重连后会重新读取。
+    } on Exception catch (error) {
+      debugPrint('读取助手失败: $error');
+    }
+  }
+
+  /// 按 ID 查当前已缓存的助手。
+  Runtime? runtimeById(String id) => runtimes.where((item) => item.id == id).firstOrNull;
+
+  /// 刷新单个助手的探测状态，并同步本地列表。
+  Future<Runtime> refreshRuntime(String runtimeId) async {
+    final next = await client.request<Runtime>(RefreshRuntime(runtimeId: runtimeId));
+    _upsertRuntime(next);
+    return next;
+  }
+
+  /// 刷新这台电脑上全部助手的探测状态。列表为空时先重新读取目录，再逐项刷新探测。
+  Future<void> refreshAllRuntimes() async {
+    if (runtimes.isEmpty) {
+      final result = await client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true));
+      runtimes = result.runtimes;
+      harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
+      notifyListeners();
+    }
+    if (runtimes.isEmpty) return;
+    Object? firstError;
+    await Future.wait([
+      for (final runtime in runtimes)
+        refreshRuntime(runtime.id).then<void>(
+          (_) {},
+          onError: (Object error) {
+            firstError ??= error;
+          },
+        ),
+    ]);
+    if (firstError case final Object error) throw error;
+  }
+
+  /// 主动刷新单个助手的额度。
+  Future<Runtime> refreshQuota(String runtimeId) async {
+    final next = await client.request<Runtime>(RefreshQuota(runtimeId: runtimeId));
+    _upsertRuntime(next);
+    return next;
+  }
+
+  /// 检查单个助手的 CLI 更新（必须由用户点击触发）。
+  Future<RuntimeUpdateInfo> checkRuntimeUpdate(String runtimeId) =>
+      client.request<RuntimeUpdateInfo>(CheckRuntimeUpdate(runtimeId: runtimeId));
+
+  /// 更新单个助手的 CLI，并同步本地列表。
+  Future<Runtime> updateRuntime(String runtimeId) async {
+    final next = await client.request<Runtime>(UpdateRuntime(runtimeId: runtimeId));
+    _upsertRuntime(next);
+    return next;
+  }
+
+  void _onRuntimeUpdated(Runtime next) => _upsertRuntime(next);
+
+  void _upsertRuntime(Runtime next) {
+    final index = runtimes.indexWhere((item) => item.id == next.id);
+    runtimes = index == -1 ? [...runtimes, next] : [for (final (i, item) in runtimes.indexed) i == index ? next : item];
+    harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
+    notifyListeners();
   }
 
   /// 读取两个列表里还没有的头像图片，删掉不再用的。没读到的下次读列表时再读。

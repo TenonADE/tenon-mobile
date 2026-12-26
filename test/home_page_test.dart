@@ -148,9 +148,11 @@ void main() {
     expect(mark('进行中'), findsNothing);
 
     await tester.tapOn(tab('设置'));
+    await tester.show(find.text('连接断开了，正在重连…'));
+    expect(find.text('已连接 · 直连'), findsOneWidget);
+    await tester.tapOn(find.text('书房的 Mac'));
     await tester.show(find.textContaining('连不上这台电脑'));
     expect(find.text('连接断开了，正在重连…'), findsOneWidget);
-    expect(find.text('已连接 · 直连'), findsOneWidget);
     expect(find.text(address), findsOneWidget);
   });
 
@@ -186,12 +188,15 @@ void main() {
     });
     await tester.tapOn(tab('设置'));
     await tester.show(find.text('已连接 · 经 relay'));
-    expect(find.text('relay：${relay.route.url}'), findsOneWidget);
+    await tester.tapOn(find.text('书房的 Mac'));
+    await tester.show(find.text('relay：${relay.route.url}'));
+    expect(find.text('已连接 · 经 relay'), findsOneWidget);
     expect(find.textContaining('rt-'), findsNothing);
 
     relay.upstream = null;
     await tester.runAsync(relay.drop);
     await tester.show(find.textContaining('这台电脑不在线'));
+    await tester.tapOn(find.byTooltip('返回'));
     await tester.tapOn(tab('对话'));
     await tester.show(find.textContaining('这台电脑不在线'));
   });
@@ -205,13 +210,14 @@ void main() {
     await tester.show(find.text('写周报'));
 
     await tester.tapOn(tab('设置'));
-    await tester.tapOn(find.byTooltip('移除 书房的 Mac'));
+    await tester.tapOn(find.text('书房的 Mac'));
+    await tester.tapOn(find.text('移除此电脑'));
     expect(find.textContaining('还没发出的内容会丢失'), findsOneWidget);
     expect(find.textContaining('撤销配对'), findsOneWidget);
     await tester.tapOn(find.text('取消'));
     expect(computers.all, hasLength(2));
 
-    await tester.tapOn(find.byTooltip('移除 书房的 Mac'));
+    await tester.tapOn(find.text('移除此电脑'));
     await tester.tapOn(find.text('移除'));
     expect(computers.all.single.host.name, '客厅的 Mac');
     await tester.tapOn(tab('对话'));
@@ -222,7 +228,8 @@ void main() {
     await tester.tapOn(find.text('添加电脑'));
     expect(find.text('连接电脑'), findsOneWidget);
     await tester.tapOn(find.byTooltip('返回'));
-    await tester.tapOn(find.byTooltip('移除 客厅的 Mac'));
+    await tester.tapOn(find.text('客厅的 Mac'));
+    await tester.tapOn(find.text('移除此电脑'));
     await tester.tapOn(find.text('移除'));
     expect(find.text('连接电脑'), findsOneWidget);
     expect(find.byType(TabDock), findsNothing);

@@ -34,6 +34,7 @@ class DaemonClient {
     required this.onListChanged,
     required this.onActivities,
     required this.onRoutes,
+    this.onRuntimeUpdated,
     this.retryDelays = const [
       Duration(milliseconds: 250),
       Duration(milliseconds: 500),
@@ -115,6 +116,9 @@ class DaemonClient {
 
   /// 电脑推送的最新地址，要立即保存。
   final void Function(HostRoutes routes) onRoutes;
+
+  /// 订阅助手列表后收到的实时更新（探测完成、额度刷新、更新完成等）。
+  final void Function(Runtime runtime)? onRuntimeUpdated;
 
   /// 直连第 n 次重试前的等待时间，超出后取最后一项。
   final List<Duration> retryDelays;
@@ -405,6 +409,8 @@ class DaemonClient {
         onActivities([activity]);
       case HostRoutes():
         onRoutes(message);
+      case RuntimeUpdated(:final runtime):
+        onRuntimeUpdated?.call(runtime);
       case StreamData(:final streamId, :final event):
         _deliver(streamId, event);
       default:

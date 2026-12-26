@@ -44,6 +44,7 @@ abstract final class LightTokens {
   static const borderStrong = Color(0x26000000);
   static const statusWaiting = Color(0xffad4b00);
   static const statusWaitingDot = Color(0xfff0862a);
+  static const statusCaution = Color(0xff8c6500);
   static const statusRunning = Color(0xff2a8df0);
   static const statusBackground = Color(0xff8069dc);
   static const statusError = Color(0xffbd2f28);
@@ -101,6 +102,7 @@ abstract final class DarkTokens {
   static const borderStrong = Color(0x26ffffff);
   static const statusWaiting = Color(0xffffa04d);
   static const statusWaitingDot = Color(0xffff9438);
+  static const statusCaution = Color(0xffe5b83b);
   static const statusRunning = Color(0xff4ba3fb);
   static const statusBackground = Color(0xffa897f5);
   static const statusError = Color(0xffff7b72);
@@ -159,6 +161,7 @@ abstract final class NavyTokens {
   static const borderStrong = Color(0x24ffffff);
   static const statusWaiting = Color(0xffffa95e);
   static const statusWaitingDot = Color(0xffff9438);
+  static const statusCaution = Color(0xffe8be4a);
   static const statusRunning = Color(0xff55aefb);
   static const statusBackground = Color(0xffa897f5);
   static const statusError = Color(0xffff8a82);
