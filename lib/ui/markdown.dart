@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -28,8 +29,12 @@ class MarkdownText extends StatelessWidget {
     final heading = small ? body.merge(strong) : sizes.title(colors.textPrimary);
     final table = small ? body : sizes.meta(colors.textBody);
     final local = images && RequestScope.of(context).conversation.images.supported;
-    bool external(Uri uri) =>
-        (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty && uri.userInfo.isEmpty;
+    void copyLink(String href) {
+      Clipboard.setData(ClipboardData(text: href));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Strings.of(context).linkCopied)));
+    }
+
+    bool external(Uri uri) => !kIsWeb && isExternalImageUrl(uri);
     bool preview(Uri uri) =>
         imagePath.hasMatch(uri.path) &&
         (external(uri) || local && (uri.scheme.isEmpty || uri.scheme == 'file') && uri.host.isEmpty);
@@ -39,7 +44,7 @@ class MarkdownText extends StatelessWidget {
         key: ValueKey((images, local)),
         inlineSyntaxes: [
           ChatLinkSyntax(imageLink: images ? preview : null),
-          if (images) _WebImageSyntax(),
+          if (images && !kIsWeb) _WebImageSyntax(),
         ],
         builders: {ChatLinkSyntax.tag: ChatLinkBuilder(foreign: foreign)},
         // 组件自带的样式取自另一套 Theme，用到的都要写全。
@@ -75,12 +80,16 @@ class MarkdownText extends StatelessWidget {
           ),
         ),
         onTapLink: (_, href, _) {
-          if (href == null) return;
-          Clipboard.setData(ClipboardData(text: href));
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Strings.of(context).linkCopied)));
+          if (href != null) copyLink(href);
         },
         imageBuilder: (uri, _, alt) {
           final label = alt == null || alt.isEmpty ? '$uri' : alt;
+          if (images && kIsWeb && isExternalImageUrl(uri)) {
+            return GestureDetector(
+              onTap: () => copyLink('$uri'),
+              child: Text(label, style: body.copyWith(color: colors.link)),
+            );
+          }
           if (images && (external(uri) || preview(uri))) {
             try {
               final path = Uri.decodeComponent(uri.path);

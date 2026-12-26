@@ -59,7 +59,7 @@ class _ThumbnailState extends State<_Thumbnail> {
     try {
       final picture = widget.picture;
       if (picture.url case final url?) {
-        final bytes = await loadExternalImage(url);
+        final bytes = await widget.images.loadExternalImage(url);
         if (mounted) _bytes = bytes;
       } else {
         final image = await widget.images.read(

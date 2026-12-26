@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show InternetAddress;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/connection/image_client_io.dart';
+import 'package:tenon_mobile/state/session_images.dart';
 import 'package:tenon_mobile/ui/session_picture.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -57,7 +60,94 @@ ToolItem _read({ItemStatus status = ItemStatus.completed, bool embedded = false}
   ],
 );
 
+class _UnusedDaemon extends Fake implements DaemonClient {}
+
 void main() {
+  test('外链只允许公网 IPv4 和 IPv6', () {
+    for (final host in [
+      '0.0.0.0',
+      '10.0.0.1',
+      '100.64.1.1',
+      '127.0.0.1',
+      '169.254.169.254',
+      '172.31.0.1',
+      '192.0.0.1',
+      '192.0.2.1',
+      '192.168.1.2',
+      '198.18.2.1',
+      '198.51.100.2',
+      '203.0.113.2',
+      '224.0.0.1',
+      '255.255.255.255',
+      '::1',
+      '::ffff:127.0.0.1',
+      'fe80::1',
+      'fc00::1',
+      '2001:db8::1',
+      '2001::1',
+      '2002:7f00:1::',
+    ]) {
+      expect(isPublicImageAddress(InternetAddress(host)), isFalse, reason: host);
+    }
+    for (final host in ['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700:4700::1111', '2001:4860:4860::8888']) {
+      expect(isPublicImageAddress(InternetAddress(host)), isTrue, reason: host);
+    }
+  });
+
+  test('真实图片客户端拒绝连接到回环地址', () async {
+    useRealNetwork();
+    final images = SessionImages(_UnusedDaemon(), 's');
+    for (final host in ['127.0.0.1', '[::1]']) {
+      await expectLater(
+        images.loadExternalImage(Uri.parse('https://$host/a.png')),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', 'Non-public image address')),
+      );
+    }
+  });
+
+  test('外链允许经过相对路径和跨域 HTTPS 跳转', () async {
+    final requests = <http.Request>[];
+    final images = SessionImages(_UnusedDaemon(), 's');
+    images.createClient = () => MockClient((request) async {
+      requests.add(request);
+      return switch (requests.length) {
+        1 => http.Response('', 302, headers: {'location': '../raw', 'set-cookie': 'a=b'}),
+        2 => http.Response('', 307, headers: {'location': 'https://cdn.example.org/a.png'}),
+        _ => http.Response.bytes([1, 2], 200, headers: {'content-type': 'image/png'}),
+      };
+    });
+    expect(await images.loadExternalImage(Uri.parse('https://example.org/path/a.png')), [1, 2]);
+    expect(requests.map((r) => r.url.toString()), [
+      'https://example.org/path/a.png',
+      'https://example.org/raw',
+      'https://cdn.example.org/a.png',
+    ]);
+    expect(
+      requests.every(
+        (r) => !r.followRedirects && !r.headers.containsKey('cookie') && !r.headers.containsKey('referer'),
+      ),
+      isTrue,
+    );
+  });
+
+  test('每次跳转都检查端口、用户信息、HTTPS 降级和跳转次数', () async {
+    final images = SessionImages(_UnusedDaemon(), 's');
+    for (final location in [
+      'https://example.org:81/b',
+      'https://name@example.org/b',
+      'http://example.org/b',
+      '/loop',
+    ]) {
+      var count = 0;
+      images.createClient = () => MockClient((request) async {
+        count++;
+        return http.Response('', 301, headers: {'location': location});
+      });
+      await expectLater(images.loadExternalImage(Uri.parse('https://example.org/a.png')), throwsFormatException);
+      expect(count, location == '/loop' ? 4 : 1, reason: location);
+    }
+  });
+
   testWidgets('手机回复先取缩略图，点开才按原版本分段取原图，关掉仍在同一对话', (tester) async {
     final desk = await _desk(tester);
     desk.items['s'] = [agent('reply', '![界面预览](./hello%20world.png)\n\n[头像](avatar.webp)')];
@@ -115,24 +205,20 @@ void main() {
     desk.items['s'] = [agent('a', '[配图](https://images.example.org/a.webp?size=800)')];
     final requests = <http.Request>[];
     final bytes = (await rootBundle.load('assets/domo/wood/ram/body.webp')).buffer.asUint8List();
-    await http.runWithClient(
-      () async {
-        await tester.openChat([desk], find.text('加载 images.example.org 的图片'));
-        expect(requests, isEmpty);
-        await tester.tapOn(find.text('加载 images.example.org 的图片'));
-        await tester.show(mark('查看图片 配图'));
-        await tester.tapOn(mark('查看图片 配图'));
-        await tester.show(find.byType(InteractiveViewer));
-        expect(requests.single.url.toString(), 'https://images.example.org/a.webp?size=800');
-        expect(requests.single.followRedirects, isFalse);
-        expect(requests.single.headers, isNot(contains('cookie')));
-        expect(desk.commands.whereType<ReadSessionImage>(), isEmpty);
-      },
-      () => MockClient((request) async {
-        requests.add(request);
-        return http.Response.bytes(bytes, 200, headers: {'content-type': 'image/webp'});
-      }),
-    );
+    final computers = await tester.openChat([desk], find.text('加载 images.example.org 的图片'));
+    computers.all.first.conversation('s').images.createClient = () => MockClient((request) async {
+      requests.add(request);
+      return http.Response.bytes(bytes, 200, headers: {'content-type': 'image/webp'});
+    });
+    expect(requests, isEmpty);
+    await tester.tapOn(find.text('加载 images.example.org 的图片'));
+    await tester.show(mark('查看图片 配图'));
+    await tester.tapOn(mark('查看图片 配图'));
+    await tester.show(find.byType(InteractiveViewer));
+    expect(requests.single.url.toString(), 'https://images.example.org/a.webp?size=800');
+    expect(requests.single.followRedirects, isFalse);
+    expect(requests.single.headers, isNot(contains('cookie')));
+    expect(desk.commands.whereType<ReadSessionImage>(), isEmpty);
   });
 
   testWidgets('旧电脑只显示文字，发送层拒绝未协商的取图请求', (tester) async {
