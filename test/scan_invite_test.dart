@@ -12,6 +12,7 @@ import 'package:tenon_mobile/ui/scan_invite.dart';
 import 'package:tenon_protocol/tenon_protocol.dart' show HostRoutes;
 
 import 'fake_desk.dart';
+import 'fake_relay.dart';
 
 class Camera extends MobileScannerPlatform {
   final frames = StreamController<BarcodeCapture>.broadcast();
@@ -100,13 +101,31 @@ void main() {
     await t.tapOn(find.text('设置 Tailscale'));
     expect(find.text('在手机或平板安装'), findsOneWidget);
     await t.ensureVisible(find.text('验证 Tailscale'));
+    await t.pump();
     await t.tapOn(find.text('验证 Tailscale'));
     await t.show(find.textContaining('还没通过 Tailscale 连上电脑'));
-    update(HostRoutes(addresses: [desk.host.address], tailscaleAddress: desk.host.address));
+    final relay = (await t.runAsync(() => FakeRelay.start()))!..upstream = desk.host.address;
+    addTearDown(() => t.runAsync(relay.close));
+    update(HostRoutes(addresses: [desk.host.address], tailscaleAddress: desk.host.address, relay: relay.route));
     await t.show(find.textContaining('已通过 Tailscale 地址验证连接'));
+    await t.tapOn(find.text('我已换网，重新测试'));
+    await t.show(find.textContaining('已在其他网络通过 Tailscale 连上电脑'));
     networks = ['mobile'];
     await t.tapOn(find.text('测试外出连接'));
     await t.show(find.textContaining('已在其他网络通过 Tailscale 连上电脑'));
+    // 两条都可用且 Tailscale 教程仍展开时，切网返回也只复测刚选的中继。
+    await t.ensureVisible(find.text('高级连接选项'));
+    await t.pump();
+    await t.tapOn(find.text('高级连接选项'));
+    await t.ensureVisible(find.text('验证自建中继'));
+    await t.pump();
+    await t.tapOn(find.text('验证自建中继'));
+    await t.show(find.textContaining('已在其他网络通过自建中继连上电脑'));
+    final probes = relay.clients;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.waitFor(() => relay.clients > probes);
+    await t.show(find.textContaining('已在其他网络通过自建中继连上电脑'));
     expect(computers.all.single.live, isTrue);
     expect(desk.host.pairings, 1);
     await t.tapOn(find.byTooltip('返回'));
