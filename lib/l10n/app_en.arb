@@ -84,7 +84,7 @@
   "contextRefreshDone": "Earlier messages tidied up",
   "contextRefreshFailed": "Couldn't tidy up, so the original chat continues",
   "compaction": "{status, select, completed{Earlier messages condensed} failed{Earlier messages couldn't be condensed} cancelled{Condensing earlier messages was cancelled} other{Condensing earlier messages}}",
-  "pluginActivity": "{plugin} · {phase, select, prepare{preparing workspace} turnStarting{before turn starts} other{before turn ends}} · {status}",
+  "pluginActivity": "{plugin} · {phase, select, turnStarting{before turn starts} other{before turn ends}} · {status}",
   "pluginWake": "Woken by plugin {plugin}",
   "plugin": "Plugin",
   "pluginNamed": "Plugin {name}",

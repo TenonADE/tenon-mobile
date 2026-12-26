@@ -249,7 +249,7 @@
       }
     }
   },
-  "pluginActivity": "{plugin} · {phase, select, prepare{准备工作区} turnStarting{轮次开始前} other{轮次结束前}} · {status}",
+  "pluginActivity": "{plugin} · {phase, select, turnStarting{轮次开始前} other{轮次结束前}} · {status}",
   "@pluginActivity": {
     "placeholders": {
       "plugin": {
