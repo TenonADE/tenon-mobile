@@ -154,6 +154,7 @@ class FakeDesk {
 
   /// 为 false 时模拟不能分页的旧版电脑。
   bool paging = true;
+  bool sessionImages = true;
 
   /// 为 false 时模拟没有三种置顶、稍后提醒和分组的旧版电脑。
   bool organizes = true;
@@ -263,6 +264,7 @@ class FakeDesk {
             questionBatches: true,
             sessionActivity: reportsActivity,
             snapshotPaging: paging,
+            sessionImages: sessionImages,
             heartbeat: heartbeat,
             topics: topics,
           ),

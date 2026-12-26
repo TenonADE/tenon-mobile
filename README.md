@@ -22,6 +22,8 @@ Tenon 的手机客户端，Flutter 编写，直连电脑上的 daemon，直连�
 | `lib/state/seen.dart` | 在这台手机上看过的结果 |
 | `lib/state/view_settings.dart` | 对话页的视图、最近范围和收起的内容 |
 | `lib/state/appearance.dart` | 这台手机上的外观：深浅、深色底调、字号、主题、强调色和背景 |
+| `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
+| `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览、重试与全屏缩放 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
 | `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版不保存 |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
@@ -148,6 +150,9 @@ final cancel = computer.client.subscribe(
 - 派出的任务的第一句由派出它的助手写，电脑没有标 `origin`，由 `Timeline.assignerOf` 按 `delegatedFrom` 认出。子助手的会话里都是上级助手写的。
 - 插件唤醒的一轮里只有第一条是插件写的，之后是用户的插话（`Timeline.wakeOf`）。手里最早的一条前面还有内容时先当作用户写的，上一页接上后再定。
 - 派出的任务请求批准时唤醒的那一条（`origin.kind` 为 `delegation`）只写哪个任务在请求批准，不显示原文，那是写给助手的，带着各种 ID。
+- 回复里的 Markdown 插图、图片链接和普通图片网址支持预览。对话所在电脑支持 `sessionImages` 时先取缩略图，点击后按相同版本分段取原图，全屏可双指缩放。支持 PNG、JPEG、GIF 和 WebP，单图最多 20 MiB。旧版电脑保留文字。外部网址标明域名，用户点按才由手机请求，不跟随跳转。长按图片标题可复制地址。
+- 普通步骤的排列不变。读图详情只在成功后展开时请求图片，工作目录外的读取以所属电脑核对的工具记录为准。新增和更新记忆显示当时提交的条目、项目及正文。编辑步骤点开看本轮补丁，保留行号、增减行和截断提示，不查询当前 Git 工作区。
+- 同一轮相邻的已完成子助手收拢在一张卡片里。展开可看原生名称、摘要、工具调用数和用时，没有记录的字段省略。进行中和失败的子助手保持独立入口，有待办的子对话可直接进入处理。
 - 回复里的 `tenon://delegation/<ID>` 和 `tenon://session/<ID>` 显示成带标题和状态的标签（`chat_link.dart`），点击打开。派出的任务在当前对话里找，对话在全部电脑的列表里找，找不到时只显示文字。结论、回执和来信是其他对话写的原文（`MarkdownText.foreign`），里面派出的任务的 ID 在这里可能指到别的任务，只显示文字。标签的点击范围由 `ChatLinkTaps` 扩大到 44，不影响排版。
 - 分叉出来的对话（`forkedFrom`）在开头标出“从这里分叉”，点它回到原对话，要往前翻的翻到头才出现。原对话归档后不在列表里，用 `GetSnapshot` 单独读。话题也带 `forkedFrom`，不标。手机不能新建分叉。
 - 从一个对话打开另一个用 `SessionPage.open`，已经在下面某一页开着时退回那一页。

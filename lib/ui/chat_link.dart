@@ -16,6 +16,9 @@ import 'theme.dart';
 
 /// 回复里指向其他对话的链接，写作 `tenon://delegation/<ID>` 或 `tenon://session/<ID>`，ID 可能编码过。
 class ChatLinkSyntax extends md.LinkSyntax {
+  ChatLinkSyntax({this.imageLink});
+
+  final bool Function(Uri uri)? imageLink;
   static const tag = 'chat-link';
   static final _link = RegExp(r"^tenon://(delegation|session)/((?:[\w:.~!'()*-]|%[0-9A-Fa-f]{2})+)$");
 
@@ -23,7 +26,13 @@ class ChatLinkSyntax extends md.LinkSyntax {
   md.Node createNode(String destination, String? title, {required List<md.Node> Function() getChildren}) {
     // 这里得到的地址已经编码过，没编码的中文 ID 也一样。
     final link = super.createNode(destination, title, getChildren: getChildren) as md.Element;
-    final match = _link.firstMatch(link.attributes['href']!);
+    final href = link.attributes['href']!;
+    if (imageLink != null && imageLink!(Uri.tryParse(href) ?? Uri())) {
+      final nested = link.children?.whereType<md.Element>().where((e) => e.tag == 'img').firstOrNull;
+      return md.Element.empty('img')
+        ..attributes.addAll({'src': href, 'alt': nested?.attributes['alt'] ?? link.textContent});
+    }
+    final match = _link.firstMatch(href);
     if (match == null) return link;
     try {
       final id = Uri.decodeComponent(match[2]!);

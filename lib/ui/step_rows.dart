@@ -7,10 +7,12 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/session_images.dart';
 import '../state/timeline.dart';
 import 'item_rows.dart';
 import 'markdown.dart';
 import 'request_rows.dart';
+import 'session_picture.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
 import 'tokens.gen.dart';
@@ -145,6 +147,22 @@ String stepDetail(SessionItem step) {
   return files.isEmpty ? title : files.join(', ');
 }
 
+/// 成功回执只写操作和 ID。保留这次实际提交的内容，不回查可能已再次修改的记忆。
+({bool update, String id, String body, String? project})? _memory(SessionItem item) {
+  if (item is! ToolItem ||
+      item.status != ItemStatus.completed ||
+      !const {'mcp__tenon__memory_item', 'tenon__memory_item', 'tenon / memory_item'}.contains(item.title)) {
+    return null;
+  }
+  final input = item.rawInput;
+  if (input case {'op': 'create' || 'update', 'id': final String id, 'content': final String body}
+      when body.isNotEmpty) {
+    final project = input['projectId'];
+    return (update: input['op'] == 'update', id: id, body: body, project: project is String ? project : null);
+  }
+  return null;
+}
+
 class _Step extends StatelessWidget {
   const _Step(this.step, this.timeline, {required this.rail});
 
@@ -165,7 +183,13 @@ class _Step extends StatelessWidget {
     final failed = status == ItemStatus.failed && !denied;
     final awaiting = _isRunning(step) && timeline.awaiting(step);
     final diffs = step is ToolItem ? step.content.whereType<DiffContent>().toList() : const <DiffContent>[];
-    final sections = _sections(context, step);
+    final memory = _memory(step);
+    final sections = memory == null
+        ? _sections(context, step)
+        : <Widget>[
+            Text([memory.id, ?memory.project].join(' · '), style: context.sizes.meta(colors.textTertiary)),
+            SelectableText(memory.body, style: context.sizes.body(colors.textBody)),
+          ];
     // 命令和思考展开后正文里就有全文，标题不重复。不能展开的直接显示全文。
     final full = sections.isEmpty || (step is ToolItem && step.command == null && _isOpen(context, step.id));
     final column = Column(
@@ -175,7 +199,7 @@ class _Step extends StatelessWidget {
           id: sections.isEmpty ? null : step.id,
           children: [
             ToolChip(kind, failed: failed),
-            if (!awaiting)
+            if (!awaiting && memory == null)
               Text(strings.stepKind(kind.value), style: context.sizes.meta(colors.textBody, weight: FontWeight.w600)),
             Expanded(
               child: Text.rich(
@@ -188,7 +212,9 @@ class _Step extends StatelessWidget {
                         style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
                       ),
                     TextSpan(
-                      text: stepDetail(step),
+                      text: memory == null
+                          ? stepDetail(step)
+                          : (memory.update ? strings.memoryUpdate : strings.memoryCreate),
                       style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
                           ? context.sizes.meta(colors.textSecondary)
                           : context.sizes.code(colors.textSecondary),
@@ -239,7 +265,16 @@ class _Step extends StatelessWidget {
     }
     final ToolItem(:kind, :command, :output, :exitCode, :content, :locations, :rawInput) = step as ToolItem;
     final hasDiff = content.any((item) => item is DiffContent);
+    final images = step.status == ItemStatus.completed && RequestScope.of(context).conversation.images.supported;
+    final embedded = content.whereType<RefContent>().any((item) => item.uri.startsWith('tenon-image:'));
+    final path = locations.singleOrNull?.path;
     return [
+      if (images &&
+          kind == ToolKind.read &&
+          !embedded &&
+          path != null &&
+          (step.title == 'image_view' || imagePath.hasMatch(path)))
+        SessionPicture(name: path.split('/').last, itemId: step.id),
       if (command != null) CodeBox(command),
       if (!hasDiff)
         for (final ToolLocation(:path, :line) in locations) Text(line == null ? path : '$path:$line', style: note),
@@ -247,11 +282,13 @@ class _Step extends StatelessWidget {
         CodeBox(const JsonEncoder.withIndent('  ').convert(rawInput)),
       if (output != null && output.isNotEmpty) CodeBox(output),
       if (exitCode != null && exitCode != 0) Text(strings.exitCode(exitCode), style: note),
-      for (final item in content)
+      for (final (index, item) in content.indexed)
         switch (item) {
           MarkdownContent(:final text) => CodeBox(text),
           // 只改了一个文件时，增减行数已经写在上面。
           DiffContent() => DiffView(item, count: content.length > 1),
+          RefContent(:final title, :final uri) when uri.startsWith('tenon-image:') =>
+            images ? SessionPicture(name: title, itemId: step.id, contentIndex: index) : Text(title, style: note),
           RefContent(:final title, :final uri) => Text('$title\n$uri', style: note),
         },
     ];

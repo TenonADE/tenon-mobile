@@ -1,18 +1,23 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
+import '../state/session_images.dart';
 import 'chat_link.dart';
+import 'request_rows.dart';
+import 'session_picture.dart';
 import 'theme.dart';
 
 /// 助手写的 Markdown。[small] 用于次要的内容，例如思考。[foreign] 表示是其他对话里写的原文。
 class MarkdownText extends StatelessWidget {
-  const MarkdownText(this.text, {super.key, this.small = false, this.foreign = false});
+  const MarkdownText(this.text, {super.key, this.small = false, this.foreign = false, this.images = false});
 
   final String text;
   final bool small;
   final bool foreign;
+  final bool images;
 
   @override
   Widget build(BuildContext context) {
@@ -22,10 +27,20 @@ class MarkdownText extends StatelessWidget {
     final strong = TextStyle(fontWeight: FontWeight.w600, color: small ? null : colors.textPrimary);
     final heading = small ? body.merge(strong) : sizes.title(colors.textPrimary);
     final table = small ? body : sizes.meta(colors.textBody);
+    final local = images && RequestScope.of(context).conversation.images.supported;
+    bool external(Uri uri) =>
+        (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty && uri.userInfo.isEmpty;
+    bool preview(Uri uri) =>
+        imagePath.hasMatch(uri.path) &&
+        (external(uri) || local && (uri.scheme.isEmpty || uri.scheme == 'file') && uri.host.isEmpty);
     return ChatLinkTaps(
       child: MarkdownBody(
         data: text,
-        inlineSyntaxes: [ChatLinkSyntax()],
+        key: ValueKey((images, local)),
+        inlineSyntaxes: [
+          ChatLinkSyntax(imageLink: images ? preview : null),
+          if (images) _WebImageSyntax(),
+        ],
         builders: {ChatLinkSyntax.tag: ChatLinkBuilder(foreign: foreign)},
         // 组件自带的样式取自另一套 Theme，用到的都要写全。
         styleSheet: MarkdownStyleSheet(
@@ -64,9 +79,35 @@ class MarkdownText extends StatelessWidget {
           Clipboard.setData(ClipboardData(text: href));
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Strings.of(context).linkCopied)));
         },
-        // 不替助手的回复加载网络图片。
-        imageBuilder: (uri, _, alt) => Text(alt == null || alt.isEmpty ? '$uri' : alt, style: body),
+        imageBuilder: (uri, _, alt) {
+          final label = alt == null || alt.isEmpty ? '$uri' : alt;
+          if (images && (external(uri) || preview(uri))) {
+            try {
+              final path = Uri.decodeComponent(uri.path);
+              final name = label == '$uri' && path.split('/').last.isNotEmpty ? path.split('/').last : label;
+              return external(uri) ? SessionPicture(name: name, url: uri) : SessionPicture(name: name, path: path);
+            } on FormatException {
+              // 无法解码的地址保留替代文字。
+            }
+          }
+          return Text(label, style: body);
+        },
       ),
     );
+  }
+}
+
+/// 没有 Markdown 标记的图片网址。代码块与行内代码仍由 Markdown 自己处理。
+class _WebImageSyntax extends md.InlineSyntax {
+  _WebImageSyntax()
+    : super(
+        r'<?(https?://[^\s<>()]+?\.(?:png|jpe?g|webp|gif)(?:[?#][^\s<>()]*)?)(?=$|[\s>,，。！、) ])>?',
+        caseSensitive: false,
+      );
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    parser.addNode(md.Element.empty('img')..attributes['src'] = match[1]!);
+    return true;
   }
 }

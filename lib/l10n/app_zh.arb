@@ -1,5 +1,61 @@
 {
   "@@locale": "zh",
+  "childTools": "{count} 个工具",
+  "@childTools": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "childSeconds": "{seconds} 秒",
+  "@childSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "childMinutes": "{minutes} 分 {seconds} 秒",
+  "@childMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "imageView": "查看图片 {name}",
+  "@imageView": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "imageExternal": "加载 {host} 的图片",
+  "@imageExternal": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "imageFailed": "图片加载失败",
+  "imageChanged": "图片已更改",
+  "imageClose": "关闭预览",
+  "childrenCompleted": "{count} 个子助手已完成",
+  "@childrenCompleted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "memoryUpdate": "更新记忆",
+  "memoryCreate": "新增记忆",
   "tasks": "对话",
   "addComputer": "添加电脑",
   "back": "返回",

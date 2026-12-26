@@ -6,7 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 /// 一个条目。内容变化时只通知显示它的那一行。
 typedef Entry = ValueNotifier<SessionItem>;
 
-/// 消息流里的一行：一个条目，或者连续的思考和工具调用。
+/// 消息流里的一行：一个条目、连续的步骤或同轮相邻的已完成子助手。
 class TimelineRow {
   TimelineRow(this.id, this.entries, {this.earlier = false});
 
@@ -317,7 +317,10 @@ class Timeline {
 
   bool _update(Entry entry, SessionItem item) {
     final before = entry.value;
-    final changed = _visible(before) != _visible(item) || isWaiting(before) != isWaiting(item);
+    final changed =
+        _visible(before) != _visible(item) ||
+        isWaiting(before) != isWaiting(item) ||
+        _groupKind(before) != _groupKind(item);
     if (changed) _rows = null;
     entry.value = item;
     return changed;
@@ -342,19 +345,19 @@ class Timeline {
 
   List<TimelineRow> _group() {
     final rows = <TimelineRow>[];
-    // 上一行是步骤时，后面的步骤可以并进去。
-    List<Entry>? steps;
+    List<Entry>? group;
     for (final entry in _entries.values) {
       final item = entry.value;
       final raised = _raised(item);
-      if (raised || _pageStarts.contains(item.id)) steps = null;
+      if (raised || _pageStarts.contains(item.id)) group = null;
       if (raised || !_visible(item)) continue;
-      if (isStep(item) && steps != null && steps.first.value.turnId == item.turnId) {
-        steps.add(entry);
+      final kind = _groupKind(item);
+      if (group != null && group.first.value.turnId == item.turnId && _groupKind(group.first.value) == kind) {
+        group.add(entry);
       } else {
         final row = TimelineRow(item.id, [entry]);
         rows.add(row);
-        steps = isStep(item) ? row.entries : null;
+        group = kind == null ? null : row.entries;
       }
     }
     return [
@@ -387,7 +390,13 @@ bool isWaiting(SessionItem item) => switch (item) {
   _ => false,
 };
 
-bool isStep(SessionItem item) => item is ToolItem || item is ReasoningItem;
+enum _GroupKind { steps, children }
+
+_GroupKind? _groupKind(SessionItem item) => switch (item) {
+  ToolItem() || ReasoningItem() => _GroupKind.steps,
+  SubagentItem(status: ItemStatus.completed) => _GroupKind.children,
+  _ => null,
+};
 
 /// 改动里的一行，[mark] 为 `+`、`-` 或表示跳过未改动部分的 `@`。[number] 是在新文件里的行号，删掉的是旧文件里的。
 typedef DiffLine = ({String mark, String text, int? number});

@@ -80,6 +80,7 @@ void main() {
       'questionBatches': true,
       'sessionActivity': true,
       'snapshotPaging': true,
+      'sessionImages': true,
       'heartbeat': true,
       'hostRoutes': true,
       'directChannel': true,

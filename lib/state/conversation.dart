@@ -6,6 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import 'batch_draft.dart';
 import 'reply.dart';
+import 'session_images.dart';
 import 'timeline.dart';
 
 /// 发送或停止没有成功。
@@ -30,6 +31,7 @@ class Conversation extends ChangeNotifier {
 
   final DaemonClient _client;
   final String sessionId;
+  late final images = SessionImages(_client, sessionId);
 
   /// 输入框里的内容。电脑确认收到后才清空。
   final TextEditingController draft;

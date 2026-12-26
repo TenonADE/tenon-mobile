@@ -21,6 +21,55 @@ ApprovalItem _approval(RequestStatus status) => ApprovalItem(
 );
 
 void main() {
+  testWidgets('完成的子助手收成一张卡，空任务显示结果，点击进入原对话', (tester) async {
+    tester.usePhone();
+    final desk = (await tester.runAsync(() {
+      useRealNetwork();
+      return FakeDesk.start();
+    }))!;
+    desk
+      ..sessions = [session('main', title: '整理界面'), session('a', parent: 'main'), session('b', parent: 'main')]
+      ..activities = [activity('main'), activity('a'), activity('b')]
+      ..items.addAll({
+        'main': [
+          const SubagentItem(
+            id: 'one',
+            turnId: 't',
+            status: ItemStatus.completed,
+            task: '核对侧边栏',
+            childSessionId: 'a',
+            agentName: 'review_sidebar',
+            toolCount: 15,
+            durationMs: 92300,
+          ),
+          const SubagentItem(
+            id: 'two',
+            turnId: 't',
+            status: ItemStatus.completed,
+            task: '',
+            childSessionId: 'b',
+            result: '## 核对窄屏\n已通过',
+          ),
+        ],
+        'b': [agent('reply', '没有溢出', status: ItemStatus.completed)],
+      });
+    final computers = await tester.pairWith([desk]);
+    await tester.pumpWidget(TenonApp(computers));
+    await tester.tapOn(find.text('整理界面'));
+    await tester.show(find.text('2 个子助手已完成'));
+    expect(find.text('核对侧边栏'), findsNothing);
+    await tester.tapOn(find.text('2 个子助手已完成'));
+    expect(find.text('核对侧边栏'), findsOneWidget);
+    expect(find.text('review_sidebar'), findsOneWidget);
+    expect(find.text('15 个工具 · 1 分 32 秒'), findsOneWidget);
+    await tester.tapOn(find.text('核对窄屏'));
+    await tester.show(find.textContaining('没有溢出', findRichText: true));
+    expect(find.byType(TextField), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    computers.dispose();
+    await tester.runAsync(desk.host.close);
+  });
+
   testWidgets('嵌套的子助手等审批时，任务和每一层都标出来，点进去能处理', (tester) async {
     tester.usePhone();
     final desk = (await tester.runAsync(() {
