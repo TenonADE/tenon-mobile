@@ -61,6 +61,8 @@ class _PairPageState extends State<PairPage> {
       if (!messenger.mounted) return;
       messenger.showSnackBar(
         SnackBar(
+          persist: false,
+          duration: const Duration(seconds: 8),
           content: Text(strings.awayPaired(computer.host.name)),
           action: SnackBarAction(
             label: strings.awayTitle,
@@ -84,6 +86,8 @@ class _PairPageState extends State<PairPage> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final body = context.sizes.meta(colors.textSecondary);
+    final canScan =
+        !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -110,10 +114,8 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ],
                 ),
-                Text(strings.pairSteps, style: body),
-                if (!kIsWeb &&
-                    (defaultTargetPlatform == TargetPlatform.iOS ||
-                        defaultTargetPlatform == TargetPlatform.android)) ...[
+                Text(canScan ? strings.pairSteps : strings.pasteOnlyHelp, style: body),
+                if (canScan) ...[
                   const SizedBox(height: 16),
                   FilledButton.icon(
                     icon: const Icon(PhosphorIcons.scan),
@@ -123,9 +125,15 @@ class _PairPageState extends State<PairPage> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                  child: Text(strings.pairPaste, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
+                GestureDetector(
+                  onTap: _busy ? null : () => _pasteFocus.requestFocus(),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                    child: Text(
+                      strings.pairPaste,
+                      style: context.sizes.meta(colors.textSecondary, weight: FontWeight.w600),
+                    ),
+                  ),
                 ),
                 TextField(
                   controller: _link,

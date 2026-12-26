@@ -42,6 +42,29 @@ class ScanInvitePage extends StatelessWidget {
                               return;
                             }
                           },
+                          // 仅在预览可用时显示对准提示，拒绝相机权限时保留粘贴入口。
+                          overlayBuilder: (_, _) => IgnorePointer(
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: colors.raised.withValues(alpha: 0.92),
+                                    borderRadius: TenonRadius.md,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    child: Text(
+                                      strings.pairScanNote,
+                                      style: sizes.meta(colors.textPrimary),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                           errorBuilder: (_, error) => ColoredBox(
                             color: colors.raised,
                             child: Center(
@@ -64,10 +87,7 @@ class ScanInvitePage extends StatelessWidget {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(strings.pairScanNote, style: sizes.meta(colors.textSecondary), textAlign: TextAlign.center),
-            ),
+            const SizedBox(height: 12),
             TextButton.icon(
               icon: const Icon(PhosphorIcons.linkSimple),
               label: Text(strings.pairPaste),
