@@ -126,6 +126,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get waiting => this['status.waiting'];
   Color get waitingDot => this['status.waiting-dot'];
   Color get waitingSurface => this['status.waiting-surface'];
+  Color get caution => this['status.caution'];
   Color get error => this['status.error'];
 
   /// 危险按钮的底，上面放白字。
@@ -370,6 +371,7 @@ const _light = <String, Color>{
   'avatar.slate.tint': LightTokens.avatarSlateTint,
   'status.waiting': LightTokens.statusWaiting,
   'status.waiting-dot': LightTokens.statusWaitingDot,
+  'status.caution': LightTokens.statusCaution,
   'status.running': LightTokens.statusRunning,
   'status.background': LightTokens.statusBackground,
   'status.error': LightTokens.statusError,
@@ -425,6 +427,7 @@ const _dark = <String, Color>{
   'avatar.slate.tint': DarkTokens.avatarSlateTint,
   'status.waiting': DarkTokens.statusWaiting,
   'status.waiting-dot': DarkTokens.statusWaitingDot,
+  'status.caution': DarkTokens.statusCaution,
   'status.running': DarkTokens.statusRunning,
   'status.background': DarkTokens.statusBackground,
   'status.error': DarkTokens.statusError,
@@ -480,6 +483,7 @@ const _navy = <String, Color>{
   'avatar.slate.tint': NavyTokens.avatarSlateTint,
   'status.waiting': NavyTokens.statusWaiting,
   'status.waiting-dot': NavyTokens.statusWaitingDot,
+  'status.caution': NavyTokens.statusCaution,
   'status.running': NavyTokens.statusRunning,
   'status.background': NavyTokens.statusBackground,
   'status.error': NavyTokens.statusError,

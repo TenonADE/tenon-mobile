@@ -1395,5 +1395,149 @@
       }
     }
   },
-  "resetAvatar": "恢复默认头像"
+  "resetAvatar": "恢复默认头像",
+  "thisDevice": "此设备",
+  "connectionInfo": "连接信息",
+  "assistants": "助手",
+  "refresh": "刷新",
+  "refreshFailed": "刷新失败：{reason}",
+  "@refreshFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "assistantsOffline": "连上这台电脑后可查看助手状态和额度。",
+  "noAssistants": "这台电脑上还没有检测到助手。",
+  "discoveryDiscovering": "探测中",
+  "discoveryReady": "可用",
+  "discoveryNotInstalled": "未安装",
+  "discoveryNotLoggedIn": "未登录",
+  "discoveryFailed": "检测失败",
+  "discoveryHintNotInstalled": "没有找到 {harness}，请先在电脑上安装，再点“重新探测”。",
+  "@discoveryHintNotInstalled": {
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "discoveryHintNotLoggedIn": "{harness} 尚未登录或登录已失效，请在电脑的终端里登录后点“重新探测”。",
+  "@discoveryHintNotLoggedIn": {
+    "placeholders": {
+      "harness": {
+        "type": "String"
+      }
+    }
+  },
+  "runtimeRedetect": "重新探测",
+  "runtimeModelsCount": "{count} 个模型",
+  "@runtimeModelsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "runtimeQuota": "额度",
+  "runtimeNoData": "暂无数据",
+  "runtimeNoWindows": "当前没有额度窗口",
+  "runtimeQuotaUnsupported": "此助手不支持额度查看。",
+  "runtimeQuotaPassiveOnly": "额度在对话调用时被动上报，不支持手动刷新。",
+  "runtimeRefreshQuota": "刷新额度",
+  "runtimeRefreshQuotaFailed": "刷新额度失败：{reason}",
+  "@runtimeRefreshQuotaFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaUsed": "已用 {percent}%",
+  "@quotaUsed": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "quotaRemaining": "剩余 {amount}",
+  "@quotaRemaining": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaResetsAt": "{time} 恢复",
+  "@quotaResetsAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaQueriedAt": "查询于 {time}",
+  "@quotaQueriedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaReportedAt": "上报于 {time}",
+  "@quotaReportedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "runtimeCliUpdate": "程序更新",
+  "runtimeCheckUpdate": "检查更新",
+  "runtimeCheckUpdateUnsupported": "此助手不支持检查更新。",
+  "runtimeCheckUpdateFailed": "检查更新失败：{reason}",
+  "@runtimeCheckUpdateFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "runtimeUpdate": "更新",
+  "runtimeUpdating": "正在更新…",
+  "runtimeUpdated": "已更新",
+  "runtimeUpdatedTo": "已更新到 v{version}",
+  "@runtimeUpdatedTo": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "runtimeUpdateNewer": "有新版 v{latest}（当前 v{current}）",
+  "@runtimeUpdateNewer": {
+    "placeholders": {
+      "latest": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "runtimeUpdateUpToDate": "已是最新 v{current}",
+  "@runtimeUpdateUpToDate": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "runtimeUpdateFailed": "更新失败，报错原文",
+  "runtimeModels": "可用模型",
+  "runtimeDefaultBadge": "默认",
+  "runtimeOfflineHint": "电脑已离线，连上后才能重新探测、刷新额度或检查更新。",
+  "removeThisComputer": "移除此电脑"
 }

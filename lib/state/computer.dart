@@ -56,6 +56,7 @@ class Computer extends ChangeNotifier {
         notifyListeners();
       },
       onRoutes: _onRoutes,
+      onRuntimeUpdated: _onRuntimeUpdated,
     )..start();
   }
 
@@ -293,7 +294,7 @@ class Computer extends ChangeNotifier {
         client.supports((features) => features.plugins)
             ? client.request<PluginList>(const ListPlugins())
             : Future.value(const PluginList(plugins: [])),
-        client.request<ListRuntimesResult>(const ListRuntimes()),
+        client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true)),
       ).wait;
       _coordinators = {
         for (final PluginInfo(:manifest) in plugins.plugins)
@@ -306,6 +307,65 @@ class Computer extends ChangeNotifier {
     } on ParallelWaitError catch (error) {
       debugPrint('读取助手和插件失败: $error');
     }
+  }
+
+  /// 按 ID 查当前已缓存的助手。
+  Runtime? runtimeById(String id) => runtimes.where((item) => item.id == id).firstOrNull;
+
+  /// 刷新单个助手的探测状态，并同步本地列表。
+  Future<Runtime> refreshRuntime(String runtimeId) async {
+    final next = await client.request<Runtime>(RefreshRuntime(runtimeId: runtimeId));
+    _upsertRuntime(next);
+    return next;
+  }
+
+  /// 刷新这台电脑上全部助手的探测状态。列表为空时先重新读取目录，再逐项刷新探测。
+  Future<void> refreshAllRuntimes() async {
+    if (runtimes.isEmpty) {
+      final result = await client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true));
+      runtimes = result.runtimes;
+      harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
+      notifyListeners();
+    }
+    if (runtimes.isEmpty) return;
+    Object? firstError;
+    await Future.wait([
+      for (final runtime in runtimes)
+        refreshRuntime(runtime.id).then<void>(
+          (_) {},
+          onError: (Object error) {
+            firstError ??= error;
+          },
+        ),
+    ]);
+    if (firstError case final Object error) throw error;
+  }
+
+  /// 主动刷新单个助手的额度。
+  Future<Runtime> refreshQuota(String runtimeId) async {
+    final next = await client.request<Runtime>(RefreshQuota(runtimeId: runtimeId));
+    _upsertRuntime(next);
+    return next;
+  }
+
+  /// 检查单个助手的 CLI 更新（必须由用户点击触发）。
+  Future<RuntimeUpdateInfo> checkRuntimeUpdate(String runtimeId) =>
+      client.request<RuntimeUpdateInfo>(CheckRuntimeUpdate(runtimeId: runtimeId));
+
+  /// 更新单个助手的 CLI，并同步本地列表。
+  Future<Runtime> updateRuntime(String runtimeId) async {
+    final next = await client.request<Runtime>(UpdateRuntime(runtimeId: runtimeId));
+    _upsertRuntime(next);
+    return next;
+  }
+
+  void _onRuntimeUpdated(Runtime next) => _upsertRuntime(next);
+
+  void _upsertRuntime(Runtime next) {
+    final index = runtimes.indexWhere((item) => item.id == next.id);
+    runtimes = index == -1 ? [...runtimes, next] : [for (final (i, item) in runtimes.indexed) i == index ? next : item];
+    harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
+    notifyListeners();
   }
 
   /// 读取两个列表里还没有的头像图片，删掉不再用的。没读到的下次读列表时再读。
