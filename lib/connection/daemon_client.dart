@@ -57,6 +57,7 @@ class DaemonClient {
     heartbeat: true,
     hostRoutes: true,
     directChannel: true,
+    directAssist: true,
     plugins: true,
     pluginPanels: true,
     displaySettings: true,
@@ -187,6 +188,9 @@ class DaemonClient {
     unawaited(_dial(Transport.direct));
     _restart(Transport.webrtc);
   }
+
+  /// 撤回辅助直连路由时，立即停止尚未接通的协商。
+  void cancelAssist() => _dialers[Transport.assist]!.reset();
 
   /// 手机的网络变了，和回到前台一样处理。在后台时不管，回来时自然会处理。
   void networkChanged() {
@@ -323,7 +327,7 @@ class DaemonClient {
       if (cancelled.isCompleted) return;
       dialer.dialing = null;
       if (error is WebRtcUnsupported) return;
-      if (error case ConnectionRejected(:final reason) when _current == null) {
+      if (error case ConnectionRejected(:final reason) when _current == null && transport != Transport.assist) {
         close();
         return onStatus(
           reason == ConnectionRejectReason.version ? ConnectionStatus.incompatible : ConnectionStatus.untrusted,
@@ -344,6 +348,7 @@ class DaemonClient {
     if (dialer.failure == DialFailure.relayUnsupported) return;
     final delays = switch (transport) {
       Transport.webrtc => _webRtcDelays,
+      Transport.assist => const [Duration(seconds: 10), Duration(seconds: 30), Duration(minutes: 1)],
       _ when _current != null => _upgradeDelays,
       Transport.direct => retryDelays,
       Transport.relay => _relayDelays,
@@ -371,7 +376,11 @@ class DaemonClient {
       if (transport != Transport.webrtc) dialer.attempt = 0;
     }
     _stable?.cancel();
-    if (next.transport == Transport.relay) _retryLater(Transport.webrtc);
+    if (next.transport == Transport.relay) {
+      // 自建中继已接通就用这条加密通道协商，避免两份 offer 互相取代。
+      cancelAssist();
+      _retryLater(Transport.webrtc);
+    }
     if (next.transport == Transport.webrtc) {
       _stable = Timer(_stableAfter, () => _dialers[Transport.webrtc]!.attempt = 0);
     }
@@ -402,11 +411,15 @@ class DaemonClient {
     }
     _stable?.cancel();
     // WebRTC 断了，relay 多半还能用，不用等。其他途径断开可能是换了网络，再连上后重新协商 WebRTC。
-    final immediately = connection.transport == Transport.webrtc;
+    final immediately = connection.transport == Transport.webrtc || connection.transport == Transport.assist;
     if (!immediately) _dialers[Transport.webrtc]!.reset();
-    for (final transport in [Transport.direct, Transport.relay]) {
+    for (final transport in [Transport.direct, Transport.relay, Transport.assist]) {
       _dialers[transport]!.reset();
-      immediately ? unawaited(_dial(transport)) : _retryLater(transport);
+      if (immediately || transport == Transport.assist) {
+        unawaited(_dial(transport));
+      } else {
+        _retryLater(transport);
+      }
     }
     _notifyWaiting();
   }

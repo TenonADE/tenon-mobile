@@ -15,6 +15,7 @@ class PairedHost {
     required this.publicKey,
     required this.addresses,
     this.tailscaleAddress,
+    this.assist,
     this.relay,
   });
 
@@ -24,6 +25,10 @@ class PairedHost {
     publicKey: base64.decode(json['publicKey']! as String),
     addresses: (json['addresses']! as List).cast(),
     tailscaleAddress: json['tailscaleAddress'] as String?,
+    assist: switch (json['assist']) {
+      null => null,
+      final assist => HostAssist.fromJson(assist),
+    },
     relay: switch (json['relay']) {
       null => null,
       final relay => HostRelay.fromJson(relay),
@@ -35,6 +40,7 @@ class PairedHost {
   final Uint8List publicKey;
   final List<String> addresses;
   final String? tailscaleAddress;
+  final HostAssist? assist;
 
   /// 其中的 `routeId` 不显示，也不写日志。
   final HostRelay? relay;
@@ -48,17 +54,20 @@ class PairedHost {
     publicKey: publicKey,
     addresses: addresses,
     tailscaleAddress: tailscaleAddress,
+    assist: assist,
     relay: relay,
   );
 
-  PairedHost moved(List<String> addresses, HostRelay? relay, {String? tailscaleAddress}) => PairedHost(
-    deviceId: deviceId,
-    name: name,
-    publicKey: publicKey,
-    addresses: addresses,
-    tailscaleAddress: tailscaleAddress,
-    relay: relay,
-  );
+  PairedHost moved(List<String> addresses, HostRelay? relay, {String? tailscaleAddress, HostAssist? assist}) =>
+      PairedHost(
+        deviceId: deviceId,
+        name: name,
+        publicKey: publicKey,
+        addresses: addresses,
+        tailscaleAddress: tailscaleAddress,
+        assist: assist,
+        relay: relay,
+      );
 
   Map<String, Object?> toJson() => {
     'deviceId': deviceId,
@@ -66,6 +75,7 @@ class PairedHost {
     'publicKey': id,
     'addresses': addresses,
     'tailscaleAddress': ?tailscaleAddress,
+    'assist': ?assist?.toJson(),
     'relay': ?relay?.toJson(),
   };
 }

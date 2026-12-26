@@ -28,6 +28,7 @@ class _AwayPageState extends State<AwayPage> {
   final _scroll = ScrollController();
   late String? _tailscale;
   String? _relay;
+  String? _assist;
   Completer<void>? _checking;
   CheckPath? _selected;
   ({CheckPath path, bool connected, bool away})? _result;
@@ -39,6 +40,7 @@ class _AwayPageState extends State<AwayPage> {
     super.initState();
     _tailscale = widget.computer.host.tailscaleAddress;
     _relay = widget.computer.host.relay?.url;
+    _assist = widget.computer.host.assist?.routeId;
     widget.computer.addListener(_routesChanged);
     _lifecycle = AppLifecycleListener(onResume: () => _check(_selected ?? (_guide ? CheckPath.tailscale : null)));
   }
@@ -55,19 +57,24 @@ class _AwayPageState extends State<AwayPage> {
   void _routesChanged() {
     final address = widget.computer.host.tailscaleAddress;
     final relay = widget.computer.host.relay?.url;
-    if (address == _tailscale && relay == _relay) return;
+    final assist = widget.computer.host.assist?.routeId;
+    if (address == _tailscale && relay == _relay && assist == _assist) return;
     final unaffected = switch (_selected) {
       CheckPath.relay => relay == _relay,
+      CheckPath.assist => assist == _assist,
       CheckPath.tailscale => address == _tailscale,
       _ => false,
     };
     _relay = relay;
+    _assist = assist;
     _tailscale = address;
     if (unaffected) {
       setState(() {});
       return;
     }
-    if (_selected != CheckPath.relay && address != null && (_guide || _result != null || _checking != null)) {
+    if ((_selected == null || _selected == CheckPath.tailscale) &&
+        address != null &&
+        (_guide || _result != null || _checking != null)) {
       _check(CheckPath.tailscale);
     } else {
       _checking?.complete();
@@ -98,13 +105,14 @@ class _AwayPageState extends State<AwayPage> {
       unawaited(_scroll.animateTo(0, duration: const Duration(milliseconds: 220), curve: Curves.easeOut));
     }
     final computer = widget.computer;
-    var path =
-        selected ??
-        (_tailscale != null
-            ? CheckPath.tailscale
-            : computer.host.relay != null
-            ? CheckPath.relay
-            : CheckPath.direct);
+    final paths = selected != null
+        ? [selected]
+        : [
+            if (_tailscale != null) CheckPath.tailscale,
+            if (_relay != null) CheckPath.relay,
+            if (_assist != null) CheckPath.assist,
+          ];
+    if (paths.isEmpty) paths.add(CheckPath.direct);
     _checking?.complete();
     final attempt = Completer<void>();
     setState(() {
@@ -113,14 +121,13 @@ class _AwayPageState extends State<AwayPage> {
     });
     final cellular = await _cellular();
     if (attempt.isCompleted) return;
-    var connected = await computer.checkPath(path, cancelled: attempt.future);
-    if (!connected &&
-        !attempt.isCompleted &&
-        selected == null &&
-        path == CheckPath.tailscale &&
-        computer.host.relay != null) {
-      path = CheckPath.relay;
+    var path = paths.first;
+    var connected = false;
+    for (final candidate in paths) {
+      path = candidate;
       connected = await computer.checkPath(path, cancelled: attempt.future);
+      if (attempt.isCompleted) return;
+      if (connected) break;
     }
     final away = connected && (switched || (cellular && await _cellular()));
     if (attempt.isCompleted) return;
@@ -161,7 +168,9 @@ class _AwayPageState extends State<AwayPage> {
       null => null,
       (path: CheckPath.tailscale, connected: false, away: _) => s.awayTsMiss,
       (path: CheckPath.relay, connected: false, away: _) => s.awayRelayVerifyFail,
+      (path: CheckPath.assist, connected: false, away: _) => s.awayAssistFailed,
       (path: _, connected: false, away: _) => s.awayCheckFail,
+      (path: CheckPath.assist, connected: true, away: final away) => away ? s.awayAssistReady : s.awayAssistLocal,
       (path: CheckPath.tailscale, connected: true, away: final away) => away ? s.awayTsReady : s.awayKnownTs,
       (path: CheckPath.relay, connected: true, away: final away) => away ? s.awayRelayReady : s.awayRelayLocal,
       (path: CheckPath.direct, connected: true, away: final away) => away ? s.awayCheckOk : s.awayCheckLocal,
@@ -266,7 +275,15 @@ class _AwayPageState extends State<AwayPage> {
                             onTap: () => setState(() => _more = !_more),
                           ),
                           if (_more) ...[
-                            note(s.awayRelayNote),
+                            SettingRow(s.awayAssist),
+                            note(_assist == null ? s.awayAssistHost : s.awayAssistNote),
+                            if (_assist != null)
+                              SettingRow(
+                                s.awayVerifyAssist,
+                                onTap: _checking == null ? () => _check(CheckPath.assist) : null,
+                              ),
+                            SettingRow(s.awayRelay),
+                            note(_relay == null ? s.awayRelayHost : s.awayRelayNote),
                             if (computer.host.relay != null) ...[
                               SettingRow(
                                 s.awayVerifyRelay,

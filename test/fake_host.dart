@@ -16,9 +16,19 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 class FakeHost {
   FakeHost._(this._server, this._name);
 
-  static Future<FakeHost> start({String name = '书房的 Mac'}) async {
+  static Future<FakeHost> start({
+    String name = '书房的 Mac',
+    String? Function(HttpRequest, List<String>)? protocolSelector,
+  }) async {
     final host = FakeHost._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0), name);
-    host._server.listen((request) async => host._serve(await WebSocketTransformer.upgrade(request)));
+    host._server.listen(
+      (request) async => host._serve(
+        await WebSocketTransformer.upgrade(
+          request,
+          protocolSelector: protocolSelector == null ? null : (offered) => protocolSelector(request, offered),
+        ),
+      ),
+    );
     return host;
   }
 

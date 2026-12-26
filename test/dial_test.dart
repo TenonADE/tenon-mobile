@@ -163,7 +163,7 @@ void main() {
   test('关闭客户端时立即关闭没连上的连接，不再重试', () async {
     final statuses = <ConnectionStatus>[];
     final client = DaemonClient(
-      dial: (transport, cancelled) => transport == Transport.relay
+      dial: (transport, cancelled) => transport != Transport.direct
           ? null
           : dial([silent.address], handshake, cancelled: cancelled).then((result) => result.$2),
       onStatus: (status, _) => statuses.add(status),

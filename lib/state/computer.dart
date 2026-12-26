@@ -8,6 +8,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/connection.dart';
 import '../connection/daemon_client.dart';
 import '../connection/dial.dart' as net;
+import '../connection/direct_assist.dart';
 import '../connection/identity.dart';
 import '../connection/webrtc.dart';
 import 'conversation.dart';
@@ -16,7 +17,7 @@ import 'new_task.dart';
 import 'seen.dart';
 import 'vault.dart';
 
-enum CheckPath { direct, tailscale, relay }
+enum CheckPath { direct, tailscale, assist, relay }
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
 class Computer extends ChangeNotifier {
@@ -37,11 +38,27 @@ class Computer extends ChangeNotifier {
           net.Transport.direct => host.addresses.isEmpty ? null : dial(host.addresses, null),
           net.Transport.webrtc => switch (host.relay) {
             null => null,
-            final relay => dialWebRtc(
-              () => _identity.reconnect(host.deviceId, host.publicKey),
-              relay: relay,
-              exchange: client.openDirectChannel,
-              cancelled: cancelled,
+            final relay => _negotiations.run(
+              cancelled,
+              () => dialWebRtc(
+                () => _identity.reconnect(host.deviceId, host.publicKey),
+                stunUrl: relay.url,
+                stunAddress: relay.stunAddress,
+                exchange: client.openDirectChannel,
+                cancelled: cancelled,
+              ),
+            ),
+          },
+          net.Transport.assist => switch (host.assist) {
+            null => null,
+            final route => _negotiations.run(
+              cancelled,
+              () => dialAssisted(
+                () => _identity.reconnect(host.deviceId, host.publicKey),
+                route,
+                cancelled,
+                waitForDirect: host.addresses.isNotEmpty || host.relay != null,
+              ),
             ),
           },
           net.Transport.relay => host.relay == null ? null : dial(const [], host.relay),
@@ -67,6 +84,7 @@ class Computer extends ChangeNotifier {
 
   PairedHost host;
   final Identity _identity;
+  final _negotiations = DirectNegotiations();
 
   bool get viaTailscale =>
       client.transport == net.Transport.direct && client.address != null && client.address == host.tailscaleAddress;
@@ -77,22 +95,23 @@ class Computer extends ChangeNotifier {
     final addresses = switch (path) {
       CheckPath.direct => target.addresses,
       CheckPath.tailscale => [if (target.addresses.contains(target.tailscaleAddress)) ?target.tailscaleAddress],
-      CheckPath.relay => const <String>[],
+      CheckPath.relay || CheckPath.assist => const <String>[],
     };
     final relay = path == CheckPath.relay ? target.relay : null;
-    if (addresses.isEmpty && relay == null) return false;
+    final assist = path == CheckPath.assist ? target.assist : null;
+    if (addresses.isEmpty && relay == null && assist == null) return false;
     try {
-      final (_, link) = await net.dial(
-        addresses,
-        () => _identity.reconnect(target.deviceId, target.publicKey),
-        relay: relay,
-        cancelled: cancelled,
-      );
-      final connection = await Connection.negotiate(
-        link,
-        relay == null ? net.Transport.direct : net.Transport.relay,
-        const PeerFeatures(),
-      );
+      reconnect() => _identity.reconnect(target.deviceId, target.publicKey);
+      final stop = cancelled ?? Completer<void>().future;
+      final link = assist == null
+          ? (await net.dial(addresses, reconnect, relay: relay, cancelled: cancelled)).$2
+          : await _negotiations.run(stop, () => dialAssisted(reconnect, assist, stop));
+      final transport = assist != null
+          ? net.Transport.assist
+          : relay == null
+          ? net.Transport.direct
+          : net.Transport.relay;
+      final connection = await Connection.negotiate(link, transport, const PeerFeatures());
       connection.close();
       return true;
     } on Exception {
@@ -292,12 +311,22 @@ class Computer extends ChangeNotifier {
   /// 用电脑推送的地址整体替换，规则见 `../protocol/docs/connection.md` 的“更新主机地址”。
   void _onRoutes(HostRoutes routes) {
     final HostRoutes(:addresses, :relay) = routes;
-    if (addresses.isEmpty && relay == null) return;
+    final assist =
+        client.supports((f) => f.directAssist) &&
+            client.supports((f) => f.directChannel) &&
+            client.supports((f) => f.hostRoutes)
+        ? routes.assist
+        : null;
+    // 没有任何路由时保留最后能用的直连地址，但官方路由只要撤回就必须清掉。
+    final empty = addresses.isEmpty && relay == null && assist == null;
+    if (empty && host.assist == null && host.tailscaleAddress == null) return;
+    if (host.assist?.routeId != assist?.routeId) client.cancelAssist();
     final before = host.addresses.toSet();
     // 正在用的地址电脑不一定知道，例如经过端口转发。
     host = host.moved(
-      {...addresses, ?client.address}.toList(),
-      relay,
+      {...addresses, if (empty) ...before, ?client.address}.toList(),
+      empty ? host.relay : relay,
+      assist: assist,
       tailscaleAddress: addresses.contains(routes.tailscaleAddress) ? routes.tailscaleAddress : null,
     );
     onHostChanged();

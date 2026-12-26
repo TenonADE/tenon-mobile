@@ -25,6 +25,7 @@ String? relayProblem(Strings strings, DialFailure? failure) => switch (failure) 
 String computerConnectionState(Strings strings, Computer computer) => switch (computer.status) {
   ConnectionStatus.open => switch (computer.client.transport) {
     Transport.direct when computer.viaTailscale => strings.awayViaTs,
+    Transport.assist => strings.awayViaAssist,
     Transport.webrtc => strings.stateWebRtc,
     Transport.relay => strings.stateRelay,
     _ => strings.stateDirect,
