@@ -360,6 +360,7 @@ class _SessionsPageState extends State<SessionsPage> {
             !online
                 ? strings.statusOffline
                 : switch (computer.client.transport) {
+                    Transport.direct when computer.viaTailscale => strings.awayViaTs,
                     Transport.webrtc => strings.linkWebRtc,
                     Transport.relay => strings.linkRelay,
                     _ => strings.linkDirect,

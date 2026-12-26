@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import '../connection/connection.dart';
 import '../connection/daemon_client.dart';
 import '../connection/dial.dart' as net;
 import '../connection/identity.dart';
@@ -15,15 +16,17 @@ import 'new_task.dart';
 import 'seen.dart';
 import 'vault.dart';
 
+enum CheckPath { direct, tailscale, relay }
+
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
 class Computer extends ChangeNotifier {
-  Computer(this.host, Identity identity, this._drafts, this._seen, {required this.onHostChanged, required this.all}) {
+  Computer(this.host, this._identity, this._drafts, this._seen, {required this.onHostChanged, required this.all}) {
     client = DaemonClient(
       dial: (transport, cancelled) {
         Future<net.Link> dial(List<String> addresses, HostRelay? relay) async {
           final (_, link) = await net.dial(
             addresses,
-            () => identity.reconnect(host.deviceId, host.publicKey),
+            () => _identity.reconnect(host.deviceId, host.publicKey),
             relay: relay,
             cancelled: cancelled,
           );
@@ -35,7 +38,7 @@ class Computer extends ChangeNotifier {
           net.Transport.webrtc => switch (host.relay) {
             null => null,
             final relay => dialWebRtc(
-              () => identity.reconnect(host.deviceId, host.publicKey),
+              () => _identity.reconnect(host.deviceId, host.publicKey),
               relay: relay,
               exchange: client.openDirectChannel,
               cancelled: cancelled,
@@ -63,6 +66,40 @@ class Computer extends ChangeNotifier {
   }
 
   PairedHost host;
+  final Identity _identity;
+
+  bool get viaTailscale =>
+      client.transport == net.Transport.direct && client.address != null && client.address == host.tailscaleAddress;
+
+  /// 只拨指定路径，用已保存的公钥单独握手。测试连接不订阅事件，也不接替正在使用的业务连接。
+  Future<bool> checkPath(CheckPath path, {Future<void>? cancelled}) async {
+    final target = host;
+    final addresses = switch (path) {
+      CheckPath.direct => target.addresses,
+      CheckPath.tailscale => [if (target.addresses.contains(target.tailscaleAddress)) ?target.tailscaleAddress],
+      CheckPath.relay => const <String>[],
+    };
+    final relay = path == CheckPath.relay ? target.relay : null;
+    if (addresses.isEmpty && relay == null) return false;
+    try {
+      final (_, link) = await net.dial(
+        addresses,
+        () => _identity.reconnect(target.deviceId, target.publicKey),
+        relay: relay,
+        cancelled: cancelled,
+      );
+      final connection = await Connection.negotiate(
+        link,
+        relay == null ? net.Transport.direct : net.Transport.relay,
+        const PeerFeatures(),
+      );
+      connection.close();
+      return true;
+    } on Exception {
+      return false;
+    }
+  }
+
   final Drafts _drafts;
   final Seen _seen;
 
@@ -258,7 +295,11 @@ class Computer extends ChangeNotifier {
     if (addresses.isEmpty && relay == null) return;
     final before = host.addresses.toSet();
     // 正在用的地址电脑不一定知道，例如经过端口转发。
-    host = host.moved({...addresses, ?client.address}.toList(), relay);
+    host = host.moved(
+      {...addresses, ?client.address}.toList(),
+      relay,
+      tailscaleAddress: addresses.contains(routes.tailscaleAddress) ? routes.tailscaleAddress : null,
+    );
     onHostChanged();
     if (!setEquals(before, host.addresses.toSet())) client.addressesChanged();
     notifyListeners();

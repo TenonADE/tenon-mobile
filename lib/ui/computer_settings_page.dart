@@ -8,6 +8,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import 'away_page.dart';
 import 'connection_notice.dart';
 import 'harness_mark.dart';
 import 'place_icon.dart';
@@ -100,7 +101,19 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                       bottom: MediaQuery.paddingOf(context).bottom + SpaceTokens.space24,
                     ),
                     children: [
-                      Section(title: strings.connectionInfo, children: [_ConnectionCard(computer)]),
+                      Section(
+                        title: strings.connectionInfo,
+                        divided: true,
+                        children: [
+                          _ConnectionCard(computer),
+                          SettingRow(
+                            strings.awayTitle,
+                            icon: PhosphorIcons.globe,
+                            onTap: () =>
+                                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AwayPage(computer))),
+                          ),
+                        ],
+                      ),
                       Section(
                         title: strings.assistants,
                         divided: true,
