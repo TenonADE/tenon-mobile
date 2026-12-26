@@ -226,12 +226,12 @@ void main() {
 
     await tester.tapOn(tab('设置'));
     await tester.tapOn(find.text('添加电脑'));
-    expect(find.text('连接电脑'), findsOneWidget);
+    expect(find.text('添加电脑'), findsOneWidget);
     await tester.tapOn(find.byTooltip('返回'));
     await tester.tapOn(find.text('客厅的 Mac'));
     await tester.tapOn(find.text('移除此电脑'));
     await tester.tapOn(find.text('移除'));
-    expect(find.text('连接电脑'), findsOneWidget);
+    expect(find.text('添加电脑'), findsOneWidget);
     expect(find.byType(TabDock), findsNothing);
   });
 }
