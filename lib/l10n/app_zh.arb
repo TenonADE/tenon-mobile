@@ -990,6 +990,8 @@
     }
   },
   "earlier": "更早",
+  "usageStatistics": "用量统计",
+  "usageLoadFailed": "无法打开用量统计",
   "appearance": "外观",
   "archivedTasks": "已归档",
   "searchTasksHint": "搜索标题、项目或电脑",

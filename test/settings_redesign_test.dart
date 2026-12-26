@@ -178,6 +178,7 @@ void main() {
       await tester.tapOn(settingsTab());
       expect(find.text('此设备'), findsOneWidget);
       expect(find.text('外观'), findsOneWidget);
+      expect(find.text('用量统计'), findsOneWidget);
       expect(find.text('版本'), findsOneWidget);
       expect(find.text('1.2.3 (4)'), findsOneWidget);
       expect(find.text('电脑'), findsOneWidget);

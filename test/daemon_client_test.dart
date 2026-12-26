@@ -71,6 +71,7 @@ void main() {
     final hello = links.single.sent.single as Hello;
     expect(hello.features!.toJson(), {
       'plugins': true,
+      'pluginPanels': true,
       'displaySettings': true,
       'projectAvatars': true,
       'projectRemoval': true,

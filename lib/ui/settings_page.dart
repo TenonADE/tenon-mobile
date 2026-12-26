@@ -16,6 +16,7 @@ import 'place_icon.dart';
 import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
+import 'usage_page.dart';
 
 /// 设置首页（第 1 级）：分为“此设备”与“电脑”两块，点进单台电脑查看连接信息与助手。
 class SettingsPage extends StatefulWidget {
@@ -62,6 +63,14 @@ class _SettingsPageState extends State<SettingsPage> {
                       MaterialPageRoute<void>(
                         builder: (_) => AppearancePage(widget.computers.appearance, widget.computers.view),
                       ),
+                    ),
+                  ),
+                  SettingRow(
+                    strings.usageStatistics,
+                    icon: PhosphorIcons.chartBar,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(builder: (_) => UsagePage(widget.computers)),
                     ),
                   ),
                   FutureBuilder(

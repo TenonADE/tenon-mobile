@@ -303,6 +303,8 @@
   "recentRange": "Recent range",
   "recentRangeOption": "{range, select, today{Today} hours12{Last 12 hours} hours24{Last 24 hours} other{Last 48 hours}}",
   "earlier": "Earlier",
+  "usageStatistics": "Usage",
+  "usageLoadFailed": "Could not open usage",
   "appearance": "Appearance",
   "archivedTasks": "Archived",
   "searchTasksHint": "Search titles, projects or computers",

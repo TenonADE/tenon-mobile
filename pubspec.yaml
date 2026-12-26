@@ -28,6 +28,8 @@ dependencies:
   tenon_protocol:
     path: ../protocol/dart
   url_launcher: ^6.3.3
+  web: ^1.1.2
+  webview_flutter: ^4.14.1
   web_socket_channel: ^3.0.3
 
 dev_dependencies:
@@ -48,6 +50,7 @@ flutter:
   uses-material-design: true
   # Domo 的内置头像，从 ../design 复制。目录不递归，每个形象都要列出。
   assets:
+    - assets/usage.html
     - assets/domo/manifest.json
     - assets/domo/geo/arch/
     - assets/domo/geo/aster/
