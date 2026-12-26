@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/connection/dial.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/computers.dart';
@@ -15,6 +17,8 @@ import 'package:tenon_mobile/ui/tokens.gen.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
+import 'fake_host.dart';
+import 'fake_relay.dart';
 
 Runtime _makeRuntime(
   String id, {
@@ -168,8 +172,8 @@ void main() {
           defaultModelId: 'sonnet',
         ),
       ];
-      await launch(tester, [desk]);
-      await tester.waitFor(() => desk.commands.whereType<ListRuntimes>().isNotEmpty);
+      final computers = await launch(tester, [desk]);
+      await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
       await tester.tapOn(settingsTab());
       expect(find.text('此设备'), findsOneWidget);
@@ -190,7 +194,7 @@ void main() {
       expect(find.byType(ComputerSettingsPage), findsOneWidget);
       expect(find.text('连接信息'), findsOneWidget);
       expect(find.text('助手'), findsOneWidget);
-      expect(find.text('Claude'), findsOneWidget);
+      await tester.show(find.text('Claude'));
       expect(find.text('移除此电脑'), findsOneWidget);
 
       // 进入第 3 级：助手详情页。
@@ -268,8 +272,8 @@ void main() {
         return null;
       };
 
-      await launch(tester, [desk]);
-      await tester.waitFor(() => desk.commands.whereType<ListRuntimes>().isNotEmpty);
+      final computers = await launch(tester, [desk]);
+      await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
       await tester.tapOn(settingsTab());
       await tester.tapOn(find.text('书房的 Mac'));
@@ -310,8 +314,8 @@ void main() {
     testWidgets('电脑离线时不展示假助手数据，显示离线提示', (tester) async {
       final desk = await startDesk(tester);
       desk.runtimes = [_makeRuntime('claude', cliVersion: '1.0.0')];
-      await launch(tester, [desk]);
-      await tester.waitFor(() => desk.commands.whereType<ListRuntimes>().isNotEmpty);
+      final computers = await launch(tester, [desk]);
+      await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
       await tester.tapOn(settingsTab());
       await tester.tapOn(find.text('书房的 Mac'));
@@ -343,6 +347,14 @@ void main() {
         checkCliUpdate: true,
         updateCli: true,
         quotaWindows: [
+          {
+            'id': 'w0',
+            'label': '日窗口',
+            'usedRatio': 0.5,
+            'resetsAt': now + 7200 * 1000,
+            'source': 'query',
+            'updatedAt': now,
+          },
           {
             'id': 'w1',
             'label': '5 小时窗口',
@@ -429,17 +441,18 @@ void main() {
         }
       };
 
-      await launch(tester, [desk]);
-      await tester.waitFor(() => desk.commands.whereType<ListRuntimes>().isNotEmpty);
+      final computers = await launch(tester, [desk]);
+      await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
       await tester.tapOn(settingsTab());
       await tester.tapOn(find.text('书房的 Mac'));
       await tester.tapOn(find.text('Claude'));
 
-      // 进入详情页绝不自动调 CheckRuntimeUpdate。
+      // 进入详情页绝不自动调 CheckRuntimeUpdate，且详情页 3 档数值色同步生效。
       await tester.pump(const Duration(milliseconds: 200));
       expect(updateChecks, 0);
-      expect(find.text('已用 72%'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('已用 50%')).style?.color, TenonColors.light.link);
+      expect(tester.widget<Text>(find.text('已用 72%')).style?.color, TenonColors.light.caution);
 
       // 主动刷新额度。
       await tester.tapOn(find.text('刷新额度'));
@@ -501,8 +514,8 @@ void main() {
         }
         return null;
       };
-      await launch(tester, [desk]);
-      await tester.waitFor(() => desk.commands.whereType<ListRuntimes>().isNotEmpty);
+      final computers = await launch(tester, [desk]);
+      await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
       await tester.tapOn(settingsTab());
       await tester.tapOn(find.text('书房的 Mac'));
@@ -529,5 +542,63 @@ void main() {
       expect(find.text('额度'), findsNothing);
       expect(find.text('程序更新'), findsNothing);
     });
+  });
+
+  test('切换连接途径（open -> open）后重新订阅助手列表，继续接收 RuntimeUpdated 推送', () async {
+    useRealNetwork();
+    final host = await FakeHost.start();
+    final relay = await FakeRelay.start()
+      ..upstream = host.address;
+    final computers = await Computers.load();
+    addTearDown(() async {
+      computers.dispose();
+      await relay.close();
+      await host.close();
+    });
+
+    final initial = _makeRuntime('claude', cliVersion: '1.0.0', quotaReport: true);
+    final subscriptions = <bool?>[];
+    host.onMessage = (message, send) {
+      if (message is Hello) {
+        return send(const Welcome(versions: protocolVersions, version: 4, features: PeerFeatures(hostRoutes: true)));
+      }
+      if (message case Request(:final requestId, :final command)) {
+        final result = switch (command) {
+          ListRuntimes(:final subscribe) => () {
+            subscriptions.add(subscribe);
+            return ListRuntimesResult(runtimes: [initial]);
+          }(),
+          ListProjects() => const ListProjectsResult(projects: []),
+          ListSessions() => const ListSessionsResult(sessions: []),
+          _ => const Ok(),
+        };
+        send(Response(requestId: requestId, result: result));
+      }
+    };
+
+    await computers.pair(host.link(addresses: []) + relay.query);
+    final computer = computers.all.single;
+    await until(() => computer.status == ConnectionStatus.open && computer.client.transport == Transport.relay);
+    await until(() => subscriptions.length == 1 && computer.runtimeById('claude')?.cliVersion == '1.0.0');
+
+    // 收到直连地址后从 relay 切到直连（open -> open），必须在新连接上重新订阅助手目录。
+    host.push(HostRoutes(addresses: [host.address], relay: relay.route));
+    await until(() => computer.client.transport == Transport.direct);
+    await until(() => subscriptions.length == 2);
+    expect(subscriptions, [true, true]);
+
+    // 切换途径后电脑在当前连接上推送 RuntimeUpdated，手机应实时更新。
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final updated = _makeRuntime(
+      'claude',
+      cliVersion: '2.0.0',
+      quotaReport: true,
+      quotaWindows: [
+        {'id': 'w1', 'label': '5h', 'usedRatio': 0.88, 'source': 'query', 'updatedAt': now},
+      ],
+    );
+    host.push(RuntimeUpdated(runtime: updated));
+    await until(() => computer.runtimeById('claude')?.cliVersion == '2.0.0');
+    expect(computer.runtimeById('claude')?.quota?.windows.single.usedRatio, 0.88);
   });
 }

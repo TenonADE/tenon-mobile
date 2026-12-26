@@ -274,7 +274,9 @@ class Computer extends ChangeNotifier {
     }
     if (next == ConnectionStatus.open) {
       // 先于会话列表，免得 Domo 先当成普通任务显示。
-      if (!switched) unawaited(_readLabels());
+      if (!switched) unawaited(_readPlugins());
+      // 按连接订阅的助手目录在切换连接途径后也必须重新订阅，才能继续收到 RuntimeUpdated。
+      unawaited(_readRuntimes());
       _projects.run();
       _sessions.run();
       if (!switched) {
@@ -287,25 +289,35 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 读取助手和插件的名称。没读到时只影响图标、来源的名称和 Domo 的位置。
-  Future<void> _readLabels() async {
+  /// 读取插件的名称和协调插件列表。没读到时只影响来源的名称和 Domo 的位置。
+  Future<void> _readPlugins() async {
+    if (!client.supports((features) => features.plugins)) return;
     try {
-      final (plugins, runtimes) = await (
-        client.supports((features) => features.plugins)
-            ? client.request<PluginList>(const ListPlugins())
-            : Future.value(const PluginList(plugins: [])),
-        client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true)),
-      ).wait;
+      final plugins = await client.request<PluginList>(const ListPlugins());
       _coordinators = {
         for (final PluginInfo(:manifest) in plugins.plugins)
           if (manifest.contributes.coordinator ?? false) manifest.id,
       };
       _pluginNames = {for (final PluginInfo(:manifest) in plugins.plugins) manifest.id: ?manifest.name};
-      this.runtimes = runtimes.runtimes;
-      harnesses = {for (final Runtime(:id, :harness) in runtimes.runtimes) id: harness};
       notifyListeners();
-    } on ParallelWaitError catch (error) {
-      debugPrint('读取助手和插件失败: $error');
+    } on Disconnected {
+      // 重连后会重新读取。
+    } on Exception catch (error) {
+      debugPrint('读取插件失败: $error');
+    }
+  }
+
+  /// 订阅并读取助手列表。切换连接途径时也需在新连接上重新订阅。
+  Future<void> _readRuntimes() async {
+    try {
+      final result = await client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true));
+      runtimes = result.runtimes;
+      harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
+      notifyListeners();
+    } on Disconnected {
+      // 重连后会重新读取。
+    } on Exception catch (error) {
+      debugPrint('读取助手失败: $error');
     }
   }
 
