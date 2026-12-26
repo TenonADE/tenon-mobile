@@ -127,11 +127,15 @@ final cancel = computer.client.subscribe(
 
 原生端：
 
-- 只用 DataChannel，不申请相机和麦克风权限。Android 需要 `ACCESS_NETWORK_STATE`，`flutter_webrtc` 的音频依赖带来的蓝牙和音频设置权限已在 `AndroidManifest.xml` 里去掉。
+- WebRTC 只用 DataChannel，不申请相机和麦克风权限。Android 需要 `ACCESS_NETWORK_STATE`，`flutter_webrtc` 的音频依赖带来的蓝牙和音频设置权限已在 `AndroidManifest.xml` 里去掉。
 - iOS 用 Swift Package Manager 集成，不需要 Podfile。局域网打洞沿用已有的本地网络权限说明。
 - 第三方许可证见 [NOTICE](NOTICE)。
 
 ### 配对
+
+在手机或平板点添加电脑后选扫码添加，首次点击会询问相机权限。没开相机权限、无相机或用另一台电脑时，选粘贴邀请链接再点确认配对。过期了回电脑重新点生成邀请。
+
+手机和平板只在点击扫码添加时向系统申请相机权限，具体弹窗文字以系统为准。不想开相机时，点粘贴邀请链接同样能完成配对。
 
 配对时直连和 relay 也同时拨，但逐个握手，因为邀请只能用一次。电脑收到首包就算用掉邀请，答复丢失后再试会得到“已用过”，这时改用手机的身份连一次，能连上就算配对成功。
 

@@ -31,6 +31,8 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Tenon uses your camera to scan the invite QR code on your computer and pair this device.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Tenon 通过本地网络连接你的电脑。Tenon connects to your computers over the local network.</string>
 	<key>UIApplicationSceneManifest</key>

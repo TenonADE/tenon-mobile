@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 仅扫码时申请，未配备后置相机的平板仍可通过链接配对。 -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <!-- WebRTC 要知道有哪些网卡，换网络时才能及时发现。 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- flutter_webrtc 的音频依赖会带进这两项，只用 DataChannel，不需要。 -->

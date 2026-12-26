@@ -1,13 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
 import 'round_button.dart';
+import 'scan_invite.dart';
 import 'section.dart';
 import 'theme.dart';
 
-/// 粘贴邀请链接配对。链接只留在输入框里，不保存也不写日志。
+/// 扫码和粘贴共用一次性邀请的校验和握手。扫码内容不写入输入框。
 class PairPage extends StatefulWidget {
   const PairPage(this.computers, {super.key});
 
@@ -19,22 +21,36 @@ class PairPage extends StatefulWidget {
 
 class _PairPageState extends State<PairPage> {
   final _link = TextEditingController();
+  final _pasteFocus = FocusNode();
   bool _busy = false;
   PairingFailure? _failure;
 
   @override
   void dispose() {
+    _pasteFocus.dispose();
     _link.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _scan() async {
+    _pasteFocus.unfocus();
+    final value = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const ScanInvitePage()));
+    if (!mounted || value == null) return;
+    if (value.isEmpty) {
+      _pasteFocus.requestFocus();
+      return;
+    }
+    await _submit(value);
+  }
+
+  Future<void> _submit([String? scan]) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _failure = null;
     });
     try {
-      await widget.computers.pair(_link.text);
+      await widget.computers.pair(scan ?? _link.text);
       // 第一台电脑配对后首页自己会换成任务列表。
       if (mounted) await Navigator.maybePop(context);
     } on PairingFailure catch (failure) {
@@ -51,98 +67,115 @@ class _PairPageState extends State<PairPage> {
     final body = context.sizes.meta(colors.textSecondary);
     return Scaffold(
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          children: [
-            Row(
-              spacing: 12,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
-                if (Navigator.canPop(context))
-                  RoundButton(
-                    PhosphorIcons.caretLeft,
-                    label: strings.back,
-                    raised: true,
-                    onPressed: () => Navigator.pop(context),
+                Row(
+                  spacing: 12,
+                  children: [
+                    if (Navigator.canPop(context))
+                      RoundButton(
+                        PhosphorIcons.caretLeft,
+                        label: strings.back,
+                        raised: true,
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: PageTitle(strings.pairTitle),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(strings.pairSteps, style: body),
+                if (!kIsWeb &&
+                    (defaultTargetPlatform == TargetPlatform.iOS ||
+                        defaultTargetPlatform == TargetPlatform.android)) ...[
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    icon: const Icon(PhosphorIcons.scan),
+                    label: Text(strings.pairScan),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                    onPressed: _busy ? null : _scan,
                   ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: PageTitle(strings.pairTitle),
+                ],
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  child: Text(strings.pairPaste, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
+                ),
+                TextField(
+                  controller: _link,
+                  focusNode: _pasteFocus,
+                  enabled: !_busy,
+                  minLines: 3,
+                  maxLines: 5,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onChanged: (_) => setState(() => _failure = null),
+                  style: context.sizes.meta(colors.textPrimary),
+                  decoration: InputDecoration(
+                    hintText: 'tenon://pair?…',
+                    hintStyle: TextStyle(color: colors.textTertiary),
+                    filled: true,
+                    fillColor: colors.raised,
+                    border: const OutlineInputBorder(borderRadius: TenonRadius.lg, borderSide: BorderSide.none),
                   ),
+                ),
+                const SizedBox(height: 6),
+                Text(strings.pairLimits, style: context.sizes.meta(colors.textTertiary)),
+                if (_failure case final failure?) ...[
+                  const SizedBox(height: 12),
+                  Semantics(
+                    liveRegion: true,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: colors.errorSurface, borderRadius: TenonRadius.md),
+                      child: Text(_describe(strings, failure), style: body.copyWith(color: colors.error)),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      Text(strings.pairGrants, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
+                      for (final grant in [strings.pairGrantTasks, strings.pairGrantProjects, strings.pairGrantReach])
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 8,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Icon(PhosphorIcons.check, size: 15, color: colors.link),
+                            ),
+                            Expanded(child: Text(grant, style: body)),
+                          ],
+                        ),
+                      Text(strings.pairDenies, style: context.sizes.meta(colors.textTertiary)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _busy || _link.text.trim().isEmpty ? null : () => _submit(),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    disabledBackgroundColor: colors.raised,
+                  ),
+                  child: Text(_busy ? strings.pairBusy : strings.pairSubmit),
                 ),
               ],
             ),
-            Text(strings.pairSteps, style: body),
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-              child: Text(strings.pairLinkLabel, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
-            ),
-            TextField(
-              controller: _link,
-              enabled: !_busy,
-              minLines: 3,
-              maxLines: 5,
-              autocorrect: false,
-              enableSuggestions: false,
-              onChanged: (_) => setState(() => _failure = null),
-              style: context.sizes.meta(colors.textPrimary),
-              decoration: InputDecoration(
-                hintText: 'tenon://pair?…',
-                hintStyle: TextStyle(color: colors.textTertiary),
-                filled: true,
-                fillColor: colors.raised,
-                border: const OutlineInputBorder(borderRadius: TenonRadius.lg, borderSide: BorderSide.none),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(strings.pairLimits, style: context.sizes.meta(colors.textTertiary)),
-            if (_failure case final failure?) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                liveRegion: true,
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: colors.errorSurface, borderRadius: TenonRadius.md),
-                  child: Text(_describe(strings, failure), style: body.copyWith(color: colors.error)),
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 6,
-                children: [
-                  Text(strings.pairGrants, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
-                  for (final grant in [strings.pairGrantTasks, strings.pairGrantProjects, strings.pairGrantReach])
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 8,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 3),
-                          child: Icon(PhosphorIcons.check, size: 15, color: colors.link),
-                        ),
-                        Expanded(child: Text(grant, style: body)),
-                      ],
-                    ),
-                  Text(strings.pairDenies, style: context.sizes.meta(colors.textTertiary)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy || _link.text.trim().isEmpty ? null : _submit,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
-                disabledBackgroundColor: colors.raised,
-              ),
-              child: Text(_busy ? strings.pairBusy : strings.pairSubmit),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -155,7 +188,7 @@ class _PairPageState extends State<PairPage> {
     PairingFailure.revoked => strings.pairRevoked,
     PairingFailure.refused => strings.pairRefused,
     PairingFailure.incompatible => strings.pairIncompatible,
-    PairingFailure.unreachable => strings.pairUnreachable,
+    PairingFailure.unreachable => strings.pairConnectFailed,
     PairingFailure.relayUnreachable => strings.relayUnreachable,
     PairingFailure.relayLimited => strings.relayLimited,
     PairingFailure.relayUnsupported => strings.relayUnsupported,
