@@ -48,6 +48,8 @@ class Computer extends ChangeNotifier {
       onListChanged: (list) => switch (list) {
         ListChangedList.projects => _projects.run(),
         ListChangedList.sessions => _sessions.run(),
+        // 手机不读远程助手目录，电脑不会推送。
+        ListChangedList.remoteRuntimes => null,
       },
       onActivities: (activities) {
         for (final activity in activities) {
