@@ -10,6 +10,8 @@ import 'webrtc.dart';
 
 export 'connection.dart' show Disconnected, RequestFailed;
 
+part 'plugin_panels.dart';
+
 enum ConnectionStatus {
   connecting,
   open,
@@ -56,6 +58,7 @@ class DaemonClient {
     hostRoutes: true,
     directChannel: true,
     plugins: true,
+    pluginPanels: true,
     displaySettings: true,
     projectAvatars: true,
     projectRemoval: true,
@@ -128,6 +131,10 @@ class DaemonClient {
 
   /// 正在用的连接。
   Connection? _current;
+
+  /// 面板流的编号只在打开它的连接内有效，换途径后由页面重新打开。
+  PluginPanels? _panels;
+  PluginPanels? get panels => _panels;
 
   /// 用上 WebRTC 后计时，到时算稳定。
   Timer? _stable;
@@ -229,6 +236,8 @@ class DaemonClient {
     _settling?.cancel();
     final open = [?_current, ..._replaced];
     _current = null;
+    _panels?.dispose();
+    _panels = null;
     _replaced.clear();
     for (final connection in open) {
       connection.close();
@@ -367,6 +376,8 @@ class DaemonClient {
       _stable = Timer(_stableAfter, () => _dialers[Transport.webrtc]!.attempt = 0);
     }
     _hostFeatures = next.welcome.features ?? const PeerFeatures();
+    _panels?.dispose();
+    _panels = supports((f) => f.pluginPanels) && supports((f) => f.plugins) ? PluginPanels(next) : null;
     _everOpened = true;
     next.listen(paused: _paused, onMessage: (message) => _receive(next, message), onLost: () => _lost(next));
     final subscribed = Future.wait([for (final subscription in _subscriptions) _open(subscription)]);
@@ -384,6 +395,8 @@ class DaemonClient {
   void _lost(Connection connection) {
     if (connection != _current) return;
     _current = null;
+    _panels?.dispose();
+    _panels = null;
     for (final subscription in _subscriptions) {
       subscription.live = false;
     }
@@ -412,6 +425,8 @@ class DaemonClient {
         onRoutes(message);
       case RuntimeUpdated(:final runtime):
         onRuntimeUpdated?.call(runtime);
+      case PluginPanelData() || StreamEnd() || PluginUpdated():
+        _panels?.receive(message);
       case StreamData(:final streamId, :final event):
         _deliver(streamId, event);
       default:

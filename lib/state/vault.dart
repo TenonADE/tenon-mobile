@@ -94,6 +94,11 @@ class Vault {
 
   Future<void> saveView(Map<String, Object?> view) => _storage.write(key: _view, value: jsonEncode(view));
 
+  /// 只保存查看设备的显示选项和手动更新的公开价格，不保存请求记录。
+  Future<Map<String, Object?>> usage() => _object('usage');
+
+  Future<void> saveUsage(Map<String, Object?> settings) => _storage.write(key: 'usage', value: jsonEncode(settings));
+
   /// 见 `Appearance`。
   Future<Map<String, Object?>> appearance() => _object(_appearance);
 
