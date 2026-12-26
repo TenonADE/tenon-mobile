@@ -207,14 +207,14 @@ void main() {
       });
     }
 
-    testWidgets('镜像对话看运行助手的那台电脑的能力', (tester) async {
+    testWidgets('用其他电脑上的助手时看那台电脑的能力', (tester) async {
       final desk = await running(tester, [runtime('r', steer: true)]);
       final other = (await tester.runAsync(() => FakeDesk.start(name: '客厅的 Mac')))!..runtimes = [runtime('r')];
       desk.sessions = [
         session(
           's',
           more: {
-            'remote': {'peerId': other.host.peerId, 'workspaceProvider': 'remote-hand'},
+            'remote': {'peerId': other.host.peerId},
           },
         ),
       ];
@@ -1160,7 +1160,7 @@ void main() {
       {...base, 'type': 'handoff', 'fromSessionId': 'a', 'sections': <Object?>[], 'estimatedTokens': 1},
       {...base, 'type': 'handoffTo', 'toSessionId': 'b'},
       {...base, 'type': 'contextRefresh', 'trigger': 'manual', 'sections': <Object?>[], 'estimatedTokens': 1},
-      {...base, 'type': 'pluginActivity', 'pluginId': 'git', 'phase': 'prepare'},
+      {...base, 'type': 'pluginActivity', 'pluginId': 'git', 'phase': 'turnStarting'},
       {
         ...base,
         'type': 'topicProposal',
@@ -1232,7 +1232,7 @@ void main() {
     for (final text in [
       '用户的话', '回复正文', '出了问题', '一条说明', '第一步', //
       '较早的内容已压缩', '正在压缩较早的内容', '较早的内容没有压缩成功', '已取消压缩较早的内容',
-      '换了助手，对话从这里继续', '已交给另一个对话接着做', '较早的对话已整理', '插件 · 准备工作区 · 已完成', '缓存',
+      '换了助手，对话从这里继续', '已交给另一个对话接着做', '较早的对话已整理', '插件 · 轮次开始前 · 已完成', '缓存',
       '用内存', '跑测试', '已失效 · 要运行命令吗？', '甲', '回答不显示在记录里',
     ]) {
       expect(find.text(text, findRichText: true), findsWidgets, reason: text);
