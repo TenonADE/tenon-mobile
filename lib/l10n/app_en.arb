@@ -78,6 +78,7 @@
   "subagent": "Sub-assistant · {status} · {task}",
   "delegationStatus": "{state, select, queued{Queued} accepted{Accepted} running{In progress} awaiting_input{Awaiting input} reported{Reported} completed{Done} failed{Failed} cancelled{Cancelled} other{Unknown}}",
   "handoff": "Switched assistant. The chat continues here",
+  "handoffTo": "Another chat has taken over",
   "forkHere": "Branched from here",
   "forkUnnamed": "From the original chat",
   "contextRefreshDone": "Earlier messages tidied up",

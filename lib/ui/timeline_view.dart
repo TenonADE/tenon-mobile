@@ -355,7 +355,7 @@ class TimelineViewState extends State<TimelineView> {
   bool _inCard(TimelineRow row) => switch (row.entries.firstOrNull?.value) {
     null => row.id != _forkId,
     final UserMessageItem item => widget.timeline.isIncoming(item),
-    HandoffItem() => false,
+    HandoffItem() || HandoffToItem() => false,
     final item => !isWaiting(item),
   };
 

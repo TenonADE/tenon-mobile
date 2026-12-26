@@ -58,8 +58,13 @@ class ItemRow extends StatelessWidget {
       SubagentItem() => _Subagent(item),
       DelegationItem() =>
         isWaiting(item) ? DelegationCard(item, incomplete: timeline.incomplete(item)) : DelegationBrief(item),
-      HandoffItem() => Center(
-        child: WallNote(child: Text(strings.handoff, style: context.sizes.meta(colors.textSecondary))),
+      HandoffItem() || HandoffToItem() => Center(
+        child: WallNote(
+          child: Text(
+            item is HandoffItem ? strings.handoff : strings.handoffTo,
+            style: context.sizes.meta(colors.textSecondary),
+          ),
+        ),
       ),
       ContextRefreshItem(:final status) => InfoLine(
         PhosphorIcons.stack,

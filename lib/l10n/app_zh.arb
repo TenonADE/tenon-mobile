@@ -236,6 +236,7 @@
     }
   },
   "handoff": "换了助手，对话从这里继续",
+  "handoffTo": "已交给另一个对话接着做",
   "forkHere": "从这里分叉",
   "forkUnnamed": "来自原来的对话",
   "contextRefreshDone": "较早的对话已整理",
