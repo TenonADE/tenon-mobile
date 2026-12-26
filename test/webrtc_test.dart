@@ -12,6 +12,7 @@ import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_host.dart';
+import 'fake_link.dart';
 import 'fake_peer.dart';
 
 void main() {
@@ -31,6 +32,47 @@ void main() {
     cancelled: cancelled ?? Completer<void>().future,
     create: peer.create,
   );
+
+  test('切网后自动重连和手动验证依次协商，测试连接独立关闭', () async {
+    final queue = DirectNegotiations();
+    final stop = Completer<void>();
+    final business = FakeLink();
+    final probe = FakeLink();
+    final connecting = Completer<Link>();
+    final busy = queue.run(stop.future, () => connecting.future);
+    var started = false;
+    final check = queue.run(stop.future, () async {
+      started = true;
+      return probe;
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(started, isFalse);
+    connecting.complete(business);
+    expect(await busy, same(business));
+    (await check).close();
+    expect(probe.closed, isTrue);
+    expect(business.closed, isFalse);
+    business.close();
+  });
+
+  test('上一份协商失败后跳过已取消的检查，后续仍可重连', () async {
+    final queue = DirectNegotiations();
+    final stop = Completer<void>();
+    final connecting = Completer<Link>();
+    final first = queue.run(stop.future, () => connecting.future);
+    final cancelled = Completer<void>();
+    final check = queue.run(cancelled.future, () => fail('检查已取消'));
+    cancelled.complete();
+    final result = Future.wait([
+      expectLater(first, throwsA(DialFailure.handshake)),
+      expectLater(check, throwsA(DialFailure.unreachable)),
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    connecting.completeError(DialFailure.handshake);
+    await result;
+    final link = await queue.run(stop.future, () async => FakeLink());
+    link.close();
+  });
 
   group('协商', () {
     /// 开始协商，返回结束时的错误。

@@ -38,21 +38,27 @@ class Computer extends ChangeNotifier {
           net.Transport.direct => host.addresses.isEmpty ? null : dial(host.addresses, null),
           net.Transport.webrtc => switch (host.relay) {
             null => null,
-            final relay => dialWebRtc(
-              () => _identity.reconnect(host.deviceId, host.publicKey),
-              stunUrl: relay.url,
-              stunAddress: relay.stunAddress,
-              exchange: client.openDirectChannel,
-              cancelled: cancelled,
+            final relay => _negotiations.run(
+              cancelled,
+              () => dialWebRtc(
+                () => _identity.reconnect(host.deviceId, host.publicKey),
+                stunUrl: relay.url,
+                stunAddress: relay.stunAddress,
+                exchange: client.openDirectChannel,
+                cancelled: cancelled,
+              ),
             ),
           },
           net.Transport.assist => switch (host.assist) {
             null => null,
-            final route => dialAssisted(
-              () => _identity.reconnect(host.deviceId, host.publicKey),
-              route,
+            final route => _negotiations.run(
               cancelled,
-              waitForDirect: host.addresses.isNotEmpty || host.relay != null,
+              () => dialAssisted(
+                () => _identity.reconnect(host.deviceId, host.publicKey),
+                route,
+                cancelled,
+                waitForDirect: host.addresses.isNotEmpty || host.relay != null,
+              ),
             ),
           },
           net.Transport.relay => host.relay == null ? null : dial(const [], host.relay),
@@ -78,6 +84,7 @@ class Computer extends ChangeNotifier {
 
   PairedHost host;
   final Identity _identity;
+  final _negotiations = DirectNegotiations();
 
   bool get viaTailscale =>
       client.transport == net.Transport.direct && client.address != null && client.address == host.tailscaleAddress;
@@ -95,9 +102,10 @@ class Computer extends ChangeNotifier {
     if (addresses.isEmpty && relay == null && assist == null) return false;
     try {
       reconnect() => _identity.reconnect(target.deviceId, target.publicKey);
+      final stop = cancelled ?? Completer<void>().future;
       final link = assist == null
           ? (await net.dial(addresses, reconnect, relay: relay, cancelled: cancelled)).$2
-          : await dialAssisted(reconnect, assist, cancelled ?? Completer<void>().future);
+          : await _negotiations.run(stop, () => dialAssisted(reconnect, assist, stop));
       final transport = assist != null
           ? net.Transport.assist
           : relay == null

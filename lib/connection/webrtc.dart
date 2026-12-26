@@ -7,6 +7,24 @@ import 'package:tenon_protocol/connection.dart';
 import 'connection.dart';
 import 'dial.dart';
 
+/// 电脑对同一配对只保留一份待连接的 offer。自动重连、升级直连和手动验证依次协商，
+/// 各自持有独立的连接。取消还在等待的任务时，轮到它就直接跳过。
+class DirectNegotiations {
+  Future<void> _idle = Future.value();
+
+  Future<Link> run(Future<void> cancelled, Future<Link> Function() connect) {
+    var stopped = false;
+    unawaited(cancelled.then((_) => stopped = true));
+    final result = _idle.then((_) {
+      if (stopped) throw DialFailure.unreachable;
+      return connect();
+    });
+    // 拨号错误由各自的调用者处理，不能阻塞下一次。
+    _idle = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+}
+
 /// 电脑或这台手机用不了 WebRTC，再试也一样。
 class WebRtcUnsupported implements Exception {
   const WebRtcUnsupported();
