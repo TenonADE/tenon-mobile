@@ -14,6 +14,9 @@ enum Transport {
 
   /// 经 relay 协商出来的 WebRTC 直连。
   webrtc,
+
+  /// 官方只提供信令，业务数据走 WebRTC 直连。
+  assist,
   relay,
 }
 

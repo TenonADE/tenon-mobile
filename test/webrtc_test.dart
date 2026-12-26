@@ -25,7 +25,8 @@ void main() {
     Future<void>? cancelled,
   }) => dialWebRtc(
     () => identity.reconnect('host', publicKey ?? publicKeyOf(generateSecretKey())),
-    relay: relay,
+    stunUrl: relay.url,
+    stunAddress: relay.stunAddress,
     exchange: exchange ?? (_) async => 'answer',
     cancelled: cancelled ?? Completer<void>().future,
     create: peer.create,
@@ -130,7 +131,7 @@ void main() {
         final created = Completer<RTCPeerConnection>();
         dialWebRtc(
           () => fail('不该握手'),
-          relay: const HostRelay(url: 'wss://r', routeId: 'rt'),
+          stunUrl: 'wss://r',
           exchange: (_) async => fail('不该发出 offer'),
           cancelled: Future.value(),
           create: (_) => created.future,
@@ -163,7 +164,7 @@ void main() {
         Object? error;
         dialWebRtc(
           () => fail('不该握手'),
-          relay: const HostRelay(url: 'wss://r', routeId: 'rt'),
+          stunUrl: 'wss://r',
           exchange: (_) async => '',
           cancelled: Completer<void>().future,
           // 原生库的报错不是 Exception。

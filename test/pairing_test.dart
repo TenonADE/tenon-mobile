@@ -278,6 +278,35 @@ void main() {
       await expectLater(computers.pair(unreachable), failsWith(PairingFailure.relayUnreachable));
     });
 
+    test('辅助路由只能从协商过能力的连接保存，撤回时清除且保留已有直连', () async {
+      final assist = HostAssist(routeId: 'rt-${'a' * 52}');
+      answerHello(
+        features: const PeerFeatures(hostRoutes: true, directAssist: true, directChannel: true),
+        routes: HostRoutes(addresses: const [], assist: assist),
+      );
+      final computer = await connected(host.link());
+      await until(() => computer.host.assist != null);
+      final saved = (await Vault().hosts()).single;
+      expect(saved.assist?.routeId, assist.routeId);
+      expect(saved.renamed('Mac').assist?.routeId, assist.routeId);
+      expect(saved.relay, isNull);
+      host.push(const HostRoutes(addresses: []));
+      await until(() => computer.host.assist == null);
+      expect((await Vault().hosts()).single.assist, isNull);
+      expect(computer.client.address, host.address);
+    });
+
+    test('没有协商能力时不使用官方辅助路由', () async {
+      final assist = HostAssist(routeId: 'rt-${'a' * 52}');
+      answerHello(
+        routes: HostRoutes(addresses: const ['10.0.0.1:1'], assist: assist),
+      );
+      final computer = await connected(host.link());
+      await until(() => computer.host.addresses.length == 2);
+      expect(computer.host.assist, isNull);
+      expect(await computer.checkPath(CheckPath.assist), isFalse);
+    });
+
     test('验证只走电脑标记的 Tailscale 地址，保存标记且不接替业务连接', () async {
       answerHello(
         routes: HostRoutes(addresses: [host.address], tailscaleAddress: host.address),

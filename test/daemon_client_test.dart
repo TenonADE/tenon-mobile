@@ -85,6 +85,7 @@ void main() {
       'heartbeat': true,
       'hostRoutes': true,
       'directChannel': true,
+      'directAssist': true,
       'topics': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));

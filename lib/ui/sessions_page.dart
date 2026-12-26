@@ -361,6 +361,7 @@ class _SessionsPageState extends State<SessionsPage> {
                 ? strings.statusOffline
                 : switch (computer.client.transport) {
                     Transport.direct when computer.viaTailscale => strings.awayViaTs,
+                    Transport.assist => strings.awayViaAssist,
                     Transport.webrtc => strings.linkWebRtc,
                     Transport.relay => strings.linkRelay,
                     _ => strings.linkDirect,

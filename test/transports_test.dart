@@ -35,6 +35,7 @@ void main() {
   const direct = Transport.direct;
   const relay = Transport.relay;
   const webRtc = Transport.webrtc;
+  const assist = Transport.assist;
   late Map<Transport, List<_Call>> calls;
   late List<ConnectionStatus> statuses;
   late List<HostRoutes> routes;
@@ -59,15 +60,15 @@ void main() {
   }
 
   /// 用假时钟，两条路都已开始拨号。
-  void run(void Function() body, {bool hasRelay = true}) => fakeAsync((fake) {
+  void run(void Function() body, {bool hasRelay = true, bool hasAssist = false}) => fakeAsync((fake) {
     clock = fake;
-    calls = {direct: [], webRtc: [], relay: []};
+    calls = {for (final path in Transport.values) path: []};
     statuses = [];
     routes = [];
     activities = [];
     client = DaemonClient(
       dial: (transport, cancelled) {
-        if (transport == relay && !hasRelay) return null;
+        if (transport == relay && !hasRelay || transport == assist && !hasAssist) return null;
         final call = _Call(cancelled);
         calls[transport]!.add(call);
         return call._result.future;
@@ -94,6 +95,33 @@ void main() {
   int pings(FakeLink link) => link.sent.whereType<Ping>().length;
 
   group('拨号', () {
+    test('辅助直连断开后能重连，局域网直连成功后接替，自建中继先接通就取消官方协商', () {
+      run(() {
+        final live = open(assist);
+        expect(client.transport, assist);
+        live.drop();
+        flush();
+        expect(count(assist), 2);
+        open(assist);
+        open(direct);
+        expect(client.transport, direct);
+      }, hasAssist: true);
+      run(() {
+        open(relay);
+        expect(calls[assist]!.single.abandoned, isTrue);
+        expect(client.transport, relay);
+      }, hasAssist: true);
+    });
+
+    test('辅助信令失败不改变配对状态，原直连仍然可以使用', () {
+      run(() {
+        fail(assist, const ConnectionRejected(ConnectionRejectReason.unknownClient));
+        expect(statuses, isNot(contains(ConnectionStatus.untrusted)));
+        open(direct);
+        expect(client.transport, direct);
+      }, hasAssist: true);
+    });
+
     test('两条路同时开始，直连先协商好就用直连，放弃 relay', () {
       run(() {
         expect((count(direct), count(relay)), (1, 1));
