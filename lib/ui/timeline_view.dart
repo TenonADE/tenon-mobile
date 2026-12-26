@@ -253,6 +253,11 @@ class TimelineViewState extends State<TimelineView> {
         ? _rows.length
         : _rows.indexWhere((row) => row.id == _splitId);
     if (split < 0) {
+      // 子助手刚完成，原来的分界行可能并入了前面的卡片。
+      split = _rows.indexWhere((row) => row.entries.any((entry) => entry.value.id == _splitId));
+      if (split >= 0) _splitId = _rows[split].id;
+    }
+    if (split < 0) {
       // 换成新的快照后，原来的分界行不在了。
       split = _rows.length;
       _splitId = null;

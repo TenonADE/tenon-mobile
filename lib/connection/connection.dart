@@ -138,6 +138,9 @@ class Connection {
         when !_supports((features) => features.questionBatches)) {
       throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'questionBatches'));
     }
+    if (command is ReadSessionImage && !_supports((features) => features.sessionImages)) {
+      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'sessionImages'));
+    }
     if (command case GetSnapshot(limit: _?) when !_supports((features) => features.snapshotPaging)) {
       throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'snapshotPaging'));
     }

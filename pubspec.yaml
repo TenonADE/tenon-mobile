@@ -16,6 +16,7 @@ dependencies:
   flutter_markdown_plus: ^1.1.0
   flutter_secure_storage: ^11.2.0
   flutter_webrtc: ^1.8.0
+  http: ^1.7.0
   image: ^4.14.0
   intl: ^0.20.2
   markdown: ^7.4.0

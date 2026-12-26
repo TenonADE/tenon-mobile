@@ -46,6 +46,38 @@ void main() {
     expect(text(timeline, 'a'), '一四');
   });
 
+  test('仅收起同轮相邻已完成的子助手，状态改变时重新分行', () {
+    SubagentItem child(String id, {String turn = 't', ItemStatus status = ItemStatus.completed}) =>
+        SubagentItem(id: id, turnId: turn, status: status, childSessionId: 'child-$id', task: id);
+    final timeline = Timeline(
+      snapshot(0, [
+        child('a'),
+        child('b', status: ItemStatus.running),
+        child('c'),
+        child('d', turn: 'next'),
+        child('e', turn: 'next'),
+        command('edit', 'ls'),
+        child('f'),
+        child('g', status: ItemStatus.failed),
+      ]),
+    );
+    List<int> sizes() => [for (final row in timeline.rows) row.entries.length];
+    expect(sizes(), [1, 1, 1, 2, 1, 1, 1]);
+    expect(timeline.apply(ItemUpdated(sessionId: 's', seq: 1, item: child('b'))), isTrue);
+    expect(sizes(), [3, 2, 1, 1, 1]);
+    expect(
+      timeline.apply(
+        ItemUpdated(
+          sessionId: 's',
+          seq: 2,
+          item: child('b', status: ItemStatus.running),
+        ),
+      ),
+      isTrue,
+    );
+    expect(sizes(), [1, 1, 1, 2, 1, 1, 1]);
+  });
+
   test('连续的思考和工具调用合成一行，被回复隔开的分成两行', () {
     final timeline = Timeline(
       snapshot(0, [

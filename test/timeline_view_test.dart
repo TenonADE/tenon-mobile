@@ -252,6 +252,29 @@ void main() {
     });
   });
 
+  testWidgets('点开记忆更新看当时的正文，同名第三方工具保留原始回执', (tester) async {
+    ToolItem memory(String title) => ToolItem(
+      id: 'memory',
+      turnId: 't',
+      status: ItemStatus.completed,
+      kind: ToolKind.other,
+      title: title,
+      rawInput: const {'op': 'update', 'id': 'sidebar', 'content': '侧边栏宽度 308 px。\n保留已有设置。', 'projectId': 'tenon'},
+      locations: const [],
+      content: const [MarkdownContent(text: 'receipt')],
+    );
+    await show(tester, Timeline(snapshot(0, [memory('tenon / memory_item')])));
+    expect(find.textContaining('侧边栏宽度'), findsNothing);
+    await tester.tap(find.textContaining('更新记忆', findRichText: true).first);
+    await tester.pumpAndSettle();
+    expect(find.text('侧边栏宽度 308 px。\n保留已有设置。'), findsOneWidget);
+    expect(find.textContaining('sidebar'), findsOneWidget);
+    expect(find.textContaining('tenon'), findsOneWidget);
+    expect(find.text('receipt'), findsNothing);
+    await show(tester, Timeline(snapshot(0, [memory('other / memory_item')])));
+    expect(find.text('receipt'), findsOneWidget);
+  });
+
   testWidgets('步骤摘要收起时一行，展开后显示全文', (tester) async {
     ToolItem tool(String id, ToolKind kind, String title, {Object? rawInput}) => ToolItem(
       id: id,

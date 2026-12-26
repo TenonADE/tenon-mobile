@@ -14,6 +14,7 @@ import 'request_rows.dart';
 import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
+import 'timeline_view.dart';
 import 'topic_rows.dart';
 import 'wall.dart';
 
@@ -44,7 +45,7 @@ class ItemRow extends StatelessWidget {
     return switch (item) {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
       UserMessageItem() => timeline.isIncoming(item) ? _Incoming(item, timeline) : _UserMessage(item),
-      AgentMessageItem(:final text) => MarkdownText(text),
+      AgentMessageItem(:final text) => MarkdownText(text, images: true),
       PlanItem() => _Plan(item, timeline),
       ErrorItem(:final message) => _ErrorCard(message),
       NoticeItem(:final text) => InfoLine(PhosphorIcons.info, text, maxLines: null),
@@ -55,7 +56,7 @@ class ItemRow extends StatelessWidget {
       ),
       QuestionItem() => QuestionCard(item),
       QuestionBatchItem() => QuestionBatchCard(item),
-      SubagentItem() => _Subagent(item),
+      SubagentItem() => row.entries.length == 1 ? _Subagent(item) : _Subagents(row),
       DelegationItem() =>
         isWaiting(item) ? DelegationCard(item, incomplete: timeline.incomplete(item)) : DelegationBrief(item),
       HandoffItem() || HandoffToItem() => Center(
@@ -135,46 +136,92 @@ class InfoLine extends StatelessWidget {
 String? _pluginName(BuildContext context, String id) =>
     SessionScope.of(context).computer.pluginName(id, Localizations.localeOf(context).languageCode);
 
-/// 点开另一个对话的一行说明，[onTap] 为 null 时没有可以打开的。
-class _LinkLine extends StatelessWidget {
-  const _LinkLine(this.icon, this.text, {this.detail, this.color, required this.onTap});
-
-  final IconData icon;
-  final String text;
-  final String? detail;
-  final Color? color;
-  final VoidCallback? onTap;
+class _Subagents extends StatelessWidget {
+  const _Subagents(this.row);
+  final TimelineRow row;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    borderRadius: TenonRadius.md,
-    onTap: onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 44),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(
-            child: InfoLine(icon, text, detail: detail, color: color),
+  Widget build(BuildContext context) {
+    final view = context.findAncestorStateOfType<TimelineViewState>()!;
+    final computer = SessionScope.of(context).computer;
+    final children = [for (final entry in row.entries) entry.value as SubagentItem];
+    final strings = Strings.of(context);
+    final id = 'children:${row.id}';
+    return ListenableBuilder(
+      listenable: computer,
+      builder: (context, _) {
+        // 已完成的条目下仍可能有更深一层的审批，保留直接入口。
+        final waiting = children.any((child) => computer.waitingIn(child.childSessionId));
+        final open = waiting || view.isOpen(id);
+        return Material(
+          color: context.colors.code,
+          borderRadius: TenonRadius.md,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                expanded: open,
+                child: InkWell(
+                  borderRadius: TenonRadius.md,
+                  onTap: waiting ? null : () => view.toggle(context, id),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Icon(PhosphorIcons.robot, size: 18, color: context.colors.link),
+                        Expanded(
+                          child: Text(
+                            strings.childrenCompleted(children.length),
+                            style: context.sizes.ui(context.colors.textPrimary, weight: FontWeight.w600),
+                          ),
+                        ),
+                        if (!waiting)
+                          Icon(
+                            open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                            size: 14,
+                            color: context.colors.textTertiary,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (open)
+                for (final child in children) _Subagent(child, grouped: true),
+            ],
           ),
-          if (onTap != null) Icon(PhosphorIcons.caretRight, size: 14, color: context.colors.textTertiary),
-        ],
-      ),
-    ),
-  );
+        );
+      },
+    );
+  }
 }
 
 /// 助手自带的子助手，点开看它的会话。它的审批和提问只在那里能处理。
 class _Subagent extends StatelessWidget {
-  const _Subagent(this.item);
+  const _Subagent(this.item, {this.grouped = false});
 
   final SubagentItem item;
+  final bool grouped;
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final SubagentItem(:childSessionId, :status, :task, :reason) = item;
-    final title = firstLine(task.isEmpty ? reason ?? '' : task);
+    final result = status == ItemStatus.completed
+        ? firstLine(item.result ?? '').replaceAll(RegExp(r'^[#*\s]+|\*+$'), '')
+        : '';
+    final summary = [firstLine(task), result, firstLine(reason ?? '')].where((s) => s.isNotEmpty).firstOrNull;
+    final title = item.agentName ?? summary ?? strings.untitledTask;
+    final elapsed = item.durationMs == null ? null : Duration(milliseconds: item.durationMs!);
+    final stats = [
+      if (item.toolCount case final count?) strings.childTools(count),
+      if (elapsed != null)
+        elapsed.inMinutes == 0
+            ? strings.childSeconds(elapsed.inSeconds)
+            : strings.childMinutes(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0')),
+    ].join(' · ');
     final computer = SessionScope.of(context).computer;
     return ListenableBuilder(
       listenable: computer,
@@ -183,12 +230,78 @@ class _Subagent extends StatelessWidget {
         final running = const {'pending', 'running'}.contains(status.value);
         // 刚创建时列表可能还没更新。
         final child = computer.sessions?.where((session) => session.id == childSessionId).firstOrNull;
-        return _LinkLine(
-          PhosphorIcons.robot,
-          strings.subagent(waiting ? strings.statusWaiting : strings.itemStatus(status.value), title),
-          detail: running && !RequestScope.of(context).live ? strings.lastSynced : null,
-          color: waiting ? context.colors.waiting : null,
-          onTap: child == null ? null : () => SessionPage.open(context, computer, child, title: title),
+        final done = status == ItemStatus.completed && !waiting;
+        final inlineStats = MediaQuery.sizeOf(context).width >= 600 && stats.isNotEmpty;
+        final notes = [
+          if (item.agentName != null && summary != null && summary != title) summary,
+          if (!inlineStats && stats.isNotEmpty) stats,
+          if (running && !RequestScope.of(context).live) strings.lastSynced,
+        ];
+        return Material(
+          color: context.colors.code,
+          borderRadius: TenonRadius.md,
+          child: InkWell(
+            borderRadius: TenonRadius.md,
+            onTap: child == null ? null : () => SessionPage.open(context, computer, child, title: title),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Icon(PhosphorIcons.robot, size: 18, color: waiting ? context.colors.waiting : context.colors.link),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          done && (grouped || item.agentName != null)
+                              ? title
+                              : strings.subagent(
+                                  waiting ? strings.statusWaiting : strings.itemStatus(status.value),
+                                  title,
+                                ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.sizes.ui(
+                            waiting ? context.colors.waiting : context.colors.textPrimary,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                        for (final note in notes)
+                          Text(
+                            note,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.sizes.meta(context.colors.textSecondary),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (inlineStats)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.36),
+                      child: Text(
+                        stats,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.sizes.meta(context.colors.textSecondary),
+                      ),
+                    ),
+                  if (done)
+                    Icon(
+                      PhosphorIcons.check,
+                      size: 16,
+                      color: context.colors.success,
+                      semanticLabel: strings.itemStatus(status.value),
+                    ),
+                  if (child != null) Icon(PhosphorIcons.caretRight, size: 14, color: context.colors.textTertiary),
+                ],
+              ),
+            ),
+          ),
         );
       },
     );
