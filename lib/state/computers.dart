@@ -77,7 +77,7 @@ class Computers extends ChangeNotifier {
   bool _paused = false;
 
   /// 用邀请链接配对，成功后保存并连接。失败时抛出 [PairingFailure]。
-  Future<void> pair(String text) async {
+  Future<Computer> pair(String text) async {
     final PairingLink link;
     try {
       link = PairingLink.parse(text.trim());
@@ -106,13 +106,15 @@ class Computers extends ChangeNotifier {
     }
     // 同一台电脑重新配对时沿用原来的，没发出的内容和待核对的请求都在里面。
     final known = all.where((computer) => computer.host.id == host.id).firstOrNull;
+    final paired = known ?? _track(host);
     if (known == null) {
-      all = [...all, _track(host)];
+      all = [...all, paired];
     } else {
       known.repaired(host);
     }
     await _save();
     notifyListeners();
+    return paired;
   }
 
   /// 用邀请和电脑握手，直连和 relay 同时拨。

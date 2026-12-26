@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -7,6 +8,8 @@ import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/scan_invite.dart';
+
+import 'package:tenon_protocol/tenon_protocol.dart' show HostRoutes;
 
 import 'fake_desk.dart';
 
@@ -86,10 +89,31 @@ void main() {
     expect(find.byType(ScanInvitePage), findsNothing);
     await t.waitFor(() => !camera.frames.hasListener);
     expect(desk.host.pairings, 1);
+    final update = desk.send;
+    var networks = ['wifi'];
+    const channel = MethodChannel('dev.fluttercommunity.plus/connectivity');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async => networks);
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    await t.tapOn(find.text('外出连接'));
+    await t.tapOn(find.text('测试外出连接'));
+    await t.show(find.textContaining('目前还无法确认外出后能否连通'));
+    await t.tapOn(find.text('设置 Tailscale'));
+    expect(find.text('在手机或平板安装'), findsOneWidget);
+    await t.ensureVisible(find.text('验证 Tailscale'));
+    await t.tapOn(find.text('验证 Tailscale'));
+    await t.show(find.textContaining('还没通过 Tailscale 连上电脑'));
+    update(HostRoutes(addresses: [desk.host.address], tailscaleAddress: desk.host.address));
+    await t.show(find.textContaining('已通过 Tailscale 地址验证连接'));
+    networks = ['mobile'];
+    await t.tapOn(find.text('测试外出连接'));
+    await t.show(find.textContaining('已在其他网络通过 Tailscale 连上电脑'));
+    expect(computers.all.single.live, isTrue);
+    expect(desk.host.pairings, 1);
+    await t.tapOn(find.byTooltip('返回'));
     // 先让真实 WebSocket 完成关闭握手，再退出组件测试的虚拟时钟。
     computers.pause();
     await t.runAsync(() async {
-      await desk.host.sockets.last.close();
+      await Future.wait(desk.host.sockets.map((socket) => socket.close()));
     });
     await t.waitFor(() => !computers.all.single.live);
   });

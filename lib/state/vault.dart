@@ -14,6 +14,7 @@ class PairedHost {
     required this.name,
     required this.publicKey,
     required this.addresses,
+    this.tailscaleAddress,
     this.relay,
   });
 
@@ -22,6 +23,7 @@ class PairedHost {
     name: json['name']! as String,
     publicKey: base64.decode(json['publicKey']! as String),
     addresses: (json['addresses']! as List).cast(),
+    tailscaleAddress: json['tailscaleAddress'] as String?,
     relay: switch (json['relay']) {
       null => null,
       final relay => HostRelay.fromJson(relay),
@@ -32,6 +34,7 @@ class PairedHost {
   final String name;
   final Uint8List publicKey;
   final List<String> addresses;
+  final String? tailscaleAddress;
 
   /// 其中的 `routeId` 不显示，也不写日志。
   final HostRelay? relay;
@@ -39,17 +42,30 @@ class PairedHost {
   /// 在本机列表里区分电脑。
   String get id => base64.encode(publicKey);
 
-  PairedHost renamed(String name) =>
-      PairedHost(deviceId: deviceId, name: name, publicKey: publicKey, addresses: addresses, relay: relay);
+  PairedHost renamed(String name) => PairedHost(
+    deviceId: deviceId,
+    name: name,
+    publicKey: publicKey,
+    addresses: addresses,
+    tailscaleAddress: tailscaleAddress,
+    relay: relay,
+  );
 
-  PairedHost moved(List<String> addresses, HostRelay? relay) =>
-      PairedHost(deviceId: deviceId, name: name, publicKey: publicKey, addresses: addresses, relay: relay);
+  PairedHost moved(List<String> addresses, HostRelay? relay, {String? tailscaleAddress}) => PairedHost(
+    deviceId: deviceId,
+    name: name,
+    publicKey: publicKey,
+    addresses: addresses,
+    tailscaleAddress: tailscaleAddress,
+    relay: relay,
+  );
 
   Map<String, Object?> toJson() => {
     'deviceId': deviceId,
     'name': name,
     'publicKey': id,
     'addresses': addresses,
+    'tailscaleAddress': ?tailscaleAddress,
     'relay': ?relay?.toJson(),
   };
 }

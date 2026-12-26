@@ -24,6 +24,7 @@ String? relayProblem(Strings strings, DialFailure? failure) => switch (failure) 
 /// 电脑当前的连接态文案（直连/WebRTC/Relay/连接中/重连中/不再信任/版本不兼容）。
 String computerConnectionState(Strings strings, Computer computer) => switch (computer.status) {
   ConnectionStatus.open => switch (computer.client.transport) {
+    Transport.direct when computer.viaTailscale => strings.awayViaTs,
     Transport.webrtc => strings.stateWebRtc,
     Transport.relay => strings.stateRelay,
     _ => strings.stateDirect,

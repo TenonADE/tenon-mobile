@@ -278,6 +278,57 @@ void main() {
       await expectLater(computers.pair(unreachable), failsWith(PairingFailure.relayUnreachable));
     });
 
+    test('验证只走电脑标记的 Tailscale 地址，保存标记且不接替业务连接', () async {
+      answerHello(
+        routes: HostRoutes(addresses: [host.address], tailscaleAddress: host.address),
+      );
+      final computer = await connected(host.link());
+      await until(() => computer.viaTailscale);
+      expect((await Vault().hosts()).single.tailscaleAddress, host.address);
+      final active = host.sockets.last;
+      final before = host.handshakes;
+      expect(await computer.checkPath(CheckPath.tailscale), isTrue);
+      expect(host.handshakes, before + 1);
+      expect(host.pairings, 1);
+      expect(active.readyState, WebSocket.open);
+      expect(computer.client.address, host.address);
+    });
+
+    test('Tailscale 端口接到另一台电脑时，即使原直连可用也验证失败', () async {
+      final other = await FakeHost.start();
+      addTearDown(other.close);
+      answerHello(
+        routes: HostRoutes(addresses: [host.address, other.address], tailscaleAddress: other.address),
+      );
+      final computer = await connected(host.link());
+      await until(() => computer.host.tailscaleAddress != null);
+      expect(computer.viaTailscale, isFalse);
+      expect(await computer.checkPath(CheckPath.tailscale), isFalse);
+      expect(other.handshakes, 1);
+      expect(computer.status, ConnectionStatus.open);
+      expect(computer.client.address, host.address);
+      expect((await Vault().hosts()).single.id, computer.host.id);
+      host.push(HostRoutes(addresses: [host.address], tailscaleAddress: other.address));
+      await until(() => computer.host.tailscaleAddress == null);
+      expect(await computer.checkPath(CheckPath.tailscale), isFalse);
+      expect(other.handshakes, 1);
+    });
+
+    test('验证自建中继不使用普通直连，不更改保存的配对', () async {
+      answerHello(
+        routes: HostRoutes(addresses: [host.address], relay: relay.route),
+      );
+      final computer = await connected(host.link());
+      await until(() => computer.host.relay != null);
+      relay.upstream = host.address;
+      expect(await computer.checkPath(CheckPath.relay), isTrue);
+      relay.upstream = null;
+      expect(await computer.checkPath(CheckPath.relay), isFalse);
+      expect(computer.client.address, host.address);
+      expect(host.pairings, 1);
+      expect(computer.status, ConnectionStatus.open);
+    });
+
     test('收到电脑的地址后整体替换并立即保存，保留正在用的直连地址', () async {
       answerHello(
         routes: HostRoutes(addresses: const ['10.0.0.9:1'], relay: relay.route),

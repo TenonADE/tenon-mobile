@@ -77,6 +77,10 @@ final cancel = computer.client.subscribe(
 - 可能重发的写操作要自己传 `requestId`（用 `newRequestId()` 生成），重发时沿用同一个，电脑只执行一次。
 - 用到新能力时，在 `DaemonClient.features` 里声明，用 `client.supports((features) => features.某项)` 检查双方是否都支持。旧版电脑会忽略读不懂的字段，没协商到就不能发。
 
+## 外出连接验证
+
+“设置 → 电脑 → 外出连接”和配对成功提示打开同一页。Tailscale 仅使用电脑通过已认证的 `HostRoutes` 确认、且同时列在 `addresses` 的地址。验证时只连指定途径，使用已配对公钥重新握手并协商协议，随即断开测试连接。切回 App 会重试，不改系统 VPN。自建中继使用同样的独立验证。只有验证前后系统均明确报告蜂窝网络且无 Wi-Fi 或以太网时才提示当前外网可用。
+
 ## 直连、WebRTC 和 relay
 
 协议规则见 `../protocol/docs/connection.md` 的“经 relay 连接”“WebRTC 直连”“更新主机地址”和 `../relay/docs/protocol.md`。途径由 `Transport` 列出，越靠前越优先。

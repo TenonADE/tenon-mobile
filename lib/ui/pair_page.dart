@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
+import 'away_page.dart';
 import 'round_button.dart';
 import 'scan_invite.dart';
 import 'section.dart';
@@ -50,9 +51,27 @@ class _PairPageState extends State<PairPage> {
       _failure = null;
     });
     try {
-      await widget.computers.pair(scan ?? _link.text);
-      // 第一台电脑配对后首页自己会换成任务列表。
-      if (mounted) await Navigator.maybePop(context);
+      final navigator = Navigator.of(context);
+      final messenger = ScaffoldMessenger.of(context);
+      final strings = Strings.of(context);
+      final computers = widget.computers;
+      final computer = await computers.pair(scan ?? _link.text);
+      // 第一台电脑配对后首页自己会换成任务列表。用户可以直接开始对话，也可以稍后验证。
+      if (mounted && navigator.canPop()) navigator.pop();
+      if (!messenger.mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(strings.awayPaired(computer.host.name)),
+          action: SnackBarAction(
+            label: strings.awayTitle,
+            onPressed: () {
+              if (navigator.mounted && computers.all.contains(computer)) {
+                navigator.push(MaterialPageRoute<void>(builder: (_) => AwayPage(computer)));
+              }
+            },
+          ),
+        ),
+      );
     } on PairingFailure catch (failure) {
       if (mounted) setState(() => _failure = failure);
     } finally {

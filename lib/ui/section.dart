@@ -123,11 +123,12 @@ class Section extends StatelessWidget {
 
 /// 设置里能点开的一行，[value] 是当前的取值。
 class SettingRow extends StatelessWidget {
-  const SettingRow(this.label, {super.key, this.icon, this.value, this.onTap});
+  const SettingRow(this.label, {super.key, this.icon, this.value, this.onTap, this.expanded});
 
   final String label;
   final IconData? icon;
   final String? value;
+  final bool? expanded;
 
   /// 为 null 时只显示取值。
   final VoidCallback? onTap;
@@ -147,7 +148,12 @@ class SettingRow extends StatelessWidget {
               if (icon case final icon?) Icon(icon, size: context.sizes.iconToolbar, color: colors.link),
               Expanded(child: Text(label, style: context.sizes.ui(colors.textPrimary))),
               if (value case final value?) Text(value, style: context.sizes.meta(colors.textTertiary)),
-              if (onTap != null) Icon(PhosphorIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
+              if (onTap != null)
+                Icon(
+                  expanded == true ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                  size: context.sizes.icon,
+                  color: colors.textTertiary,
+                ),
             ],
           ),
         ),
