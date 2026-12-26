@@ -166,7 +166,7 @@
       }
     }
   },
-  "untrusted": "{name} 不再信任这台手机，请重新配对。",
+  "untrusted": "{name} 已不再信任这台设备，需要重新配对才能继续连接。",
   "@untrusted": {
     "placeholders": {
       "name": {
@@ -174,7 +174,7 @@
       }
     }
   },
-  "incompatible": "{name} 和这台手机的版本不兼容，请都更新到最新版。",
+  "incompatible": "{name} 与当前设备的 Tenon 版本不兼容，请先将两端都更新到最新版本。",
   "@incompatible": {
     "placeholders": {
       "name": {
@@ -240,21 +240,22 @@
   "awayViaAssist": "官方协助直连",
   "awayRelayHost": "请到被连接的电脑上配置自建中继。",
   "pairTitle": "添加电脑",
+  "pasteOnlyHelp": "请在要连接的电脑上打开 Tenon，进入设置里的电脑与连接生成邀请，然后把链接粘贴到这里。",
   "pairSteps": "在电脑上打开 Tenon，进入设置里的电脑与连接并生成邀请，然后在这里扫码或粘贴链接。",
   "pairLinkLabel": "邀请链接",
   "pairLimits": "邀请 5 分钟内有效，只能用一次。",
-  "pairGrants": "配对后，这台手机可以",
+  "pairGrants": "配对后，这台设备可以",
   "pairGrantTasks": "查看和操作这台电脑上的对话，开始新对话",
   "pairGrantProjects": "添加项目、创建 Domo",
   "pairGrantReach": "通过它的 Domo，使用它能连接的其他电脑",
-  "pairDenies": "不能替它发邀请、管理设备、安装插件或读取密钥。电脑不能反过来操作这台手机。你可以随时在电脑的设置里撤销。",
+  "pairDenies": "连接权限为单向，通过 Tenon 远程界面无法代为发邀请、管理连接设置，也不会让电脑反过来操作这台设备。你可随时在被连接的电脑里撤销访问。",
   "pairSubmit": "确认配对",
   "pairBusy": "正在配对…",
   "pairInvalid": "无法识别这份邀请。请在电脑上核对完整的二维码或链接，或重新生成后再试。",
   "pairExpired": "这份邀请已过期，请重新生成后再连接。",
   "pairUsed": "这份邀请已被使用，连接下一台设备请重新生成。",
   "pairRevoked": "邀请已失效，可能是生成了新的邀请，或电脑上的 Tenon 重启过。请重新生成。",
-  "pairRefused": "电脑没有接受这台手机，请重新生成邀请再试。",
+  "pairRefused": "这台电脑没有接受当前设备的配对，请重新生成邀请后再试。",
   "pairIncompatible": "电脑和手机的版本不兼容，请都更新到最新版。",
   "pairUnreachable": "连不上这台电脑。请确认它已开机并运行 Tenon，而且和手机在同一个网络或 VPN 里。",
   "pairConnectFailed": "暂未连上电脑。请确认电脑在线且 Tenon 正在运行，双方处于同一网络、可用私网或已配置自建中继，然后重试。",
@@ -966,7 +967,7 @@
   "stateReconnecting": "连接断开了，正在重连…",
   "stateUntrusted": "配对已失效",
   "stateIncompatible": "版本不兼容",
-  "reasonUntrusted": "这台电脑不再信任这台手机，请重新配对。",
+  "reasonUntrusted": "电脑已不再信任这台设备，需要重新配对。",
   "reasonWrongComputer": "地址能连上，但没认出是配对过的这台电脑，可能地址已经换给了别的设备。请重新配对。",
   "removeComputer": "移除 {name}",
   "@removeComputer": {
@@ -984,7 +985,7 @@
       }
     }
   },
-  "removeBody": "在它的对话里写了还没发出的内容会丢失。\n\n这里只删除手机上的记录。要撤销这台手机的权限，请在那台电脑的 Tenon 设置里撤销配对。",
+  "removeBody": "移除后，这台设备上对应电脑的未发送草稿会被清除。\n\n此操作仅删除本机配对记录。如需彻底撤销访问权限，请到那台电脑上操作。",
   "remove": "移除",
   "about": "关于",
   "appVersion": "版本",

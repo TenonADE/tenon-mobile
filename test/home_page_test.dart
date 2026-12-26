@@ -212,8 +212,8 @@ void main() {
     await tester.tapOn(tab('设置'));
     await tester.tapOn(find.text('书房的 Mac'));
     await tester.tapOn(find.text('移除此电脑'));
-    expect(find.textContaining('还没发出的内容会丢失'), findsOneWidget);
-    expect(find.textContaining('撤销配对'), findsOneWidget);
+    expect(find.textContaining('未发送草稿会被清除'), findsOneWidget);
+    expect(find.textContaining('撤销访问权限'), findsOneWidget);
     await tester.tapOn(find.text('取消'));
     expect(computers.all, hasLength(2));
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +9,6 @@ import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/scan_invite.dart';
-
 import 'package:tenon_protocol/tenon_protocol.dart' show HostRoutes;
 
 import 'fake_desk.dart';
@@ -87,6 +87,7 @@ void main() {
     await t.waitFor(() => computers.all.length == 1 && computers.all.single.live);
     await t.pump(const Duration(seconds: 1));
     expect(find.byType(HomePage), findsOneWidget);
+    expect(t.widget<SnackBar>(find.byType(SnackBar)).persist, isFalse);
     expect(find.byType(ScanInvitePage), findsNothing);
     await t.waitFor(() => !camera.frames.hasListener);
     expect(desk.host.pairings, 1);
@@ -139,13 +140,27 @@ void main() {
 
   testWidgets('平板扫到普通网址只提示无效，不回显内容或访问网址', (t) async {
     final computers = await open(t, tablet: true);
+    expect(find.text('配对后，这台设备可以'), findsOneWidget);
     await t.tapOn(find.text('扫码添加'));
+    expect(find.textContaining('请对准电脑上'), findsOneWidget);
     camera.send('https://example.invalid/irrelevant');
     await t.pumpAndSettle();
     expect(computers.all, isEmpty);
     expect(find.textContaining('无法识别这份邀请'), findsOneWidget);
     expect(t.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
   });
+  testWidgets('仅能粘贴的平台不引导用户扫码', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      await open(t);
+      expect(find.textContaining('扫码'), findsNothing);
+      expect(find.text('粘贴邀请链接'), findsOneWidget);
+      expect(camera.starts, 0);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   for (final error in [MobileScannerErrorCode.permissionDenied, MobileScannerErrorCode.unsupported]) {
     testWidgets('相机不可用仍能回到粘贴并提交 $error', (t) async {
       final computers = await open(t);
@@ -156,6 +171,7 @@ void main() {
         find.textContaining(error == MobileScannerErrorCode.permissionDenied ? '相机权限未开启' : '没有可用相机'),
         findsOneWidget,
       );
+      expect(find.textContaining('请对准电脑上'), findsNothing);
       await t.tapOn(find.text('粘贴邀请链接'));
       await t.enterText(find.byType(TextField), 'not-a-link');
       await t.testTextInput.receiveAction(TextInputAction.done);
