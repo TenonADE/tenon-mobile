@@ -215,6 +215,7 @@ class TenonSizes extends ThemeExtension<TenonSizes> {
 
   /// 单行列表的行高和两行列表的行高。
   double get row => SizeTokens.row[step.index];
+  double get stepRow => SizeTokens.stepRow[step.index];
   double get rowTall => SizeTokens.rowTall[step.index];
   double get avatar => SizeTokens.avatar[step.index];
 

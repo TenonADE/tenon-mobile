@@ -214,6 +214,7 @@ class _Step extends StatelessWidget {
       children: [
         _Header(
           id: sections.isEmpty ? null : step.id,
+          compact: !standalone,
           children: [
             if (!standalone)
               ToolChip(kind, failed: failed)
@@ -278,7 +279,7 @@ class _Step extends StatelessWidget {
       ],
     );
     if (!rail) return column;
-    return CustomPaint(painter: _Rail(colors.borderSubtle), child: column);
+    return CustomPaint(painter: _Rail(colors.borderSubtle, context.sizes.stepRow), child: column);
   }
 
   static List<Widget> _sections(BuildContext context, SessionItem step) {
@@ -373,21 +374,22 @@ class _Elapsed extends StatelessWidget {
 
 /// 从这一步的图标连到下一步的竖线。
 class _Rail extends CustomPainter {
-  const _Rail(this.color);
+  const _Rail(this.color, this.height);
 
   final Color color;
+  final double height;
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawLine(
-    const Offset(10, _Header.height / 2 + 13),
-    Offset(10, size.height + _Header.height / 2 - 13),
+    Offset(10, height / 2 + 10),
+    Offset(10, size.height + height / 2 - 10),
     Paint()
       ..color = color
       ..strokeWidth = 1.5,
   );
 
   @override
-  bool shouldRepaint(_Rail old) => old.color != color;
+  bool shouldRepaint(_Rail old) => old.color != color || old.height != height;
 }
 
 /// 工具的彩色圆形图标。[outlined] 时描一圈卡片的底色，叠在前一个上面。
@@ -431,12 +433,11 @@ bool _isOpen(BuildContext context, String id) => context.findAncestorStateOfType
 
 /// 点一下展开或收起的一行，[id] 为 null 时不能展开。
 class _Header extends StatelessWidget {
-  const _Header({required this.id, required this.children});
-
-  static const height = 44.0;
+  const _Header({required this.id, required this.children, this.compact = false});
 
   final String? id;
   final List<Widget> children;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -447,7 +448,7 @@ class _Header extends StatelessWidget {
         borderRadius: TenonRadius.md,
         onTap: id == null ? null : () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: height),
+          constraints: BoxConstraints(minHeight: compact ? context.sizes.stepRow : 44),
           child: Row(spacing: 9, children: children),
         ),
       ),
