@@ -100,6 +100,8 @@ class Timeline {
   // 费用随最新运行累计，不按轮拆分，不从更早的分页回填。
   String? _latestRunId;
   num? _costUsd;
+  bool get refreshed =>
+      _items.whereType<ContextRefreshItem>().any((item) => item.status == ContextRefreshItemStatus.completed);
   num? costOf(String id) => id == (activeTurnId ?? lastEnd?.turnId) ? _costUsd : null;
 
   int? sentAt(UserMessageItem item) {

@@ -483,11 +483,14 @@ String _durationText(Strings strings, Duration elapsed) => elapsed.inMinutes == 
 String _turnDuration(Strings strings, Duration elapsed) =>
     elapsed.inHours == 0 ? _durationText(strings, elapsed) : strings.turnHours(elapsed.inHours, elapsed.inMinutes % 60);
 
-String _totalCost(BuildContext context, num usd) {
+String? turnCost(BuildContext context, Timeline timeline, String id) {
+  final usd = timeline.costOf(id);
+  if (usd == null) return null;
   final strings = Strings.of(context);
   final label = switch (context.findAncestorWidgetOfExactType<SessionScope>()?.harness) {
     'pi' => strings.turnRunTotal,
-    'claude' => strings.turnSessionTotal,
+    _ when timeline.refreshed => strings.turnAfterRefresh,
+    'claude' when timeline.before == null => strings.turnSessionTotal,
     _ => strings.turnTotal,
   };
   return '$label \$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';
@@ -503,7 +506,7 @@ class MessageWithFooter extends StatelessWidget {
     this.text,
     this.time,
     this.elapsed,
-    this.costUsd,
+    this.cost,
   });
 
   final Widget child;
@@ -512,7 +515,7 @@ class MessageWithFooter extends StatelessWidget {
   final String? text;
   final String? time;
   final Duration? elapsed;
-  final num? costUsd;
+  final String? cost;
 
   Future<void> _copy(BuildContext context) async {
     final strings = Strings.of(context);
@@ -530,14 +533,14 @@ class MessageWithFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final copy = text?.isNotEmpty ?? false;
-    if (!copy && time == null && elapsed == null && costUsd == null) return child;
+    if (!copy && time == null && elapsed == null && cost == null) return child;
     final height = copy ? 44 - overlap : 28.0;
     final style = context.sizes.meta(colors.textSecondary);
     final strings = Strings.of(context);
     final label = [
       ?time,
       if (elapsed case final duration?) strings.turnElapsed(_turnDuration(strings, duration)),
-      if (costUsd case final cost?) _totalCost(context, cost),
+      ?cost,
     ].join(' · ');
     final line = Row(
       mainAxisSize: MainAxisSize.min,
@@ -653,7 +656,7 @@ class TurnStatus extends StatelessWidget {
     if (timeline.activeTurnId != null) {
       if (!live) return InfoLine(PhosphorIcons.cloudSlash, strings.workingStale);
       final start = timeline.activeSince;
-      final cost = timeline.costOf(timeline.activeTurnId!);
+      final cost = turnCost(context, timeline, timeline.activeTurnId!);
       final line = Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 8,
@@ -667,7 +670,7 @@ class TurnStatus extends StatelessWidget {
                 final text = [
                   if (ms != null && ms >= 0) _turnDuration(strings, Duration(milliseconds: ms)),
                   strings.working,
-                  if (cost != null) _totalCost(context, cost),
+                  ?cost,
                 ].join(' · ');
                 return Text(text, style: context.sizes.meta(context.colors.textSecondary));
               },

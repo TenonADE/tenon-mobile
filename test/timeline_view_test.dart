@@ -289,6 +289,21 @@ void main() {
     expect(find.textContaining('16:47'), findsOneWidget);
     expect(find.text('16:46'), findsOneWidget);
     expect(find.textContaining(r'累计 $1.46'), findsOneWidget);
+    rebuild(
+      () => timeline.prepend(
+        snapshot(0, [
+          const ContextRefreshItem(
+            id: 'context',
+            status: ContextRefreshItemStatus.completed,
+            trigger: ContextRefreshItemTrigger.manual,
+            estimatedTokens: 1,
+            sections: [],
+          ),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'整理后累计 $1.46'), findsOneWidget);
     expect(find.textContaining('token'), findsNothing);
   });
 

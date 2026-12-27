@@ -210,6 +210,7 @@
   "turnElapsed": "Took {duration}",
   "turnHours": "{hours}h {minutes}m",
   "turnTotal": "Total",
+  "turnAfterRefresh": "Since tidy-up",
   "turnSessionTotal": "Session total",
   "turnRunTotal": "This run",
   "stepAwaiting": "Waiting for approval",

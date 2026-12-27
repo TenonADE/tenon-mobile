@@ -566,6 +566,7 @@
     }
   },
   "turnTotal": "累计",
+  "turnAfterRefresh": "整理后累计",
   "turnSessionTotal": "会话累计",
   "turnRunTotal": "本次运行",
   "stepAwaiting": "等待批准",

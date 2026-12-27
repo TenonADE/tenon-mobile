@@ -444,7 +444,7 @@ class TimelineViewState extends State<TimelineView> {
           text: text,
           time: messageTime(widget.timeline.endedAt(id)),
           elapsed: widget.timeline.elapsed(id),
-          costUsd: widget.timeline.costOf(id),
+          cost: turnCost(context, widget.timeline, id),
           child: card,
         );
         child = reply == null
