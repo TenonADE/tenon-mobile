@@ -254,7 +254,7 @@ class TimelineViewState extends State<TimelineView> {
         ? _rows.length
         : _rows.indexWhere((row) => row.id == _splitId);
     if (split < 0) {
-      // 子助手刚完成，原来的分界行可能并入了前面的卡片。
+      // 子助手或回复刚完成，原来的分界行可能并入了前面的卡片。
       split = _rows.indexWhere((row) => row.entries.any((entry) => entry.value.id == _splitId));
       if (split >= 0) _splitId = _rows[split].id;
     }
@@ -396,7 +396,7 @@ class TimelineViewState extends State<TimelineView> {
       turnId = own ?? turnId;
       if (turnId != null && turnId != widget.timeline.activeTurnId && _shares(row)) {
         tails[turnId] = starts.length - 1;
-        if (row.entries.firstOrNull?.value is AgentMessageItem) replies[turnId] = row.entries.first;
+        if (row.entries.firstOrNull?.value is AgentMessageItem) replies[turnId] = row.entries.last;
       }
       above = row;
     }
@@ -430,6 +430,10 @@ class TimelineViewState extends State<TimelineView> {
         padding: EdgeInsets.fromLTRB(13, first ? gap + 5 : gap, 13, last ? gap + 5 : gap),
         child: child,
       );
+      // 只有正文独立成卡时才按内容收窄，和思考、工具拼接的各段要保持同宽。
+      if (first && last && entry?.value is AgentMessageItem) {
+        child = Align(alignment: Alignment.centerLeft, child: child);
+      }
       if (_footers[index] case (:final reply, :final elapsed)) {
         child = reply == null
             ? MessageWithFooter(elapsed: elapsed, overlap: 0, child: child)

@@ -6,7 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 /// 一个条目。内容变化时只通知显示它的那一行。
 typedef Entry = ValueNotifier<SessionItem>;
 
-/// 消息流里的一行：一个条目、连续的步骤或同轮相邻的已完成子助手。
+/// 消息流里的一行：单个条目、连续步骤、同轮相邻的已完成回复或子助手。
 class TimelineRow {
   TimelineRow(this.id, this.entries, {this.earlier = false});
 
@@ -409,10 +409,11 @@ bool isWaiting(SessionItem item) => switch (item) {
   _ => false,
 };
 
-enum _GroupKind { steps, children }
+enum _GroupKind { steps, children, replies }
 
 _GroupKind? _groupKind(SessionItem item) => switch (item) {
   ToolItem() || ReasoningItem() => _GroupKind.steps,
+  AgentMessageItem(status: ItemStatus.completed) => _GroupKind.replies,
   SubagentItem(status: ItemStatus.completed) => _GroupKind.children,
   _ => null,
 };

@@ -118,18 +118,82 @@ void main() {
     await show(tester, timeline);
     final bubbles = find.descendant(of: find.byType(Bubble), matching: find.byType(Container));
     for (final (width, limit) in [(370, 306), (599, 535), (600, 536), (720, 562), (840, 588), (1000, 700)]) {
-      // 消息列表左右各留 10，限宽以助手卡片的实际宽度为准。
+      // 消息列表左右各留 10，自己的消息按栏宽限宽，不受上一张短回复影响。
       tester.view.physicalSize = Size((width + 20) * tester.view.devicePixelRatio, 2800);
       await tester.pumpAndSettle();
       final card = tester.getRect(find.byType(ReplyCard).first);
       final short = tester.getRect(bubbles.first);
       final long = tester.getRect(bubbles.last);
-      expect(card.width, width);
+      expect(card.left, 10);
+      expect(card.width, lessThan(width));
       expect(long.width, closeTo(limit, 0.1));
       expect(short.width, lessThan(long.width));
-      expect(short.right, closeTo(card.right, 0.1));
-      expect(long.right, closeTo(card.right, 0.1));
+      expect(short.right, closeTo(width + 10, 0.1));
+      expect(long.right, closeTo(width + 10, 0.1));
     }
+  });
+
+  testWidgets('纯文字靠左随内容收窄，长文和带思考或工具的卡片用满整栏', (tester) async {
+    tester.usePhone();
+    final width = tester.view.physicalSize.width / tester.view.devicePixelRatio - 20;
+    final cards = find.byType(ReplyCard);
+    await show(
+      tester,
+      Timeline(
+        snapshot(0, [
+          agent('short', '整理好了。', turnId: 'a', status: ItemStatus.completed),
+          agent('long', '把已完成的工作和还需要确认的事项分开列出。' * 4, turnId: 'b', status: ItemStatus.completed),
+        ]),
+      ),
+    );
+    final short = tester.getRect(cards.first);
+    final long = tester.getRect(cards.last);
+    expect(short.left, long.left);
+    expect(short.width, lessThan(width / 2));
+    expect(long.width, closeTo(width, 0.1));
+    expect(tester.getTopLeft(find.byTooltip('复制').first).dx, short.left);
+
+    for (final step in <SessionItem>[
+      const ReasoningItem(id: 'r', turnId: 't', status: ItemStatus.completed, text: '想一想'),
+      command('c', 'ls'),
+    ]) {
+      await show(
+        tester,
+        Timeline(
+          snapshot(0, [
+            agent('first', '检查中。', status: ItemStatus.completed),
+            step,
+            agent('last', '完成。', status: ItemStatus.completed),
+          ]),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(cards, findsNWidgets(3));
+      for (var i = 0; i < 3; i++) {
+        final rect = tester.getRect(cards.at(i));
+        expect(rect.left, short.left);
+        expect(rect.width, closeTo(width, 0.1));
+      }
+    }
+  });
+
+  testWidgets('连续的两条纯文字共用一张短卡，操作行仍只有一条', (tester) async {
+    tester.usePhone();
+    await show(
+      tester,
+      Timeline(
+        snapshot(0, [
+          agent('a', '整理好了。', status: ItemStatus.completed),
+          agent('b', '还需要一份简报吗？', status: ItemStatus.completed),
+        ]),
+      ),
+    );
+    final card = find.byType(ReplyCard);
+    expect(card, findsOneWidget);
+    expect(tester.getSize(card).width, lessThan(370));
+    expect(find.text('整理好了。'), findsOneWidget);
+    expect(find.text('还需要一份简报吗？'), findsOneWidget);
+    expect(find.byTooltip('复制'), findsOneWidget);
   });
 
   testWidgets('发送时间、复制和整轮耗时在卡片外，复制只取各自的正文', (tester) async {

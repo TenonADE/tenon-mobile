@@ -49,7 +49,17 @@ class ItemRow extends StatelessWidget {
     return switch (item) {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
       UserMessageItem() => timeline.isIncoming(item) ? _Incoming(item, timeline) : _UserMessage(item, timeline),
-      AgentMessageItem(:final text) => MarkdownText(text, images: true),
+      AgentMessageItem(:final text) =>
+        row.entries.length == 1
+            ? MarkdownText(text, images: true)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  for (final entry in row.entries)
+                    MarkdownText((entry.value as AgentMessageItem).text, key: ValueKey(entry), images: true),
+                ],
+              ),
       PlanItem() => _Plan(item, timeline),
       ErrorItem(:final message) => _ErrorCard(message),
       NoticeItem(:final text) => InfoLine(PhosphorIcons.info, text, maxLines: null),
