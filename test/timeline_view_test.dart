@@ -516,6 +516,56 @@ void main() {
     expect(find.text('第 20 段').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('工具图标在最右边，最近三步叠放，更多步骤显示剩余数', (tester) async {
+    tester.usePhone();
+    final icons = find.byType(ToolChip);
+    for (final count in [1, 2, 3, 4, 5, 15]) {
+      final steps = <SessionItem>[
+        if (count > 1) const ReasoningItem(id: 'r', turnId: 't', status: ItemStatus.completed, text: '想'),
+        for (var i = count > 1 ? 1 : 0; i < count; i++) command('c$i', 'ls', output: '内容'),
+      ];
+      await show(tester, Timeline(snapshot(0, steps)));
+      await tester.pumpAndSettle();
+      expect(icons, findsNWidgets(count > 3 ? 3 : count));
+      final more = find.text('+${count - 3}');
+      expect(more, count > 3 ? findsOneWidget : findsNothing);
+      final edge = tester.getTopRight(find.byType(ReplyCard)).dx - 13;
+      final trailing = count > 3 ? find.ancestor(of: more, matching: find.byType(DecoratedBox)).first : icons.last;
+      expect(tester.getTopRight(trailing).dx, closeTo(edge, 0.1));
+      if (count > 1) {
+        final first = tester.getRect(icons.first);
+        expect(tester.getTopLeft(icons.at(1)).dx, inExclusiveRange(first.left, first.right));
+      }
+    }
+    await tester.tap(find.text('+12'));
+    await tester.pump();
+    expect(find.text('ls'), findsNWidgets(14));
+  });
+
+  testWidgets('窄屏大字时，运行中的长命令、失败数和右侧图标都可见', (tester) async {
+    tester.usePhone();
+    tester.view.physicalSize = Size(320, 840) * tester.view.devicePixelRatio;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final timeline = Timeline(
+      snapshot(0, [
+        command('a', 'status', status: ItemStatus.failed),
+        for (var i = 0; i < 3; i++) command('b$i', 'ls'),
+        ToolItem.fromJson({
+          ...command('c', 'git log --oneline --all', status: ItemStatus.running).toJson(),
+          'startedAt': now - 754000,
+        }),
+      ], running: 't'),
+    );
+    await show(tester, timeline);
+    expect(tester.takeException(), isNull);
+    expect(find.text('1 项失败'), findsOneWidget);
+    expect(find.textContaining('12m'), findsOneWidget);
+    expect(tester.getSize(find.textContaining('git log')).width, greaterThan(60));
+    expect(tester.getTopRight(find.text('+2')).dx, lessThan(310));
+  });
+
   testWidgets('展开一组工具调用时标题留在原位，再点收起', (tester) async {
     final timeline = Timeline(
       snapshot(0, [
