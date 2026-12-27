@@ -248,6 +248,7 @@ abstract final class SizeTokens {
   static const iconNav = <double>[22.0, 22.0, 24.0];
   static const indent = <double>[28.0, 28.0, 31.0];
   static const button = <double>[42.0, 44.0, 48.0];
+  static const stepRow = <double>[28.0, 30.0, 34.0];
 }
 
 /// 一套内置主题在一种底色下的颜色。

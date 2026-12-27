@@ -42,10 +42,10 @@ void main() {
     loads.clear();
   });
 
-  Future<void> show(WidgetTester tester, Timeline timeline) async {
+  Future<void> show(WidgetTester tester, Timeline timeline, {TextStep size = TextStep.standard}) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: themeOf(Brightness.light, TenonColors.light, const TenonSizes(TextStep.standard)),
+        theme: themeOf(Brightness.light, TenonColors.light, TenonSizes(size)),
         locale: const Locale('zh'),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,
@@ -565,6 +565,33 @@ void main() {
     expect(tester.getSize(find.textContaining('git log')).width, greaterThan(60));
     expect(tester.getTopRight(find.text('+2')).dx, lessThan(310));
   });
+
+  for (final (size, height) in [(TextStep.small, 28), (TextStep.standard, 30), (TextStep.large, 34)]) {
+    testWidgets('展开步骤按桌面行高排列，整行可点，摘要保留点击高度 $height', (tester) async {
+      tester.usePhone();
+      final timeline = Timeline(snapshot(0, [for (var i = 0; i < 5; i++) command('c$i', 'cmd$i', output: '输出$i')]));
+      await show(tester, timeline, size: size);
+      final header = find.text('运行了 5 条命令');
+      final card = find.byType(ReplyCard);
+      final collapsed = tester.getSize(card).height;
+      expect(collapsed, greaterThanOrEqualTo(44));
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(card).height - collapsed, closeTo(5 * height, 0.1));
+      final y = tester.getCenter(find.text('cmd0')).dy;
+      for (var i = 1; i < 5; i++) {
+        expect(tester.getCenter(find.text('cmd$i')).dy - y, closeTo(i * height, 0.1));
+      }
+      await tester.tapAt(Offset(tester.getTopRight(card).dx - 20, y + 2 * height));
+      await tester.pumpAndSettle();
+      expect(find.text('输出2'), findsOneWidget);
+      expect(find.text('输出1'), findsNothing);
+      expect(find.text('输出3'), findsNothing);
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(card).height, collapsed);
+    });
+  }
 
   testWidgets('展开一组工具调用时标题留在原位，再点收起', (tester) async {
     final timeline = Timeline(
