@@ -50,13 +50,13 @@ void main() {
 
   Iterable<C> sent<C extends Command>(FakeDesk desk) => desk.commands.whereType<C>();
 
-  testWidgets('默认沿用项目上次的助手和模型，建好后发出第一句话并进入会话', (tester) async {
+  testWidgets('默认沿用项目上次的 Agent 和模型，建好后发出第一句话并进入会话', (tester) async {
     final desk = await start(tester);
     desk
       ..sessions = [
         past('old', 1, runtimeId: 'claude'),
         past('last', 2, runtimeId: 'codex', config: {'modelId': 'big', 'permissionMode': 'approval-required'}),
-        // 助手派出的任务不算用户的选择。
+        // Agent 派出的任务不算用户的选择。
         past('sub', 3, from: {'sessionId': 'old', 'delegationId': 'd'}),
       ]
       ..answer = (request) => switch (request.command) {
@@ -182,7 +182,7 @@ void main() {
         ..textScaleFactorTestValue = scale
         ..accessibilityFeaturesTestValue = FakeAccessibilityFeatures(boldText: bold);
       await tester.pumpAndSettle();
-      for (final label in ['Project', 'Assistant', 'Model', 'Thinking depth', 'Permission']) {
+      for (final label in ['Project', 'Agent', 'Model', 'Thinking depth', 'Permission']) {
         final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
         for (final word in RegExp(r'\w+').allMatches(label)) {
           final boxes = paragraph.getBoxesForSelection(TextSelection(baseOffset: word.start, extentOffset: word.end));
@@ -213,7 +213,7 @@ void main() {
     expect(find.text('改文件、运行任何命令都直接做，不再问你'), findsOneWidget);
     await tester.tapOn(find.text('完全放手'));
     expect(task.config.permissionMode, PermissionMode.fullAccess);
-    // 换助手后不带过去。
+    // 换 Agent 后不带过去。
     task.pickRuntime('codex');
     expect(task.config.toJson(), isEmpty);
   });
@@ -244,7 +244,7 @@ void main() {
       'modelId': 'wide',
       'options': {'effort': 'high'},
     });
-    // 助手说明了默认值，不再列“默认”。
+    // Agent 说明了默认值，不再列“默认”。
     await tester.tapOn(find.text('思考深度'));
     expect(find.text('默认'), findsNothing);
     await tester.tapOn(find.text('Low'));
@@ -302,14 +302,14 @@ void main() {
     expect(task.runtime!.id, 'claude');
   });
 
-  testWidgets('计划模式和权限一起选，保留原来的权限；不支持的助手不列出', (tester) async {
+  testWidgets('计划模式和权限一起选，保留原来的权限；不支持的 Agent 不列出', (tester) async {
     final desk = await start(tester);
     desk.runtimes = [runtime('claude', planMode: true), runtime('codex')];
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
     task.pickMode(PermissionMode.auto);
     await tester.pump();
-    await tester.tapOn(find.text('让助手自己判断'));
+    await tester.tapOn(find.text('让 Agent 自己判断'));
     await tester.tapOn(find.text('只看不改'));
     expect(task.config.toJson(), {'permissionMode': 'auto', 'planMode': true});
     expect(find.text('先给方案，你同意后再动手'), findsOneWidget);
@@ -334,10 +334,10 @@ void main() {
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
     expect(task.config.toJson(), isEmpty);
-    await tester.show(find.text('沿用你在电脑上给这个助手设好的方式'));
+    await tester.show(find.text('沿用你在电脑上给这个 Agent 设好的方式'));
   });
 
-  testWidgets('不可用的助手说明原因，不能选', (tester) async {
+  testWidgets('不可用的 Agent 说明原因，不能选', (tester) async {
     final desk = await start(tester);
     desk.runtimes = [
       runtime('claude', status: 'not-installed'),
@@ -354,14 +354,14 @@ void main() {
       _ => null,
     };
     await tester.tapOn(find.text('Pi'));
-    expect(find.text('电脑上没有安装这个助手'), findsOneWidget);
+    expect(find.text('电脑上没有安装这个 Agent'), findsOneWidget);
     expect(find.textContaining('没有登录或登录已失效'), findsOneWidget);
     await tester.tap(find.text('Claude'));
     await tester.tap(find.text('Codex'));
     expect(task.runtime!.id, 'pi');
   });
 
-  testWidgets('上次用的助手还在检测时等它的结果，点开列表时重新检测不能用的', (tester) async {
+  testWidgets('上次用的 Agent 还在检测时等它的结果，点开列表时重新检测不能用的', (tester) async {
     final desk = await start(tester);
     void Function()? finish;
     desk

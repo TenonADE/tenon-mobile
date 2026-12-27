@@ -94,10 +94,10 @@ class _OptionRow extends StatelessWidget {
   }
 }
 
-/// 助手的名称首字母大写。
+/// Agent 的名称首字母大写。
 String capitalize(String harness) => harness[0].toUpperCase() + harness.substring(1);
 
-/// 选助手时的一项，不能用的说明原因。
+/// 选 Agent 时的一项，不能用的说明原因。
 Option runtimeOption(Strings strings, Runtime runtime, {required bool selected, required VoidCallback onTap}) => (
   title: capitalize(runtime.harness),
   detail: switch (runtime.discoveryStatus) {

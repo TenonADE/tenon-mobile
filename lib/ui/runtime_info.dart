@@ -7,7 +7,7 @@ import 'choose.dart';
 /// 省略探测状态时按可用处理。
 RuntimeDiscoveryStatus discoveryOf(Runtime runtime) => runtime.discoveryStatus ?? RuntimeDiscoveryStatus.ready;
 
-/// 助手列表排序：可用 → 探测中/未登录/失败 → 未安装（保持同档内原有顺序）。
+/// Agent 列表排序：可用 → 探测中/未登录/失败 → 未安装（保持同档内原有顺序）。
 List<Runtime> sortRuntimes(List<Runtime> runtimes) {
   int tier(Runtime runtime) => switch (discoveryOf(runtime)) {
     RuntimeDiscoveryStatus.ready => 0,
@@ -19,7 +19,7 @@ List<Runtime> sortRuntimes(List<Runtime> runtimes) {
   ];
 }
 
-/// 助手易读名称：首字母大写，同 harness 多账号或非 `default` 账号时拼 `· accountId`。
+/// Agent 易读名称：首字母大写，同 harness 多账号或非 `default` 账号时拼 `· accountId`。
 String runtimeDisplayName(Runtime runtime, Iterable<Runtime> all) {
   final base = runtime.harness.isEmpty ? runtime.harness : capitalize(runtime.harness);
   final multiple = all.where((item) => item.harness == runtime.harness).length > 1;
@@ -42,7 +42,7 @@ QuotaWindow? mostUrgentQuotaWindow(List<QuotaWindow> windows) {
   return windows.where((window) => window.remaining != null).firstOrNull ?? windows.first;
 }
 
-/// 助手是否支持额度（被动上报或主动刷新任一即可）。
+/// Agent 是否支持额度（被动上报或主动刷新任一即可）。
 bool supportsRuntimeQuota(Runtime runtime) =>
     (runtime.capabilities.quotaReport ?? false) || (runtime.capabilities.refreshQuota ?? false);
 

@@ -73,7 +73,7 @@ class Computer extends ChangeNotifier {
       onListChanged: (list) => switch (list) {
         ListChangedList.projects => _projects.run(),
         ListChangedList.sessions => _sessions.run(),
-        // 手机不读远程助手目录，电脑不会推送。
+        // 手机不读远程 Agent 目录，电脑不会推送。
         ListChangedList.remoteRuntimes => null,
       },
       onActivities: (activities) {
@@ -145,10 +145,10 @@ class Computer extends ChangeNotifier {
   /// 用户给这台电脑选的图标。
   DisplayIcon? icon;
 
-  /// 连上时读到的助手。
+  /// 连上时读到的 Agent。
   List<Runtime> runtimes = const [];
 
-  /// 各助手的名称，按 Runtime ID 查。
+  /// 各 Agent 的名称，按 Runtime ID 查。
   Map<String, String> harnesses = const {};
 
   /// 能让会话成为 Domo 的插件。
@@ -163,7 +163,7 @@ class Computer extends ChangeNotifier {
   /// 读取列表失败的原因。
   String? error;
 
-  /// 各会话直属的子助手会话。
+  /// 各会话直属的子 Agent 会话。
   var _subagents = <String, List<String>>{};
 
   /// 各会话最近的活动摘要。可能有不在列表里的，只按 [sessions] 里的会话取用。
@@ -264,10 +264,10 @@ class Computer extends ChangeNotifier {
     _ => null,
   };
 
-  /// 会话自身的活动摘要，不含子助手。断线期间是上次的，电脑不提供时为 null。
+  /// 会话自身的活动摘要，不含子 Agent。断线期间是上次的，电脑不提供时为 null。
   ActivitySummary? activityOf(String sessionId) => reportsActivity ? _activities[sessionId] : null;
 
-  /// 这个会话或它的子助手在等用户处理，子助手可以有多层。
+  /// 这个会话或它的子 Agent 在等用户处理，子 Agent 可以有多层。
   bool waitingIn(String sessionId) =>
       (activityOf(sessionId)?.waitingCount ?? 0) > 0 || (_subagents[sessionId] ?? const []).any(waitingIn);
 
@@ -352,7 +352,7 @@ class Computer extends ChangeNotifier {
     if (next == ConnectionStatus.open) {
       // 先于会话列表，免得 Domo 先当成普通任务显示。
       if (!switched || client.supports((f) => f.plugins)) unawaited(_readPlugins());
-      // 按连接订阅的助手目录在切换连接途径后也必须重新订阅，才能继续收到 RuntimeUpdated。
+      // 按连接订阅的 Agent 目录在切换连接途径后也必须重新订阅，才能继续收到 RuntimeUpdated。
       unawaited(_readRuntimes());
       _projects.run();
       _sessions.run();
@@ -384,7 +384,7 @@ class Computer extends ChangeNotifier {
     }
   }
 
-  /// 订阅并读取助手列表。切换连接途径时也需在新连接上重新订阅。
+  /// 订阅并读取 Agent 列表。切换连接途径时也需在新连接上重新订阅。
   Future<void> _readRuntimes() async {
     try {
       final result = await client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true));
@@ -394,21 +394,21 @@ class Computer extends ChangeNotifier {
     } on Disconnected {
       // 重连后会重新读取。
     } on Exception catch (error) {
-      debugPrint('读取助手失败: $error');
+      debugPrint('读取 Agent 失败: $error');
     }
   }
 
-  /// 按 ID 查当前已缓存的助手。
+  /// 按 ID 查当前已缓存的 Agent。
   Runtime? runtimeById(String id) => runtimes.where((item) => item.id == id).firstOrNull;
 
-  /// 刷新单个助手的探测状态，并同步本地列表。
+  /// 刷新单个 Agent 的探测状态，并同步本地列表。
   Future<Runtime> refreshRuntime(String runtimeId) async {
     final next = await client.request<Runtime>(RefreshRuntime(runtimeId: runtimeId));
     _upsertRuntime(next);
     return next;
   }
 
-  /// 刷新这台电脑上全部助手的探测状态。列表为空时先重新读取目录，再逐项刷新探测。
+  /// 刷新这台电脑上全部 Agent 的探测状态。列表为空时先重新读取目录，再逐项刷新探测。
   Future<void> refreshAllRuntimes() async {
     if (runtimes.isEmpty) {
       final result = await client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true));
@@ -430,18 +430,18 @@ class Computer extends ChangeNotifier {
     if (firstError case final Object error) throw error;
   }
 
-  /// 主动刷新单个助手的额度。
+  /// 主动刷新单个 Agent 的额度。
   Future<Runtime> refreshQuota(String runtimeId) async {
     final next = await client.request<Runtime>(RefreshQuota(runtimeId: runtimeId));
     _upsertRuntime(next);
     return next;
   }
 
-  /// 检查单个助手的 CLI 更新（必须由用户点击触发）。
+  /// 检查单个 Agent 的 CLI 更新（必须由用户点击触发）。
   Future<RuntimeUpdateInfo> checkRuntimeUpdate(String runtimeId) =>
       client.request<RuntimeUpdateInfo>(CheckRuntimeUpdate(runtimeId: runtimeId));
 
-  /// 更新单个助手的 CLI，并同步本地列表。
+  /// 更新单个 Agent 的 CLI，并同步本地列表。
   Future<Runtime> updateRuntime(String runtimeId) async {
     final next = await client.request<Runtime>(UpdateRuntime(runtimeId: runtimeId));
     _upsertRuntime(next);

@@ -13,7 +13,7 @@ import 'session_page.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
 
-/// 派出的任务：做到哪了，在哪台电脑、由哪个助手做，交回了什么。点开头打开那个对话。
+/// 派出的任务：做到哪了，在哪台电脑、由哪个 Agent 做，交回了什么。点开头打开那个对话。
 class DelegationBrief extends StatelessWidget {
   const DelegationBrief(this.item, {super.key});
 

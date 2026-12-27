@@ -171,7 +171,7 @@ class QuestionCard extends StatelessWidget {
   ]);
 }
 
-/// 处理过的提问，或者回答交给了电脑、助手还没确认收到的。密文只说明不显示。
+/// 处理过的提问，或者回答交给了电脑、Agent 还没确认收到的。密文只说明不显示。
 class _Answered extends StatelessWidget {
   const _Answered(this.item);
 

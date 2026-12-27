@@ -277,7 +277,7 @@ void main() {
     expect(await tester.savedDrafts(), isEmpty);
   });
 
-  testWidgets('同一任务有多个子助手时按开始的先后编号，只有一个时不编', (tester) async {
+  testWidgets('同一任务有多个子 Agent 时按开始的先后编号，只有一个时不编', (tester) async {
     await launch(tester, []);
     desk
       ..activities = [
@@ -290,8 +290,8 @@ void main() {
         session('other', title: '写周报'),
         session('s', title: '发布新版'),
       ]);
-    await tester.show(find.text('子助手 1 · 发布新版'));
-    expect(find.text('子助手 2 · 发布新版'), findsOneWidget);
-    expect(find.text('子助手 · 写周报'), findsOneWidget);
+    await tester.show(find.text('子 Agent 1 · 发布新版'));
+    expect(find.text('子 Agent 2 · 发布新版'), findsOneWidget);
+    expect(find.text('子 Agent · 写周报'), findsOneWidget);
   });
 }

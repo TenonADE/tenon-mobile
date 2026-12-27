@@ -492,7 +492,7 @@ void main() {
     expect(inSheet('项目分组'), findsNothing);
   });
 
-  testWidgets('Domo 和话题没有提醒和分组，Domo 派出的置顶后有，子助手没有菜单', (tester) async {
+  testWidgets('Domo 和话题没有提醒和分组，Domo 派出的置顶后有，子 Agent 没有菜单', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'
@@ -581,7 +581,7 @@ void main() {
     );
   });
 
-  testWidgets('活动视图的对话写明项目、分支和电脑，窄了先缩短分支；带项目头像和助手图标', (tester) async {
+  testWidgets('活动视图的对话写明项目、分支和电脑，窄了先缩短分支；带项目头像和 Agent 图标', (tester) async {
     final desk = await start(tester, name: 'Mac');
     final now = DateTime.now();
     desk
@@ -924,7 +924,7 @@ void main() {
             'group': {'id': 'g', 'name': '名字也很长的一个分组', 'updatedAt': 1},
           },
         ),
-        session('c', title: '子助手做的事情也有很长的标题', parent: 'a', updatedAt: now),
+        session('c', title: '子 Agent 做的事情也有很长的标题', parent: 'a', updatedAt: now),
         session('d', title: '到了提醒时间的任务', more: {'snoozedUntil': now - 1000}),
         domo('agent', title: '名字很长很长的一个 Domo', updatedAt: now),
         session('topic', title: '搬家', projectId: 'tmp', more: {'topicOf': 'agent'}),
@@ -1135,7 +1135,7 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('归档一组时只有后台还在跑的要确认，命令在子助手里的写明在哪里', (tester) async {
+  testWidgets('归档一组时只有后台还在跑的要确认，命令在子 Agent 里的写明在哪里', (tester) async {
     final desk = await start(tester);
     desk.sessions = [
       session('a', title: '写周报', more: chats('g', '周末')),

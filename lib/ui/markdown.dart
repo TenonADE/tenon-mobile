@@ -11,7 +11,7 @@ import 'request_rows.dart';
 import 'session_picture.dart';
 import 'theme.dart';
 
-/// 助手写的 Markdown。[small] 用于次要的内容，例如思考。[foreign] 表示是其他对话里写的原文。
+/// Agent 写的 Markdown。[small] 用于次要的内容，例如思考。[foreign] 表示是其他对话里写的原文。
 class MarkdownText extends StatelessWidget {
   const MarkdownText(this.text, {super.key, this.small = false, this.foreign = false, this.images = false});
 

@@ -58,7 +58,7 @@ ToolItem command(String id, String command, {ItemStatus status = ItemStatus.comp
       output: output,
     );
 
-/// 助手报的计划，[steps] 是每步的文字和状态。
+/// Agent 报的计划，[steps] 是每步的文字和状态。
 PlanItem plan(
   String id,
   Map<String, ItemStatus> steps, {

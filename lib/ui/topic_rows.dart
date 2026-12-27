@@ -79,7 +79,7 @@ class TopicResult extends StatelessWidget {
   }
 }
 
-/// Domo 提议的几个话题，各自选助手和模型后开始。
+/// Domo 提议的几个话题，各自选 Agent 和模型后开始。
 class TopicProposal extends StatelessWidget {
   const TopicProposal(this.item, {super.key});
 
@@ -205,7 +205,7 @@ class TopicProposal extends StatelessWidget {
     final main = computer.find(session.id)?.session ?? session;
     final runtimes = computer.newTask.runtimes ?? computer.runtimes;
     Runtime? find(String id) => runtimes.where((runtime) => runtime.id == id).firstOrNull;
-    // 主对话在另一台电脑上执行时，不知道它用的助手有哪些模型。
+    // 主对话在另一台电脑上执行时，不知道它用的 Agent 有哪些模型。
     final mainRuntime = main.remote == null ? find(main.runtimeId) : null;
     final picked = reply.assistant;
     final runtime = picked == null ? mainRuntime : find(picked.runtimeId);
@@ -287,7 +287,7 @@ class TopicProposal extends StatelessWidget {
     ];
   }
 
-  /// 权限高于主对话的助手不能选。
+  /// 权限高于主对话的 Agent 不能选。
   static Option _option(Strings strings, Runtime runtime, bool selected, VoidCallback onTap, {required bool allowed}) {
     final option = runtimeOption(strings, runtime, selected: selected, onTap: onTap);
     if (allowed || option.onTap == null) return option;

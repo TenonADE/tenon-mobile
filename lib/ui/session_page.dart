@@ -28,7 +28,7 @@ class SessionPage extends StatefulWidget {
   final Computer computer;
   final Session session;
 
-  /// 会话没有标题时显示。子助手的会话都没有标题，用交给它的任务。
+  /// 会话没有标题时显示。子 Agent 的会话都没有标题，用交给它的任务。
   final String? title;
 
   /// 从一个对话里打开另一个。它已经在下面某一页时退回那一页，同一个对话不同时开两页。
@@ -202,7 +202,7 @@ class _Raised extends StatelessWidget {
   );
 }
 
-/// 悬浮在消息上的返回按钮和标题。助手有计划时第二行改写进度，点开看全部步骤。
+/// 悬浮在消息上的返回按钮和标题。Agent 有计划时第二行改写进度，点开看全部步骤。
 class _Header extends StatelessWidget {
   const _Header(this.computer, this.session, this.conversation, {required this.title});
 
@@ -314,7 +314,7 @@ extension on Computer {
   bool _isAgent(Session session) =>
       coordinates(session) || (sessions?.any((item) => item.topicOf == session.id) ?? false);
 
-  /// 助手能不能插话。镜像对话的助手在另一台电脑上。还没读到它的能力时先当作能。
+  /// Agent 能不能插话。镜像对话的 Agent 在另一台电脑上。还没读到它的能力时先当作能。
   bool _steers(Session session) {
     final Session(:remote, :runtimeId) = _latest(session);
     final host = remote == null ? this : peer(remote.peerId);

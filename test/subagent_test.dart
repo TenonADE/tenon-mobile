@@ -21,7 +21,7 @@ ApprovalItem _approval(RequestStatus status) => ApprovalItem(
 );
 
 void main() {
-  testWidgets('完成的子助手收成一张卡，空任务显示结果，点击进入原对话', (tester) async {
+  testWidgets('完成的子 Agent 收成一张卡，空任务显示结果，点击进入原对话', (tester) async {
     tester.usePhone();
     final desk = (await tester.runAsync(() {
       useRealNetwork();
@@ -56,9 +56,9 @@ void main() {
     final computers = await tester.pairWith([desk]);
     await tester.pumpWidget(TenonApp(computers));
     await tester.tapOn(find.text('整理界面'));
-    await tester.show(find.text('2 个子助手已完成'));
+    await tester.show(find.text('2 个子 Agent 已完成'));
     expect(find.text('核对侧边栏'), findsNothing);
-    await tester.tapOn(find.text('2 个子助手已完成'));
+    await tester.tapOn(find.text('2 个子 Agent 已完成'));
     expect(find.text('核对侧边栏'), findsOneWidget);
     expect(find.text('review_sidebar'), findsOneWidget);
     expect(find.text('15 个工具 · 1 分 32 秒'), findsOneWidget);
@@ -70,7 +70,7 @@ void main() {
     await tester.runAsync(desk.host.close);
   });
 
-  testWidgets('嵌套的子助手等审批时，任务和每一层都标出来，点进去能处理', (tester) async {
+  testWidgets('嵌套的子 Agent 等审批时，任务和每一层都标出来，点进去能处理', (tester) async {
     tester.usePhone();
     final desk = (await tester.runAsync(() {
       useRealNetwork();
@@ -99,11 +99,11 @@ void main() {
     expect(mark('进行中'), findsOneWidget);
     await tester.tapOn(find.text('主任务'));
     expect(find.byType(TextField), findsOneWidget);
-    await tester.show(find.text('子助手 · 已完成 · 不在列表里'));
-    await tester.tapOn(find.text('子助手 · 等你处理 · 查资料'));
+    await tester.show(find.text('子 Agent · 已完成 · 不在列表里'));
+    await tester.tapOn(find.text('子 Agent · 等你处理 · 查资料'));
     expect(find.text('查资料'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
-    await tester.tapOn(find.text('子助手 · 等你处理 · 跑脚本'));
+    await tester.tapOn(find.text('子 Agent · 等你处理 · 跑脚本'));
     expect(find.byType(TextField), findsNothing);
     await tester.tapOn(find.text('本次允许'));
     // 会话页给出额度后才推送，之前推的会被丢弃。
@@ -123,7 +123,7 @@ void main() {
       ..push(running('grandchild'));
     await tester.show(find.textContaining('已允许'));
     await tester.tapOn(find.byTooltip('返回'));
-    await tester.show(find.text('子助手 · 进行中 · 跑脚本'));
+    await tester.show(find.text('子 Agent · 进行中 · 跑脚本'));
 
     await tester.pumpWidget(const SizedBox());
     computers.dispose();

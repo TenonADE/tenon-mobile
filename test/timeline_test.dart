@@ -46,7 +46,7 @@ void main() {
     expect(text(timeline, 'a'), '一四');
   });
 
-  test('仅收起同轮相邻已完成的子助手，状态改变时重新分行', () {
+  test('仅收起同轮相邻已完成的子 Agent，状态改变时重新分行', () {
     SubagentItem child(String id, {String turn = 't', ItemStatus status = ItemStatus.completed}) =>
         SubagentItem(id: id, turnId: turn, status: status, childSessionId: 'child-$id', task: id);
     final timeline = Timeline(
@@ -277,7 +277,7 @@ void main() {
       expect(writers(Timeline(page(const {}))), [null, null]);
     });
 
-    test('子助手的会话里都是上级写的', () {
+    test('子 Agent 的会话里都是上级写的', () {
       expect(writers(Timeline(page(const {'kind': 'subagent', 'readOnly': true, 'parentSessionId': 'main'}))), [
         'main',
         'main',
@@ -351,7 +351,7 @@ void main() {
       }
     });
 
-    test('出错时已经做完的、助手撤掉的、没列步骤的和更早一轮的都不显示', () {
+    test('出错时已经做完的、Agent 撤掉的、没列步骤的和更早一轮的都不显示', () {
       final done = Timeline(
         snapshot(0, [
           plan('p', {'甲': ItemStatus.completed}),

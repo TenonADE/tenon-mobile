@@ -23,7 +23,7 @@ class TaskMenus {
   final Tasks tasks;
   final Strings _strings;
 
-  /// 能改名和归档。原生子助手只读，电脑离线时都不能改。
+  /// 能改名和归档。原生子 Agent 只读，电脑离线时都不能改。
   static bool editable(Task task) => task.computer.manageable && !task.session.readOnly;
 
   /// 能稍后提醒。[nested] 是挂在别的对话下面的，它跟着上级走，不能单独移动。Domo 派出的置顶后才在列表里。
@@ -432,7 +432,7 @@ class TaskMenus {
   }
 }
 
-/// 原生子助手没有自己的名字。
+/// 原生子 Agent 没有自己的名字。
 String titleOf(Strings strings, Task task) => switch (task.session.title) {
   null || '' when task.isSubagent => switch (task.number) {
     null => strings.subagentName,

@@ -179,7 +179,7 @@ class TallRow extends StatelessWidget {
   }
 }
 
-/// 对话的头像：Domo 是自己的形象，其他是所在项目，右下角嵌助手图标。[behind] 是所在的底色。
+/// 对话的头像：Domo 是自己的形象，其他是所在项目，右下角嵌 Agent 图标。[behind] 是所在的底色。
 class TaskFace extends StatelessWidget {
   const TaskFace(
     this.computer,

@@ -10,7 +10,7 @@ import 'question_card.dart';
 import 'request_rows.dart';
 import 'theme.dart';
 
-/// 提问卡：助手一次提的几个问题。等待时可以逐题选，处理后只留问题和回答。
+/// 提问卡：Agent 一次提的几个问题。等待时可以逐题选，处理后只留问题和回答。
 class QuestionBatchCard extends StatelessWidget {
   const QuestionBatchCard(this.item, {super.key});
 

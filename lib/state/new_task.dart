@@ -20,7 +20,7 @@ class NewTask extends ChangeNotifier {
   /// 为 null 表示还没读到。
   List<Runtime>? runtimes;
 
-  /// 读取助手失败的原因。
+  /// 读取 Agent 失败的原因。
   Object? loadError;
 
   /// 没建成的原因。
@@ -66,7 +66,7 @@ class NewTask extends ChangeNotifier {
 
   static bool _checking(Runtime runtime) => runtime.discoveryStatus == .discovering;
 
-  /// 还有助手在检测，结果出来前可能定不下默认用哪个。
+  /// 还有 Agent 在检测，结果出来前可能定不下默认用哪个。
   bool get checking => runtimes?.any(_checking) ?? loadError == null;
 
   /// 依次取选好的、上次用的、第一个能用的。排在前面的还在检测时先不定，免得换来换去。
@@ -79,7 +79,7 @@ class NewTask extends ChangeNotifier {
     return first != null && usable(first) ? first : null;
   }
 
-  /// 只含和助手默认值不同的选择，省略的由助手决定。
+  /// 只含和 Agent 默认值不同的选择，省略的由 Agent 决定。
   SessionConfig get config {
     if (_config case final picked?) return picked;
     final last = _last;
@@ -100,7 +100,7 @@ class NewTask extends ChangeNotifier {
     );
   }
 
-  /// 选中的模型。用助手默认的模型时为 null，这时不能调模型选项。
+  /// 选中的模型。用 Agent 默认的模型时为 null，这时不能调模型选项。
   RuntimeModel? get model => _find(runtime, config.modelId);
 
   static RuntimeModel? _find(Runtime? runtime, String? id) =>
@@ -168,22 +168,22 @@ class NewTask extends ChangeNotifier {
     );
   }
 
-  /// 模型、选项和权限是对着某个助手选的，一起记住。
+  /// 模型、选项和权限是对着某个 Agent 选的，一起记住。
   void _pick(String? runtimeId, SessionConfig? config) {
     _runtimeId = runtimeId;
     _config = config;
     notifyListeners();
   }
 
-  /// 读取助手列表，并等还在检测的出结果。打开新建页时读，之后每次重连也读。
+  /// 读取 Agent 列表，并等还在检测的出结果。打开新建页时读，之后每次重连也读。
   ///
-  /// [recheck] 为 true 时让电脑重新检测不能用的助手，用户可能刚装好或登录。
+  /// [recheck] 为 true 时让电脑重新检测不能用的 Agent，用户可能刚装好或登录。
   Future<void> load({bool recheck = false}) async {
     _loaded = true;
     try {
       runtimes = (await _computer.client.request<ListRuntimesResult>(const ListRuntimes())).runtimes;
       loadError = null;
-      // 选好的助手刚刚不能用了，模型和权限也一起作废。
+      // 选好的 Agent 刚刚不能用了，模型和权限也一起作废。
       if (_runtimeId != null && runtime?.id != _runtimeId) _pick(null, null);
       for (final runtime in runtimes!) {
         if (_checking(runtime) || (recheck && !usable(runtime))) unawaited(_check(runtime.id));
@@ -205,7 +205,7 @@ class NewTask extends ChangeNotifier {
     } on Disconnected {
       // 重连后会重新读取。
     } on Exception catch (error) {
-      debugPrint('检测助手失败 $id: $error');
+      debugPrint('检测 Agent 失败 $id: $error');
     }
   }
 
@@ -250,7 +250,7 @@ class NewTask extends ChangeNotifier {
         failure = error;
         starting = null;
         notifyListeners();
-        // 可能是助手刚退出登录，更新可选的助手。
+        // 可能是 Agent 刚退出登录，更新可选的 Agent。
         unawaited(load());
         return null;
       }

@@ -583,7 +583,7 @@ void main() {
         },
       };
       await open(tester, [_question('q', more: submitted('先看成本'))]);
-      expect(find.text('已提交，等待助手确认 · 选哪个？'), findsOneWidget);
+      expect(find.text('已提交，等待 Agent 确认 · 选哪个？'), findsOneWidget);
       expect(find.text('提交'), findsNothing);
 
       await receive(tester, updated(2, _question('q', more: {...submitted('先看成本'), 'status': 'expired'})));
@@ -1084,7 +1084,7 @@ void main() {
   testWidgets('派活授权写明派给谁和权限', (tester) async {
     await open(tester, [_delegation()]);
     expect(find.text('交给 Pi'), findsOneWidget);
-    expect(find.text('当前对话为「让助手自己判断」。派出 Pi 任务需要「完全放手」。'), findsOneWidget);
+    expect(find.text('当前对话为「让 Agent 自己判断」。派出 Pi 任务需要「完全放手」。'), findsOneWidget);
     expect(find.text('跑完整测试\n再汇总结果'), findsOneWidget);
     await tap(tester, '拒绝');
     final command = sent<DecideDelegation>().single.command as DecideDelegation;

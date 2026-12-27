@@ -6,7 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 /// 一个条目。内容变化时只通知显示它的那一行。
 typedef Entry = ValueNotifier<SessionItem>;
 
-/// 消息流里的一行：单个条目、连续步骤、同轮相邻的回复或已完成的子助手。
+/// 消息流里的一行：单个条目、连续步骤、同轮相邻的回复或已完成的子 Agent。
 class TimelineRow {
   TimelineRow(this.id, this.entries, {this.earlier = false});
 
@@ -53,10 +53,10 @@ class Timeline {
   /// 这个对话从哪里分出。话题从主对话开出，不算。
   ForkedFrom? forkedFrom;
 
-  /// 派出这个对话的对话，子助手的是它的上级。在另一台电脑上时有 [peerId]，是那台的公钥。
+  /// 派出这个对话的对话，子 Agent 的是它的上级。在另一台电脑上时有 [peerId]，是那台的公钥。
   ({String sessionId, String? peerId})? _assigner;
 
-  /// 是子助手的会话，用户不能发消息。
+  /// 是子 Agent 的会话，用户不能发消息。
   bool _isSubagent = false;
 
   /// 已处理到的事件序号。
@@ -116,7 +116,7 @@ class Timeline {
     _ => null,
   };
 
-  /// 这一轮结束后，助手还有后台命令在跑。
+  /// 这一轮结束后，Agent 还有后台命令在跑。
   bool background = false;
 
   /// 最近一轮的状态和它开始或结束的时间，和活动摘要的算法相同。
@@ -179,7 +179,7 @@ class Timeline {
       if (item is TopicResultItem && item.topicSessionId == topicSessionId) item.revision,
   ].fold(0, max);
 
-  /// 这条消息由派出这个对话的助手写，返回它的对话。派出的任务里，第一句电脑没有另外标明，之后的按来源的会话认；子助手的会话里都是。
+  /// 这条消息由派出这个对话的 Agent 写，返回它的对话。派出的任务里，第一句电脑没有另外标明，之后的按来源的会话认；子 Agent 的会话里都是。
   ({String sessionId, String? peerId})? assignerOf(UserMessageItem item) =>
       _isSubagent ||
           (_assigner != null &&
@@ -203,7 +203,7 @@ class Timeline {
     final plan = plans.map((entry) => entry.value as PlanItem).where((plan) => plan.steps.isNotEmpty).lastOrNull;
     if (plan == null) return null;
     final end = endOf(plan);
-    // 进行中就取消的，是助手自己撤掉的计划。
+    // 进行中就取消的，是 Agent 自己撤掉的计划。
     final shown = end == null
         ? plan.status != ItemStatus.cancelled
         : end != EndStatus.completed && plan.steps.any((step) => step.status != ItemStatus.completed);
@@ -213,7 +213,7 @@ class Timeline {
   /// 计划所在的一轮的结果，还在进行时为 null。
   EndStatus? endOf(PlanItem plan) => _ends[plan.turnId];
 
-  /// 计划的各步。这一轮出错或中断后助手不会再改，正在做的那一步改成这一轮的结果。
+  /// 计划的各步。这一轮出错或中断后 Agent 不会再改，正在做的那一步改成这一轮的结果。
   List<PlanStep> stepsOf(PlanItem plan) => switch (endOf(plan)) {
     null || EndStatus.completed => plan.steps,
     final end => [
@@ -420,7 +420,7 @@ String spokenText(UserMessageItem item) => switch (item.answersTo) {
 /// 等用户处理的审批、提问、提问卡或派活授权。
 bool isWaiting(SessionItem item) => switch (item) {
   ApprovalItem(:final status) => status == RequestStatus.pending,
-  // 带着 submission 的已经回答，在等助手确认。
+  // 带着 submission 的已经回答，在等 Agent 确认。
   QuestionItem(:final status, :final submission) => status == RequestStatus.pending && submission == null,
   QuestionBatchItem(:final status) => status == QuestionBatchItemStatus.pending,
   DelegationItem(

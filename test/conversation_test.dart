@@ -400,7 +400,7 @@ void main() {
       expect(picks(), json);
     });
 
-    test('助手没收到、卡片恢复等待时，把交上去的回答填回来，可以再发', () async {
+    test('Agent 没收到、卡片恢复等待时，把交上去的回答填回来，可以再发', () async {
       await open(items: [item]);
       pickAll();
       conversation.send();

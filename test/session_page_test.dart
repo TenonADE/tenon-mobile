@@ -164,7 +164,7 @@ void main() {
   });
 
   group('进行中的输入框', () {
-    /// 对话 `s` 正在进行，它的助手是 `r`。
+    /// 对话 `s` 正在进行，它的 Agent 是 `r`。
     Future<FakeDesk> running(WidgetTester tester, List<Runtime> runtimes, {bool asking = false}) async {
       final desk = await start(tester);
       desk
@@ -177,7 +177,7 @@ void main() {
     VoidCallback? onSend(WidgetTester tester) =>
         tester.widget<IconButton>(find.widgetWithIcon(IconButton, PhosphorIcons.arrowUp)).onPressed;
 
-    testWidgets('助手不支持插话时说明等这一轮结束，先写的留着，结束后直接发送', (tester) async {
+    testWidgets('Agent 不支持插话时说明等这一轮结束，先写的留着，结束后直接发送', (tester) async {
       final desk = await running(tester, [runtime('r')]);
       await tester.openChat([desk], find.text('等这一轮结束再发，可以先写'));
       await tester.enterText(find.byType(TextField), '再快点');
@@ -200,14 +200,14 @@ void main() {
     ]) {
       testWidgets('$name时照常插话', (tester) async {
         final desk = await running(tester, runtimes);
-        await tester.openChat([desk], find.text('想到什么直接说，助手马上调整'));
+        await tester.openChat([desk], find.text('想到什么直接说，Agent 马上调整'));
         await tester.enterText(find.byType(TextField), '再快点');
         await tester.tapOn(find.byTooltip('插话'));
         await tester.waitFor(() => desk.commands.any((command) => command is SteerTurn));
       });
     }
 
-    testWidgets('用其他电脑上的助手时看那台电脑的能力', (tester) async {
+    testWidgets('用其他电脑上的 Agent 时看那台电脑的能力', (tester) async {
       final desk = await running(tester, [runtime('r', steer: true)]);
       final other = (await tester.runAsync(() => FakeDesk.start(name: '客厅的 Mac')))!..runtimes = [runtime('r')];
       desk.sessions = [
@@ -405,7 +405,7 @@ void main() {
       expect(find.byType(Bubble), findsOneWidget);
       expect(find.text('来自插件 任务面板'), findsOneWidget);
       expect(find.text('“跑测试”请求批准'), findsOneWidget);
-      // 写给助手的原文不显示。
+      // 写给 Agent 的原文不显示。
       expect(find.byType(LongText), findsNWidgets(2));
       expect(find.textContaining('secret-id', findRichText: true), findsNothing);
 
@@ -426,7 +426,7 @@ void main() {
       expect(find.text('登录重构'), findsOneWidget);
     });
 
-    testWidgets('派出的任务的第一句由派出它的助手写，之后的是我说的', (tester) async {
+    testWidgets('派出的任务的第一句由派出它的 Agent 写，之后的是我说的', (tester) async {
       final desk = await start(tester);
       final chat = session(
         's',
@@ -584,7 +584,7 @@ void main() {
 
     List<OpenTopic> opened(FakeDesk desk) => desk.commands.whereType<OpenTopic>().toList();
 
-    testWidgets('选好助手和模型再开始，权限高于主对话的不能选', (tester) async {
+    testWidgets('选好 Agent 和模型再开始，权限高于主对话的不能选', (tester) async {
       final desk = await propose(tester);
       await tester.openChat([desk], find.text('缓存'));
       expect(find.text('要定：放内存还是磁盘'), findsOneWidget);
@@ -672,7 +672,7 @@ void main() {
   });
 
   group('派出的任务', () {
-    testWidgets('标明状态、助手、电脑和独立工作区，点开那台电脑上的对话', (tester) async {
+    testWidgets('标明状态、Agent、电脑和独立工作区，点开那台电脑上的对话', (tester) async {
       final desk = await start(tester);
       final other = await start(tester, name: '机房的 Mac');
       desk.items['s'] = [
@@ -1232,7 +1232,7 @@ void main() {
     for (final text in [
       '用户的话', '回复正文', '出了问题', '一条说明', '第一步', //
       '较早的内容已压缩', '正在压缩较早的内容', '较早的内容没有压缩成功', '已取消压缩较早的内容',
-      '换了助手，对话从这里继续', '已交给另一个对话接着做', '较早的对话已整理', '插件 · 轮次开始前 · 已完成', '缓存',
+      '换了 Agent，对话从这里继续', '已交给另一个对话接着做', '较早的对话已整理', '插件 · 轮次开始前 · 已完成', '缓存',
       '用内存', '跑测试', '已失效 · 要运行命令吗？', '甲', '回答不显示在记录里',
     ]) {
       expect(find.text(text, findRichText: true), findsWidgets, reason: text);

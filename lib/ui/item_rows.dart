@@ -212,7 +212,7 @@ class _Subagents extends StatelessWidget {
   }
 }
 
-/// 助手自带的子助手，点开看它的会话。它的审批和提问只在那里能处理。
+/// Agent 自带的子 Agent，点开看它的会话。它的审批和提问只在那里能处理。
 class _Subagent extends StatelessWidget {
   const _Subagent(this.item, {this.grouped = false});
 
@@ -353,7 +353,7 @@ class _Incoming extends StatelessWidget {
         final open = from == null ? null : () => SessionPage.open(context, from.computer, from.session);
         if (origin?.kind == UserMessageItemOriginKind.delegation) {
           final text = task == null ? strings.fromTaskUnknown : strings.fromTask(firstLine(task.task));
-          // 原文是写给助手的审批说明，带着各种 ID，不显示。
+          // 原文是写给 Agent 的审批说明，带着各种 ID，不显示。
           return _card(context, PhosphorIcons.paperPlaneTilt, text, body: false, onTap: open);
         }
         return _card(
@@ -433,7 +433,7 @@ class Bubble extends StatelessWidget {
   final String? time;
   final bool canCopy;
 
-  // 以助手卡片可用的宽度为准。平板分屏时在两种布局之间连续过渡。
+  // 以 Agent 卡片可用的宽度为准。平板分屏时在两种布局之间连续过渡。
   static double _leftInset(double width) {
     const compact = 600.0;
     const wide = 840.0;

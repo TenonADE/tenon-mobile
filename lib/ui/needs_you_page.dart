@@ -14,7 +14,7 @@ import 'task_menus.dart';
 import 'task_row.dart';
 import 'theme.dart';
 
-/// 所有电脑上等用户处理的对话和子助手，点开在弹层里处理。出错还没看过的直接进会话。
+/// 所有电脑上等用户处理的对话和子 Agent，点开在弹层里处理。出错还没看过的直接进会话。
 ///
 /// 不列 Domo 自己的，它们标在“对话”页它自己那一行。
 class NeedsYouPage extends StatelessWidget {
@@ -86,7 +86,7 @@ class _Entry extends StatelessWidget {
     final colors = context.colors;
     final (:task, :failed) = entry;
     final Task(:computer, :session, :root, :number) = task;
-    // 直接处理子助手的会话，上级会话里可能还没有它那一行。
+    // 直接处理子 Agent 的会话，上级会话里可能还没有它那一行。
     final title = !task.isSubagent
         ? titleOf(strings, task)
         : number == null

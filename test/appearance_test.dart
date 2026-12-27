@@ -246,7 +246,7 @@ void main() {
     expect(appearance.theme, theme);
   });
 
-  testWidgets('外观预览的助手卡片铺满对话栏，右边与自己的消息对齐', (tester) async {
+  testWidgets('外观预览的 Agent 卡片铺满对话栏，右边与自己的消息对齐', (tester) async {
     await openAppearance(tester);
     final lane = tester.getRect(find.byType(Bubble));
     final card = tester.getRect(find.byType(ReplyCard));

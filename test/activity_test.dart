@@ -61,7 +61,7 @@ void main() {
     expect(status('a'), ExecutionStatus.completed);
   });
 
-  test('子助手的等待逐层算到上级，每个会话只列一次', () async {
+  test('子 Agent 的等待逐层算到上级，每个会话只列一次', () async {
     desk
       ..sessions = [
         session('main'),
@@ -86,7 +86,7 @@ void main() {
     await connect();
     expect(needs(), hasLength(3));
 
-    // 电脑的列表默认略去归档的任务和它的子助手。
+    // 电脑的列表默认略去归档的任务和它的子 Agent。
     desk.changeSessions([session('b')]);
     await until(() => computer().sessions!.length == 1);
     expect(needs(), [('b', 'b')]);

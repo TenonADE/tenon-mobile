@@ -15,7 +15,7 @@ class ActionFailure {
 
   final ProtocolError? error;
 
-  /// 电脑也不确定助手有没有收到。
+  /// 电脑也不确定 Agent 有没有收到。
   final bool unconfirmed;
 
   /// 失败的是停止，不是发送。
@@ -107,7 +107,7 @@ class Conversation extends ChangeNotifier {
         // 快照里还在等，说明之前的结果没有生效，可以重新处理。
         _replies.removeWhere((id, reply) => reply.done || !_isPending(id));
         if (batch.value case final draft? when !_isPending(draft.itemId)) batch.value = null;
-        // 离开期间助手没收到、卡片又在等时，把交上去的回答填回来。
+        // 离开期间 Agent 没收到、卡片又在等时，把交上去的回答填回来。
         if (_sentBatch case final sent? when _isPending(sent.itemId)) {
           batch.value ??= sent;
           if (!sending) _sentBatch = null;
@@ -122,7 +122,7 @@ class Conversation extends ChangeNotifier {
           _replies.remove(item.id);
           if (batch.value?.itemId == item.id) batch.value = null;
         }
-        // 助手没收到这条消息，卡片恢复成等待，把交上去的回答填回来。
+        // Agent 没收到这条消息，卡片恢复成等待，把交上去的回答填回来。
         if ((before, event) case (
           QuestionBatchItem(:final results?),
           ItemUpdated(item: QuestionBatchItem(:final id, status: QuestionBatchItemStatus.pending)),

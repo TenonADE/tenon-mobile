@@ -833,5 +833,5 @@ void main() {
     });
   });
 
-  // 子助手的行要从会话页取状态，在 subagent_test.dart 里测。
+  // 子 Agent 的行要从会话页取状态，在 subagent_test.dart 里测。
 }

@@ -34,13 +34,13 @@ void main() {
   Finder tab(String label) => find.descendant(of: find.byType(TabDock), matching: find.text(label));
   Finder badge(String count) => find.descendant(of: find.byType(TabDock), matching: find.text(count));
 
-  testWidgets('角标是所有电脑上等用户处理的对话数，一个对话有几件也只算一个，从“需要你”直接处理子助手的事，也能进它的会话', (tester) async {
+  testWidgets('角标是所有电脑上等用户处理的对话数，一个对话有几件也只算一个，从“需要你”直接处理子 Agent 的事，也能进它的会话', (tester) async {
     final desk = await start(tester);
     final other = await start(tester, name: '客厅的 Mac');
     desk
       ..sessions = [session('main', title: '查资料'), session('child', parent: 'main')]
       ..activities = [activity('main', status: ExecutionStatus.running), activity('child', waiting: 2)]
-      // 上级会话里还没有子助手那一行。
+      // 上级会话里还没有子 Agent 那一行。
       ..items['child'] = [
         const ApprovalItem(
           id: 'approval',
@@ -63,7 +63,7 @@ void main() {
     expect(find.text('客厅的 Mac'), findsOneWidget);
     expect(find.text('写周报'), findsOneWidget);
 
-    await tester.tapOn(find.text('子助手 · 查资料'));
+    await tester.tapOn(find.text('子 Agent · 查资料'));
     await tester.show(find.text('本次允许'));
     expect(find.byTooltip('返回'), findsNothing);
     await tester.tapOn(find.text('打开对话'));
@@ -74,7 +74,7 @@ void main() {
     desk.push(activity('child'));
     await tester.tapOn(find.byTooltip('返回'));
     await tester.show(badge('1'));
-    expect(find.text('子助手 · 查资料'), findsNothing);
+    expect(find.text('子 Agent · 查资料'), findsNothing);
 
     other.push(activity('b'));
     await tester.show(find.text('暂时没有要你处理的事'));

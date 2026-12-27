@@ -14,7 +14,7 @@ import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 助手详情页（第 3 级）：身份与探测、额度窗口与刷新、程序更新、可用模型。
+/// Agent 详情页（第 3 级）：身份与探测、额度窗口与刷新、程序更新、可用模型。
 class RuntimeDetailPage extends StatefulWidget {
   const RuntimeDetailPage(this.computer, this.runtimeId, {super.key, this.initialRuntime});
 

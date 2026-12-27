@@ -1,6 +1,6 @@
 import 'package:tenon_protocol/tenon_protocol.dart';
 
-/// [mode] 比主对话的 [limit] 放得更开。为 null 是助手自己的默认，不知道是哪一档，按最开的比。
+/// [mode] 比主对话的 [limit] 放得更开。为 null 是 Agent 自己的默认，不知道是哪一档，按最开的比。
 bool _higher(PermissionMode? limit, PermissionMode? mode) => limit == null
     ? mode != null && mode != PermissionMode.approvalRequired
     : (mode ?? PermissionMode.fullAccess).index > limit.index;

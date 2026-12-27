@@ -203,7 +203,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       onTap: enabled
           ? () {
               onOpen?.call();
-              // 内容随连接和助手状态更新。
+              // 内容随连接和 Agent 状态更新。
               choose(context, label, () => options(strings), listenable: Listenable.merge([widget.computers, _task]));
             }
           : null,
@@ -301,7 +301,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     ];
   }
 
-  /// 一个模型选项的各个取值。助手没说默认是哪个时，多一项“默认”。
+  /// 一个模型选项的各个取值。Agent 没说默认是哪个时，多一项“默认”。
   List<Option> _valueOptions(Strings strings, ModelOptionDescriptor option) {
     final value = _task.config.options?[option.id];
     Option row(String title, Object? next, {required bool selected}) =>
@@ -354,7 +354,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     ];
   }
 
-  /// 各助手给深度起的编号不同，取值是同一套英文词，不翻译，和桌面端一致。
+  /// 各 Agent 给深度起的编号不同，取值是同一套英文词，不翻译，和桌面端一致。
   static String _optionKey(ModelOptionDescriptor option) =>
       const {'thinking', 'reasoning_effort'}.contains(option.id) ? 'effort' : option.id;
 

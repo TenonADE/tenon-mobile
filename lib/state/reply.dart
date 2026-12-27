@@ -18,7 +18,7 @@ class Reply extends ChangeNotifier {
   /// MCP 表单各字段的编辑值：文本和数字是原始文字，是否为 bool，单选为 ID，多选为 ID 列表。
   final fields = <String, Object?>{};
 
-  /// 开始话题时选的助手和配置，没选时沿用主对话的。
+  /// 开始话题时选的 Agent 和配置，没选时沿用主对话的。
   ({String runtimeId, SessionConfig config})? assistant;
 
   /// 提交过一次，开始显示表单里的错误。

@@ -19,7 +19,7 @@ import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 单台电脑设置页（第 2 级）：连接诊断信息、助手列表（含刷新）与移除电脑。
+/// 单台电脑设置页（第 2 级）：连接诊断信息、Agent 列表（含刷新）与移除电脑。
 class ComputerSettingsPage extends StatefulWidget {
   const ComputerSettingsPage(this.computers, this.computer, {super.key});
 
