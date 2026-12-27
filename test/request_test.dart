@@ -47,8 +47,8 @@ SessionItem _elicitation(Map<String, Object?> elicitation, {Map<String, Object?>
   'q',
   more: {
     'options': [
-      {'id': 'accept', 'label': '同意'},
-      {'id': 'decline', 'label': '不同意'},
+      {'id': 'accept', 'label': 'Accept'},
+      {'id': 'decline', 'label': 'Decline'},
     ],
     'elicitation': {'serverName': 'docs', ...elicitation},
     ...more,
@@ -499,13 +499,11 @@ void main() {
     void expectAllowed(WidgetTester tester, bool allowed) {
       expect(find.text(warning), allowed ? findsNothing : findsOneWidget);
       expect([for (final label in allows) enabled(tester, label)], everyElement(allowed));
-      expect([
-        for (final label in ['拒绝', '取消']) enabled(tester, label),
-      ], everyElement(isTrue));
+      expect(enabled(tester, '拒绝'), isTrue);
     }
 
     for (final outside in [false, true]) {
-      testWidgets('${outside ? '窗口外' : '窗口里'}的只能拒绝或取消，两条都收到完整内容后才能允许', (tester) async {
+      testWidgets('${outside ? '窗口外' : '窗口里'}的只能拒绝，两条都收到完整内容后才能允许', (tester) async {
         final items = [tool, approval('a')];
         await open(
           tester,
@@ -750,7 +748,7 @@ void main() {
         }),
       ]);
       expect(find.text('必填'), findsNothing);
-      await tap(tester, '同意');
+      await tap(tester, '允许');
       expect(find.text('必填'), findsNWidgets(3));
       expect(find.textContaining('有内容没填好'), findsOneWidget);
 
@@ -771,13 +769,13 @@ void main() {
       await tester.enterText(input(1), '0');
       await settle(tester);
       expect(find.text('不能小于 1'), findsOneWidget);
-      await tap(tester, '同意');
+      await tap(tester, '允许');
       expect(sent<AnswerQuestion>(), isEmpty);
 
       await tester.enterText(input(0), '名称');
       await tester.enterText(input(1), '8');
       await tester.enterText(input(2), '0.5');
-      for (final text in ['标签二', '否', '生产', '同意']) {
+      for (final text in ['标签二', '否', '生产', '允许']) {
         await tap(tester, text);
       }
       expect(answer().toJson(), {
@@ -804,7 +802,7 @@ void main() {
         }),
       ]);
       await tester.enterText(find.byType(TextField), '草稿');
-      await tap(tester, '不同意');
+      await tap(tester, '拒绝');
       expect(answer().toJson(), {
         'selected': ['decline'],
         'text': '',
@@ -867,7 +865,7 @@ void main() {
       ]);
       expect(find.text('网址无法安全展示，已阻止打开。'), findsOneWidget);
       expect(enabled(tester, '确认并打开'), isFalse);
-      expect(enabled(tester, '不同意'), isTrue);
+      expect(enabled(tester, '拒绝'), isTrue);
     });
   });
 
@@ -1103,17 +1101,17 @@ void main() {
     expect(find.text('内容不全，请到电脑上查看完整内容'), findsOneWidget);
     expect(
       [
-        for (final label in ['授权一次', '允许本对话', '拒绝']) enabled(tester, label),
+        for (final label in ['本次允许', '本对话允许', '拒绝']) enabled(tester, label),
       ],
       [false, false, true],
     );
-    await tester.tap(find.text('授权一次'));
+    await tester.tap(find.text('本次允许'));
     await settle(tester);
     expect(sent<DecideDelegation>(), isEmpty);
     await receive(tester, updated(2, _delegation()));
     expect(find.text('内容不全，请到电脑上查看完整内容'), findsNothing);
     await wait(tester);
-    await tap(tester, '授权一次');
+    await tap(tester, '本次允许');
     expect((sent<DecideDelegation>().single.command as DecideDelegation).decision, DelegationDecision.allowOnce);
   });
 }

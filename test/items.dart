@@ -33,7 +33,7 @@ ApprovalItem approval(String id, {String tool = 'tool', bool pending = true}) =>
   'parentItemId': tool,
   'status': pending ? 'pending' : 'answered',
   'prompt': '要继续吗 $id',
-  'options': ['allowOnce', 'allowSession', 'allowAlways', 'deny', 'cancel'],
+  'options': ['allowOnce', 'allowSession', 'allowAlways', 'deny'],
   if (!pending) 'decision': 'deny',
 });
 
