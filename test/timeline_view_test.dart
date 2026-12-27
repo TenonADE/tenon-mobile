@@ -1,4 +1,5 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
@@ -129,6 +130,75 @@ void main() {
       expect(short.right, closeTo(card.right, 0.1));
       expect(long.right, closeTo(card.right, 0.1));
     }
+  });
+
+  testWidgets('发送时间、复制和整轮耗时在卡片外，复制只取各自的正文', (tester) async {
+    tester.usePhone();
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+      return null;
+    });
+    final start = DateTime.now().copyWith(hour: 14, minute: 21).millisecondsSinceEpoch;
+    final timeline = Timeline(
+      Snapshot(
+        sessionId: 's',
+        cursor: 1,
+        entities: [
+          Turn.fromJson({
+            ...turn('t', ExecutionStatus.completed).toJson(),
+            'startedAt': start,
+            'endedAt': start + 8000,
+          }),
+        ],
+        items: [
+          UserMessageItem.fromJson({...user('u', '发给你').toJson(), 'startedAt': start}),
+          agent('a1', '查一下', status: ItemStatus.completed),
+          agent('a2', '**查好了**', status: ItemStatus.completed),
+          command('c', 'ls'),
+        ],
+      ),
+    );
+    await show(tester, timeline);
+    final copy = find.byTooltip('复制');
+    expect(copy, findsNWidgets(2));
+    expect(tester.getSize(copy.first), const Size.square(44));
+    final userCard = find.descendant(of: find.byType(Bubble), matching: find.byType(Container)).first;
+    final card = find.byType(ReplyCard).last;
+    expect(tester.getTopLeft(find.text('14:21')).dy, greaterThan(tester.getBottomLeft(userCard).dy));
+    expect(tester.getTopLeft(find.text('8 秒')).dy, greaterThan(tester.getBottomLeft(card).dy));
+    final next = tester.getTopLeft(find.byType(ReplyCard).first).dy;
+    expect(next - tester.getBottomLeft(userCard).dy, closeTo(32, 0.1));
+    expect(tester.getBottomLeft(copy.first).dy, lessThanOrEqualTo(next));
+    expect(tester.getSize(copy.last), const Size.square(44));
+    expect(find.descendant(of: find.byType(ReplyCard), matching: copy), findsNothing);
+    await tester.tap(copy.first);
+    await tester.pump();
+    await tester.tap(copy.last);
+    await tester.pumpAndSettle();
+    expect(copied, ['发给你', '**查好了**']);
+  });
+
+  testWidgets('回复完成才显示复制，系统剪贴板拒绝时提示失败', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') throw PlatformException(code: 'denied');
+      return null;
+    });
+    final timeline = Timeline(snapshot(0, [agent('a', '已处理', status: ItemStatus.completed)], running: 't'));
+    await show(tester, timeline);
+    expect(find.byTooltip('复制'), findsNothing);
+    rebuild(() => timeline.apply(ended(1, 't')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('复制'));
+    await tester.pumpAndSettle();
+    expect(find.text('复制失败'), findsOneWidget);
+    expect(find.text('已复制'), findsNothing);
+  });
+
+  testWidgets('正在回复和被截短的消息都不提供不完整的复制内容', (tester) async {
+    final timeline = Timeline(snapshot(0, [user('u', '已截短'), agent('a', '正在回复')], running: 't', truncated: ['u']));
+    await show(tester, timeline);
+    expect(find.byTooltip('复制'), findsNothing);
   });
 
   testWidgets('一轮回复一张卡片，不属于任何一轮的说明跟着上一轮，不把两轮连起来', (tester) async {
@@ -450,7 +520,7 @@ void main() {
     });
 
     testWidgets('滑动途中接上一页，照原来的速度继续', (tester) async {
-      Future<double> fling({required bool insert}) async {
+      Future<Map<String, Offset>> fling({required bool insert}) async {
         final timeline = paged();
         await tester.pumpWidget(const SizedBox());
         await show(tester, timeline);
@@ -458,10 +528,16 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         if (insert) rebuild(() => timeline.prepend(snapshot(0, messages(50, 100), before: 'u50')));
         await tester.pump(const Duration(milliseconds: 100));
-        return tester.getTopLeft(find.textContaining('第 140 条', skipOffstage: false)).dy;
+        return positions(tester);
       }
 
-      expect(await fling(insert: true), closeTo(await fling(insert: false), 0.5));
+      final baseline = await fling(insert: false);
+      final inserted = await fling(insert: true);
+      expect(baseline, isNotEmpty);
+      expect(inserted.keys, unorderedEquals(baseline.keys));
+      for (final MapEntry(:key, :value) in baseline.entries) {
+        expect(inserted[key]?.dy, closeTo(value.dy, 0.5), reason: key);
+      }
     });
 
     testWidgets('加载中、失败可重试，切换时不移位', (tester) async {
@@ -497,8 +573,11 @@ void main() {
       });
       await tester.pump();
       await tester.pump();
-      expect(find.text('已到开头'), findsOneWidget);
       expect(positions(tester), containsPair('第 100 条${'，内容' * 20}', seen['第 100 条${'，内容' * 20}']));
+      // 消息下有独立操作行，接上的两条消息可能已经在屏幕上方。
+      await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 600));
+      await tester.pumpAndSettle();
+      expect(find.text('已到开头').hitTestable(), findsOneWidget);
     });
 
     testWidgets('一次取全的会话不显示翻页的提示', (tester) async {

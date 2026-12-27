@@ -1,5 +1,6 @@
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -47,7 +48,7 @@ class ItemRow extends StatelessWidget {
     final item = row.entries.first.value;
     return switch (item) {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
-      UserMessageItem() => timeline.isIncoming(item) ? _Incoming(item, timeline) : _UserMessage(item),
+      UserMessageItem() => timeline.isIncoming(item) ? _Incoming(item, timeline) : _UserMessage(item, timeline),
       AgentMessageItem(:final text) => MarkdownText(text, images: true),
       PlanItem() => _Plan(item, timeline),
       ErrorItem(:final message) => _ErrorCard(message),
@@ -220,10 +221,7 @@ class _Subagent extends StatelessWidget {
     final elapsed = item.durationMs == null ? null : Duration(milliseconds: item.durationMs!);
     final stats = [
       if (item.toolCount case final count?) strings.childTools(count),
-      if (elapsed != null)
-        elapsed.inMinutes == 0
-            ? strings.childSeconds(elapsed.inSeconds)
-            : strings.childMinutes(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0')),
+      if (elapsed != null) _durationText(strings, elapsed),
     ].join(' · ');
     final computer = SessionScope.of(context).computer;
     return ListenableBuilder(
@@ -387,9 +385,10 @@ class _Incoming extends StatelessWidget {
 }
 
 class _UserMessage extends StatelessWidget {
-  const _UserMessage(this.item);
+  const _UserMessage(this.item, this.timeline);
 
   final UserMessageItem item;
+  final Timeline timeline;
 
   @override
   Widget build(BuildContext context) {
@@ -402,7 +401,8 @@ class _UserMessage extends StatelessWidget {
     return Bubble(
       spokenText(item),
       notes: notes,
-      time: switch (item.startedAt) {
+      canCopy: !timeline.incomplete(item),
+      time: switch (timeline.sentAt(item)) {
         null => null,
         final at => _sentAt(at),
       },
@@ -418,11 +418,12 @@ class _UserMessage extends StatelessWidget {
 
 /// 靠右的我的消息，[notes] 是写在前面的说明。
 class Bubble extends StatelessWidget {
-  const Bubble(this.text, {super.key, this.notes = const [], this.time});
+  const Bubble(this.text, {super.key, this.notes = const [], this.time, this.canCopy = true});
 
   final String text;
   final List<String> notes;
   final String? time;
+  final bool canCopy;
 
   // 以助手卡片可用的宽度为准。平板分屏时在两种布局之间连续过渡。
   static double _leftInset(double width) {
@@ -441,31 +442,123 @@ class Bubble extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, bounds) => Padding(
         padding: EdgeInsets.only(left: _leftInset(bounds.maxWidth)),
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(color: colors.mine, borderRadius: TenonRadius.lg, boxShadow: colors.shadowMine),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 4,
-              children: [
-                for (final note in notes) Text(note, style: context.sizes.meta(secondary)),
-                // 时间接在文字后面，放不下时换到下一行的右边。
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  spacing: 8,
-                  children: [
-                    if (text.isNotEmpty) Text(text, style: context.sizes.body(colors.textPrimary)),
-                    if (time case final time?) Text(time, style: context.sizes.micro(secondary)),
-                  ],
-                ),
-              ],
+        child: MessageWithFooter(
+          mine: true,
+          text: canCopy ? text : null,
+          time: time,
+          overlap: 12,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(color: colors.mine, borderRadius: TenonRadius.lg, boxShadow: colors.shadowMine),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  for (final note in notes) Text(note, style: context.sizes.meta(secondary)),
+                  if (text.isNotEmpty) Text(text, style: context.sizes.body(colors.textPrimary)),
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+String _durationText(Strings strings, Duration elapsed) => elapsed.inMinutes == 0
+    ? strings.childSeconds(elapsed.inSeconds)
+    : strings.childMinutes(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0'));
+
+/// 卡片外的操作行。图标留在卡片下方，透明点击区可向上借用卡片底部的留白。
+class MessageWithFooter extends StatelessWidget {
+  const MessageWithFooter({
+    super.key,
+    required this.child,
+    required this.overlap,
+    this.mine = false,
+    this.text,
+    this.time,
+    this.elapsed,
+  });
+
+  final Widget child;
+  final double overlap;
+  final bool mine;
+  final String? text;
+  final String? time;
+  final Duration? elapsed;
+
+  Future<void> _copy(BuildContext context) async {
+    final strings = Strings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    var message = strings.copied;
+    try {
+      await Clipboard.setData(ClipboardData(text: text!));
+    } on PlatformException {
+      message = strings.copyFailed;
+    }
+    if (context.mounted) messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final copy = text?.isNotEmpty ?? false;
+    if (!copy && time == null && elapsed == null) return child;
+    final height = copy ? 44 - overlap : 28.0;
+    final style = context.sizes.meta(colors.textSecondary);
+    final label = time ?? (elapsed == null ? null : _durationText(Strings.of(context), elapsed!));
+    final line = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!mine && copy) const SizedBox(width: 44),
+        if (label != null)
+          Flexible(
+            child: Text(label, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        if (mine && copy) const SizedBox(width: 44),
+      ],
+    );
+    return Stack(
+      alignment: mine ? Alignment.bottomRight : Alignment.bottomLeft,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            child,
+            Align(
+              alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+              child: SizedBox(
+                height: height,
+                child: colors.image == null
+                    ? line
+                    : DecoratedBox(
+                        decoration: BoxDecoration(color: colors.glass, borderRadius: TenonRadius.full),
+                        child: Padding(
+                          padding: EdgeInsets.only(left: mine ? 8 : 0, right: mine ? 0 : 8),
+                          child: line,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ),
+        if (copy)
+          Positioned(
+            bottom: 0,
+            width: 44,
+            height: 44,
+            child: IconButton(
+              tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+              padding: EdgeInsets.only(top: overlap),
+              icon: Icon(PhosphorIcons.copy, size: 16, color: colors.textSecondary),
+              onPressed: () => _copy(context),
+            ),
+          ),
+      ],
     );
   }
 }

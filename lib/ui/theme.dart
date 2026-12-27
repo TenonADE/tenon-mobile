@@ -111,7 +111,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
   /// 我的消息。
   Color get mine => this['surface.mine'];
 
-  /// 自选强调色偏深时，浅色气泡里的时间和备注向正文颜色靠近。
+  /// 自选强调色偏深时，浅色气泡里的备注向正文颜色靠近。
   Color mineSecondary(Brightness mode) => mode == Brightness.light
       ? _shift(textSecondary, textPrimary, (color) => contrast(color, mine) >= 4.5)
       : textSecondary;

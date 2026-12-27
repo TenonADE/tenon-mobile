@@ -90,6 +90,15 @@ class Timeline {
 
   /// 手里各轮的结果，还在进行的没有。
   final _ends = <String, EndStatus>{};
+  final _times = <String, ({int? start, int? end})>{};
+
+  int? sentAt(UserMessageItem item) => item.startedAt ?? _times[item.turnId]?.start;
+
+  /// 电脑重启等情况下可能没有结束时间，不拿当前时间补算。
+  Duration? elapsed(String id) => switch (_times[id]) {
+    (start: final start?, end: final end?) when end >= start => Duration(milliseconds: end - start),
+    _ => null,
+  };
 
   /// 这一轮结束后，助手还有后台命令在跑。
   bool background = false;
@@ -222,6 +231,7 @@ class Timeline {
     lastEnd = newer.lastEnd;
     background = newer.background;
     _ends.addAll(newer._ends);
+    _times.addAll(newer._times);
     if (newer._entries.keys.every((id) => _entries.containsKey(id) && !newer._truncated.contains(id))) {
       _status = newer._status;
       _updatedAt = newer._updatedAt;
@@ -236,6 +246,7 @@ class Timeline {
     switch (event) {
       case TurnStarted(:final turn):
         activeTurnId = turn.id;
+        _times[turn.id] = (start: turn.startedAt, end: null);
         _status = ExecutionStatus.running;
         _updatedAt = turn.startedAt ?? _updatedAt;
         if (turn.origin?.kind == 'plugin') _pluginTurns[turn.id] = turn.origin!.pluginId;
@@ -247,6 +258,7 @@ class Timeline {
         if (activeTurnId == turnId) activeTurnId = null;
         lastEnd = (turnId: turnId, status: status, error: error, reason: reason);
         _ends[turnId] = status;
+        _times[turnId] = (start: _times[turnId]?.start, end: endedAt);
         return true;
       case SessionCreated(:final session) || SessionUpdated(:final session):
         final changed = _inBackground(session) != background;
@@ -301,8 +313,9 @@ class Timeline {
       // 审批可能早于它的工具，翻到审批那一页时工具已经在这一段里。
       if (!_entries.containsKey(item.id)) _keepOutside(item.id, entry);
     }
-    for (final Turn(:id, :origin, :status) in page.entities.whereType<Turn>()) {
+    for (final Turn(:id, :origin, :status, :startedAt, :endedAt) in page.entities.whereType<Turn>()) {
       // 手里的更新，不用页里的盖掉。
+      _times[id] ??= (start: startedAt, end: endedAt);
       if (id != activeTurnId && status != ExecutionStatus.running) _ends[id] ??= EndStatus.fromJson(status.value);
       if (origin?.kind == 'plugin') _pluginTurns[id] = origin!.pluginId;
     }
