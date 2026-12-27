@@ -336,6 +336,8 @@ class _SessionsPageState extends State<SessionsPage> {
     final key = 'computer:${computer.host.id}';
     final open = !_view.folded(key);
     final online = computer.status == ConnectionStatus.open;
+    // 只有一台电脑时不提它的名字。
+    final alone = _tasks.computers.length == 1;
     final (:pins, :groups, :folders) = _tasks.on(computer);
     final urgent = Tasks.mostUrgent([
       ...pins,
@@ -346,13 +348,20 @@ class _SessionsPageState extends State<SessionsPage> {
       const SizedBox(height: 12),
       ListRow(
         x: _start,
-        icon: PlaceIcon(
-          computer.icon,
-          fallback: PhosphorIcons.monitor,
-          size: context.sizes.icon,
-          color: colors.textPrimary,
-        ),
-        title: computer.host.name,
+        icon: alone
+            ? Icon(
+                open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                size: context.sizes.icon,
+                color: colors.textPrimary,
+              )
+            : PlaceIcon(
+                computer.icon,
+                fallback: PhosphorIcons.monitor,
+                size: context.sizes.icon,
+                color: colors.textPrimary,
+              ),
+        title: alone ? strings.projects : computer.host.name,
+        arrow: !alone,
         style: context.sizes.title(colors.textPrimary),
         open: open,
         dim: !online,

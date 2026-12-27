@@ -98,9 +98,11 @@ void main() {
     await launch(tester, [desk]);
 
     await tester.show(mark('进行中'));
-    for (final text in ['书房的 Mac', '直连', 'tenon', '无项目', '整理下载文件夹', '写周报']) {
+    // 只有一台电脑时写“项目”，不提电脑名。
+    for (final text in ['项目', '直连', 'tenon', '无项目', '整理下载文件夹', '写周报']) {
       expect(find.text(text), findsOneWidget);
     }
+    expect(find.text('书房的 Mac'), findsNothing);
     expect(find.text('内部步骤'), findsNothing);
     await tester.tapOn(find.bySemanticsLabel('“整理下载文件夹”的子对话'));
     expect(find.text('内部步骤'), findsOneWidget);
@@ -135,7 +137,7 @@ void main() {
     await tester.tapOn(find.text('tenon'));
     expect(find.text('写周报'), findsNothing);
     expect(mark('等你处理'), findsOneWidget);
-    await tester.tapOn(find.text('书房的 Mac'));
+    await tester.tapOn(find.text('项目'));
     expect(find.text('tenon'), findsNothing);
     expect(mark('等你处理'), findsOneWidget);
     final folded = await tester.runAsync(() => const FlutterSecureStorage().read(key: 'view'));
@@ -175,6 +177,8 @@ void main() {
     await hold(tester, '写周报');
     await tester.tapOn(inSheet('置顶'));
     expect(find.descendant(of: sheet, matching: find.byIcon(PhosphorIcons.check)), findsOneWidget);
+    // 只有一台电脑时不提机器置顶。
+    expect(inSheet('在 书房的 Mac'), findsNothing);
     await tester.tapOn(inSheet('在 tenon'));
     expect(sheet, findsNothing);
     await hold(tester, '写周报');
