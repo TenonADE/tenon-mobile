@@ -428,9 +428,10 @@ class Bubble extends StatelessWidget {
   static double _leftInset(double width) {
     const compact = 600.0;
     const wide = 840.0;
-    if (width <= compact) return SpaceTokens.space32;
+    const inset = SpaceTokens.space32 * 2;
+    if (width <= compact) return inset;
     if (width >= wide) return width * 0.3;
-    return lerpDouble(SpaceTokens.space32, wide * 0.3, (width - compact) / (wide - compact))!;
+    return lerpDouble(inset, wide * 0.3, (width - compact) / (wide - compact))!;
   }
 
   @override

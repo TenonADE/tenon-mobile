@@ -116,7 +116,7 @@ void main() {
     );
     await show(tester, timeline);
     final bubbles = find.descendant(of: find.byType(Bubble), matching: find.byType(Container));
-    for (final (width, limit) in [(370, 338), (599, 567), (600, 568), (720, 578), (840, 588), (1000, 700)]) {
+    for (final (width, limit) in [(370, 306), (599, 535), (600, 536), (720, 562), (840, 588), (1000, 700)]) {
       // 消息列表左右各留 10，限宽以助手卡片的实际宽度为准。
       tester.view.physicalSize = Size((width + 20) * tester.view.devicePixelRatio, 2800);
       await tester.pumpAndSettle();
