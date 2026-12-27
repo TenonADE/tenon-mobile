@@ -412,18 +412,16 @@ class _UserMessage extends StatelessWidget {
       spokenText(item),
       notes: notes,
       canCopy: !timeline.incomplete(item),
-      time: switch (timeline.sentAt(item)) {
-        null => null,
-        final at => _sentAt(at),
-      },
+      time: messageTime(timeline.sentAt(item)),
     );
   }
+}
 
-  static String _sentAt(int at) {
-    final time = DateTime.fromMillisecondsSinceEpoch(at);
-    final minutes = '${'${time.hour}'.padLeft(2, '0')}:${'${time.minute}'.padLeft(2, '0')}';
-    return DateUtils.isSameDay(time, DateTime.now()) ? minutes : '${time.month}/${time.day} $minutes';
-  }
+String? messageTime(int? at) {
+  if (at == null) return null;
+  final time = DateTime.fromMillisecondsSinceEpoch(at);
+  final minutes = '${'${time.hour}'.padLeft(2, '0')}:${'${time.minute}'.padLeft(2, '0')}';
+  return DateUtils.isSameDay(time, DateTime.now()) ? minutes : '${time.month}/${time.day} $minutes';
 }
 
 /// 靠右的我的消息，[notes] 是写在前面的说明。
@@ -482,6 +480,19 @@ String _durationText(Strings strings, Duration elapsed) => elapsed.inMinutes == 
     ? strings.childSeconds(elapsed.inSeconds)
     : strings.childMinutes(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0'));
 
+String _turnDuration(Strings strings, Duration elapsed) =>
+    elapsed.inHours == 0 ? _durationText(strings, elapsed) : strings.turnHours(elapsed.inHours, elapsed.inMinutes % 60);
+
+String _totalCost(BuildContext context, num usd) {
+  final strings = Strings.of(context);
+  final label = switch (context.findAncestorWidgetOfExactType<SessionScope>()?.harness) {
+    'pi' => strings.turnRunTotal,
+    'claude' => strings.turnSessionTotal,
+    _ => strings.turnTotal,
+  };
+  return '$label \$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';
+}
+
 /// 卡片外的操作行。图标留在卡片下方，透明点击区可向上借用卡片底部的留白。
 class MessageWithFooter extends StatelessWidget {
   const MessageWithFooter({
@@ -492,6 +503,7 @@ class MessageWithFooter extends StatelessWidget {
     this.text,
     this.time,
     this.elapsed,
+    this.costUsd,
   });
 
   final Widget child;
@@ -500,6 +512,7 @@ class MessageWithFooter extends StatelessWidget {
   final String? text;
   final String? time;
   final Duration? elapsed;
+  final num? costUsd;
 
   Future<void> _copy(BuildContext context) async {
     final strings = Strings.of(context);
@@ -517,18 +530,20 @@ class MessageWithFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final copy = text?.isNotEmpty ?? false;
-    if (!copy && time == null && elapsed == null) return child;
+    if (!copy && time == null && elapsed == null && costUsd == null) return child;
     final height = copy ? 44 - overlap : 28.0;
     final style = context.sizes.meta(colors.textSecondary);
-    final label = time ?? (elapsed == null ? null : _durationText(Strings.of(context), elapsed!));
+    final strings = Strings.of(context);
+    final label = [
+      ?time,
+      if (elapsed case final duration?) strings.turnElapsed(_turnDuration(strings, duration)),
+      if (costUsd case final cost?) _totalCost(context, cost),
+    ].join(' · ');
     final line = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!mine && copy) const SizedBox(width: 44),
-        if (label != null)
-          Flexible(
-            child: Text(label, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
+        if (label.isNotEmpty) Flexible(child: Text(label, style: style)),
         if (mine && copy) const SizedBox(width: 44),
       ],
     );
@@ -541,8 +556,8 @@ class MessageWithFooter extends StatelessWidget {
             child,
             Align(
               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-              child: SizedBox(
-                height: height,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: height),
                 child: colors.image == null
                     ? line
                     : DecoratedBox(
@@ -637,13 +652,34 @@ class TurnStatus extends StatelessWidget {
     final live = RequestScope.of(context).live;
     if (timeline.activeTurnId != null) {
       if (!live) return InfoLine(PhosphorIcons.cloudSlash, strings.workingStale);
-      return Row(
+      final start = timeline.activeSince;
+      final cost = timeline.costOf(timeline.activeTurnId!);
+      final line = Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 8,
         children: [
           const Spinner(),
-          Text(strings.working, style: context.sizes.meta(context.colors.textTertiary)),
+          Flexible(
+            child: StreamBuilder<void>(
+              stream: start == null ? null : Stream<void>.periodic(const Duration(seconds: 1)),
+              builder: (context, _) {
+                final ms = start == null ? null : DateTime.now().millisecondsSinceEpoch - start;
+                final text = [
+                  if (ms != null && ms >= 0) _turnDuration(strings, Duration(milliseconds: ms)),
+                  strings.working,
+                  if (cost != null) _totalCost(context, cost),
+                ].join(' · ');
+                return Text(text, style: context.sizes.meta(context.colors.textSecondary));
+              },
+            ),
+          ),
         ],
+      );
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: context.colors.image == null
+            ? Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), child: line)
+            : WallNote(child: line),
       );
     }
     return Column(

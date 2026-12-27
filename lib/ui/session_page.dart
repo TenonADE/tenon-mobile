@@ -334,6 +334,12 @@ class SessionScope extends StatelessWidget {
   final Conversation conversation;
   final Widget child;
 
+  String? get harness {
+    final Session(:remote, :runtimeId) = computer._latest(session);
+    final host = remote == null ? computer : computer.peer(remote.peerId);
+    return host?.harnesses[runtimeId];
+  }
+
   static SessionScope of(BuildContext context) => context.findAncestorWidgetOfExactType<SessionScope>()!;
 
   @override

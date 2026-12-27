@@ -178,6 +178,7 @@ final cancel = computer.client.subscribe(
 
 状态只写确实知道的：
 
+- 助手卡片下方使用本机时间显示这一轮的结束时刻，随后显示用时。处理中保留原有加载动画，每秒更新已用时长。最新一轮收到匹配的累计费用才显示，Pi 以本次运行为准。翻到旧消息时不重复显示当前金额，换运行时清除旧金额。
 - 命令等用户批准时，“运行”的位置写“等待批准”，批准后才写运行、转圈和计时，用时不算等待（`Timeline.awaiting`、`startOf`）。
 - 一轮结束而 `Session.background` 还在时，消息流末尾写明后台还在跑，不和正在处理混用。
 - `Conversation.live` 说明内容是不是最新的。断线后到补齐 `Subscribed.highWater` 之前为 false，这时不转圈、不计时，写明是上次同步的状态。各行从 `RequestScope.live` 取。

@@ -324,6 +324,7 @@ class _Preview extends StatelessWidget {
                 Bubble(strings.previewAsk, time: '14:21'),
                 MessageWithFooter(
                   text: strings.previewReply,
+                  time: '14:21',
                   elapsed: const Duration(seconds: 8),
                   overlap: 8,
                   child: ReplyCard(

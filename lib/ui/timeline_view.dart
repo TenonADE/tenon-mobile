@@ -74,11 +74,10 @@ class TimelineViewState extends State<TimelineView> {
 
   /// 当前画面上的行。
   late List<TimelineRow> _rows;
-  late bool _workingWithReply;
 
   /// 各行是否另起一张卡片。
   late List<bool> _starts;
-  final _footers = <int, ({Entry? reply, Duration? elapsed})>{};
+  final _footers = <int, ({String id, Entry? reply})>{};
 
   @override
   void dispose() {
@@ -238,14 +237,11 @@ class TimelineViewState extends State<TimelineView> {
     final colors = context.colors;
     final timeline = widget.timeline;
     final status = TurnStatus.visible(timeline, live: RequestScope.of(context).live);
-    final tail = timeline.rows.lastOrNull?.entries.lastOrNull?.value;
-    // 正在处理的提示跟最后一段文字共用宽度，输出途中不把纯文字短卡撑满。
-    _workingWithReply = status && tail is AgentMessageItem && tail.turnId == timeline.activeTurnId;
     _rows = [
       // 翻到开头才有分叉的地方。
       if (timeline.forkedFrom != null && timeline.before == null) TimelineRow(_forkId, const []),
       ...timeline.rows,
-      if (status && !_workingWithReply) TimelineRow('turn-status', const []),
+      if (status) TimelineRow('turn-status', const []),
     ];
     if (_rows.isEmpty) {
       return Center(
@@ -364,7 +360,7 @@ class TimelineViewState extends State<TimelineView> {
 
   /// 画在回复卡片里的行。我的消息、等用户处理的、换助手的分界和分叉的地方直接放在背景上。
   bool _inCard(TimelineRow row) => switch (row.entries.firstOrNull?.value) {
-    null => row.id != _forkId,
+    null => row.id != _forkId && widget.timeline.activeTurnId == null,
     final UserMessageItem item => widget.timeline.isIncoming(item),
     HandoffItem() || HandoffToItem() => false,
     final item => !isWaiting(item),
@@ -408,9 +404,12 @@ class TimelineViewState extends State<TimelineView> {
     // 每轮只在最后一段卡片外显示一次。工具行可能排在最后一条回复之后。
     _footers.clear();
     for (final MapEntry(key: id, value: index) in tails.entries) {
-      final elapsed = widget.timeline.elapsed(id);
       final reply = replies[id];
-      if (elapsed != null || _copyText(reply?.value) != null) _footers[index] = (reply: reply, elapsed: elapsed);
+      if (widget.timeline.endedAt(id) != null ||
+          widget.timeline.costOf(id) != null ||
+          _copyText(reply?.value) != null) {
+        _footers[index] = (id: id, reply: reply);
+      }
     }
     return starts;
   }
@@ -429,13 +428,6 @@ class TimelineViewState extends State<TimelineView> {
       final last = _starts.elementAtOrNull(index + 1) ?? true;
       // 步骤的一行有 44 高，自带上下留白。
       final gap = entry?.value is ToolItem || entry?.value is ReasoningItem ? 0.0 : 6.0;
-      if (_workingWithReply && index == _rows.length - 1) {
-        child = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [child, TurnStatus(widget.timeline)],
-        );
-      }
       child = ReplyCard(
         first: first,
         last: last,
@@ -446,20 +438,28 @@ class TimelineViewState extends State<TimelineView> {
       if (first && last && entry?.value is AgentMessageItem) {
         child = Align(alignment: Alignment.centerLeft, child: child);
       }
-      if (_footers[index] case (:final reply, :final elapsed)) {
+      if (_footers[index] case (:final id, :final reply)) {
+        Widget footer(Widget card, String? text) => MessageWithFooter(
+          overlap: gap + 5,
+          text: text,
+          time: messageTime(widget.timeline.endedAt(id)),
+          elapsed: widget.timeline.elapsed(id),
+          costUsd: widget.timeline.costOf(id),
+          child: card,
+        );
         child = reply == null
-            ? MessageWithFooter(elapsed: elapsed, overlap: 0, child: child)
+            ? footer(child, null)
             : ValueListenableBuilder(
                 valueListenable: reply,
                 child: child,
-                builder: (_, item, card) =>
-                    MessageWithFooter(overlap: gap + 5, text: _copyText(item), elapsed: elapsed, child: card!),
+                builder: (_, item, card) => footer(card!, _copyText(item)),
               );
       }
     }
     // 操作行已经留出间距，下一张卡片前不用再空一行。
     final previous = index == 0 ? null : _rows[index - 1].entries.firstOrNull?.value;
     final afterFooter =
+        (entry == null && row.id != _forkId && widget.timeline.activeTurnId != null) ||
         _footers.containsKey(index - 1) ||
         previous is UserMessageItem &&
             !widget.timeline.isIncoming(previous) &&
