@@ -1060,8 +1060,8 @@
     }
   },
   "search": "搜索",
-  "byFolder": "按文件夹",
-  "byActivity": "活动",
+  "byFolder": "按项目",
+  "byActivity": "按状态",
   "needsCount": "{count} 件需要你",
   "@needsCount": {
     "placeholders": {
@@ -1475,7 +1475,7 @@
     }
   },
   "themeEmpty": "主题里至少要有 light 或 dark 一套。",
-  "activityView": "活动视图",
+  "activityView": "按状态",
   "editProject": "编辑项目",
   "editOne": "编辑 {name}",
   "@editOne": {

@@ -86,7 +86,7 @@ void main() {
   final sheet = find.byType(BottomSheet);
   Finder inSheet(String text) => find.descendant(of: sheet, matching: find.text(text));
 
-  testWidgets('按文件夹显示，并随推送和列表变化更新，断线时标出离线', (tester) async {
+  testWidgets('按项目显示，并随推送和列表变化更新，断线时标出离线', (tester) async {
     final desk = await start(tester);
     desk
       ..sessions = [
@@ -420,7 +420,7 @@ void main() {
     ]);
   });
 
-  testWidgets('按文件夹超过 5 条时，看过的出错对话可以收起，在跑的始终显示', (tester) async {
+  testWidgets('按项目超过 5 条时，看过的出错对话可以收起，在跑的始终显示', (tester) async {
     final desk = await start(tester);
     final now = DateTime.now().millisecondsSinceEpoch;
     desk
@@ -568,9 +568,9 @@ void main() {
     }
 
     check();
-    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('按状态'));
     check();
-    await tester.tapOn(find.text('按文件夹'));
+    await tester.tapOn(find.text('按项目'));
 
     // 话题的图标对齐 Domo 的名字。
     await tester.tapOn(find.bySemanticsLabel('“管家”的子对话'));
@@ -581,7 +581,7 @@ void main() {
     );
   });
 
-  testWidgets('活动视图的对话写明项目、分支和电脑，窄了先缩短分支；带项目头像和 Agent 图标', (tester) async {
+  testWidgets('状态视图的对话写明项目、分支和电脑，窄了先缩短分支；带项目头像和 Agent 图标', (tester) async {
     final desk = await start(tester, name: 'Mac');
     final now = DateTime.now();
     desk
@@ -601,7 +601,7 @@ void main() {
       ]
       ..sessions = [session('a', title: '写周报', updatedAt: now.millisecondsSinceEpoch)];
     await launch(tester, [desk]);
-    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('按状态'));
     final row = find.byType(TallRow);
     Finder inRow(Finder finder) => find.descendant(of: row, matching: finder);
     expect(inRow(find.text('We')), findsOneWidget);
@@ -703,7 +703,7 @@ void main() {
     expect(badges(), [1, 0, 0]);
     expect(mark('等你处理'), findsOneWidget);
     expect(find.textContaining('件需要你'), findsNothing);
-    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('按状态'));
     expect(find.textContaining('件需要你'), findsNothing);
 
     desk.push(activity('topic', waiting: 1));
@@ -763,7 +763,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('活动视图的开关重启后保留，“稍后提醒”和“更早”一次只展开一个，范围在设置里改', (tester) async {
+  testWidgets('状态视图的开关重启后保留，“稍后提醒”和“更早”一次只展开一个，范围在设置里改', (tester) async {
     final desk = await start(tester);
     final now = DateTime.now();
     int ago(Duration duration) => now.subtract(duration).millisecondsSinceEpoch;
@@ -773,14 +773,14 @@ void main() {
         session('old', title: '上周的事', updatedAt: ago(const Duration(days: 7))),
         session('yesterday', title: '四十小时前', updatedAt: ago(const Duration(hours: 40))),
         session('later', title: '回头再看', more: {'snoozedUntil': now.millisecondsSinceEpoch + 7200000}),
-        // 活动视图不显示分组。
+        // 状态视图不显示分组。
         for (final id in ['m', 'n'])
           session(id, title: '同组 $id', updatedAt: ago(Duration.zero), more: chats('g', '出差')),
       ]
       ..activities = [activity('run', status: ExecutionStatus.running)];
     final computers = await launch(tester, [desk]);
     expect(find.text('更早'), findsNothing);
-    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('按状态'));
     expect(find.text('运行中 1'), findsOneWidget);
     expect(find.text('四十小时前'), findsNothing);
     expect(find.textContaining('同组'), findsNWidgets(2));
@@ -805,7 +805,7 @@ void main() {
     expect(computers.view.activity, isTrue);
   });
 
-  testWidgets('活动视图的“运行中”超过 5 条时收起其余，能收起的不足 2 条时全部显示；按文件夹时在跑的始终显示', (tester) async {
+  testWidgets('状态视图的“运行中”超过 5 条时收起其余，能收起的不足 2 条时全部显示；按项目时在跑的始终显示', (tester) async {
     final desk = await start(tester);
     final now = DateTime.now().millisecondsSinceEpoch;
     void run(int count) => desk
@@ -814,7 +814,7 @@ void main() {
     run(7);
     await launch(tester, [desk]);
     expect(find.textContaining('任务 '), findsNWidgets(7));
-    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('按状态'));
     expect(find.text('运行中 7'), findsOneWidget);
     expect(find.textContaining('任务 '), findsNWidgets(5));
     expect(find.text('任务 6'), findsNothing);
@@ -830,13 +830,13 @@ void main() {
     expect(find.textContaining('再显示'), findsNothing);
   });
 
-  testWidgets('活动视图里，子任务要处理的父任务仍在列表里，收起时标出来', (tester) async {
+  testWidgets('状态视图里，子任务要处理的父任务仍在列表里，收起时标出来', (tester) async {
     final desk = await start(tester);
     desk
       ..sessions = [session('a', title: '写周报'), session('b', title: '查数据', parent: 'a')]
       ..activities = [activity('a', status: ExecutionStatus.running), activity('b', waiting: 1)];
     await launch(tester, [desk]);
-    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('按状态'));
     expect(find.text('1 件需要你'), findsOneWidget);
     expect(find.text('运行中 1'), findsOneWidget);
     expect(find.text('写周报'), findsOneWidget);
@@ -939,8 +939,8 @@ void main() {
     await launch(tester, [desk, other]);
     tester.view.physicalSize = const Size(320 * 3, 568 * 3);
     await tester.pump();
-    await tester.tapOn(find.text('活动'));
-    await tester.tapOn(find.text('按文件夹'));
+    await tester.tapOn(find.text('按状态'));
+    await tester.tapOn(find.text('按项目'));
     expect(tester.getSize(find.textContaining('名字很长很长')).width, greaterThan(60));
     await tester.scrollUntilVisible(find.textContaining('一个标题很长'), 100, scrollable: find.byType(Scrollable).first);
     expect(tester.getSize(find.textContaining('一个标题很长')).width, greaterThan(60));
@@ -991,7 +991,7 @@ void main() {
 
     await tester.show(find.text('1 件需要你'));
     hidden();
-    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('按状态'));
     hidden();
     // 等用户处理的仍在“需要你”里，写明由谁派出。
     await tester.tapOn(find.text('1 件需要你'));
@@ -1197,7 +1197,7 @@ void main() {
     expect(sheet, findsNothing);
   });
 
-  testWidgets('活动视图里 Domo 的头像更大，对话的在同一列居中，名字左缘对齐', (tester) async {
+  testWidgets('状态视图里 Domo 的头像更大，对话的在同一列居中，名字左缘对齐', (tester) async {
     final desk = await start(tester);
     final now = DateTime.now().millisecondsSinceEpoch;
     desk
@@ -1208,7 +1208,7 @@ void main() {
         session('b', title: '续费', more: {'snoozedUntil': now + 3600000}),
       ];
     await launch(tester, [desk]);
-    await tester.tapOn(find.text('活动'));
+    await tester.tapOn(find.text('按状态'));
     await tester.tapOn(find.text('稍后提醒'));
     Finder row(String title) => find.ancestor(of: find.text(title), matching: find.byType(TallRow));
     Rect face(String title) => tester.getRect(find.descendant(of: row(title), matching: find.byType(TaskFace)));

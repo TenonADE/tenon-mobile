@@ -62,7 +62,7 @@ void main() {
   List<String> ids(Iterable<Task>? tasks) => [...?tasks?.map((task) => task.session.id)];
   Iterable<T> sent<T extends Command>([FakeDesk? from]) => (from ?? desk).commands.whereType<T>();
 
-  test('按文件夹：提醒中的先归走，再按三种置顶分到各处，后置顶的在前，旧数据的置顶在最后', () async {
+  test('按项目：提醒中的先归走，再按三种置顶分到各处，后置顶的在前，旧数据的置顶在最后', () async {
     desk.sessions = [
       session('old', pinned: true),
       session('g1', more: _pin('global', 5)),
@@ -127,7 +127,7 @@ void main() {
     expect(groups.single.folders.single.tasks.single.dispatcher!.session.id, 'a');
   });
 
-  test('活动视图按需要你、待查看、运行中、最近、更早归类，范围可以换', () async {
+  test('状态视图按需要你、待查看、运行中、最近、更早归类，范围可以换', () async {
     desk.sessions = [
       for (final id in ['waiting', 'failed', 'done', 'running', 'morning', 'night', 'week']) session(id),
     ];
@@ -274,7 +274,7 @@ void main() {
     expect(sent<UpdateSession>().single.toJson(), {'type': 'UpdateSession', 'sessionId': 'due', 'snoozedUntil': null});
   });
 
-  test('活动视图里同组的对话各自归类', () async {
+  test('状态视图里同组的对话各自归类', () async {
     desk
       ..sessions = [
         for (final id in ['run', 'old', 'ask']) session(id, updatedAt: _at(days: -3), more: _group('g')),
@@ -616,7 +616,7 @@ void main() {
     expect(tasks().byActivity(RecentRange.today)[TaskPlace.running], isNull);
   });
 
-  test('显示设置写到磁盘，默认按文件夹和今天', () async {
+  test('显示设置写到磁盘，默认按项目和今天', () async {
     expect((computers.view.activity, computers.view.range), (false, RecentRange.today));
     computers.view
       ..activity = true

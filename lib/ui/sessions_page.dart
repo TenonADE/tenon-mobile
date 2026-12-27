@@ -30,7 +30,7 @@ import 'theme.dart';
 /// 末尾能原处展开的两项。
 enum _Foot { snoozed, earlier }
 
-/// 所有已配对电脑上的对话，有按文件夹和活动两种视图。Domo 派出的在 `domo_tasks_page.dart`。
+/// 所有已配对电脑上的对话，有按项目和按状态两种视图。Domo 派出的在 `domo_tasks_page.dart`。
 class SessionsPage extends StatefulWidget {
   const SessionsPage(this.computers, this.tasks, {required this.needs, required this.onNeeds, super.key});
 
@@ -63,7 +63,7 @@ class _SessionsPageState extends State<SessionsPage> {
   ViewSettings get _view => widget.computers.view;
   TaskMenus get _menus => TaskMenus(context, _tasks);
 
-  /// 活动视图是灰底上的卡片，按文件夹是整片底色。
+  /// 状态视图是灰底上的卡片，按项目是整片底色。
   bool get _cards => _view.activity;
   Color get _behind => _cards ? context.colors.raised : context.colors.sidebar;
 
@@ -537,7 +537,7 @@ class _SessionsPageState extends State<SessionsPage> {
 
   /// 一个对话或 Domo，以及展开的子对话。[nested] 是挂在别的对话下面的，话题不画连线。
   ///
-  /// Domo、活动视图里的对话和 [tall] 是两行带头像的，其余是单行，行尾有状态就显示状态，没有才显示时间。[note] 和
+  /// Domo、状态视图里的对话和 [tall] 是两行带头像的，其余是单行，行尾有状态就显示状态，没有才显示时间。[note] 和
   /// [subtitle] 只用于单行。[time] 代替最近活动的时间。
   List<Widget> _task(
     Strings strings,
