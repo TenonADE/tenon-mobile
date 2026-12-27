@@ -74,6 +74,7 @@ class TimelineViewState extends State<TimelineView> {
 
   /// 当前画面上的行。
   late List<TimelineRow> _rows;
+  late bool _workingWithReply;
 
   /// 各行是否另起一张卡片。
   late List<bool> _starts;
@@ -236,11 +237,15 @@ class TimelineViewState extends State<TimelineView> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final timeline = widget.timeline;
+    final status = TurnStatus.visible(timeline, live: RequestScope.of(context).live);
+    final tail = timeline.rows.lastOrNull?.entries.lastOrNull?.value;
+    // 正在处理的提示跟最后一段文字共用宽度，输出途中不把纯文字短卡撑满。
+    _workingWithReply = status && tail is AgentMessageItem && tail.turnId == timeline.activeTurnId;
     _rows = [
       // 翻到开头才有分叉的地方。
       if (timeline.forkedFrom != null && timeline.before == null) TimelineRow(_forkId, const []),
       ...timeline.rows,
-      if (TurnStatus.visible(timeline, live: RequestScope.of(context).live)) TimelineRow('turn-status', const []),
+      if (status && !_workingWithReply) TimelineRow('turn-status', const []),
     ];
     if (_rows.isEmpty) {
       return Center(
@@ -424,6 +429,13 @@ class TimelineViewState extends State<TimelineView> {
       final last = _starts.elementAtOrNull(index + 1) ?? true;
       // 步骤的一行有 44 高，自带上下留白。
       final gap = entry?.value is ToolItem || entry?.value is ReasoningItem ? 0.0 : 6.0;
+      if (_workingWithReply && index == _rows.length - 1) {
+        child = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [child, TurnStatus(widget.timeline)],
+        );
+      }
       child = ReplyCard(
         first: first,
         last: last,

@@ -638,6 +638,7 @@ class TurnStatus extends StatelessWidget {
     if (timeline.activeTurnId != null) {
       if (!live) return InfoLine(PhosphorIcons.cloudSlash, strings.workingStale);
       return Row(
+        mainAxisSize: MainAxisSize.min,
         spacing: 8,
         children: [
           const Spinner(),

@@ -196,6 +196,19 @@ void main() {
     expect(find.byTooltip('复制'), findsOneWidget);
   });
 
+  testWidgets('第二段文字还在输出时，短卡和正在处理提示保持同宽', (tester) async {
+    tester.usePhone();
+    final timeline = Timeline(
+      snapshot(0, [agent('a', '先整理进度。', status: ItemStatus.completed), agent('b', '再写摘要。')], running: 't'),
+    );
+    await show(tester, timeline);
+    final card = find.byType(ReplyCard);
+    expect(card, findsOneWidget);
+    expect(tester.getSize(card).width, lessThan(370));
+    expect(find.descendant(of: card, matching: find.byType(Spinner)), findsOneWidget);
+    expect(find.byTooltip('复制'), findsNothing);
+  });
+
   testWidgets('发送时间、复制和整轮耗时在卡片外，复制只取各自的正文', (tester) async {
     tester.usePhone();
     final copied = <String>[];
