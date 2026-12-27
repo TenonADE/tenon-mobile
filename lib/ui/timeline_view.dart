@@ -77,6 +77,7 @@ class TimelineViewState extends State<TimelineView> {
 
   /// 各行是否另起一张卡片。
   late List<bool> _starts;
+  final _footers = <int, ({Entry? reply, Duration? elapsed})>{};
 
   @override
   void dispose() {
@@ -375,9 +376,16 @@ class TimelineViewState extends State<TimelineView> {
         _ => true,
       };
 
+  String? _copyText(SessionItem? item) =>
+      item is AgentMessageItem && item.status != ItemStatus.running && !widget.timeline.incomplete(item)
+      ? item.text
+      : null;
+
   /// 一轮回复一张卡片，不属于任何一轮的条目跟着上一行。
   List<bool> _cardStarts() {
     final starts = <bool>[];
+    final tails = <String, int>{};
+    final replies = <String, Entry>{};
     String? turnId;
     TimelineRow? above;
     for (final row in _rows) {
@@ -386,7 +394,18 @@ class TimelineViewState extends State<TimelineView> {
           : row.entries.first.value.turnId;
       starts.add(above == null || (own ?? turnId) != turnId || !_shares(above) || !_shares(row));
       turnId = own ?? turnId;
+      if (turnId != null && turnId != widget.timeline.activeTurnId && _shares(row)) {
+        tails[turnId] = starts.length - 1;
+        if (row.entries.firstOrNull?.value is AgentMessageItem) replies[turnId] = row.entries.first;
+      }
       above = row;
+    }
+    // 每轮只在最后一段卡片外显示一次。工具行可能排在最后一条回复之后。
+    _footers.clear();
+    for (final MapEntry(key: id, value: index) in tails.entries) {
+      final elapsed = widget.timeline.elapsed(id);
+      final reply = replies[id];
+      if (elapsed != null || _copyText(reply?.value) != null) _footers[index] = (reply: reply, elapsed: elapsed);
     }
     return starts;
   }
@@ -394,12 +413,12 @@ class TimelineViewState extends State<TimelineView> {
   Widget _row(int index) {
     final row = _rows[index];
     final entry = row.entries.firstOrNull;
-    // 分界线移动时整行跟着换列表，正在填写的输入框不会失去焦点。
+    // 分界线移动时保留输入框的焦点。自己发的气泡没有输入状态，让复制按钮随新列表重建语义节点。
     Widget child = row.id == _forkId
         ? ForkMark(widget.timeline.forkedFrom!)
         : entry == null
         ? TurnStatus(widget.timeline)
-        : ItemRow(row, widget.timeline, key: GlobalObjectKey(entry));
+        : ItemRow(row, widget.timeline, key: entry.value is UserMessageItem ? null : GlobalObjectKey(entry));
     final first = _starts[index];
     if (_inCard(row)) {
       final last = _starts.elementAtOrNull(index + 1) ?? true;
@@ -411,10 +430,28 @@ class TimelineViewState extends State<TimelineView> {
         padding: EdgeInsets.fromLTRB(13, first ? gap + 5 : gap, 13, last ? gap + 5 : gap),
         child: child,
       );
+      if (_footers[index] case (:final reply, :final elapsed)) {
+        child = reply == null
+            ? MessageWithFooter(elapsed: elapsed, overlap: 0, child: child)
+            : ValueListenableBuilder(
+                valueListenable: reply,
+                child: child,
+                builder: (_, item, card) =>
+                    MessageWithFooter(overlap: gap + 5, text: _copyText(item), elapsed: elapsed, child: card!),
+              );
+      }
     }
+    // 操作行已经留出间距，下一张卡片前不用再空一行。
+    final previous = index == 0 ? null : _rows[index - 1].entries.firstOrNull?.value;
+    final afterFooter =
+        _footers.containsKey(index - 1) ||
+        previous is UserMessageItem &&
+            !widget.timeline.isIncoming(previous) &&
+            (widget.timeline.sentAt(previous) != null ||
+                spokenText(previous).isNotEmpty && !widget.timeline.incomplete(previous));
     return Padding(
       key: ValueKey(row.id),
-      padding: EdgeInsets.only(top: first ? 10 : 0, bottom: index == _rows.length - 1 ? _fade : 0),
+      padding: EdgeInsets.only(top: first && !afterFooter ? 10 : 0, bottom: index == _rows.length - 1 ? _fade : 0),
       child: !row.earlier
           ? child
           : Column(

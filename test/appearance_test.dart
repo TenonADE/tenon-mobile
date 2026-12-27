@@ -79,7 +79,7 @@ void main() {
             ('底色', colors.link, colors.app),
             ('正文', colors.textTertiary, colors.raised),
             ('我的消息', colors.textPrimary, colors.mine),
-            if (mode == Brightness.light) ('消息时间', colors.mineSecondary(mode), colors.mine),
+            if (mode == Brightness.light) ('消息备注', colors.mineSecondary(mode), colors.mine),
           ]) {
             expect(contrast(text, surface), greaterThanOrEqualTo(4.5), reason: '$theme $mode $navy $name');
           }

@@ -102,6 +102,47 @@ void main() {
     expect(timeline.activeTurnId, 't2');
   });
 
+  test('快照、翻页、重连和实时结束都按整轮真实起止时间计算耗时', () {
+    Turn timed(String id, ExecutionStatus status, int start, [int? end]) =>
+        Turn.fromJson({...turn(id, status).toJson(), 'startedAt': start, 'endedAt': ?end});
+    Snapshot page(Turn value) => Snapshot(sessionId: 's', cursor: 1, entities: [value], items: const []);
+    final timeline = Timeline(page(timed('t', ExecutionStatus.running, 2000)));
+    expect(timeline.elapsed('t'), isNull);
+    timeline.apply(const TurnEnded(sessionId: 's', seq: 2, turnId: 't', status: EndStatus.completed, endedAt: 5000));
+    timeline.prepend(page(timed('t', ExecutionStatus.running, 2000)));
+    expect(timeline.elapsed('t'), const Duration(seconds: 3));
+    timeline.prepend(page(timed('old', ExecutionStatus.completed, 100, 1800)));
+    expect(timeline.elapsed('old'), const Duration(milliseconds: 1700));
+    timeline.apply(TurnStarted(sessionId: 's', seq: 3, turn: timed('next', ExecutionStatus.running, 5100)));
+    timeline.refresh(Timeline(page(timed('next', ExecutionStatus.completed, 5100, 6500))));
+    expect(timeline.elapsed('next'), const Duration(milliseconds: 1400));
+    expect(timeline.elapsed('old'), const Duration(milliseconds: 1700));
+    expect(Timeline(page(timed('t', ExecutionStatus.cancelled, 6000))).elapsed('t'), isNull);
+    expect(Timeline(page(timed('t', ExecutionStatus.failed, 6000, 5000))).elapsed('t'), isNull);
+  });
+
+  test('只有确认是开轮消息才用轮次时间，缺少时间的插话不显示', () {
+    final first = user('first', '旧消息');
+    final second = user('second', '插话');
+    final timed = UserMessageItem.fromJson({...user('third', '补充').toJson(), 'startedAt': 3100});
+    final timeline = Timeline(
+      Snapshot(
+        sessionId: 's',
+        cursor: 0,
+        before: 'second',
+        entities: [
+          Turn.fromJson({...turn('t', ExecutionStatus.completed).toJson(), 'startedAt': 2000}),
+        ],
+        items: [second, timed],
+      ),
+    );
+    expect(timeline.sentAt(second), isNull);
+    expect(timeline.sentAt(timed), 3100);
+    timeline.prepend(snapshot(0, [first]));
+    expect(timeline.sentAt(first), 2000);
+    expect(timeline.sentAt(second), isNull);
+  });
+
   test('内容和活动摘要是不是同一步，按最近一轮的状态和起止时间对', () {
     ActivitySummary summary(ExecutionStatus status, int at) =>
         ActivitySummary(sessionId: 's', status: status, waitingCount: 0, updatedAt: at);

@@ -845,6 +845,8 @@
     }
   },
   "linkCopied": "链接已复制",
+  "copied": "已复制",
+  "copyFailed": "复制失败",
   "inputHintBatch": "直接发消息可跳过",
   "batchWaiting": "{count} 个问题等你回答",
   "@batchWaiting": {
