@@ -7,7 +7,7 @@ import 'computer.dart';
 /// 对话在行尾显示的状态，越靠前越要紧。[stale] 是断线前还在进行，重新读到列表前不知道现在怎样。
 enum TaskStatus { waiting, failed, running, background, stale, unread, idle }
 
-/// 活动视图的分区，每个对话归入第一个符合的。
+/// 状态视图的分区，每个对话归入第一个符合的。
 enum TaskPlace { needsYou, review, running, recent, earlier }
 
 /// “最近”分区的范围。
@@ -273,7 +273,7 @@ class Tasks {
     _arrange();
   }
 
-  /// 按文件夹时各放在哪里。对话分组放在能装下全部成员的一层，装不下时各项目分别列出自己的。
+  /// 按项目时各放在哪里。对话分组放在能装下全部成员的一层，装不下时各项目分别列出自己的。
   void _arrange() {
     final names = savedGroups(computers, UpdateGroupList.projects);
     for (final folder in _folders.values.expand((folders) => folders.values.toSet())) {
@@ -399,10 +399,10 @@ class Tasks {
     [final first, ...] => DateTime.fromMillisecondsSinceEpoch(first),
   };
 
-  /// 按文件夹时放在各台电脑上面的项目分组。
+  /// 按项目时放在各台电脑上面的项目分组。
   List<ProjectGroup> get spread => [...projectGroups.values.where((group) => group.spread)];
 
-  /// 按文件夹时一台电脑下面的内容。项目按电脑给的顺序，“无项目”在最后，没有对话时不列。
+  /// 按项目时一台电脑下面的内容。项目按电脑给的顺序，“无项目”在最后，没有对话时不列。
   ComputerTasks on(Computer computer) => (
     pins: _pins[computer] ?? const [],
     groups: [...projectGroups.values.where((group) => !group.spread && group.folders.first.computer == computer)],
@@ -412,7 +412,7 @@ class Tasks {
     ],
   );
 
-  /// 活动视图的分区。每个对话单独归类，不看分组。
+  /// 状态视图的分区。每个对话单独归类，不看分组。
   ///
   /// 只看对话自己要不要处理，子对话要处理时父对话留在原来的分区。
   Map<TaskPlace, List<Task>> byActivity(RecentRange range) {

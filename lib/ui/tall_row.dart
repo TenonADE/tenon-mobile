@@ -16,7 +16,7 @@ import 'theme.dart';
 /// 头像到文字的距离。
 const tallGap = 12.0;
 
-/// 前面是头像的两行。Domo 和搜索结果用大的一档，活动视图、“需要你”、稍后提醒和更早里的对话用小的（[medium]）。
+/// 前面是头像的两行。Domo 和搜索结果用大的一档，状态视图、“需要你”、稍后提醒和更早里的对话用小的（[medium]）。
 ///
 /// 两档的头像都在同样宽的一列里居中，文字左缘因此对齐。
 class TallRow extends StatelessWidget {

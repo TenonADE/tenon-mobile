@@ -99,7 +99,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
   /// 整页的底色。
   Color get app => this['surface.app'];
 
-  /// 按文件夹那样整片的底色。
+  /// 按项目那样整片的底色。
   Color get sidebar => this['surface.sidebar'];
   Color get raised => this['surface.raised'];
   Color get field => this['surface.field'];

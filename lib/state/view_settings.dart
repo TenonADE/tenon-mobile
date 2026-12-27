@@ -19,7 +19,7 @@ class ViewSettings extends ChangeNotifier {
   RecentRange _range;
   final Set<String> _folded;
 
-  /// 显示活动视图，否则按文件夹。
+  /// 显示状态视图，否则按项目。
   bool get activity => _activity;
   set activity(bool value) {
     _activity = value;
