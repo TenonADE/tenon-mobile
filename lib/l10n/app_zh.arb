@@ -1589,6 +1589,10 @@
   "partnerDescriptionHint": "其他 Agent 挑搭档时会参考，比如“只读审查改动，找出会出错的地方”",
   "partnerInstructions": "提示词（选填）",
   "partnerInstructionsHint": "加在 Agent 原有的系统提示后面，不会替换它",
+  "partnerLeaveTitle": "放弃没保存的内容？",
+  "partnerLeaveBody": "离开后，这一页刚填的内容不会保留。",
+  "partnerLeaveKeep": "继续编辑",
+  "partnerLeaveAction": "放弃",
   "partnerDelete": "删除搭档",
   "partnerDeleteTitle": "删除搭档“{name}”？",
   "@partnerDeleteTitle": {

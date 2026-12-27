@@ -223,6 +223,26 @@ void main() {
     expect(savable(tester), isFalse);
   });
 
+  testWidgets('改过没保存时返回先确认，没改过直接返回', (tester) async {
+    final (desk, _) = await open(tester, partners: [review]);
+    final back = find.byTooltip('返回');
+    await tester.tapOn(find.text('代码审查'));
+    await tester.tapOn(back);
+    await tester.waitFor(() => find.byType(PartnerPage).evaluate().isEmpty);
+
+    await tester.tapOn(find.text('代码审查'));
+    await tester.enterText(input(2), '写到一半');
+    await tester.pump();
+    await tester.tapOn(back);
+    expect(find.text('放弃没保存的内容？'), findsOneWidget);
+    await tester.tapOn(find.text('继续编辑'));
+    expect(find.text('写到一半'), findsOneWidget);
+    await tester.tapOn(back);
+    await tester.tapOn(find.text('放弃'));
+    await tester.waitFor(() => find.byType(PartnerPage).evaluate().isEmpty);
+    expect(sent<SavePartner>(desk), isEmpty);
+  });
+
   testWidgets('删除前先确认，写明已经派出的活不受影响', (tester) async {
     final (desk, _) = await open(tester, partners: [review]);
     await tester.tapOn(find.text('代码审查'));

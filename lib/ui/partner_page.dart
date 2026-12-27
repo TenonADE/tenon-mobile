@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -37,6 +39,11 @@ class _PartnerPageState extends State<PartnerPage> {
   SessionConfig _config = const SessionConfig();
   bool _busy = false;
   String? _failure;
+
+  /// 刚打开时的内容，用来判断有没有改过。
+  late final String _original;
+
+  String get _content => jsonEncode([_name.text, _runtimeId, _config, _description.text, _instructions.text]);
 
   Computer get _computer => widget.computer;
 
@@ -97,6 +104,7 @@ class _PartnerPageState extends State<PartnerPage> {
     } else if (_computer.runtimes.where(NewTask.usable).firstOrNull case final runtime?) {
       _useRuntime(runtime);
     }
+    _original = _content;
   }
 
   @override
@@ -147,29 +155,50 @@ class _PartnerPageState extends State<PartnerPage> {
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final strings = Strings.of(context);
-        return AlertDialog(
-          title: Text(strings.partnerDeleteTitle(widget.partner!.name)),
-          content: Text(strings.partnerDeleteBody),
+    final strings = Strings.of(context);
+    final confirmed = await _confirm(
+      title: strings.partnerDeleteTitle(widget.partner!.name),
+      body: strings.partnerDeleteBody,
+      keep: MaterialLocalizations.of(context).cancelButtonLabel,
+      action: strings.partnerDeleteAction,
+    );
+    if (confirmed && mounted) await _submit(_computer.removePartner(_id));
+  }
+
+  /// 有没保存的内容时，先问要不要丢掉。
+  Future<void> _leave() async {
+    final strings = Strings.of(context);
+    final confirmed = await _confirm(
+      title: strings.partnerLeaveTitle,
+      body: strings.partnerLeaveBody,
+      keep: strings.partnerLeaveKeep,
+      action: strings.partnerLeaveAction,
+    );
+    if (confirmed && mounted) Navigator.pop(context);
+  }
+
+  Future<bool> _confirm({
+    required String title,
+    required String body,
+    required String keep,
+    required String action,
+  }) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-            ),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(keep)),
             TextButton(
               onPressed: () => Navigator.pop(context, true),
               style: TextButton.styleFrom(foregroundColor: context.colors.error),
-              child: Text(strings.partnerDeleteAction),
+              child: Text(action),
             ),
           ],
-        );
-      },
-    );
-    if ((confirmed ?? false) && mounted) await _submit(_computer.removePartner(_id));
-  }
+        ),
+      ) ??
+      false;
 
   /// 成功后离开，没成功时留下填好的内容和原因。
   Future<void> _submit(Future<void> request) async {
@@ -199,70 +228,78 @@ class _PartnerPageState extends State<PartnerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final strings = Strings.of(context);
-    final colors = context.colors;
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(
           listenable: Listenable.merge([_computer, _name, _description, _instructions]),
-          builder: (context, _) {
-            final online = _computer.status == ConnectionStatus.open;
-            final enabled = online && !_busy;
-            final notice = online ? _failure : strings.editOffline(_computer.host.name);
-            return Column(
-              children: [
-                PageBar(
-                  widget.partner == null ? strings.partnerNew : strings.partnerEdit,
-                  trailing: TextButton(onPressed: enabled && _ready ? _save : null, child: Text(strings.save)),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: EdgeInsets.only(
-                      top: SpaceTokens.space4,
-                      bottom: MediaQuery.paddingOf(context).bottom + SpaceTokens.space24,
-                    ),
-                    children: [
-                      if (notice != null)
-                        Semantics(
-                          liveRegion: true,
-                          child: Container(
-                            margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: online ? colors.errorSurface : colors.waitingSurface,
-                              borderRadius: TenonRadius.lg,
-                            ),
-                            child: Text(notice, style: context.sizes.meta(colors.textPrimary)),
-                          ),
-                        ),
-                      Section(divided: true, children: _fields(strings, enabled: enabled)),
-                      _textSection(
-                        strings.partnerDescription,
-                        strings.partnerDescriptionHint,
-                        _description,
-                        limit: _descriptionLimit,
-                        minLines: 2,
-                        enabled: enabled,
-                      ),
-                      _textSection(
-                        strings.partnerInstructions,
-                        strings.partnerInstructionsHint,
-                        _instructions,
-                        limit: _instructionsLimit,
-                        minLines: 6,
-                        enabled: enabled,
-                      ),
-                      if (widget.partner != null)
-                        Section(children: [RemoveRow(strings.partnerDelete, onTap: enabled ? _delete : null)]),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
+          builder: (context, _) => PopScope(
+            canPop: _content == _original,
+            onPopInvokedWithResult: (popped, _) {
+              if (!popped && !_busy) _leave();
+            },
+            child: _body(context),
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final online = _computer.status == ConnectionStatus.open;
+    final enabled = online && !_busy;
+    final notice = online ? _failure : strings.editOffline(_computer.host.name);
+    return Column(
+      children: [
+        PageBar(
+          widget.partner == null ? strings.partnerNew : strings.partnerEdit,
+          trailing: TextButton(onPressed: enabled && _ready ? _save : null, child: Text(strings.save)),
+        ),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.only(
+              top: SpaceTokens.space4,
+              bottom: MediaQuery.paddingOf(context).bottom + SpaceTokens.space24,
+            ),
+            children: [
+              if (notice != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: online ? colors.errorSurface : colors.waitingSurface,
+                      borderRadius: TenonRadius.lg,
+                    ),
+                    child: Text(notice, style: context.sizes.meta(colors.textPrimary)),
+                  ),
+                ),
+              Section(divided: true, children: _fields(strings, enabled: enabled)),
+              _textSection(
+                strings.partnerDescription,
+                strings.partnerDescriptionHint,
+                _description,
+                limit: _descriptionLimit,
+                minLines: 2,
+                enabled: enabled,
+              ),
+              _textSection(
+                strings.partnerInstructions,
+                strings.partnerInstructionsHint,
+                _instructions,
+                limit: _instructionsLimit,
+                minLines: 6,
+                enabled: enabled,
+              ),
+              if (widget.partner != null)
+                Section(children: [RemoveRow(strings.partnerDelete, onTap: enabled ? _delete : null)]),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
