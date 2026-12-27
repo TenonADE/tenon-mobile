@@ -108,8 +108,6 @@ void main() {
     Snapshot page(Turn value) => Snapshot(sessionId: 's', cursor: 1, entities: [value], items: const []);
     final timeline = Timeline(page(timed('t', ExecutionStatus.running, 2000)));
     expect(timeline.elapsed('t'), isNull);
-    expect(timeline.sentAt(user('u', '旧消息')), 2000);
-    expect(timeline.sentAt(UserMessageItem.fromJson({...user('u2', '插话').toJson(), 'startedAt': 3100})), 3100);
     timeline.apply(const TurnEnded(sessionId: 's', seq: 2, turnId: 't', status: EndStatus.completed, endedAt: 5000));
     timeline.prepend(page(timed('t', ExecutionStatus.running, 2000)));
     expect(timeline.elapsed('t'), const Duration(seconds: 3));
@@ -121,6 +119,28 @@ void main() {
     expect(timeline.elapsed('old'), const Duration(milliseconds: 1700));
     expect(Timeline(page(timed('t', ExecutionStatus.cancelled, 6000))).elapsed('t'), isNull);
     expect(Timeline(page(timed('t', ExecutionStatus.failed, 6000, 5000))).elapsed('t'), isNull);
+  });
+
+  test('只有确认是开轮消息才用轮次时间，缺少时间的插话不显示', () {
+    final first = user('first', '旧消息');
+    final second = user('second', '插话');
+    final timed = UserMessageItem.fromJson({...user('third', '补充').toJson(), 'startedAt': 3100});
+    final timeline = Timeline(
+      Snapshot(
+        sessionId: 's',
+        cursor: 0,
+        before: 'second',
+        entities: [
+          Turn.fromJson({...turn('t', ExecutionStatus.completed).toJson(), 'startedAt': 2000}),
+        ],
+        items: [second, timed],
+      ),
+    );
+    expect(timeline.sentAt(second), isNull);
+    expect(timeline.sentAt(timed), 3100);
+    timeline.prepend(snapshot(0, [first]));
+    expect(timeline.sentAt(first), 2000);
+    expect(timeline.sentAt(second), isNull);
   });
 
   test('内容和活动摘要是不是同一步，按最近一轮的状态和起止时间对', () {

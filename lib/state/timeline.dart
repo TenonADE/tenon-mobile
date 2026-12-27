@@ -92,7 +92,11 @@ class Timeline {
   final _ends = <String, EndStatus>{};
   final _times = <String, ({int? start, int? end})>{};
 
-  int? sentAt(UserMessageItem item) => item.startedAt ?? _times[item.turnId]?.start;
+  int? sentAt(UserMessageItem item) {
+    if (item.startedAt != null) return item.startedAt;
+    final start = _times[item.turnId]?.start;
+    return start != null && _opensTurn(item) ? start : null;
+  }
 
   /// 电脑重启等情况下可能没有结束时间，不拿当前时间补算。
   Duration? elapsed(String id) => switch (_times[id]) {
@@ -141,14 +145,16 @@ class Timeline {
     final startedAt => [startedAt, for (final approval in _approvals(step)) ?approval.endedAt].reduce(max),
   };
 
-  /// 这条消息是插件唤醒这一轮时写的，返回插件 ID。只有这一轮的第一条是，之后的插话不是。
-  ///
   /// 手里最早的一条前面还有内容时，不知道它是不是第一条，先不认，翻到上一页就知道。
   /// 不能比较 `Turn.text`，快照里它总是空的。
+  bool _opensTurn(UserMessageItem item) =>
+      (before == null || _entries.keys.firstOrNull != item.id) &&
+      _entries.values.where((entry) => entry.value.turnId == item.turnId).firstOrNull?.value.id == item.id;
+
+  /// 插件唤醒这一轮时写的第一条消息，后续插话不算。
   String? wakeOf(UserMessageItem item) {
     final plugin = _pluginTurns[item.turnId];
-    if (plugin == null || (before != null && _entries.keys.first == item.id)) return null;
-    return _entries.values.firstWhere((entry) => entry.value.turnId == item.turnId).value.id == item.id ? plugin : null;
+    return plugin != null && _opensTurn(item) ? plugin : null;
   }
 
   /// 这个对话派出的任务。没加载到时为 null。
