@@ -185,7 +185,14 @@ class _PartnerPageState extends State<PartnerPage> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _failure = error is Disconnected ? strings.changeInterrupted : strings.changeFailed('$error');
+        _failure = switch (error) {
+          Disconnected() => strings.changeInterrupted,
+          RequestFailed() when error.isCode('PartnerNameTaken') => strings.changeFailed(strings.partnerNameTaken),
+          RequestFailed() when error.isCode('PartnerLimitReached') => strings.changeFailed(strings.partnerLimit),
+          RequestFailed(error: UnsupportedCapability()) => strings.changeFailed(strings.partnerConfigGone),
+          RequestFailed() when error.isCode('InvalidSessionConfig') => strings.changeFailed(strings.partnerConfigGone),
+          _ => strings.changeFailed('$error'),
+        };
       });
     }
   }
