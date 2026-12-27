@@ -7,6 +7,7 @@ import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
+import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/request_rows.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
@@ -106,6 +107,28 @@ void main() {
     expect(find.text('第 20 段').hitTestable(), findsOneWidget);
     await grow(tester, timeline, 100);
     expect(find.text('第 119 段').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('自己的消息靠右，手机留出左边距，平板随对话宽度平滑过渡到七成', (tester) async {
+    tester.usePhone();
+    final timeline = Timeline(
+      snapshot(0, [user('short', '好的'), user('long', '整理一下这次的改动，分别列出已完成的工作和还要确认的内容。' * 4), agent('answer', '已整理好。')]),
+    );
+    await show(tester, timeline);
+    final bubbles = find.descendant(of: find.byType(Bubble), matching: find.byType(Container));
+    for (final (width, limit) in [(370, 338), (599, 567), (600, 568), (720, 578), (840, 588), (1000, 700)]) {
+      // 消息列表左右各留 10，限宽以助手卡片的实际宽度为准。
+      tester.view.physicalSize = Size((width + 20) * tester.view.devicePixelRatio, 2800);
+      await tester.pumpAndSettle();
+      final card = tester.getRect(find.byType(ReplyCard).first);
+      final short = tester.getRect(bubbles.first);
+      final long = tester.getRect(bubbles.last);
+      expect(card.width, width);
+      expect(long.width, closeTo(limit, 0.1));
+      expect(short.width, lessThan(long.width));
+      expect(short.right, closeTo(card.right, 0.1));
+      expect(long.right, closeTo(card.right, 0.1));
+    }
   });
 
   testWidgets('一轮回复一张卡片，不属于任何一轮的说明跟着上一轮，不把两轮连起来', (tester) async {

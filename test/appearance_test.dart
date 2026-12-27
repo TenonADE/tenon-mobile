@@ -12,6 +12,8 @@ import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/vault.dart';
 import 'package:tenon_mobile/state/view_settings.dart';
 import 'package:tenon_mobile/ui/appearance_page.dart';
+import 'package:tenon_mobile/ui/item_rows.dart';
+import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/theme_file.dart';
 import 'package:tenon_mobile/ui/tokens.gen.dart';
@@ -242,6 +244,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('没能导入主题'), findsOneWidget);
     expect(appearance.theme, theme);
+  });
+
+  testWidgets('外观预览的助手卡片铺满对话栏，右边与自己的消息对齐', (tester) async {
+    await openAppearance(tester);
+    final lane = tester.getRect(find.byType(Bubble));
+    final card = tester.getRect(find.byType(ReplyCard));
+    expect(card.left, lane.left);
+    expect(card.right, lane.right);
   });
 
   testWidgets('外观页里选了立即生效，深色才有底调', (tester) async {

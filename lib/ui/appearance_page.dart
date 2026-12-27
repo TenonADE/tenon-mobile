@@ -319,41 +319,38 @@ class _Preview extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 8,
               children: [
                 Bubble(strings.previewAsk, time: '14:21'),
-                FractionallySizedBox(
-                  widthFactor: 0.88,
-                  child: ReplyCard(
-                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 4,
-                      children: [
-                        Row(
-                          spacing: 9,
-                          children: [
-                            const ToolChip(ToolKind.edit),
-                            Text(
-                              strings.stepKind('edit'),
-                              style: context.sizes.meta(colors.textBody, weight: FontWeight.w600),
+                ReplyCard(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Row(
+                        spacing: 9,
+                        children: [
+                          const ToolChip(ToolKind.edit),
+                          Text(
+                            strings.stepKind('edit'),
+                            style: context.sizes.meta(colors.textBody, weight: FontWeight.w600),
+                          ),
+                          Expanded(
+                            child: Text(
+                              'settings.dart',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.sizes.code(colors.textSecondary),
                             ),
-                            Expanded(
-                              child: Text(
-                                'settings.dart',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.sizes.code(colors.textSecondary),
-                              ),
-                            ),
-                            Text('+42', style: context.sizes.code(colors.success)),
-                            Text('−6', style: context.sizes.code(colors.error)),
-                          ],
-                        ),
-                        Text(strings.previewReply, style: context.sizes.body(colors.textBody)),
-                      ],
-                    ),
+                          ),
+                          Text('+42', style: context.sizes.code(colors.success)),
+                          Text('−6', style: context.sizes.code(colors.error)),
+                        ],
+                      ),
+                      Text(strings.previewReply, style: context.sizes.body(colors.textBody)),
+                    ],
                   ),
                 ),
               ],
