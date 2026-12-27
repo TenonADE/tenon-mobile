@@ -43,10 +43,10 @@ class TenonColors extends ThemeExtension<TenonColors> {
     final imported = name == Appearance.own ? appearance.imported : null;
     final own = (dark ? imported?.dark : imported?.light) ?? const {};
     final (base, theme, shadows) = !dark
-        ? (_light, builtin.light, const [LightTokens.shadow1, LightTokens.shadow2])
+        ? (_light, builtin.light, const [LightTokens.shadow1, LightTokens.shadow2, LightTokens.shadowMine])
         : appearance.navy
-        ? (_navy, builtin.navy, const [NavyTokens.shadow1, NavyTokens.shadow2])
-        : (_dark, builtin.dark, const [DarkTokens.shadow1, DarkTokens.shadow2]);
+        ? (_navy, builtin.navy, const [NavyTokens.shadow1, NavyTokens.shadow2, NavyTokens.shadowMine])
+        : (_dark, builtin.dark, const [DarkTokens.shadow1, DarkTokens.shadow2, DarkTokens.shadowMine]);
     final tokens = {
       ...base,
       'accent.default': theme.accentDefault,
@@ -78,8 +78,8 @@ class TenonColors extends ThemeExtension<TenonColors> {
   }
 
   /// 默认主题。
-  static const light = TenonColors._(_light, [LightTokens.shadow1, LightTokens.shadow2]);
-  static const dark = TenonColors._(_dark, [DarkTokens.shadow1, DarkTokens.shadow2]);
+  static const light = TenonColors._(_light, [LightTokens.shadow1, LightTokens.shadow2, LightTokens.shadowMine]);
+  static const dark = TenonColors._(_dark, [DarkTokens.shadow1, DarkTokens.shadow2, DarkTokens.shadowMine]);
 
   /// 主题文件能改的 token。状态色和头像固定。
   static final themeable = {
@@ -110,6 +110,12 @@ class TenonColors extends ThemeExtension<TenonColors> {
 
   /// 我的消息。
   Color get mine => this['surface.mine'];
+
+  /// 自选强调色偏深时，浅色气泡里的时间和备注向正文颜色靠近。
+  Color mineSecondary(Brightness mode) => mode == Brightness.light
+      ? _shift(textSecondary, textPrimary, (color) => contrast(color, mine) >= 4.5)
+      : textSecondary;
+
   Color get textPrimary => this['text.primary'];
   Color get textBody => this['text.body'];
   Color get textSecondary => this['text.secondary'];
@@ -143,6 +149,9 @@ class TenonColors extends ThemeExtension<TenonColors> {
   /// 背景上的消息和输入区。
   List<BoxShadow> get shadow1 => [_shadows[0]];
 
+  /// 自己发出的消息。浅色主题在原来的贴边阴影上叠加柔和阴影。
+  List<BoxShadow> get shadowMine => [_shadows[0], if (_shadows[2].color.a > 0) _shadows[2]];
+
   /// 底栏、菜单和悬浮的圆按钮。
   List<BoxShadow> get shadow2 => [_shadows[1]];
 
@@ -175,7 +184,7 @@ Map<String, Color> accentTokens(Color picked, Map<String, Color> own) {
     'accent.focus': link,
     'accent.vivid': _shift(_mix(accent, white, 0.15), black, (color) => contrast(color, white) >= 3.1),
     'surface.selected': selected,
-    'surface.mine': _mix(accent, sidebar, dark ? 0.45 : 0.84),
+    'surface.mine': _mix(accent, sidebar, dark ? 0.45 : 0.74),
   };
 }
 

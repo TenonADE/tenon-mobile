@@ -46,7 +46,7 @@ void main() {
       ];
     }
 
-    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '895c18', 'aa7f3e', 'f2ebe1', 'efe7db']);
+    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '895c18', 'aa7f3e', 'f2ebe1', 'e5d8c4']);
     expect(tokens(0xfff0a02b, Brightness.dark), ['9b681c', 'c2a475', 'aa7f3e', '4b391d', '61461d']);
     expect(tokens(0xff6a55c4, Brightness.dark, navy: true), ['6a55c4', 'aea4df', '806fcd', '3a386a', '474083']);
   });
@@ -54,13 +54,21 @@ void main() {
   test('各套主题的文字在卡片、选中底和我的消息上都看得清', () async {
     final appearance = await Appearance.load(Vault());
     for (final theme in builtinThemes.keys) {
-      for (final accent in [null, const Color(0xffffe14d)]) {
+      for (final accent in [null, const Color(0xffffe14d), const Color(0xff202328)]) {
         for (final (mode, navy) in [(Brightness.light, false), (Brightness.dark, false), (Brightness.dark, true)]) {
           appearance
             ..theme = theme
             ..accent = accent
             ..navy = navy;
           final colors = TenonColors.of(appearance, mode);
+          expect(colors.shadowMine.first, colors.shadow1.single);
+          expect(colors.shadowMine.length, mode == Brightness.light ? 2 : 1);
+          if (mode == Brightness.dark || accent == null) {
+            expect(colors.mineSecondary(mode), colors.textSecondary);
+          }
+          if (mode == Brightness.light && accent == null) {
+            expect(contrast(colors.mine, colors['wall.base']), greaterThanOrEqualTo(1.15), reason: theme);
+          }
           for (final (name, text, surface) in [
             ('按钮', colors.accentText, colors.accent),
             ('选中', colors.link, colors.selected),
@@ -69,6 +77,7 @@ void main() {
             ('底色', colors.link, colors.app),
             ('正文', colors.textTertiary, colors.raised),
             ('我的消息', colors.textPrimary, colors.mine),
+            if (mode == Brightness.light) ('消息时间', colors.mineSecondary(mode), colors.mine),
           ]) {
             expect(contrast(text, surface), greaterThanOrEqualTo(4.5), reason: '$theme $mode $navy $name');
           }

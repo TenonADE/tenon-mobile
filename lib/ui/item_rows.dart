@@ -424,6 +424,7 @@ class Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final secondary = colors.mineSecondary(Theme.of(context).brightness);
     return Align(
       alignment: Alignment.centerRight,
       child: FractionallySizedBox(
@@ -432,12 +433,12 @@ class Bubble extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(color: colors.mine, borderRadius: TenonRadius.lg, boxShadow: colors.shadow1),
+            decoration: BoxDecoration(color: colors.mine, borderRadius: TenonRadius.lg, boxShadow: colors.shadowMine),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 4,
               children: [
-                for (final note in notes) Text(note, style: context.sizes.meta(colors.textSecondary)),
+                for (final note in notes) Text(note, style: context.sizes.meta(secondary)),
                 // 时间接在文字后面，放不下时换到下一行的右边。
                 Wrap(
                   alignment: WrapAlignment.end,
@@ -445,7 +446,7 @@ class Bubble extends StatelessWidget {
                   spacing: 8,
                   children: [
                     if (text.isNotEmpty) Text(text, style: context.sizes.body(colors.textPrimary)),
-                    if (time case final time?) Text(time, style: context.sizes.micro(colors.textSecondary)),
+                    if (time case final time?) Text(time, style: context.sizes.micro(secondary)),
                   ],
                 ),
               ],
