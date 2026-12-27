@@ -26,6 +26,7 @@
   "newTaskFailed": "Couldn't start: {reason}",
   "newTaskInterrupted": "The connection dropped while starting. Once reconnected, this will be checked and never started twice.",
   "computer": "Computer",
+  "projects": "Projects",
   "project": "Project",
   "assistant": "Agent",
   "model": "Model",

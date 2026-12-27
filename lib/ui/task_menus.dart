@@ -284,7 +284,9 @@ class TaskMenus {
     );
     return [
       item(_strings.pinGlobal, PinScope.global),
-      item(_strings.pinOnDevice(task.computer.host.name), PinScope.device),
+      // 只有一台电脑时不提机器置顶，已经选了的仍列出，才能取消。
+      if (tasks.computers.length > 1 || scope == PinScope.device)
+        item(_strings.pinOnDevice(task.computer.host.name), PinScope.device),
       if (task.project case Project(:final name)) item(_strings.pinInProject(name), PinScope.project),
     ];
   }

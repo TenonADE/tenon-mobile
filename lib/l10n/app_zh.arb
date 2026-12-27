@@ -78,6 +78,7 @@
   },
   "newTaskInterrupted": "新建时断线了。连上后会先核对，不会建出两个对话。",
   "computer": "电脑",
+  "projects": "项目",
   "project": "项目",
   "assistant": "Agent",
   "model": "模型",

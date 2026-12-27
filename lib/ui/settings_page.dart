@@ -68,10 +68,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   SettingRow(
                     strings.usageStatistics,
                     icon: PhosphorIcons.chartBar,
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(builder: (_) => UsagePage(widget.computers)),
-                    ),
+                    onTap: () =>
+                        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UsagePage(widget.computers))),
                   ),
                   FutureBuilder(
                     future: _package,
@@ -155,9 +153,7 @@ class _ComputerSummaryRow extends StatelessWidget {
                       spacing: SpaceTokens.space8,
                       children: [
                         Dot(connectionColor(colors, status)),
-                        Expanded(
-                          child: Text(state, style: detail),
-                        ),
+                        Expanded(child: Text(state, style: detail)),
                       ],
                     ),
                     if (warning != null)
