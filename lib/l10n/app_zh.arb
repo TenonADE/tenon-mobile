@@ -286,6 +286,17 @@
       }
     }
   },
+  "stepTimes": "{name} {count} 次",
+  "@stepTimes": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "stepsThought": "思考了一下",
   "stepsFailed": "{count} 项失败",
   "@stepsFailed": {

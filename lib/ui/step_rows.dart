@@ -113,7 +113,14 @@ class StepsRow extends StatelessWidget {
   String _summary(Strings strings) {
     // 改同一个文件几次只算一个文件，没有路径的各算一次。
     final counts = <ToolKind, Set<String>>{};
+    // Tenon 自己的工具写出前两种，其余和别的工具一起计数。
+    final named = <String, int>{};
     for (final step in steps.whereType<ToolItem>()) {
+      final label = _tenonLabel(strings, step);
+      if (label != null && (named.containsKey(label) || named.length < 2)) {
+        named[label] = (named[label] ?? 0) + 1;
+        continue;
+      }
       final kind = switch (step.kind) {
         ToolKind.think || ToolKind.switchMode => ToolKind.other,
         final kind => kind,
@@ -122,9 +129,11 @@ class StepsRow extends StatelessWidget {
       final paths = byFile ? _pathsOf(step) : const <String>[];
       (counts[kind] ??= {}).addAll(paths.isEmpty ? [step.id] : paths);
     }
-    if (counts.isEmpty) return strings.stepsThought;
-    return [for (final MapEntry(:key, :value) in counts.entries) strings.stepCount(key.value, value.length)]
-        .join(' · ');
+    if (counts.isEmpty && named.isEmpty) return strings.stepsThought;
+    return [
+      for (final MapEntry(:key, :value) in named.entries) value > 1 ? strings.stepTimes(key, value) : key,
+      for (final MapEntry(:key, :value) in counts.entries) strings.stepCount(key.value, value.length),
+    ].join(' · ');
   }
 }
 

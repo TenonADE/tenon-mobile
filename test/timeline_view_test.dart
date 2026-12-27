@@ -563,6 +563,15 @@ void main() {
     final steps = [tool('mcp__other__delegate'), tool('mcp__tenon__delegate', status: ItemStatus.running)];
     await show(tester, Timeline(snapshot(0, steps, running: 't')));
     expect(find.text('派出任务', findRichText: true), findsOneWidget);
+
+    // 都做完后，摘要写出前两种动作，其余只计数。
+    await tester.pumpWidget(const SizedBox());
+    final done = [
+      for (final (at, name) in ['list_runtimes', 'delegate', 'delegate', 'list_sessions'].indexed)
+        ToolItem.fromJson({...tool('mcp__tenon__$name').toJson(), 'id': '$at'}),
+    ];
+    await show(tester, Timeline(snapshot(0, done)));
+    expect(find.text('查看可用的 Agent · 派出任务 2 次 · 调用了 1 次其他工具', findRichText: true), findsOneWidget);
   });
 
   testWidgets('步骤摘要收起时一行，展开后显示全文', (tester) async {
