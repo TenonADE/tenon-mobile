@@ -189,6 +189,7 @@ class _PartnerPageState extends State<PartnerPage> {
           Disconnected() => strings.changeInterrupted,
           RequestFailed() when error.isCode('PartnerNameTaken') => strings.changeFailed(strings.partnerNameTaken),
           RequestFailed() when error.isCode('PartnerLimitReached') => strings.changeFailed(strings.partnerLimit),
+          RequestFailed(error: UnsupportedCapability()) => strings.changeFailed(strings.partnerConfigGone),
           RequestFailed() when error.isCode('InvalidSessionConfig') => strings.changeFailed(strings.partnerConfigGone),
           _ => strings.changeFailed('$error'),
         };
