@@ -45,28 +45,35 @@ class StepsRow extends StatelessWidget {
           children: [
             Icon(open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
             Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: current == null
-                      ? [TextSpan(text: _summary(strings))]
-                      : [
-                          if (awaiting)
-                            TextSpan(
-                              text: strings.stepAwaiting,
-                              style: TextStyle(color: colors.waiting),
-                            )
-                          else
-                            TextSpan(text: strings.stepKind(_kindOf(current).value)),
-                          TextSpan(text: ' ${stepDetail(current)}'),
-                        ],
-                ),
-                maxLines: open && current == null ? null : _maxLines(awaiting),
-                overflow: open && current == null ? null : TextOverflow.ellipsis,
-                style: context.sizes.meta(colors.textSecondary),
+              // 窄屏或大字时让失败数和计时换行，右侧图标不挤出卡片。
+              child: Wrap(
+                spacing: 9,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: current == null
+                          ? [TextSpan(text: _summary(strings))]
+                          : [
+                              if (awaiting)
+                                TextSpan(
+                                  text: strings.stepAwaiting,
+                                  style: TextStyle(color: colors.waiting),
+                                )
+                              else
+                                TextSpan(text: strings.stepKind(_kindOf(current).value)),
+                              TextSpan(text: ' ${stepDetail(current)}'),
+                            ],
+                    ),
+                    maxLines: open && current == null ? null : _maxLines(awaiting),
+                    overflow: open && current == null ? null : TextOverflow.ellipsis,
+                    style: context.sizes.meta(colors.textSecondary),
+                  ),
+                  if (failed > 0) Text(strings.stepsFailed(failed), style: context.sizes.meta(colors.error)),
+                  if (current != null && !awaiting) _Running(current, timeline),
+                ],
               ),
             ),
-            if (failed > 0) Text(strings.stepsFailed(failed), style: context.sizes.meta(colors.error)),
-            if (current != null && !awaiting) _Running(current, timeline),
             Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 4,

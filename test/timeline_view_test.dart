@@ -542,6 +542,30 @@ void main() {
     expect(find.text('ls'), findsNWidgets(14));
   });
 
+  testWidgets('窄屏大字时，运行中的长命令、失败数和右侧图标都可见', (tester) async {
+    tester.usePhone();
+    tester.view.physicalSize = Size(320, 840) * tester.view.devicePixelRatio;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final timeline = Timeline(
+      snapshot(0, [
+        command('a', 'status', status: ItemStatus.failed),
+        for (var i = 0; i < 3; i++) command('b$i', 'ls'),
+        ToolItem.fromJson({
+          ...command('c', 'git log --oneline --all', status: ItemStatus.running).toJson(),
+          'startedAt': now - 754000,
+        }),
+      ], running: 't'),
+    );
+    await show(tester, timeline);
+    expect(tester.takeException(), isNull);
+    expect(find.text('1 项失败'), findsOneWidget);
+    expect(find.textContaining('12m'), findsOneWidget);
+    expect(tester.getSize(find.textContaining('git log')).width, greaterThan(60));
+    expect(tester.getTopRight(find.text('+2')).dx, lessThan(310));
+  });
+
   testWidgets('展开一组工具调用时标题留在原位，再点收起', (tester) async {
     final timeline = Timeline(
       snapshot(0, [
