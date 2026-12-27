@@ -9,6 +9,7 @@ import '../state/new_task.dart';
 import '../state/tasks.dart';
 import 'choose.dart';
 import 'connection_notice.dart';
+import 'mention_field.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'theme.dart';
@@ -110,21 +111,37 @@ class _NewTaskPageState extends State<NewTaskPage> {
                               _Notice(strings.newTaskInterrupted, colors.waitingSurface)
                             else if (failure != null)
                               _Notice(strings.newTaskFailed(_describe(strings, failure)), colors.errorSurface),
-                            TextField(
-                              controller: text,
+                            MentionField(
+                              _computer,
+                              text,
                               // 等结果时不能改，否则分不清发出的是哪一版。
-                              readOnly: starting,
-                              minLines: 4,
-                              maxLines: 10,
-                              style: context.sizes.body(starting ? colors.textTertiary : colors.textPrimary),
-                              decoration: InputDecoration(
-                                hintText: strings.newTaskHint,
-                                hintStyle: TextStyle(color: colors.textTertiary),
-                                filled: true,
-                                fillColor: colors.raised,
-                                border: const OutlineInputBorder(
-                                  borderRadius: TenonRadius.lg,
-                                  borderSide: BorderSide.none,
+                              enabled: !starting,
+                              below: true,
+                              builder: (focus, button) => DecoratedBox(
+                                decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    TextField(
+                                      controller: text,
+                                      focusNode: focus,
+                                      readOnly: starting,
+                                      minLines: 4,
+                                      maxLines: 10,
+                                      style: context.sizes.body(starting ? colors.textTertiary : colors.textPrimary),
+                                      decoration: InputDecoration(
+                                        hintText: strings.newTaskHint,
+                                        hintStyle: TextStyle(color: colors.textTertiary),
+                                        filled: true,
+                                        fillColor: colors.raised,
+                                        border: const OutlineInputBorder(
+                                          borderRadius: TenonRadius.lg,
+                                          borderSide: BorderSide.none,
+                                        ),
+                                      ),
+                                    ),
+                                    ?button,
+                                  ],
                                 ),
                               ),
                             ),

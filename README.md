@@ -15,6 +15,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/connection/daemon_client.dart` | 一台电脑的业务连接：各条途径的拨号和重试、换到更优的途径、会话订阅 |
 | `lib/connection/identity.dart` | 这台手机的长期身份 |
 | `lib/state/vault.dart` | 身份、已配对电脑、草稿、看过的结果、显示设置和外观的保存 |
+| `lib/state/message_input.dart` | 写消息的输入框内容：文字和其中 @ 的搭档 |
 | `lib/state/drafts.dart` | 各台电脑上没发出的草稿，改动后自动写到磁盘 |
 | `lib/state/computers.dart` | 已配对的全部电脑，负责配对和移除，以及跨电脑的项目分组和对话分组改名和解散 |
 | `lib/state/computer.dart` | 一台电脑的连接状态、项目、会话列表和活动摘要 |
@@ -24,6 +25,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/view_settings.dart` | 对话页的视图、最近范围和收起的内容 |
 | `lib/state/appearance.dart` | 这台手机上的外观：深浅、深色底调、字号、主题、强调色和背景 |
 | `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
+| `lib/ui/mention_field.dart` | 输入框的 @ 按钮和搭档列表 |
 | `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览、重试与全屏缩放 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
 | `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版不保存 |
@@ -281,6 +283,9 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 每次连上和换途径时用 `ListPartners` 读取，之后的 `PartnersUpdated` 整体替换 `Computer.partners`。电脑离线或没有 `partners` 时，电脑页不显示这一组。
 - 模型和思考深度必须写进配置。模型先用 Agent 的默认值，深度先用模型的默认值，没有默认值就要用户选好才能保存。Agent 暂时不能用时读不到模型，保留原来的配置。
 - 没存成时留在编辑页，内容不清空，新建的再存仍用同一个 ID。
+- 输入框里点 @ 按钮或键入 `@` 列出这台电脑上的搭档，规则见 `../docs/decisions.md` 的“`@` 弹层收起”，由 `mentionAt()` 判断。手机上还不能 `@会话`。没有搭档时没有按钮，也不列出。对话由其他电脑的 Agent 运行时也能用。
+- 选中的搭档记在 `MessageInput.partners`，正文里的 `@名字` 删掉就去掉，和文字一起存草稿、一起随 `SendTurn` 或 `SteerTurn` 发出。新建对话时换电脑只带走文字，搭档是原来那台电脑上的。
+- 这一轮没有派活的工具时电脑返回 `TurnBusy`，搭档已删除时返回 `NotFound`，都没有送达，输入和 @ 留着，由用户再发。
 
 移除电脑只删除手机上的记录。撤销配对的命令只能在电脑本机使用，手机不能撤销自己。
 

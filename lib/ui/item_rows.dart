@@ -6,10 +6,12 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/message_input.dart';
 import '../state/timeline.dart';
 import 'brief.dart';
 import 'delegation_brief.dart';
 import 'markdown.dart';
+import 'mention_field.dart';
 import 'plan_steps.dart';
 import 'question_batch_card.dart';
 import 'question_card.dart';
@@ -410,6 +412,7 @@ class _UserMessage extends StatelessWidget {
     ];
     return Bubble(
       spokenText(item),
+      partners: item.partners ?? const [],
       notes: notes,
       canCopy: !timeline.incomplete(item),
       time: messageTime(timeline.sentAt(item)),
@@ -424,11 +427,12 @@ String? messageTime(int? at) {
   return DateUtils.isSameDay(time, DateTime.now()) ? minutes : '${time.month}/${time.day} $minutes';
 }
 
-/// 靠右的我的消息，[notes] 是写在前面的说明。
+/// 靠右的我的消息，[partners] 是其中 @ 的搭档，[notes] 是写在前面的说明。
 class Bubble extends StatelessWidget {
-  const Bubble(this.text, {super.key, this.notes = const [], this.time, this.canCopy = true});
+  const Bubble(this.text, {super.key, this.partners = const [], this.notes = const [], this.time, this.canCopy = true});
 
   final String text;
+  final List<PartnerRef> partners;
   final List<String> notes;
   final String? time;
   final bool canCopy;
@@ -465,7 +469,11 @@ class Bubble extends StatelessWidget {
                 spacing: 4,
                 children: [
                   for (final note in notes) Text(note, style: context.sizes.meta(secondary)),
-                  if (text.isNotEmpty) Text(text, style: context.sizes.body(colors.textPrimary)),
+                  if (text.isNotEmpty)
+                    Text.rich(
+                      TextSpan(children: markMentions(text, partners, mentionStyle(colors))),
+                      style: context.sizes.body(colors.textPrimary),
+                    ),
                 ],
               ),
             ),

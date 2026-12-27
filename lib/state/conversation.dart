@@ -5,13 +5,14 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import 'batch_draft.dart';
+import 'message_input.dart';
 import 'reply.dart';
 import 'session_images.dart';
 import 'timeline.dart';
 
 /// 发送或停止没有成功。
 class ActionFailure {
-  const ActionFailure({this.error, this.unconfirmed = false, this.stopping = false});
+  const ActionFailure({this.error, this.unconfirmed = false, this.stopping = false, this.mentions = false});
 
   final ProtocolError? error;
 
@@ -20,6 +21,9 @@ class ActionFailure {
 
   /// 失败的是停止，不是发送。
   final bool stopping;
+
+  /// 没发出的消息里 @ 了搭档。
+  final bool mentions;
 }
 
 /// 取更早一页的状态。
@@ -27,7 +31,7 @@ enum OlderPage { idle, loading, failed }
 
 /// 一个会话的消息流、输入内容和发送状态。
 class Conversation extends ChangeNotifier {
-  Conversation(this._client, this.sessionId, {TextEditingController? draft}) : draft = draft ?? TextEditingController();
+  Conversation(this._client, this.sessionId, {MessageInput? draft}) : draft = draft ?? MessageInput();
 
   final DaemonClient _client;
   bool get ordinary => _client.ordinary;
@@ -35,7 +39,7 @@ class Conversation extends ChangeNotifier {
   late final images = SessionImages(_client, sessionId);
 
   /// 输入框里的内容。电脑确认收到后才清空。
-  final TextEditingController draft;
+  final MessageInput draft;
 
   /// 提问卡填到一半的回答，和输入框里的话一起发出。卡片处理完才清空。
   final batch = ValueNotifier<BatchDraft?>(null);
@@ -235,17 +239,23 @@ class Conversation extends ChangeNotifier {
     final batch = _readyBatch;
     if (batch != null) _sentBatch = batch;
     final answers = batch?.answers;
+    final partners = _partners;
     await _deliver(switch (timeline!.activeTurnId) {
-      null => SendTurn(sessionId: sessionId, text: text, answers: answers),
-      final turnId => SteerTurn(sessionId: sessionId, turnId: turnId, text: text, answers: answers),
+      null => SendTurn(sessionId: sessionId, text: text, answers: answers, partners: partners),
+      final turnId => SteerTurn(sessionId: sessionId, turnId: turnId, text: text, answers: answers, partners: partners),
     });
   }
 
   /// 会话刚建好，还没读到内容，直接作为第一轮发出。
-  Future<void> sendFirst(String text) {
-    draft.text = text;
-    return _deliver(SendTurn(sessionId: sessionId, text: text));
+  Future<void> sendFirst(Draft first) {
+    draft
+      ..partners = first.partners
+      ..text = first.text;
+    return _deliver(SendTurn(sessionId: sessionId, text: first.text, partners: _partners));
   }
+
+  /// 协议里不能是空列表。
+  List<PartnerRef>? get _partners => draft.partners.isEmpty ? null : draft.partners;
 
   /// 重新连上后，用同一个请求 ID 再发一次来核对结果，电脑不会执行两次。没取完的一页也重取。
   Future<void> confirm() async {
@@ -288,13 +298,18 @@ class Conversation extends ChangeNotifier {
       return notifyListeners();
     } on RequestFailed catch (error) {
       // 插话时这一轮刚好结束，电脑明确没有收下，改为开始新一轮。断线后核对时情况可能变了，交给用户决定。
-      if (command case SteerTurn(:final text, :final answers) when id == null && error.isCode('TurnNotActive')) {
-        return _deliver(SendTurn(sessionId: sessionId, text: text, answers: answers));
+      if (command case SteerTurn(:final text, :final answers, :final partners)
+          when id == null && error.isCode('TurnNotActive')) {
+        return _deliver(SendTurn(sessionId: sessionId, text: text, answers: answers, partners: partners));
       }
       _unlockBatch();
       failure = ActionFailure(
         error: error.error,
         unconfirmed: command is SteerTurn && (error.isCode('SteerUnconfirmed') || error.isCode('InternalError')),
+        mentions: switch (command) {
+          SendTurn(:final partners) || SteerTurn(:final partners) => partners != null,
+          _ => false,
+        },
       );
     } on FormatException {
       // 电脑答复了，但这个版本读不懂。

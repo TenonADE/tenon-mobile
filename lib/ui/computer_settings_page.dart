@@ -9,10 +9,10 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import 'away_page.dart';
-import 'choose.dart';
 import 'connection_notice.dart';
 import 'harness_mark.dart';
 import 'partner_page.dart';
+import 'partner_row.dart';
 import 'place_icon.dart';
 import 'quota_bar.dart';
 import 'runtime_detail_page.dart';
@@ -131,10 +131,15 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                                 child: Text(strings.partnersEmpty, style: context.sizes.meta(colors.textSecondary)),
                               ),
                             for (final partner in partners)
-                              _PartnerRow(
+                              PartnerRow(
                                 partner,
                                 runtime: computer.runtimeById(partner.runtimeId),
                                 onTap: () => _openPartner(partner),
+                                trailing: Icon(
+                                  PhosphorIcons.caretRight,
+                                  size: context.sizes.icon,
+                                  color: colors.textTertiary,
+                                ),
                               ),
                             SettingRow(strings.partnerNew, icon: PhosphorIcons.plus, onTap: _openPartner),
                           ],
@@ -241,73 +246,6 @@ class _ConnectionCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// 一个搭档：Agent 的图标、名字、适合做什么和模型。
-class _PartnerRow extends StatelessWidget {
-  const _PartnerRow(this.partner, {required this.runtime, required this.onTap});
-
-  final Partner partner;
-
-  /// Agent 已经不在这台电脑上时为 null。
-  final Runtime? runtime;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = Strings.of(context);
-    final colors = context.colors;
-    final Partner(:name, :description, config: SessionConfig(:modelId)) = partner;
-    final model = switch (runtime) {
-      null => modelId,
-      final runtime => modelOf(runtime, modelId) ?? defaultModel(strings, runtime),
-    };
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: max(44, context.sizes.rowTall)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
-          child: Row(
-            spacing: SpaceTokens.space12,
-            children: [
-              HarnessMark(runtime?.harness, size: context.sizes.iconToolbar),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: SpaceTokens.space4,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
-                    ),
-                    if (description != null)
-                      Text(
-                        description,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.sizes.meta(colors.textSecondary),
-                      ),
-                    if (model != null)
-                      Text(
-                        model,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.sizes.meta(colors.textTertiary),
-                      ),
-                  ],
-                ),
-              ),
-              Icon(PhosphorIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
-            ],
-          ),
-        ),
       ),
     );
   }

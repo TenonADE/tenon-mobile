@@ -13,6 +13,7 @@ import 'connection_notice.dart';
 import 'domo_tasks_page.dart';
 import 'glass.dart';
 import 'item_rows.dart';
+import 'mention_field.dart';
 import 'plan_steps.dart';
 import 'reply_card.dart';
 import 'request_rows.dart';
@@ -172,6 +173,7 @@ class _SessionPageState extends State<SessionPage> {
         if (_conversation.interrupted || _conversation.failure != null) _Raised(child: SendNotice(_conversation)),
         if (!widget.session.readOnly)
           _Composer(
+            widget.computer,
             _conversation,
             online: widget.computer._usable,
             steers: widget.computer._steers(widget.session),
@@ -393,8 +395,9 @@ class _Message extends StatelessWidget {
 }
 
 class _Composer extends StatelessWidget {
-  const _Composer(this.conversation, {required this.online, required this.steers, required this.onSend});
+  const _Composer(this.computer, this.conversation, {required this.online, required this.steers, required this.onSend});
 
+  final Computer computer;
   final Conversation conversation;
   final bool online;
   final bool steers;
@@ -407,41 +410,52 @@ class _Composer extends StatelessWidget {
     final Conversation(:running, :stopping, :sending, :timeline, :draft) = conversation;
     // 不支持插话时先写着，这一轮结束后再发。
     final wait = running && !steers;
-    return ValueListenableBuilder(
-      valueListenable: draft,
-      builder: (_, _, _) => Row(
+    return MentionField(
+      computer,
+      draft,
+      // 等结果时不能改，否则分不清哪些已经发出。
+      enabled: !sending,
+      builder: (focus, button) => Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         spacing: 8,
         children: [
           Expanded(
             child: DecoratedBox(
               decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.xl, boxShadow: colors.shadow1),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: TextField(
-                  controller: draft,
-                  // 等结果时不能改，否则分不清哪些已经发出。
-                  readOnly: sending,
-                  minLines: 1,
-                  maxLines: 5,
-                  style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: !online
-                        ? strings.inputHintOffline
-                        : timeline?.openBatch != null
-                        ? strings.inputHintBatch
-                        : wait
-                        ? strings.inputHintWait
-                        : running
-                        ? strings.inputHintRunning
-                        : strings.inputHint,
-                    hintStyle: TextStyle(color: colors.textTertiary),
-                    hintMaxLines: 1,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    border: InputBorder.none,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: TextField(
+                        controller: draft,
+                        focusNode: focus,
+                        readOnly: sending,
+                        minLines: 1,
+                        maxLines: 5,
+                        style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
+                        decoration: InputDecoration(
+                          hintText: !online
+                              ? strings.inputHintOffline
+                              : timeline?.openBatch != null
+                              ? strings.inputHintBatch
+                              : wait
+                              ? strings.inputHintWait
+                              : running
+                              ? strings.inputHintRunning
+                              : strings.inputHint,
+                          hintStyle: TextStyle(color: colors.textTertiary),
+                          hintMaxLines: 1,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  ?button,
+                ],
               ),
             ),
           ),
@@ -536,6 +550,11 @@ class SendNotice extends StatelessWidget {
   static String _describe(Strings strings, ActionFailure failure) {
     if (failure.unconfirmed) return strings.sendUnconfirmed;
     final reason = switch (failure.error!) {
+      // 正在回复的这一轮没有派活的工具，中途加不上。
+      CommandError(code: 'TurnBusy') when failure.mentions => strings.reasonMentionBusy,
+      CommandError(code: 'NotFound') when failure.mentions => strings.reasonMentionGone,
+      UnsupportedCapability(capability: Capability.sessionMcp) when failure.mentions =>
+        strings.reasonMentionUnsupported,
       CommandError(code: 'TurnBusy' || 'SessionBusy') => strings.reasonBusy,
       CommandError(code: 'TurnNotActive') => strings.reasonTurnEnded,
       CommandError(code: 'FrameTooLarge') => strings.reasonTooLong,

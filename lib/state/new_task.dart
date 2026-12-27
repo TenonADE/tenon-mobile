@@ -5,6 +5,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import 'computer.dart';
+import 'message_input.dart';
 
 /// 在一台电脑上新建任务：第一条消息、各项选择，以及创建途中断线后的核对。
 ///
@@ -15,7 +16,7 @@ class NewTask extends ChangeNotifier {
   final Computer _computer;
 
   /// 第一条消息。会话建好后转到会话的输入框，由会话发出。
-  final TextEditingController text;
+  final MessageInput text;
 
   /// 为 null 表示还没读到。
   List<Runtime>? runtimes;
@@ -226,7 +227,7 @@ class NewTask extends ChangeNotifier {
   }
 
   Future<Session?> _start(Group? group) async {
-    final message = text.text.trim();
+    final message = (text: text.text.trim(), partners: text.partners);
     final config = this.config;
     final command = CreateSession(
       projectId: project!.id,
