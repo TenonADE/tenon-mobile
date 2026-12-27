@@ -334,6 +334,22 @@ void main() {
     expect(button, findsOneWidget);
   });
 
+  for (final clipped in [false, true]) {
+    testWidgets('工具输出有 1024 个字符时，${clipped ? '普通中转在两段之间标出省略位置' : '完整输出照原样显示'}', (tester) async {
+      final head = '${'甲' * 511}🚀';
+      final tail = '🌍${'乙' * 511}';
+      final tool = ToolItem.fromJson({
+        ...command('tool', 'npm test', output: '$head$tail').toJson(),
+        if (clipped) 'outputTruncated': true,
+      });
+      await show(tester, Timeline(snapshot(0, [tool])));
+      await tester.tap(find.text('npm test'));
+      await tester.pump();
+      expect(find.text('仅展示输出的前后各 512 个字符。'), clipped ? findsOneWidget : findsNothing);
+      expect(find.text(clipped ? '$head\n…\n$tail' : '$head$tail'), findsOneWidget);
+    });
+  }
+
   group('状态如实', () {
     ToolItem tool({int? startedAt, ItemStatus status = ItemStatus.running, int? endedAt}) => ToolItem.fromJson({
       ...command('tool', 'npm test', status: status).toJson(),

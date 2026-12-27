@@ -186,20 +186,45 @@ void main() {
     expect(changes, [ListChangedList.sessions]);
   });
 
+  const beating = Welcome(versions: protocolVersions, version: 4, features: PeerFeatures(heartbeat: true));
+
+  /// 用假时钟连上电脑。
+  void run(void Function(FakeAsync clock) body, {Welcome host = beating}) => fakeAsync((clock) {
+    client.start();
+    clock.flushMicrotasks();
+    links.last.receive(host);
+    clock.flushMicrotasks();
+    body(clock);
+    client.close();
+    clock.flushMicrotasks();
+    expect(clock.pendingTimers, isEmpty);
+  });
+
   for (final (name, lose) in [('对方关闭', (FakeLink link) => link.drop()), ('解密失败', (FakeLink link) => link.fail())]) {
-    test('$name时结束等待中的请求，并自动重连', () async {
-      final link = await open();
-      final pending = client.request<ListProjectsResult>(const ListProjects());
-      failures = 2;
-      lose(link);
-      await expectLater(pending, throwsA(isA<Disconnected>()));
-      await settle();
-      expect(link.closed, isTrue);
-      expect(links, hasLength(2));
-      links.last.receive(welcome);
-      await settle();
-      expect(statuses.last, ConnectionStatus.open);
-      expect(statuses.skip(2).toSet(), {ConnectionStatus.reconnecting, ConnectionStatus.open});
+    test('$name时结束等待中的请求，并自动重连', () {
+      run(host: welcome, (clock) {
+        final link = links.single;
+        Object? failure;
+        client
+            .request<ListProjectsResult>(const ListProjects())
+            .then<void>(
+              (_) => fail('断线时请求不应成功'),
+              onError: (Object error) {
+                failure = error;
+              },
+            );
+        failures = 2;
+        lose(link);
+        clock.elapse(Duration.zero);
+        expect(failure, isA<Disconnected>());
+        expect(link.closed, isTrue);
+        expect(failures, 0);
+        expect(links, hasLength(2));
+        links.last.receive(welcome);
+        clock.flushMicrotasks();
+        expect(statuses.last, ConnectionStatus.open);
+        expect(statuses.skip(2).toSet(), {ConnectionStatus.reconnecting, ConnectionStatus.open});
+      });
     });
   }
 
@@ -214,21 +239,7 @@ void main() {
   });
 
   group('心跳', () {
-    const beating = Welcome(versions: protocolVersions, version: 4, features: PeerFeatures(heartbeat: true));
-
     int pings() => links.last.sent.whereType<Ping>().length;
-
-    /// 用假时钟连上电脑。
-    void run(void Function(FakeAsync clock) body, {Welcome host = beating}) => fakeAsync((clock) {
-      client.start();
-      clock.flushMicrotasks();
-      links.last.receive(host);
-      clock.flushMicrotasks();
-      body(clock);
-      client.close();
-      clock.flushMicrotasks();
-      expect(clock.pendingTimers, isEmpty);
-    });
 
     test('协商到后停掉自带的 ping，每 15 秒发一次，不论有没有其他消息', () {
       run((clock) {
