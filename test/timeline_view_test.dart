@@ -256,6 +256,28 @@ void main() {
     expect(copied, ['发给你', '**查好了**']);
   });
 
+  testWidgets('用时满一小时只显示小时和分钟，保留具体结束时刻', (tester) async {
+    final end = DateTime.now().copyWith(hour: 16, minute: 47, second: 0).millisecondsSinceEpoch;
+    for (final (seconds, label) in [(3599, '59 分 59 秒'), (3600, '1 小时 0 分'), (7665, '2 小时 7 分')]) {
+      final timeline = Timeline(
+        Snapshot(
+          sessionId: 's',
+          cursor: 1,
+          entities: [
+            Turn.fromJson({
+              ...turn('t', ExecutionStatus.completed).toJson(),
+              'startedAt': end - seconds * 1000,
+              'endedAt': end,
+            }),
+          ],
+          items: [agent('a', '完成了', status: ItemStatus.completed)],
+        ),
+      );
+      await show(tester, timeline);
+      expect(find.text('16:47 · 用时 $label'), findsOneWidget);
+    }
+  });
+
   testWidgets('回复中显示整轮已用时间，完成后显示结束时刻和累计费用，历史轮不重复费用', (tester) async {
     tester.usePhone();
     final start = DateTime.now().millisecondsSinceEpoch - const Duration(hours: 2, minutes: 37).inMilliseconds;
