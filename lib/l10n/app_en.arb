@@ -524,6 +524,7 @@
   "partnerPick": "Choose one",
   "partnerPickHint": "Required before you can save",
   "partnerNameHint": "Required, such as “Code review”",
+  "partnerNameTaken": "Another partner already has this name",
   "partnerPermission": "What needs your OK",
   "partnerPermissionDefault": "Follow delegation rules",
   "partnerPermissionDefaultHint": "Prefers “Let the agent decide”. You're asked first if that's more permission than the chat delegating to it",

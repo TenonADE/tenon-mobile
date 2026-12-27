@@ -1556,6 +1556,7 @@
   "partnerPick": "请选择",
   "partnerPickHint": "选好才能保存",
   "partnerNameHint": "必填，比如“代码审查”",
+  "partnerNameTaken": "已有同名的搭档",
   "partnerPermission": "怎么放行",
   "partnerPermissionDefault": "按交办规则",
   "partnerPermissionDefaultHint": "优先“让 Agent 自己判断”，权限比派活的对话高时先问你",

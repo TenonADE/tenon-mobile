@@ -146,22 +146,50 @@ void main() {
     expect(sent<SavePartner>(desk).single.partner.toJson(), {...review.toJson(), 'name': '审查'});
   });
 
-  testWidgets('重名没存成时显示原因，填好的内容还在，再存用同一个 ID', (tester) async {
+  testWidgets('和其他搭档重名时在名称下提示，不能保存，自己的名字不算', (tester) async {
+    final (desk, _) = await open(
+      tester,
+      partners: [
+        review,
+        const Partner(
+          id: 'test',
+          name: 'Tester',
+          runtimeId: 'claude',
+          config: SessionConfig(modelId: 'big'),
+        ),
+      ],
+    );
+    await tester.tapOn(find.text('代码审查'));
+    expect(find.text('已有同名的搭档'), findsNothing);
+    expect(savable(tester), isTrue);
+
+    await tester.enterText(input(0), ' tESTER ');
+    await tester.pump();
+    expect(find.text('已有同名的搭档'), findsOneWidget);
+    expect(savable(tester), isFalse);
+
+    // 那一个在别处删掉后，随即可以用。
+    desk.host.push(const PartnersUpdated(partners: [review]));
+    await tester.waitFor(() => find.text('已有同名的搭档').evaluate().isEmpty);
+    expect(savable(tester), isTrue);
+  });
+
+  testWidgets('没存成时显示原因，填好的内容还在，再存用同一个 ID', (tester) async {
     final (desk, _) = await open(tester, partners: [review]);
     desk.answer = (request) => switch (request.command) {
-      SavePartner(:final partner) when partner.name == '代码审查' => Error(
+      SavePartner(:final partner) when partner.name == '跑测试' => Error(
         requestId: request.requestId,
-        error: const CommandError(code: 'InvalidArguments', message: 'Another partner already uses this name'),
+        error: const CommandError(code: 'InvalidSessionConfig', message: 'Model is no longer available'),
       ),
       _ => null,
     };
     await tester.tapOn(find.text('新建搭档'));
-    await tester.enterText(input(0), '代码审查');
+    await tester.enterText(input(0), '跑测试');
     await tester.enterText(input(2), '按严重程度列出');
     await tester.pump();
     await tester.tapOn(saveButton());
-    await tester.show(find.textContaining('Another partner already uses this name'));
-    expect(find.text('代码审查'), findsOneWidget);
+    await tester.show(find.textContaining('Model is no longer available'));
+    expect(find.text('跑测试'), findsOneWidget);
     expect(find.text('按严重程度列出'), findsOneWidget);
 
     await tester.enterText(input(0), '审查二号');

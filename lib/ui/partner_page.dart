@@ -47,6 +47,12 @@ class _PartnerPageState extends State<PartnerPage> {
 
   RuntimeModel? get _model => _runtime?.models.where((model) => model.id == _config.modelId).firstOrNull;
 
+  /// 这台电脑上有另一个同名的搭档，和电脑一样不分大小写。
+  bool get _nameTaken {
+    final name = _name.text.trim().toLowerCase();
+    return _computer.partners?.any((item) => item.id != _id && item.name.toLowerCase() == name) ?? false;
+  }
+
   /// 模型选好了。Agent 暂时不能用时读不到模型，保留原来的。
   bool get _modelPicked => switch (_runtime) {
     final runtime? when NewTask.usable(runtime) => _model != null,
@@ -74,6 +80,7 @@ class _PartnerPageState extends State<PartnerPage> {
     final options = _options;
     return name.isNotEmpty &&
         name.runes.length <= _nameLimit &&
+        !_nameTaken &&
         _runtime != null &&
         _modelPicked &&
         !(_model?.optionDescriptors ?? const []).any((option) => isEffort(option) && options?[option.id] == null) &&
@@ -351,6 +358,7 @@ class _PartnerPageState extends State<PartnerPage> {
           ),
         ),
         if (length > _nameLimit) Text('$length / $_nameLimit', style: context.sizes.meta(colors.error)),
+        if (_nameTaken) Text(strings.partnerNameTaken, style: context.sizes.meta(colors.error)),
       ],
     );
   }
