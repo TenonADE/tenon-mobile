@@ -90,7 +90,7 @@ class ApprovalCard extends StatelessWidget {
             strings.approvalDecisionOn(decision.value, device),
           if (decidedBy == ApprovalItemDecidedBy.unattended) strings.approvedUnattended,
           if (decidedBy == ApprovalItemDecidedBy.agent) strings.approvedByAgent,
-          tool == null ? prompt : stepDetail(tool),
+          tool == null ? prompt : stepDetail(strings, tool),
         ].join(' · '),
         detail: decision == null ? strings.requestExpiredReason : item.decidedByAgent?.reason,
       );

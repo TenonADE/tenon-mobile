@@ -536,6 +536,35 @@ void main() {
     expect(find.text('receipt'), findsOneWidget);
   });
 
+  testWidgets('Tenon 自己的工具写中文说法，不加动词；其他 MCP 工具照原名', (tester) async {
+    ToolItem tool(String title, {Object? input, ItemStatus status = ItemStatus.completed}) => ToolItem(
+      id: title,
+      turnId: 't',
+      status: status,
+      kind: ToolKind.other,
+      title: title,
+      rawInput: input,
+      locations: const [],
+      content: const [],
+    );
+    for (final (item, label, named) in [
+      (tool('mcp__tenon__delegate'), '派出任务', true),
+      (tool('tenon / task', input: {'op': 'close'}), '结束任务', true),
+      (tool('tenon__task', input: {'op': 'list'}), '查看任务', true),
+      (tool('mcp__other__delegate'), 'mcp__other__delegate', false),
+    ]) {
+      await show(tester, Timeline(snapshot(0, [item])));
+      expect(find.text(label, findRichText: true), findsOneWidget, reason: item.title);
+      expect(find.text('调用'), named ? findsNothing : findsOneWidget, reason: item.title);
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    // 几步合并时，摘要里正在做的那一步同样处理。
+    final steps = [tool('mcp__other__delegate'), tool('mcp__tenon__delegate', status: ItemStatus.running)];
+    await show(tester, Timeline(snapshot(0, steps, running: 't')));
+    expect(find.text('派出任务', findRichText: true), findsOneWidget);
+  });
+
   testWidgets('步骤摘要收起时一行，展开后显示全文', (tester) async {
     ToolItem tool(String id, ToolKind kind, String title, {Object? rawInput}) => ToolItem(
       id: id,

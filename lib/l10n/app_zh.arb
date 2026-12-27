@@ -278,6 +278,14 @@
       }
     }
   },
+  "tenonTool": "{name, select, delegate{派出任务} list_runtimes{查看可用的 Agent} list_sessions{查看对话列表} read_session{查看对话内容} send_message{给对话发消息} cancel{取消任务} get_delegation_tree{查看派出的任务} approve{批准任务的请求} escalate{把请求转给你} list_projects{查看项目} session_reference{查看引用的对话} read_history{查看较早的对话} submit_result{提交结果} propose_topics{提议话题} ask_questions{向你提问} submit_topic{交回结论} task{查看任务} task__upsert{记录任务} task__close{结束任务} memory_list{查看记忆} memory_search{搜索记忆} memory_item{查看记忆} memory_item__create{写入记忆} memory_item__update{更新记忆} memory_item__delete{删除记忆} other{}}",
+  "@tenonTool": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "stepsThought": "思考了一下",
   "stepsFailed": "{count} 项失败",
   "@stepsFailed": {
