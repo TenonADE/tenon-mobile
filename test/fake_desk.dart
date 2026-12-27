@@ -172,6 +172,9 @@ class FakeDesk {
   /// 为 false 时模拟不能开话题的旧版电脑。
   bool topics = true;
 
+  /// 这台电脑上的搭档，为 null 时模拟没有搭档的旧版电脑。
+  List<Partner>? partners = [];
+
   bool heartbeat = false;
   int pings = 0;
 
@@ -217,6 +220,13 @@ class FakeDesk {
   void push(ActivitySummary activity) {
     _activities[activity.sessionId] = activity;
     send(ActivityUpdated(activity: activity));
+  }
+
+  /// 和真实的电脑一样，先推送新列表，再回复。
+  PartnerList _changePartners(List<Partner> next) {
+    partners = next;
+    send(PartnersUpdated(partners: next));
+    return PartnerList(partners: next);
   }
 
   void changeSessions(List<Session> next) {
@@ -270,6 +280,7 @@ class FakeDesk {
             sessionImages: sessionImages && relayTier != RelayTier.ordinary,
             heartbeat: heartbeat,
             topics: topics,
+            partners: partners != null,
           ),
         ),
       );
@@ -314,6 +325,9 @@ class FakeDesk {
         ],
       ),
       ListRuntimes() => ListRuntimesResult(runtimes: runtimes),
+      ListPartners() => PartnerList(partners: partners!),
+      SavePartner(:final partner) => _changePartners([...partners!.where((item) => item.id != partner.id), partner]),
+      RemovePartner(:final partnerId) => _changePartners([...partners!.where((item) => item.id != partnerId)]),
       ListSessions(:final includeArchived) => ListSessionsResult(
         sessions: [
           for (final session in sessions)

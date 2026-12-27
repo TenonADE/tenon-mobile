@@ -37,6 +37,7 @@ class DaemonClient {
     required this.onActivities,
     required this.onRoutes,
     this.onRuntimeUpdated,
+    this.onPartners,
     this.retryDelays = const [
       Duration(milliseconds: 250),
       Duration(milliseconds: 500),
@@ -66,6 +67,7 @@ class DaemonClient {
     projectRemoval: true,
     sessionOrganization: true,
     topics: true,
+    partners: true,
   );
 
   static const _relayDelays = [
@@ -123,8 +125,11 @@ class DaemonClient {
   /// 电脑推送的最新地址，要立即保存。
   final void Function(HostRoutes routes) onRoutes;
 
-  /// 订阅助手列表后收到的实时更新（探测完成、额度刷新、更新完成等）。
+  /// 订阅 Agent 列表后收到的实时更新（探测完成、额度刷新、更新完成等）。
   final void Function(Runtime runtime)? onRuntimeUpdated;
+
+  /// 电脑推送的全部搭档。
+  final void Function(List<Partner> partners)? onPartners;
 
   /// 直连第 n 次重试前的等待时间，超出后取最后一项。
   final List<Duration> retryDelays;
@@ -481,6 +486,8 @@ class DaemonClient {
         onRoutes(message);
       case RuntimeUpdated(:final runtime):
         onRuntimeUpdated?.call(runtime);
+      case PartnersUpdated(:final partners):
+        onPartners?.call(partners);
       case PluginPanelData() || StreamEnd() || PluginUpdated():
         _panels?.receive(message);
       case StreamData(:final streamId, :final event):
@@ -635,3 +642,15 @@ final _random = Random.secure();
 
 /// 电脑按请求 ID 保存写操作的结果，重启后也不能重复。
 String newRequestId() => [for (var i = 0; i < 16; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+
+/// 随机的 UUID。
+String newUuid() {
+  final hex = newRequestId();
+  return [
+    hex.substring(0, 8),
+    hex.substring(8, 12),
+    '4${hex.substring(13, 16)}',
+    'a${hex.substring(17, 20)}',
+    hex.substring(20),
+  ].join('-');
+}

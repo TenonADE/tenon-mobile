@@ -518,7 +518,7 @@ void main() {
     expect(ids(all.find('mine')!.children), ['below']);
   });
 
-  test('Domo 自己要处理的只算在它自己上，不进“需要你”；话题、子助手和派出的照常算', () async {
+  test('Domo 自己要处理的只算在它自己上，不进“需要你”；话题、子 Agent 和派出的照常算', () async {
     desk
       ..coordinator = 'lead'
       ..sessions = [

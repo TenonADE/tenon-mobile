@@ -46,7 +46,7 @@
   "imageFailed": "图片加载失败",
   "imageChanged": "图片已更改",
   "imageClose": "关闭预览",
-  "childrenCompleted": "{count} 个子助手已完成",
+  "childrenCompleted": "{count} 个子 Agent 已完成",
   "@childrenCompleted": {
     "placeholders": {
       "count": {
@@ -65,7 +65,7 @@
   "noTasks": "还没有对话",
   "noTasksHint": "点右下角的按钮新建。在电脑上开始的对话也会显示在这里。",
   "newTask": "新对话",
-  "newTaskHint": "想让助手做什么？",
+  "newTaskHint": "想让 Agent 做什么？",
   "newTaskStart": "开始",
   "newTaskStarting": "正在开始…",
   "newTaskFailed": "没有建成：{reason}",
@@ -79,13 +79,13 @@
   "newTaskInterrupted": "新建时断线了。连上后会先核对，不会建出两个对话。",
   "computer": "电脑",
   "project": "项目",
-  "assistant": "助手",
+  "assistant": "Agent",
   "model": "模型",
   "permission": "权限",
   "notChosen": "还没有可选的",
   "noProjectsHint": "这台电脑上还没有项目，请先在电脑上添加。",
   "loadingAssistants": "正在读取…",
-  "assistantsFailed": "没能读取这台电脑上的助手：{reason}",
+  "assistantsFailed": "没能读取这台电脑上的 Agent：{reason}",
   "@assistantsFailed": {
     "placeholders": {
       "reason": {
@@ -93,9 +93,9 @@
       }
     }
   },
-  "noUsableAssistant": "这台电脑上没有能用的助手，点开看原因。",
+  "noUsableAssistant": "这台电脑上没有能用的 Agent，点开看原因。",
   "assistantDiscovering": "正在检测…",
-  "assistantNotInstalled": "电脑上没有安装这个助手",
+  "assistantNotInstalled": "电脑上没有安装这个 Agent",
   "assistantNotLoggedIn": "没有登录或登录已失效。请在电脑的终端里登录，再重新打开这里",
   "assistantUnavailable": "检测失败：{reason}",
   "@assistantUnavailable": {
@@ -114,7 +114,7 @@
       }
     }
   },
-  "defaultModelHint": "由助手自己决定",
+  "defaultModelHint": "由 Agent 自己决定",
   "modelOption": "{id, select, effort{思考深度} fast{快速模式} serviceTier{速度} other{{label}}}",
   "@modelOption": {
     "placeholders": {
@@ -138,7 +138,7 @@
       }
     }
   },
-  "permissionHint": "{mode, select, approval_required{只读操作直接做，改文件和运行命令都先问你} auto_accept_edits{改文件直接做，运行命令先问你} auto{助手自己判断，有把握的命令和改动直接做，拿不准再问你} full_access{改文件、运行任何命令都直接做，不再问你} plan{先给方案，你同意后再动手} other{沿用你在电脑上给这个助手设好的方式}}",
+  "permissionHint": "{mode, select, approval_required{只读操作直接做，改文件和运行命令都先问你} auto_accept_edits{改文件直接做，运行命令先问你} auto{Agent 自己判断，有把握的命令和改动直接做，拿不准再问你} full_access{改文件、运行任何命令都直接做，不再问你} plan{先给方案，你同意后再动手} other{沿用你在电脑上给这个 Agent 设好的方式}}",
   "@permissionHint": {
     "placeholders": {
       "mode": {
@@ -320,7 +320,7 @@
       }
     }
   },
-  "subagent": "子助手 · {status} · {task}",
+  "subagent": "子 Agent · {status} · {task}",
   "@subagent": {
     "placeholders": {
       "status": {
@@ -339,7 +339,7 @@
       }
     }
   },
-  "handoff": "换了助手，对话从这里继续",
+  "handoff": "换了 Agent，对话从这里继续",
   "handoffTo": "已交给另一个对话接着做",
   "forkHere": "从这里分叉",
   "forkUnnamed": "来自原来的对话",
@@ -573,10 +573,10 @@
   "workingStale": "上次同步时仍在进行，当前状态未知",
   "background": "后台还在跑",
   "backgroundStale": "上次同步时后台还在跑，当前状态未知",
-  "questionSubmitted": "已提交，等待助手确认",
+  "questionSubmitted": "已提交，等待 Agent 确认",
   "questionUnconfirmed": "答案送达未确认，请核对后再发送",
   "turnCancelled": "已停下",
-  "turnError": "{kind, select, quota_exhausted{额度已用完} rate_limited{请求太频繁，已被限流} authentication_failed{登录已失效，请在电脑的终端重新登录} model_not_found{模型不存在，请在电脑上换一个模型} overloaded{服务繁忙} transport{助手的连接中断了} plugin{插件出错} other{这一轮失败了}}",
+  "turnError": "{kind, select, quota_exhausted{额度已用完} rate_limited{请求太频繁，已被限流} authentication_failed{登录已失效，请在电脑的终端重新登录} model_not_found{模型不存在，请在电脑上换一个模型} overloaded{服务繁忙} transport{Agent 的连接中断了} plugin{插件出错} other{这一轮失败了}}",
   "@turnError": {
     "placeholders": {
       "kind": {
@@ -587,13 +587,13 @@
   "inputHint": "接着说点什么",
   "inputHintOffline": "连上后才能发送，可以先写",
   "openOffline": "连上后才能看到这个对话的内容。",
-  "inputHintRunning": "想到什么直接说，助手马上调整",
+  "inputHintRunning": "想到什么直接说，Agent 马上调整",
   "inputHintWait": "等这一轮结束再发，可以先写",
   "send": "发送",
   "steer": "插话",
   "stop": "停止",
   "sendInterrupted": "发送时连接断了，还不确定送到没有。连上后会自动核对，没送到就补发，不会发两次。",
-  "sendUnconfirmed": "不确定助手收到没有，内容还留着。请先看看对话，再决定要不要重发。",
+  "sendUnconfirmed": "不确定 Agent 收到没有，内容还留着。请先看看对话，再决定要不要重发。",
   "sendFailed": "没有发出去：{reason}",
   "@sendFailed": {
     "placeholders": {
@@ -613,9 +613,13 @@
   "reasonBusy": "对话正忙，稍后再试",
   "reasonTurnEnded": "这一轮已经结束",
   "reasonTooLong": "内容太长，请缩短后再试",
-  "reasonNoSteer": "这个助手不支持插话，请等这一轮结束",
+  "reasonNoSteer": "这个 Agent 不支持插话，请等这一轮结束",
+  "mentionPartner": "@ 搭档",
+  "reasonMentionBusy": "这一轮结束后再发",
+  "reasonMentionGone": "@ 的搭档已被删除，去掉后再发",
+  "reasonMentionUnsupported": "这个 Agent 不能派活给搭档，去掉 @ 再发",
   "needsAuthorization": "等待授权",
-  "requestExpiredReason": "等待期间这一轮停下或结束了，或者助手撤回了请求，不用再处理。",
+  "requestExpiredReason": "等待期间这一轮停下或结束了，或者 Agent 撤回了请求，不用再处理。",
   "approvalDecisionOn": "{decision, select, allowOnce{已在 {name} 上允许（本次）} allowSession{已在 {name} 上允许（本对话）} allowAlways{已在 {name} 上选择总是允许} deny{已在 {name} 上拒绝} other{已在 {name} 上取消}}",
   "@approvalDecisionOn": {
     "placeholders": {
@@ -811,6 +815,14 @@
       }
     }
   },
+  "delegationToPartner": "交给搭档“{name}”",
+  "@delegationToPartner": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "delegationToTarget": "交给 {harness} · {target}",
   "@delegationToTarget": {
     "placeholders": {
@@ -836,7 +848,7 @@
       }
     }
   },
-  "permissionMode": "{mode, select, approval_required{每一步都问我} auto_accept_edits{改文件不用问} auto{让助手自己判断} full_access{完全放手} plan{只看不改} other{跟随助手}}",
+  "permissionMode": "{mode, select, approval_required{每一步都问我} auto_accept_edits{改文件不用问} auto{让 Agent 自己判断} full_access{完全放手} plan{只看不改} other{跟随 Agent}}",
   "@permissionMode": {
     "placeholders": {
       "mode": {
@@ -926,8 +938,8 @@
   "needsYou": "需要你",
   "settings": "设置",
   "nothingNeedsYou": "暂时没有要你处理的事",
-  "nothingNeedsYouHint": "助手需要你确认或回答时，会出现在这里。",
-  "subagentOf": "子助手 · {task}",
+  "nothingNeedsYouHint": "Agent 需要你确认或回答时，会出现在这里。",
+  "subagentOf": "子 Agent · {task}",
   "@subagentOf": {
     "placeholders": {
       "task": {
@@ -935,7 +947,7 @@
       }
     }
   },
-  "subagentNumbered": "子助手 {number} · {task}",
+  "subagentNumbered": "子 Agent {number} · {task}",
   "@subagentNumbered": {
     "placeholders": {
       "number": {
@@ -1106,7 +1118,7 @@
   },
   "domoTasks": "派出的任务",
   "domoTasksEmpty": "还没有派出任务",
-  "domoTasksHint": "把一件事交给它，它会派给合适的助手。进展和结果都列在这里。",
+  "domoTasksHint": "把一件事交给它，它会派给合适的 Agent。进展和结果都列在这里。",
   "domoTasksNeeds": "等你决定 {count}",
   "@domoTasksNeeds": {
     "placeholders": {
@@ -1147,8 +1159,8 @@
       }
     }
   },
-  "subagentName": "子助手",
-  "subagentNumber": "子助手 {number}",
+  "subagentName": "子 Agent",
+  "subagentNumber": "子 Agent {number}",
   "@subagentNumber": {
     "placeholders": {
       "number": {
@@ -1529,7 +1541,7 @@
   "resetAvatar": "恢复默认头像",
   "thisDevice": "此设备",
   "connectionInfo": "连接信息",
-  "assistants": "助手",
+  "assistants": "Agent",
   "refresh": "刷新",
   "refreshFailed": "刷新失败：{reason}",
   "@refreshFailed": {
@@ -1539,8 +1551,34 @@
       }
     }
   },
-  "assistantsOffline": "连上这台电脑后可查看助手状态和额度。",
-  "noAssistants": "这台电脑上还没有检测到助手。",
+  "assistantsOffline": "连上这台电脑后可查看 Agent 状态和额度。",
+  "noAssistants": "这台电脑上还没有检测到 Agent。",
+  "partners": "搭档",
+  "partnersEmpty": "给一个 Agent 预设好专做的活，比如代码审查，派活时就能直接交给它。",
+  "partnerNew": "新建搭档",
+  "partnerEdit": "编辑搭档",
+  "partnerPick": "请选择",
+  "partnerPickHint": "选好才能保存",
+  "partnerNameHint": "必填，比如“代码审查”",
+  "partnerNameTaken": "已有同名的搭档",
+  "partnerPermission": "怎么放行",
+  "partnerPermissionDefault": "按交办规则",
+  "partnerPermissionDefaultHint": "优先“让 Agent 自己判断”，权限比派活的对话高时先问你",
+  "partnerDescription": "适合做什么（选填）",
+  "partnerDescriptionHint": "其他 Agent 挑搭档时会参考，比如“只读审查改动，找出会出错的地方”",
+  "partnerInstructions": "提示词（选填）",
+  "partnerInstructionsHint": "加在 Agent 原有的系统提示后面，不会替换它",
+  "partnerDelete": "删除搭档",
+  "partnerDeleteTitle": "删除搭档“{name}”？",
+  "@partnerDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "partnerDeleteBody": "已经派出的活不受影响。",
+  "partnerDeleteAction": "删除",
   "discoveryDiscovering": "探测中",
   "discoveryReady": "可用",
   "discoveryNotInstalled": "未安装",
@@ -1574,7 +1612,7 @@
   "runtimeQuota": "额度",
   "runtimeNoData": "暂无数据",
   "runtimeNoWindows": "当前没有额度窗口",
-  "runtimeQuotaUnsupported": "此助手不支持额度查看。",
+  "runtimeQuotaUnsupported": "此 Agent 不支持额度查看。",
   "runtimeQuotaPassiveOnly": "额度在对话调用时被动上报，不支持手动刷新。",
   "runtimeRefreshQuota": "刷新额度",
   "runtimeRefreshQuotaFailed": "刷新额度失败：{reason}",
@@ -1627,7 +1665,7 @@
   },
   "runtimeCliUpdate": "程序更新",
   "runtimeCheckUpdate": "检查更新",
-  "runtimeCheckUpdateUnsupported": "此助手不支持检查更新。",
+  "runtimeCheckUpdateUnsupported": "此 Agent 不支持检查更新。",
   "runtimeCheckUpdateFailed": "检查更新失败：{reason}",
   "@runtimeCheckUpdateFailed": {
     "placeholders": {

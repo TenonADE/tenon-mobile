@@ -1,28 +1,28 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
-
+import 'message_input.dart';
 import 'vault.dart';
 
-/// 各台电脑上没发出的文字，按电脑和会话分开，写到磁盘上。
+/// 各台电脑上没发出的话，按电脑和会话分开，写到磁盘上。
 class Drafts {
   Drafts._(this._vault, this._all);
 
   static Future<Drafts> load(Vault vault) async => Drafts._(vault, await vault.drafts());
 
   final Vault _vault;
-  final Map<String, Map<String, String>> _all;
+  final Map<String, Map<String, Draft>> _all;
   Timer? _saving;
 
   /// 一个输入框的内容，改动会自动保存，清空后删除。[id] 是会话 ID，新建页用固定的名字。
-  TextEditingController controller(String hostId, String id) {
-    final controller = TextEditingController(text: _all[hostId]?[id]);
-    return controller..addListener(() {
-      final text = controller.text;
+  MessageInput controller(String hostId, String id) {
+    final saved = _all[hostId]?[id];
+    final input = MessageInput(text: saved?.text, partners: saved?.partners ?? const []);
+    return input..addListener(() {
+      final draft = (text: input.text, partners: input.partners);
       final drafts = _all[hostId] ??= {};
       // 移动光标也会通知。
-      if (text == (drafts[id] ?? '')) return;
-      text.isEmpty ? drafts.remove(id) : drafts[id] = text;
+      if (draft.text.isEmpty ? !drafts.containsKey(id) : draft == drafts[id]) return;
+      draft.text.isEmpty ? drafts.remove(id) : drafts[id] = draft;
       _changed();
     });
   }

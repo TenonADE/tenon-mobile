@@ -6,10 +6,12 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/message_input.dart';
 import '../state/timeline.dart';
 import 'brief.dart';
 import 'delegation_brief.dart';
 import 'markdown.dart';
+import 'mention_field.dart';
 import 'plan_steps.dart';
 import 'question_batch_card.dart';
 import 'question_card.dart';
@@ -212,7 +214,7 @@ class _Subagents extends StatelessWidget {
   }
 }
 
-/// 助手自带的子助手，点开看它的会话。它的审批和提问只在那里能处理。
+/// Agent 自带的子 Agent，点开看它的会话。它的审批和提问只在那里能处理。
 class _Subagent extends StatelessWidget {
   const _Subagent(this.item, {this.grouped = false});
 
@@ -353,7 +355,7 @@ class _Incoming extends StatelessWidget {
         final open = from == null ? null : () => SessionPage.open(context, from.computer, from.session);
         if (origin?.kind == UserMessageItemOriginKind.delegation) {
           final text = task == null ? strings.fromTaskUnknown : strings.fromTask(firstLine(task.task));
-          // 原文是写给助手的审批说明，带着各种 ID，不显示。
+          // 原文是写给 Agent 的审批说明，带着各种 ID，不显示。
           return _card(context, PhosphorIcons.paperPlaneTilt, text, body: false, onTap: open);
         }
         return _card(
@@ -410,6 +412,7 @@ class _UserMessage extends StatelessWidget {
     ];
     return Bubble(
       spokenText(item),
+      partners: item.partners ?? const [],
       notes: notes,
       canCopy: !timeline.incomplete(item),
       time: messageTime(timeline.sentAt(item)),
@@ -424,16 +427,17 @@ String? messageTime(int? at) {
   return DateUtils.isSameDay(time, DateTime.now()) ? minutes : '${time.month}/${time.day} $minutes';
 }
 
-/// 靠右的我的消息，[notes] 是写在前面的说明。
+/// 靠右的我的消息，[partners] 是其中 @ 的搭档，[notes] 是写在前面的说明。
 class Bubble extends StatelessWidget {
-  const Bubble(this.text, {super.key, this.notes = const [], this.time, this.canCopy = true});
+  const Bubble(this.text, {super.key, this.partners = const [], this.notes = const [], this.time, this.canCopy = true});
 
   final String text;
+  final List<PartnerRef> partners;
   final List<String> notes;
   final String? time;
   final bool canCopy;
 
-  // 以助手卡片可用的宽度为准。平板分屏时在两种布局之间连续过渡。
+  // 以 Agent 卡片可用的宽度为准。平板分屏时在两种布局之间连续过渡。
   static double _leftInset(double width) {
     const compact = 600.0;
     const wide = 840.0;
@@ -465,7 +469,11 @@ class Bubble extends StatelessWidget {
                 spacing: 4,
                 children: [
                   for (final note in notes) Text(note, style: context.sizes.meta(secondary)),
-                  if (text.isNotEmpty) Text(text, style: context.sizes.body(colors.textPrimary)),
+                  if (text.isNotEmpty)
+                    Text.rich(
+                      TextSpan(children: markMentions(text, partners, mentionStyle(colors))),
+                      style: context.sizes.body(colors.textPrimary),
+                    ),
                 ],
               ),
             ),

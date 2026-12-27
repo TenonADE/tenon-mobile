@@ -1,8 +1,4 @@
-import 'dart:math';
-
-import 'package:intl/intl.dart' show toBeginningOfSentenceCase;
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -13,6 +9,7 @@ import '../state/new_task.dart';
 import '../state/tasks.dart';
 import 'choose.dart';
 import 'connection_notice.dart';
+import 'mention_field.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'theme.dart';
@@ -114,21 +111,37 @@ class _NewTaskPageState extends State<NewTaskPage> {
                               _Notice(strings.newTaskInterrupted, colors.waitingSurface)
                             else if (failure != null)
                               _Notice(strings.newTaskFailed(_describe(strings, failure)), colors.errorSurface),
-                            TextField(
-                              controller: text,
+                            MentionField(
+                              _computer,
+                              text,
                               // 等结果时不能改，否则分不清发出的是哪一版。
-                              readOnly: starting,
-                              minLines: 4,
-                              maxLines: 10,
-                              style: context.sizes.body(starting ? colors.textTertiary : colors.textPrimary),
-                              decoration: InputDecoration(
-                                hintText: strings.newTaskHint,
-                                hintStyle: TextStyle(color: colors.textTertiary),
-                                filled: true,
-                                fillColor: colors.raised,
-                                border: const OutlineInputBorder(
-                                  borderRadius: TenonRadius.lg,
-                                  borderSide: BorderSide.none,
+                              enabled: !starting,
+                              below: true,
+                              builder: (focus, button) => DecoratedBox(
+                                decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    TextField(
+                                      controller: text,
+                                      focusNode: focus,
+                                      readOnly: starting,
+                                      minLines: 4,
+                                      maxLines: 10,
+                                      style: context.sizes.body(starting ? colors.textTertiary : colors.textPrimary),
+                                      decoration: InputDecoration(
+                                        hintText: strings.newTaskHint,
+                                        hintStyle: TextStyle(color: colors.textTertiary),
+                                        filled: true,
+                                        fillColor: colors.raised,
+                                        border: const OutlineInputBorder(
+                                          borderRadius: TenonRadius.lg,
+                                          borderSide: BorderSide.none,
+                                        ),
+                                      ),
+                                    ),
+                                    ?button,
+                                  ],
                                 ),
                               ),
                             ),
@@ -177,14 +190,13 @@ class _NewTaskPageState extends State<NewTaskPage> {
     final NewTask(:checking, :loadError, :project, :runtime, :model, :config) = _task;
     final plan = config.planMode == true;
     final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
-    final modelOptions = model?.optionDescriptors ?? const <ModelOptionDescriptor>[];
-    String labelOf(ModelOptionDescriptor option) => strings.modelOption(_optionKey(option), option.label);
+    final settings = model?.optionDescriptors ?? const <ModelOptionDescriptor>[];
     final labels = [
       strings.computer,
       strings.project,
       strings.assistant,
       strings.model,
-      ...modelOptions.map(labelOf),
+      for (final option in settings) optionLabel(strings, option),
       strings.permission,
     ];
     Widget field(
@@ -194,7 +206,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       String? detail,
       bool danger = false,
       VoidCallback? onOpen,
-    }) => _Field(
+    }) => ChoiceField(
       label: label,
       labels: labels,
       value: value,
@@ -203,7 +215,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       onTap: enabled
           ? () {
               onOpen?.call();
-              // 内容随连接和助手状态更新。
+              // 内容随连接和 Agent 状态更新。
               choose(context, label, () => options(strings), listenable: Listenable.merge([widget.computers, _task]));
             }
           : null,
@@ -229,15 +241,24 @@ class _NewTaskPageState extends State<NewTaskPage> {
       ),
       if (runtime != null) ...[
         field(strings.model, modelOf(runtime, config.modelId) ?? defaultModel(strings, runtime), _modelOptions),
-        for (final option in modelOptions)
-          field(labelOf(option), _valueOf(strings, option, config), (strings) => _valueOptions(strings, option)),
+        for (final option in settings)
+          field(
+            optionLabel(strings, option),
+            optionValue(strings, option, config.options?[option.id]),
+            (strings) => valueOptions(
+              strings,
+              option,
+              _task.config.options?[option.id],
+              onPick: (value) => _task.pickOption(option.id, value),
+            ),
+          ),
         if (runtime.capabilities case RuntimeCapabilities(:final permissionModes, :final planMode)
             when permissionModes.isNotEmpty || planMode)
           field(
             strings.permission,
-            plan ? strings.permissionMode(_plan) : _modeName(strings, mode),
+            plan ? strings.permissionMode(_plan) : modeName(strings, mode),
             _modeOptions,
-            detail: plan ? strings.permissionHint(_plan) : _modeHint(strings, mode),
+            detail: plan ? strings.permissionHint(_plan) : modeHint(strings, mode),
             danger: !plan && mode == PermissionMode.fullAccess,
           ),
       ],
@@ -290,33 +311,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
         danger: false,
         onTap: () => _task.pickModel(null),
       ),
-      for (final RuntimeModel(:id, :label) in runtime.models)
-        (
-          title: label,
-          detail: id == label ? null : id,
-          selected: id == picked,
-          danger: false,
-          onTap: () => _task.pickModel(id),
-        ),
+      ...modelOptions(runtime, picked, onPick: _task.pickModel),
     ];
-  }
-
-  /// 一个模型选项的各个取值。助手没说默认是哪个时，多一项“默认”。
-  List<Option> _valueOptions(Strings strings, ModelOptionDescriptor option) {
-    final value = _task.config.options?[option.id];
-    Option row(String title, Object? next, {required bool selected}) =>
-        (title: title, detail: null, selected: selected, danger: false, onTap: () => _task.pickOption(option.id, next));
-    return switch (option) {
-      SelectOptionDescriptor(:final options, :final defaultValue) => [
-        if (defaultValue == null) row(strings.optionDefault, null, selected: value == null),
-        for (final choice in options)
-          row(_choiceName(strings, option, choice), choice.id, selected: choice.id == (value ?? defaultValue)),
-      ],
-      BooleanOptionDescriptor(:final defaultValue) => [
-        for (final on in [true, false])
-          row(on ? strings.optionOn : strings.optionOff, on, selected: on == (value ?? defaultValue ?? false)),
-      ],
-    };
   }
 
   List<Option> _modeOptions(Strings strings) {
@@ -329,20 +325,13 @@ class _NewTaskPageState extends State<NewTaskPage> {
       (
         title: strings.permissionDefault,
         detail: defaultPermissionMode == null
-            ? _modeHint(strings, null)
-            : strings.permissionDefaultHint(_modeName(strings, defaultPermissionMode)),
+            ? modeHint(strings, null)
+            : strings.permissionDefaultHint(modeName(strings, defaultPermissionMode)),
         selected: !plan && picked == null,
         danger: false,
         onTap: () => _task.pickMode(null),
       ),
-      for (final mode in permissionModes)
-        (
-          title: _modeName(strings, mode),
-          detail: _modeHint(strings, mode),
-          selected: !plan && mode == picked,
-          danger: mode == PermissionMode.fullAccess,
-          onTap: () => _task.pickMode(mode),
-        ),
+      ...modeOptions(strings, permissionModes, plan ? null : picked, onPick: _task.pickMode),
       if (planMode)
         (
           title: strings.permissionMode(_plan),
@@ -354,37 +343,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
     ];
   }
 
-  /// 各助手给深度起的编号不同，取值是同一套英文词，不翻译，和桌面端一致。
-  static String _optionKey(ModelOptionDescriptor option) =>
-      const {'thinking', 'reasoning_effort'}.contains(option.id) ? 'effort' : option.id;
-
-  static String _choiceName(Strings strings, SelectOptionDescriptor option, ModelOptionChoice choice) =>
-      _optionKey(option) == 'effort' ? toBeginningOfSentenceCase(choice.label) : choice.label;
-
-  /// 一个模型选项现在的取值。
-  static String _valueOf(Strings strings, ModelOptionDescriptor option, SessionConfig config) {
-    final value = config.options?[option.id];
-    return switch (option) {
-      SelectOptionDescriptor(:final options, :final defaultValue) => switch (options
-          .where((choice) => choice.id == (value ?? defaultValue))
-          .firstOrNull) {
-        null => strings.optionDefault,
-        final choice => _choiceName(strings, option, choice),
-      },
-      BooleanOptionDescriptor(:final defaultValue) =>
-        (value ?? defaultValue) == true ? strings.optionOn : strings.optionOff,
-    };
-  }
-
   /// 计划模式在权限文案里的名字。
   static const _plan = 'plan';
-
-  static String _modeName(Strings strings, PermissionMode? mode) => strings.permissionMode(_key(mode));
-
-  static String _modeHint(Strings strings, PermissionMode? mode) => strings.permissionHint(_key(mode));
-
-  /// 不知道是哪一档时用文案里的 other。
-  static String _key(PermissionMode? mode) => mode?.value.replaceAll('-', '_') ?? '';
 
   static String _describe(Strings strings, Object failure) => switch (failure) {
     RequestFailed(error: CommandError(code: 'RuntimeNotInstalled')) => strings.assistantNotInstalled,
@@ -408,82 +368,4 @@ class _Notice extends StatelessWidget {
       child: Text(text, style: context.sizes.meta(context.colors.textPrimary)),
     ),
   );
-}
-
-/// 一项选择的当前值，点开换。
-class _Field extends StatelessWidget {
-  const _Field({
-    required this.label,
-    required this.labels,
-    required this.value,
-    required this.onTap,
-    this.detail,
-    this.danger = false,
-  });
-
-  final String label;
-
-  /// 各行的标签。标签列放得下其中最长的单词，各行的值才能对齐。
-  final List<String> labels;
-  final String value;
-  final String? detail;
-  final bool danger;
-  final VoidCallback? onTap;
-
-  double _labelWidth(BuildContext context, TextStyle style) {
-    final scaler = MediaQuery.textScalerOf(context);
-    final painter = TextPainter(textDirection: Directionality.of(context), textScaler: scaler);
-    var width = scaler.scale(64);
-    for (final label in labels) {
-      painter
-        ..text = TextSpan(text: label, style: style)
-        ..layout();
-      width = max(width, painter.minIntrinsicWidth);
-    }
-    painter.dispose();
-    return width;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final labelStyle = DefaultTextStyle.of(context).style.merge(
-      context.sizes.meta(
-        colors.textTertiary,
-        // 系统开了粗体文字时 Text 会自动加粗，量宽度时要一致。
-        weight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
-      ),
-    );
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          spacing: 12,
-          children: [
-            SizedBox(
-              width: _labelWidth(context, labelStyle),
-              child: Text(label, style: labelStyle),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.sizes.ui(danger ? colors.error : colors.textPrimary),
-                  ),
-                  if (detail case final detail?) Text(detail, style: context.sizes.meta(colors.textSecondary)),
-                ],
-              ),
-            ),
-            Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
-          ],
-        ),
-      ),
-    );
-  }
 }

@@ -145,7 +145,7 @@ class ApprovalCard extends StatelessWidget {
         tool!.command == null &&
         (const {ToolKind.search, ToolKind.fetch, ToolKind.other}.contains(tool.kind) ||
             paths.isEmpty && diffs.isEmpty) &&
-        // 有的助手已经把输入写进了说明。
+        // 有的 Agent 已经把输入写进了说明。
         !item.prompt.contains(jsonEncode(input));
     return [
       if (tool?.command case final command?) CodeBox(command, full: true),
@@ -155,7 +155,7 @@ class ApprovalCard extends StatelessWidget {
     ];
   }
 
-  /// 选了不只允许一次的选项后，助手会记住什么、对哪个范围生效。
+  /// 选了不只允许一次的选项后，Agent 会记住什么、对哪个范围生效。
   static String _grant(Strings strings, ApprovalGrant grant) {
     final what = [
       for (final ApprovalRule(:type, :value) in grant.rules) strings.grantRule(type.value, value),
@@ -202,9 +202,10 @@ class DelegationCard extends StatelessWidget {
     return RequestCard(
       itemId: item.id,
       title: strings.needsAuthorization,
-      prompt: switch (delegation.targetPeerId) {
-        null => strings.delegationTo(harness),
-        final peerId => strings.delegationToTarget(harness, nameOf(peerId) ?? strings.otherComputer),
+      prompt: switch ((delegation.partner, delegation.targetPeerId)) {
+        (final partner?, _) => '${strings.delegationToPartner(partner.name)} · $harness',
+        (null, null) => strings.delegationTo(harness),
+        (null, final peerId?) => strings.delegationToTarget(harness, nameOf(peerId) ?? strings.otherComputer),
       },
       body: (_, submit) => [
         Text(strings.delegationMorePermission(mode(ask.parentMode), harness, mode(ask.requestedMode)), style: text),

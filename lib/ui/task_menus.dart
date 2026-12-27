@@ -23,7 +23,7 @@ class TaskMenus {
   final Tasks tasks;
   final Strings _strings;
 
-  /// 能改名和归档。原生子助手只读，电脑离线时都不能改。
+  /// 能改名和归档。原生子 Agent 只读，电脑离线时都不能改。
   static bool editable(Task task) => task.computer.manageable && !task.session.readOnly;
 
   /// 能稍后提醒。[nested] 是挂在别的对话下面的，它跟着上级走，不能单独移动。Domo 派出的置顶后才在列表里。
@@ -333,7 +333,7 @@ class TaskMenus {
           _strings.groupCreateTitle,
           _strings.groupName,
           null,
-          (name) => join(Group(id: _newGroupId(), name: name)),
+          (name) => join(Group(id: newUuid(), name: name)),
         ),
       ),
       if (current != null) SheetItem(_strings.groupLeave, icon: PhosphorIcons.minus, onTap: () => join(null)),
@@ -418,21 +418,9 @@ class TaskMenus {
   void _tell(String text) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
-
-  /// 随机的 UUID。
-  static String _newGroupId() {
-    final hex = newRequestId();
-    return [
-      hex.substring(0, 8),
-      hex.substring(8, 12),
-      '4${hex.substring(13, 16)}',
-      'a${hex.substring(17, 20)}',
-      hex.substring(20),
-    ].join('-');
-  }
 }
 
-/// 原生子助手没有自己的名字。
+/// 原生子 Agent 没有自己的名字。
 String titleOf(Strings strings, Task task) => switch (task.session.title) {
   null || '' when task.isSubagent => switch (task.number) {
     null => strings.subagentName,

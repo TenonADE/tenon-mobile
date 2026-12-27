@@ -18,7 +18,7 @@ import 'theme.dart';
 import 'tokens.gen.dart';
 import 'usage_page.dart';
 
-/// 设置首页（第 1 级）：分为“此设备”与“电脑”两块，点进单台电脑查看连接信息与助手。
+/// 设置首页（第 1 级）：分为“此设备”与“电脑”两块，点进单台电脑查看连接信息与 Agent。
 class SettingsPage extends StatefulWidget {
   const SettingsPage(this.computers, {super.key});
 

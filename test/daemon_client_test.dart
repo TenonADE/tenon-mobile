@@ -88,6 +88,7 @@ void main() {
       'directChannel': true,
       'directAssist': true,
       'topics': true,
+      'partners': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);

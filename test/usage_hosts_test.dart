@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
@@ -24,6 +28,12 @@ PluginInfo usage({bool enabled = true, bool builtin = true, String entry = 'ui/m
 );
 
 void main() {
+  test('内置用量页的脚本与 CSP 里的哈希一致', () {
+    final html = File('assets/usage.html').readAsStringSync();
+    final script = RegExp('<script>(.*?)</script>', dotAll: true).firstMatch(html)![1]!;
+    expect(html, contains("script-src 'sha256-${base64.encode(sha256.convert(utf8.encode(script)).bytes)}'"));
+  });
+
   test('焦点在内置页面时继续刷新，页面被覆盖或应用在后台时停刷', () {
     for (final state in AppLifecycleState.values) {
       expect(usageVisible(true, state), state == AppLifecycleState.resumed || state == AppLifecycleState.inactive);

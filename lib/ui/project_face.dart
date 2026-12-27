@@ -39,7 +39,7 @@ class ProjectFace extends StatelessWidget {
   /// 上传的图片。没读到时为 null，显示字母。
   final Uint8List? image;
 
-  /// 助手名，和所在的底色 [behind] 一起给，在右下角嵌助手图标。
+  /// Agent 名，和所在的底色 [behind] 一起给，在右下角嵌 Agent 图标。
   final String? harness;
   final Color? behind;
 

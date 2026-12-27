@@ -45,13 +45,13 @@ class Task {
   /// Domo 派出的顶层对话，最近活动的在前，见 [behind]。
   final sent = <Task>[];
 
-  /// 挂在它下面的：原生子助手、同一项目内派出的子对话、Domo 的话题。Domo 派出的都在 [sent]，不挂在这里。
+  /// 挂在它下面的：原生子 Agent、同一项目内派出的子对话、Domo 的话题。Domo 派出的都在 [sent]，不挂在这里。
   final children = <Task>[];
 
-  /// 原生子助手所属的任务，其他对话是它自己。
+  /// 原生子 Agent 所属的任务，其他对话是它自己。
   late final Task root = isSubagent ? (_tasks._byId[session.parentSessionId]?.root ?? this) : this;
 
-  /// 所属任务有多个子助手时的编号，按开始的先后从 1 编。
+  /// 所属任务有多个子 Agent 时的编号，按开始的先后从 1 编。
   int? number;
 
   bool get isSubagent => session.kind == SessionKind.subagent;
@@ -60,7 +60,7 @@ class Task {
   /// 话题所属的 Domo。
   Task? get main => _tasks._byId[session.topicOf];
 
-  /// 派出它的 Domo，隔着几层、从话题里派出的也算。Domo 自己的话题和子助手不算派出。
+  /// 派出它的 Domo，隔着几层、从话题里派出的也算。Domo 自己的话题和子 Agent 不算派出。
   late final Task? behind = () {
     var sent = false;
     for (var task = this; ;) {
@@ -97,7 +97,7 @@ class Task {
 
   bool get _waiting => (computer.activityOf(session.id)?.waitingCount ?? 0) > 0;
 
-  /// 出错还没看过。子助手的由上级处理。
+  /// 出错还没看过。子 Agent 的由上级处理。
   bool get failureUnseen => _result == ExecutionStatus.failed && !isSubagent && computer.unseen(session.id);
 
   /// 自己在等用户处理，或出错还没看过。子对话的不算，它们单独进“需要你”。
@@ -150,7 +150,7 @@ class Task {
 
   String? get branch => computer.branchOf(session);
 
-  /// 助手名。在其他电脑上运行的，要从那台电脑查。
+  /// Agent 名。在其他电脑上运行的，要从那台电脑查。
   String? get harness => session.remote == null
       ? computer.harnesses[session.runtimeId]
       : _tasks.computers.map((item) => item.harnesses[session.runtimeId]).nonNulls.firstOrNull;
@@ -224,7 +224,7 @@ class Tasks {
     }
     final subagents = <Task, List<Task>>{};
     final top = <Task>[];
-    // 列表里新的在前。倒过来排，同一时刻开始的子助手也有固定的先后。
+    // 列表里新的在前。倒过来排，同一时刻开始的子 Agent 也有固定的先后。
     for (final task in all.toList().reversed) {
       final Session(:parentSessionId, :topicOf, :delegatedFrom) = task.session;
       if (task.isSubagent) {
@@ -432,7 +432,7 @@ class Tasks {
     return task.latest >= since ? TaskPlace.recent : TaskPlace.earlier;
   }
 
-  /// 收起时要让人看到的状态。看过的出错不算，子助手只看要不要用户处理。
+  /// 收起时要让人看到的状态。看过的出错不算，子 Agent 只看要不要用户处理。
   static TaskStatus mostUrgent(Iterable<Task> tasks) => tasks.fold(TaskStatus.idle, (known, task) {
     final below = mostUrgent(task.children);
     final own = switch (task.status) {

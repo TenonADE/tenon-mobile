@@ -55,34 +55,34 @@ SessionItem _elicitation(Map<String, Object?> elicitation, {Map<String, Object?>
   },
 );
 
-SessionItem _delegation({Map<String, Object?> more = const {}, String state = 'queued', String? decision}) =>
-    SessionItem.fromJson({
-      'type': 'delegation',
-      'id': 'd-item',
-      'turnId': 't',
-      'status': 'pending',
-      'task': '跑完整测试\n再汇总结果',
-      'notification': 'none',
-      'delegation': {
-        'type': 'Delegation',
-        'id': 'd',
-        'rootSessionId': 's',
-        'parentSessionId': 's',
-        'depth': 1,
-        'deviceId': 'mini',
-        'runtimeId': 'r',
-        'projectId': 'p',
-        'state': state,
-        'revision': 0,
-        'permissionRequest': {
-          'harness': 'pi',
-          'parentMode': 'auto',
-          'requestedMode': 'full-access',
-          'decision': ?decision,
-        },
-      },
-      ...more,
-    });
+SessionItem _delegation({
+  Map<String, Object?> more = const {},
+  String state = 'queued',
+  String? decision,
+  Map<String, Object?>? partner,
+}) => SessionItem.fromJson({
+  'type': 'delegation',
+  'id': 'd-item',
+  'turnId': 't',
+  'status': 'pending',
+  'task': '跑完整测试\n再汇总结果',
+  'notification': 'none',
+  'delegation': {
+    'type': 'Delegation',
+    'id': 'd',
+    'rootSessionId': 's',
+    'parentSessionId': 's',
+    'depth': 1,
+    'deviceId': 'mini',
+    'runtimeId': 'r',
+    'projectId': 'p',
+    'state': state,
+    'revision': 0,
+    'partner': ?partner,
+    'permissionRequest': {'harness': 'pi', 'parentMode': 'auto', 'requestedMode': 'full-access', 'decision': ?decision},
+  },
+  ...more,
+});
 
 class _Browser extends UrlLauncherPlatform {
   final opened = <String>[];
@@ -583,7 +583,7 @@ void main() {
         },
       };
       await open(tester, [_question('q', more: submitted('先看成本'))]);
-      expect(find.text('已提交，等待助手确认 · 选哪个？'), findsOneWidget);
+      expect(find.text('已提交，等待 Agent 确认 · 选哪个？'), findsOneWidget);
       expect(find.text('提交'), findsNothing);
 
       await receive(tester, updated(2, _question('q', more: {...submitted('先看成本'), 'status': 'expired'})));
@@ -1084,11 +1084,18 @@ void main() {
   testWidgets('派活授权写明派给谁和权限', (tester) async {
     await open(tester, [_delegation()]);
     expect(find.text('交给 Pi'), findsOneWidget);
-    expect(find.text('当前对话为「让助手自己判断」。派出 Pi 任务需要「完全放手」。'), findsOneWidget);
+    expect(find.text('当前对话为「让 Agent 自己判断」。派出 Pi 任务需要「完全放手」。'), findsOneWidget);
     expect(find.text('跑完整测试\n再汇总结果'), findsOneWidget);
     await tap(tester, '拒绝');
     final command = sent<DecideDelegation>().single.command as DecideDelegation;
     expect((command.delegationId, command.decision), ('d', DelegationDecision.deny));
+  });
+
+  testWidgets('派给搭档的活要授权时写明搭档的名字和 Agent', (tester) async {
+    await open(tester, [
+      _delegation(partner: {'id': 'p', 'name': '代码审查'}),
+    ]);
+    expect(find.text('交给搭档“代码审查” · Pi'), findsOneWidget);
   });
 
   testWidgets('派活授权的内容被截短时只能拒绝，收到完整内容后才能授权', (tester) async {

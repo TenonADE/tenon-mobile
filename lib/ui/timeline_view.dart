@@ -255,7 +255,7 @@ class TimelineViewState extends State<TimelineView> {
         ? _rows.length
         : _rows.indexWhere((row) => row.id == _splitId);
     if (split < 0) {
-      // 子助手或回复刚完成，原来的分界行可能并入了前面的卡片。
+      // 子 Agent 或回复刚完成，原来的分界行可能并入了前面的卡片。
       split = _rows.indexWhere((row) => row.entries.any((entry) => entry.value.id == _splitId));
       if (split >= 0) _splitId = _rows[split].id;
     }
@@ -358,7 +358,7 @@ class TimelineViewState extends State<TimelineView> {
 
   static const _forkId = 'fork';
 
-  /// 画在回复卡片里的行。我的消息、等用户处理的、换助手的分界和分叉的地方直接放在背景上。
+  /// 画在回复卡片里的行。我的消息、等用户处理的、换 Agent 的分界和分叉的地方直接放在背景上。
   bool _inCard(TimelineRow row) => switch (row.entries.firstOrNull?.value) {
     null => row.id != _forkId && widget.timeline.activeTurnId == null,
     final UserMessageItem item => widget.timeline.isIncoming(item),

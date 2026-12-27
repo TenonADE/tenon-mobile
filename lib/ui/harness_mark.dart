@@ -4,7 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'theme.dart';
 
-/// 助手的品牌图标。[name] 是 harness 名，不认识的用通用图标。[dim] 时变灰。[size] 默认和列表里的图标一样大。
+/// Agent 的品牌图标。[name] 是 harness 名，不认识的用通用图标。[dim] 时变灰。[size] 默认和列表里的图标一样大。
 ///
 /// 路径和配色的来源与许可证见仓库根目录的 NOTICE，商标归各自所有者。
 class HarnessMark extends StatelessWidget {

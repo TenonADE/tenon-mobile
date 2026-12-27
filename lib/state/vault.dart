@@ -6,6 +6,7 @@ import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/identity.dart';
+import 'message_input.dart';
 
 /// 已配对的电脑。[publicKey] 是信任的依据，名称、地址和 relay 只用于显示和连接。
 class PairedHost {
@@ -104,11 +105,35 @@ class Vault {
 
   Future<void> saveHosts(List<PairedHost> hosts) => _storage.write(key: _hosts, value: jsonEncode(hosts));
 
-  /// 各台电脑的草稿，见 `Drafts`。
-  Future<Map<String, Map<String, String>>> drafts() => _byHost(_drafts);
+  /// 各台电脑的草稿，见 `Drafts`。没有 @ 搭档的只存文字。
+  Future<Map<String, Map<String, Draft>>> drafts() async {
+    final saved = await _byHost<Object>(_drafts);
+    return saved.map((hostId, drafts) => MapEntry(hostId, drafts.map((id, draft) => MapEntry(id, _draft(draft)))));
+  }
 
-  Future<void> saveDrafts(Map<String, Map<String, String>> drafts) =>
-      _storage.write(key: _drafts, value: jsonEncode(drafts));
+  static Draft _draft(Object saved) => switch (saved) {
+    {'text': final String text, 'partners': final List<Object?> partners} => (
+      text: text,
+      partners: [for (final partner in partners) PartnerRef.fromJson(partner)],
+    ),
+    _ => (text: saved as String, partners: const []),
+  };
+
+  Future<void> saveDrafts(Map<String, Map<String, Draft>> drafts) => _storage.write(
+    key: _drafts,
+    value: jsonEncode(
+      drafts,
+      toEncodable: (draft) {
+        final (:text, :partners) = draft as Draft;
+        return partners.isEmpty
+            ? text
+            : {
+                'text': text,
+                'partners': [for (final partner in partners) partner.toJson()],
+              };
+      },
+    ),
+  );
 
   /// 各台电脑上看过的结果，见 `Seen`。
   Future<Map<String, Map<String, String>>> seen() => _byHost(_seen);
@@ -134,8 +159,8 @@ class Vault {
   static Future<Map<String, Object?>> _object(String key) async =>
       jsonDecode(await _storage.read(key: key) ?? '{}') as Map<String, Object?>;
 
-  /// 按电脑和会话分开保存的文字。
-  static Future<Map<String, Map<String, String>>> _byHost(String key) async {
+  /// 按电脑和会话分开保存的内容。
+  static Future<Map<String, Map<String, T>>> _byHost<T>(String key) async {
     final saved = await _object(key);
     return saved.map((hostId, values) => MapEntry(hostId, Map.from(values! as Map)));
   }

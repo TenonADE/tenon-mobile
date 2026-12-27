@@ -138,7 +138,7 @@ void main() {
     });
   });
 
-  group('设置 3 级结构、助手列表与详情页', () {
+  group('设置 3 级结构、Agent 列表与详情页', () {
     Future<FakeDesk> startDesk(WidgetTester tester, {String name = '书房的 Mac'}) async => (await tester.runAsync(() {
       useRealNetwork();
       return FakeDesk.start(name: name);
@@ -160,7 +160,7 @@ void main() {
 
     Finder settingsTab() => find.descendant(of: find.byType(TabDock), matching: find.text('设置'));
 
-    testWidgets('首页两段式分组与 3 级导航（首页 → 电脑页 → 助手详情）', (tester) async {
+    testWidgets('首页两段式分组与 3 级导航（首页 → 电脑页 → Agent 详情）', (tester) async {
       final desk = await startDesk(tester);
       desk.runtimes = [
         _makeRuntime(
@@ -195,11 +195,11 @@ void main() {
       await tester.tapOn(find.text('书房的 Mac'));
       expect(find.byType(ComputerSettingsPage), findsOneWidget);
       expect(find.text('连接信息'), findsOneWidget);
-      expect(find.text('助手'), findsOneWidget);
+      expect(find.text('Agent'), findsOneWidget);
       await tester.show(find.text('Claude'));
       expect(find.text('移除此电脑'), findsOneWidget);
 
-      // 进入第 3 级：助手详情页。
+      // 进入第 3 级：Agent 详情页。
       await tester.tapOn(find.text('Claude'));
       expect(find.byType(RuntimeDetailPage), findsOneWidget);
       expect(find.text('claude/default · v2.1.0'), findsOneWidget);
@@ -214,7 +214,7 @@ void main() {
       expect(find.text('此设备'), findsOneWidget);
     });
 
-    testWidgets('电脑页助手列表展示 3 档额度色、剩余量、暂无数据、不支持留空及各异常态，点刷新触发 RefreshRuntime', (tester) async {
+    testWidgets('电脑页 Agent 列表展示 3 档额度色、剩余量、暂无数据、不支持留空及各异常态，点刷新触发 RefreshRuntime', (tester) async {
       final now = DateTime.now().millisecondsSinceEpoch;
       final desk = await startDesk(tester);
       desk.runtimes = [
@@ -313,7 +313,7 @@ void main() {
       await tester.show(find.text('v3.0.0'));
     });
 
-    testWidgets('电脑离线时不展示假助手数据，显示离线提示', (tester) async {
+    testWidgets('电脑离线时不展示假 Agent 数据，显示离线提示', (tester) async {
       final desk = await startDesk(tester);
       desk.runtimes = [_makeRuntime('claude', cliVersion: '1.0.0')];
       final computers = await launch(tester, [desk]);
@@ -327,12 +327,12 @@ void main() {
         await desk.host.close();
         await desk.host.sockets.last.close();
       });
-      await tester.show(find.text('连上这台电脑后可查看助手状态和额度。'));
+      await tester.show(find.text('连上这台电脑后可查看 Agent 状态和额度。'));
       expect(find.text('Claude'), findsNothing);
       expect(find.text('刷新'), findsNothing);
     });
 
-    testWidgets('助手详情页按需刷新额度、仅点击时检查更新、支持原生更新与失败展开原始报错、手动更新展示指引', (tester) async {
+    testWidgets('Agent 详情页按需刷新额度、仅点击时检查更新、支持原生更新与失败展开原始报错、手动更新展示指引', (tester) async {
       final now = DateTime.now().millisecondsSinceEpoch;
       final desk = await startDesk(tester);
       var quotaRefreshes = 0;
@@ -491,11 +491,11 @@ void main() {
       await tester.tapOn(find.byTooltip('返回'));
       await tester.tapOn(find.text('Codex'));
       await tester.show(find.text('额度在对话调用时被动上报，不支持手动刷新。'));
-      expect(find.text('此助手不支持检查更新。'), findsOneWidget);
+      expect(find.text('此 Agent 不支持检查更新。'), findsOneWidget);
 
       await tester.tapOn(find.byTooltip('返回'));
       await tester.tapOn(find.text('Pi'));
-      await tester.show(find.text('此助手不支持额度查看。'));
+      await tester.show(find.text('此 Agent 不支持额度查看。'));
     });
 
     testWidgets('Cursor 详情显示安装页、登录命令和探测后的额度', (tester) async {
@@ -579,7 +579,7 @@ void main() {
     });
   });
 
-  test('切换连接途径（open -> open）后重新订阅助手列表，继续接收 RuntimeUpdated 推送', () async {
+  test('切换连接途径（open -> open）后重新订阅 Agent 列表，继续接收 RuntimeUpdated 推送', () async {
     useRealNetwork();
     final host = await FakeHost.start();
     final relay = await FakeRelay.start()
@@ -616,7 +616,7 @@ void main() {
     await until(() => computer.status == ConnectionStatus.open && computer.client.transport == Transport.relay);
     await until(() => subscriptions.length == 1 && computer.runtimeById('claude')?.cliVersion == '1.0.0');
 
-    // 收到直连地址后从 relay 切到直连（open -> open），必须在新连接上重新订阅助手目录。
+    // 收到直连地址后从 relay 切到直连（open -> open），必须在新连接上重新订阅 Agent 目录。
     host.push(HostRoutes(addresses: [host.address], relay: relay.route));
     await until(() => computer.client.transport == Transport.direct);
     await until(() => subscriptions.length == 2);

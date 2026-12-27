@@ -11,6 +11,8 @@ import '../state/computers.dart';
 import 'away_page.dart';
 import 'connection_notice.dart';
 import 'harness_mark.dart';
+import 'partner_page.dart';
+import 'partner_row.dart';
 import 'place_icon.dart';
 import 'quota_bar.dart';
 import 'runtime_detail_page.dart';
@@ -19,7 +21,7 @@ import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 单台电脑设置页（第 2 级）：连接诊断信息、助手列表（含刷新）与移除电脑。
+/// 单台电脑设置页（第 2 级）：连接诊断信息、搭档、Agent 列表（含刷新）与移除电脑。
 class ComputerSettingsPage extends StatefulWidget {
   const ComputerSettingsPage(this.computers, this.computer, {super.key});
 
@@ -46,6 +48,9 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
       if (mounted) setState(() => _refreshing = false);
     }
   }
+
+  void _openPartner([Partner? partner]) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => PartnerPage(widget.computer, partner: partner)));
 
   Future<void> _remove() async {
     final computer = widget.computer;
@@ -114,6 +119,31 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                           ),
                         ],
                       ),
+                      // 电脑的版本太旧时没有搭档。
+                      if (computer.partners case final partners? when online)
+                        Section(
+                          title: strings.partners,
+                          divided: true,
+                          children: [
+                            if (partners.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.all(SpaceTokens.space16),
+                                child: Text(strings.partnersEmpty, style: context.sizes.meta(colors.textSecondary)),
+                              ),
+                            for (final partner in partners)
+                              PartnerRow(
+                                partner,
+                                runtime: computer.runtimeById(partner.runtimeId),
+                                onTap: () => _openPartner(partner),
+                                trailing: Icon(
+                                  PhosphorIcons.caretRight,
+                                  size: context.sizes.icon,
+                                  color: colors.textTertiary,
+                                ),
+                              ),
+                            SettingRow(strings.partnerNew, icon: PhosphorIcons.plus, onTap: _openPartner),
+                          ],
+                        ),
                       Section(
                         title: strings.assistants,
                         divided: true,
@@ -161,31 +191,7 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                               ),
                         ],
                       ),
-                      Section(
-                        children: [
-                          InkWell(
-                            onTap: _remove,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(minHeight: max(44, context.sizes.row)),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: SpaceTokens.space16,
-                                  vertical: SpaceTokens.space8,
-                                ),
-                                child: Row(
-                                  spacing: SpaceTokens.space12,
-                                  children: [
-                                    Icon(PhosphorIcons.trash, size: context.sizes.iconToolbar, color: colors.error),
-                                    Expanded(
-                                      child: Text(strings.removeThisComputer, style: context.sizes.ui(colors.error)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      Section(children: [RemoveRow(strings.removeThisComputer, onTap: _remove)]),
                     ],
                   ),
                 ),
