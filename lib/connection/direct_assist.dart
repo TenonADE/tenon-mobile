@@ -94,7 +94,7 @@ Future<String> exchangeAssist(
     if (message case Response(requestId: 'open', result: DirectChannelAnswer(:final answer))) return answer;
     throw DialFailure.handshake;
   } on WebSocketChannelException catch (error) {
-    throw isRateLimited(error) ? DialFailure.relayLimited : DialFailure.unreachable;
+    throw isRateLimited(error, signal: service) ? DialFailure.relayLimited : DialFailure.unreachable;
   } finally {
     close();
   }

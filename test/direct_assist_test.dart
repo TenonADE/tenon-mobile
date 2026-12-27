@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/dial.dart';
 import 'package:tenon_mobile/connection/direct_assist.dart';
 import 'package:tenon_mobile/connection/identity.dart';
+import 'package:tenon_mobile/connection/socket_web.dart' as browser;
 import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'fake_host.dart';
 
@@ -81,6 +83,12 @@ void main() {
     socket.close();
     expect(host.pairings, 1);
     expect(host.clients, [identity.hello.clientId, identity.hello.clientId]);
+  });
+
+  test('浏览器遇到旧版中继缺少信令入口时仍可尝试业务通道，业务通道失败才退避', () {
+    final error = WebSocketChannelException('WebSocket connection failed');
+    expect(browser.isRateLimited(error, signal: true), isFalse);
+    expect(browser.isRateLimited(error), isTrue);
   });
 
   test('拒绝不匹配的回复和非协商消息', () async {
