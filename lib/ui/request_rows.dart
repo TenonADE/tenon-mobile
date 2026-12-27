@@ -60,7 +60,7 @@ class ApprovalCard extends StatelessWidget {
   /// 要确认的那次工具调用。
   final SessionItem? tool;
 
-  /// 内容被截短，看不全就不能允许，只能拒绝或取消。
+  /// 内容被截短，看不全就不能允许，只能拒绝。
   final bool incomplete;
 
   static bool _allows(ApprovalDecision decision) =>
@@ -214,7 +214,7 @@ class DelegationCard extends StatelessWidget {
         ActionButtons([
           for (final decision in DelegationDecision.values)
             ActionButton(
-              strings.delegationOption(decision.value),
+              strings.approvalOption(decision.value),
               primary: decision == DelegationDecision.allowOnce,
               onPressed: submit == null || (incomplete && decision != DelegationDecision.deny)
                   ? null

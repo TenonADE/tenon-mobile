@@ -823,6 +823,14 @@
     }
   },
   "urlUnsafe": "网址无法安全展示，已阻止打开。",
+  "mcpAction": "{action, select, accept{允许} decline{拒绝} other{取消}}",
+  "@mcpAction": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
   "urlConfirm": "确认并打开",
   "urlConfirmed": "已确认前往",
   "urlOpen": "打开网址",
@@ -876,15 +884,7 @@
       }
     }
   },
-  "delegationOption": "{decision, select, allowOnce{授权一次} allowSession{允许本对话} other{拒绝}}",
-  "@delegationOption": {
-    "placeholders": {
-      "decision": {
-        "type": "String"
-      }
-    }
-  },
-  "delegationSessionHint": "选“允许本对话”后，这个对话以后派出更高权限的任务时不再询问。",
+  "delegationSessionHint": "选“本对话允许”后，这个对话以后派出更高权限的任务时不再询问。",
   "delegationDecided": "创建授权：{decision}",
   "@delegationDecided": {
     "placeholders": {

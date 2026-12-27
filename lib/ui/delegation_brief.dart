@@ -61,7 +61,7 @@ class DelegationBrief extends StatelessWidget {
                 TextSpan(text: target?.host.name ?? strings.otherComputer),
                 if (delegation.workspace != null) TextSpan(text: strings.delegationWorkspace),
                 if (decision != null)
-                  TextSpan(text: strings.delegationDecided(strings.delegationOption(decision.value))),
+                  TextSpan(text: strings.delegationDecided(strings.approvalOption(decision.value))),
               ],
               onTap: child == null
                   ? null

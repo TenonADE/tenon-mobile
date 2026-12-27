@@ -126,7 +126,7 @@ class QuestionCard extends StatelessWidget {
       // 出错的字段可能在画面外，按钮旁边也要有反应。
       if (reply.checked && errors.values.any((error) => error != null))
         Text(strings.formInvalid, style: context.sizes.meta(colors.error)),
-      _actions(reply, submit, accept: submit == null ? null : accept),
+      _actions(strings, submit, accept: submit == null ? null : accept),
     ];
   }
 
@@ -142,7 +142,7 @@ class QuestionCard extends StatelessWidget {
         SelectableText('$url', style: context.sizes.code(colors.textSecondary)),
       ],
       _actions(
-        reply,
+        strings,
         submit,
         acceptLabel: strings.urlConfirm,
         accept: submit == null || url == null
@@ -158,14 +158,14 @@ class QuestionCard extends StatelessWidget {
     ];
   }
 
-  /// 同意、拒绝和取消，只有请求给出的才显示。拒绝和取消不带已填的内容。
-  Widget _actions(Reply reply, _Submit submit, {String? acceptLabel, required VoidCallback? accept}) => ActionButtons([
-    for (final QuestionOption(:id, :label) in item.options)
+  /// 允许和拒绝，只有请求给出的才显示。拒绝不带已填的内容。
+  Widget _actions(Strings strings, _Submit submit, {String? acceptLabel, required VoidCallback? accept}) => ActionButtons([
+    for (final QuestionOption(:id) in item.options)
       if (id == 'accept')
-        ActionButton(acceptLabel ?? label, primary: true, onPressed: accept)
+        ActionButton(acceptLabel ?? strings.mcpAction(id), primary: true, onPressed: accept)
       else
         ActionButton(
-          label,
+          strings.mcpAction(id),
           onPressed: submit == null ? null : () => submit(QuestionAnswer(selected: [id], text: '')),
         ),
   ]);
@@ -233,7 +233,9 @@ class _Answered extends StatelessWidget {
     if (answer == null) return null;
     String label(List<QuestionOption>? options, Object? id) =>
         options?.where((option) => option.id == id).firstOrNull?.label ?? '$id';
-    final selected = [for (final id in answer.selected) label(item.options, id)];
+    final selected = [
+      for (final id in answer.selected) item.elicitation == null ? label(item.options, id) : strings.mcpAction(id),
+    ];
     if (item.elicitation case McpUrl(:final url)) {
       final accepted = answer.selected.firstOrNull == 'accept';
       return [if (accepted) strings.urlConfirmed else ...selected, ?_safeUrl(url)?.host].join(' · ');
