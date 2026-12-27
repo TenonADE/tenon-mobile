@@ -6,5 +6,6 @@ import 'package:web_socket_channel/web_socket_channel.dart';
   Iterable<String>? protocols,
 }) => (channel: WebSocketChannel.connect(uri, protocols: protocols), abort: () {}, stopPing: () {});
 
-/// 服务器是不是因为连接太频繁而拒绝。浏览器不给出原因，一律当作是，免得越连越久。
-bool isRateLimited(WebSocketChannelException error) => true;
+/// 浏览器不区分 404 和 429。旧实例缺少信令入口时仍要尝试一次业务通道，
+/// 该入口也不可达时再等一分钟，避免反复拨号。
+bool isRateLimited(WebSocketChannelException error, {bool signal = false}) => !signal;

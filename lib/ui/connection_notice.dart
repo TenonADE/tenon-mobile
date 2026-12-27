@@ -1,3 +1,4 @@
+import 'package:tenon_protocol/tenon_protocol.dart' show RelayTier;
 import 'package:material_ui/material_ui.dart';
 
 import '../connection/daemon_client.dart';
@@ -27,6 +28,8 @@ String computerConnectionState(Strings strings, Computer computer) => switch (co
     Transport.direct when computer.viaTailscale => strings.awayViaTs,
     Transport.assist => strings.awayViaAssist,
     Transport.webrtc => strings.stateWebRtc,
+    Transport.relay when computer.client.ordinary => strings.stateOrdinary,
+    Transport.relay when computer.client.relayTier == RelayTier.full => strings.stateFull,
     Transport.relay => strings.stateRelay,
     _ => strings.stateDirect,
   },

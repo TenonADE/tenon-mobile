@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/dial.dart';
 import '../connection/identity.dart';
+import '../connection/direct_assist.dart';
 import 'appearance.dart';
 import 'computer.dart';
 import 'drafts.dart';
@@ -117,7 +120,7 @@ class Computers extends ChangeNotifier {
     return paired;
   }
 
-  /// 用邀请和电脑握手，直连和 relay 同时拨。
+  /// 先用邀请尝试已知地址，再通过信令握手并打洞，失败后才允许中转。
   ///
   /// 电脑收到首包就算用掉邀请。答复丢失后换到另一条路，会得到“已用过”，但电脑已经记住这台手机，
   /// 所以再用手机的身份连一次，能连上就是配对成功。
@@ -126,24 +129,58 @@ class Computers extends ChangeNotifier {
       null => null,
       PairingRelay(:final url, :final routeId) => HostRelay(url: url, routeId: routeId),
     };
-    Future<PairedHost> attempt(ClientHandshake Function() handshake) async {
-      final (hello, connection) = await dial(link.addresses, handshake, relay: relay);
-      connection.close();
-      return PairedHost(
-        deviceId: hello.deviceId,
-        name: hello.name,
-        publicKey: link.publicKey,
-        addresses: link.addresses,
-        relay: relay,
-      );
+    PairedHost saved(HostHello hello) => PairedHost(
+      deviceId: hello.deviceId,
+      name: hello.name,
+      publicKey: link.publicKey,
+      addresses: link.addresses,
+      relay: relay,
+    );
+    ClientHandshake reconnect() => _identity.reconnect(link.deviceId, link.publicKey);
+    ClientHandshake invitation() => ClientHandshake.pair(link, hello: _identity.hello, secretKey: _identity.secretKey);
+    Future<PairedHost> attempt({required bool known}) async {
+      final authenticate = known ? reconnect : invitation;
+      if (link.addresses.isNotEmpty) {
+        try {
+          final (hello, socket) = await dial(link.addresses, authenticate);
+          socket.close();
+          return saved(hello);
+        } on DialFailure {
+          if (relay == null) rethrow;
+        }
+      }
+      if (relay == null) throw DialFailure.unreachable;
+      HostHello? verified;
+      final done = Completer<void>();
+      try {
+        final socket = await dialRelayDirect(
+          reconnect,
+          relay,
+          done.future,
+          invitation: authenticate,
+          paired: (hello) => verified = hello,
+        );
+        socket.close();
+        return saved(verified!);
+      } on ConnectionRejected {
+        rethrow;
+      } on Exception catch (error) {
+        if (error == DialFailure.relayLimited) rethrow;
+        // 信令已经完成认证时，邀请已被本机消费，不重复发送。
+      } finally {
+        done.complete();
+      }
+      final (hello, socket) = await dial(const [], verified == null ? authenticate : reconnect, relay: relay);
+      socket.close();
+      return saved(hello);
     }
 
     try {
-      return await attempt(() => ClientHandshake.pair(link, hello: _identity.hello, secretKey: _identity.secretKey));
+      return await attempt(known: false);
     } on ConnectionRejected catch (error) {
       if (error.reason != ConnectionRejectReason.pairingUsed) rethrow;
       try {
-        return await attempt(() => _identity.reconnect(link.deviceId, link.publicKey));
+        return await attempt(known: true);
       } on ConnectionRejected {
         throw error;
       }

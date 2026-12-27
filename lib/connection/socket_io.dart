@@ -26,7 +26,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 }
 
 /// 服务器是不是因为连接太频繁而拒绝。
-bool isRateLimited(WebSocketChannelException error) => switch (error.inner) {
+bool isRateLimited(WebSocketChannelException error, {bool signal = false}) => switch (error.inner) {
   WebSocketException(:final httpStatusCode) => httpStatusCode == HttpStatus.tooManyRequests,
   _ => false,
 };

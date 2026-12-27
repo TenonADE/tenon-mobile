@@ -525,6 +525,17 @@ void main() {
       });
     }
 
+    testWidgets('普通中转省略了审批材料时不能允许，恢复完整材料后才能允许', (tester) async {
+      final omitted = ApprovalItem.fromJson({...approval('a').toJson(), 'detailsOmitted': true});
+      await open(tester, [full, omitted]);
+      expectAllowed(tester, false);
+      await tester.tap(find.text('本次允许'));
+      await settle(tester);
+      expect(sent<DecideApproval>(), isEmpty);
+      await receive(tester, updated(2, approval('a')));
+      expectAllowed(tester, true);
+    });
+
     testWidgets('只有工具被截短时也不能允许，拒绝照常提交', (tester) async {
       await open(
         tester,

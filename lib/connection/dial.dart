@@ -55,7 +55,7 @@ abstract interface class Link {
   void close();
 }
 
-/// 同时连接所有地址和 [relay]，按连上的先后逐个握手，返回第一条握手成功的连接。
+/// 同时连接所有已知地址，或单独连接 [relay]。按连上的先后逐个握手。
 ///
 /// 握手不能并行：同一份邀请只能用一次，后到的那条会被当成重复使用。
 /// 电脑明确拒绝时抛出 [ConnectionRejected]，其余失败抛出 [DialFailure]。
@@ -66,6 +66,7 @@ Future<(HostHello, Link)> dial(
   HostRelay? relay,
   Future<void>? cancelled,
 }) async {
+  if (relay != null && addresses.isNotEmpty) throw ArgumentError('Dial direct addresses first');
   final opened = StreamController<_Socket>();
   final sockets = <_Socket>{};
   var released = false;

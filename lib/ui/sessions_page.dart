@@ -1,3 +1,4 @@
+import 'package:tenon_protocol/tenon_protocol.dart' show RelayTier;
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
@@ -363,6 +364,8 @@ class _SessionsPageState extends State<SessionsPage> {
                     Transport.direct when computer.viaTailscale => strings.awayViaTs,
                     Transport.assist => strings.awayViaAssist,
                     Transport.webrtc => strings.linkWebRtc,
+                    Transport.relay when computer.client.ordinary => strings.linkOrdinary,
+                    Transport.relay when computer.client.relayTier == RelayTier.full => strings.linkFull,
                     Transport.relay => strings.linkRelay,
                     _ => strings.linkDirect,
                   },

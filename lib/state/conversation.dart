@@ -30,6 +30,7 @@ class Conversation extends ChangeNotifier {
   Conversation(this._client, this.sessionId, {TextEditingController? draft}) : draft = draft ?? TextEditingController();
 
   final DaemonClient _client;
+  bool get ordinary => _client.ordinary;
   final String sessionId;
   late final images = SessionImages(_client, sessionId);
 

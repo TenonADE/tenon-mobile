@@ -405,6 +405,10 @@ void main() {
       await until(() => computer.host.relay!.stunAddress == '203.0.113.1');
       expect((await Vault().hosts()).single.relay!.stunAddress, '203.0.113.1');
 
+      expect(iceServers, [
+        {'urls': 'stun:127.0.0.1:3478'},
+      ]);
+      iceServers = null;
       final clients = relay.clients;
       host.push(routes('203.0.113.2'));
       await until(() => computer.host.relay!.stunAddress == '203.0.113.2');
