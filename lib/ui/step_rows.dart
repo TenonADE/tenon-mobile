@@ -57,12 +57,12 @@ class StepsRow extends StatelessWidget {
                           : [
                               if (awaiting)
                                 TextSpan(
-                                  text: strings.stepAwaiting,
+                                  text: '${strings.stepAwaiting} ',
                                   style: TextStyle(color: colors.waiting),
                                 )
-                              else
-                                TextSpan(text: strings.stepKind(_kindOf(current).value)),
-                              TextSpan(text: ' ${stepDetail(current)}'),
+                              else if (_tenonLabel(strings, current) == null)
+                                TextSpan(text: '${strings.stepKind(_kindOf(current).value)} '),
+                              TextSpan(text: stepDetail(strings, current)),
                             ],
                     ),
                     maxLines: open && current == null ? null : _maxLines(awaiting),
@@ -113,7 +113,14 @@ class StepsRow extends StatelessWidget {
   String _summary(Strings strings) {
     // 改同一个文件几次只算一个文件，没有路径的各算一次。
     final counts = <ToolKind, Set<String>>{};
+    // Tenon 自己的工具写出前两种，其余和别的工具一起计数。
+    final named = <String, int>{};
     for (final step in steps.whereType<ToolItem>()) {
+      final label = _tenonLabel(strings, step);
+      if (label != null && (named.containsKey(label) || named.length < 2)) {
+        named[label] = (named[label] ?? 0) + 1;
+        continue;
+      }
       final kind = switch (step.kind) {
         ToolKind.think || ToolKind.switchMode => ToolKind.other,
         final kind => kind,
@@ -122,9 +129,11 @@ class StepsRow extends StatelessWidget {
       final paths = byFile ? _pathsOf(step) : const <String>[];
       (counts[kind] ??= {}).addAll(paths.isEmpty ? [step.id] : paths);
     }
-    if (counts.isEmpty) return strings.stepsThought;
-    return [for (final MapEntry(:key, :value) in counts.entries) strings.stepCount(key.value, value.length)]
-        .join(' · ');
+    if (counts.isEmpty && named.isEmpty) return strings.stepsThought;
+    return [
+      for (final MapEntry(:key, :value) in named.entries) value > 1 ? strings.stepTimes(key, value) : key,
+      for (final MapEntry(:key, :value) in counts.entries) strings.stepCount(key.value, value.length),
+    ].join(' · ');
   }
 }
 
@@ -147,9 +156,26 @@ List<String> _pathsOf(ToolItem tool) {
   }.toList();
 }
 
-/// 这一步的对象：命令、文件名、查询词或标题。
-String stepDetail(SessionItem step) {
+/// Claude 是 mcp__tenon__delegate，Pi 和 Grok 可能是 tenon__delegate，Codex 是 tenon / delegate。
+final _tenonTool = RegExp(r'^(?:mcp__tenon__|tenon__|tenon / )([a-z_]+)$');
+
+/// Tenon 自己的工具在界面上的说法，已经是完整的动作。同一个工具能做几件事时按 op 区分，其他工具返回 null。
+String? _tenonLabel(Strings strings, SessionItem step) {
+  if (step is! ToolItem) return null;
+  final name = _tenonTool.firstMatch(step.title)?.group(1);
+  if (name == null) return null;
+  final byOp = switch (step.rawInput) {
+    {'op': final String op} => strings.tenonTool('${name}__$op'),
+    _ => '',
+  };
+  final label = byOp.isEmpty ? strings.tenonTool(name) : byOp;
+  return label.isEmpty ? null : label;
+}
+
+/// 这一步的对象：命令、文件名、查询词、Tenon 工具的说法或标题。
+String stepDetail(Strings strings, SessionItem step) {
   if (step is ReasoningItem) return firstLine(step.text).replaceAll(RegExp(r'^[#*\s]+|\*+$'), '');
+  if (_tenonLabel(strings, step) case final label?) return label;
   final ToolItem(:kind, :title, :command, :rawInput) = step as ToolItem;
   if (kind == ToolKind.execute) return firstLine(command ?? title);
   if (kind == ToolKind.search || kind == ToolKind.fetch) {
@@ -224,7 +250,7 @@ class _Step extends StatelessWidget {
                 size: 14,
                 color: colors.textTertiary,
               ),
-            if (!awaiting && memory == null)
+            if (!awaiting && memory == null && _tenonLabel(strings, step) == null)
               Text(strings.stepKind(kind.value), style: context.sizes.meta(colors.textBody, weight: FontWeight.w600)),
             Expanded(
               child: Text.rich(
@@ -238,7 +264,7 @@ class _Step extends StatelessWidget {
                       ),
                     TextSpan(
                       text: memory == null
-                          ? stepDetail(step)
+                          ? stepDetail(strings, step)
                           : (memory.update ? strings.memoryUpdate : strings.memoryCreate),
                       style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
                           ? context.sizes.meta(colors.textSecondary)
