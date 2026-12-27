@@ -333,7 +333,7 @@ class TaskMenus {
           _strings.groupCreateTitle,
           _strings.groupName,
           null,
-          (name) => join(Group(id: _newGroupId(), name: name)),
+          (name) => join(Group(id: newUuid(), name: name)),
         ),
       ),
       if (current != null) SheetItem(_strings.groupLeave, icon: PhosphorIcons.minus, onTap: () => join(null)),
@@ -417,18 +417,6 @@ class TaskMenus {
 
   void _tell(String text) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  /// 随机的 UUID。
-  static String _newGroupId() {
-    final hex = newRequestId();
-    return [
-      hex.substring(0, 8),
-      hex.substring(8, 12),
-      '4${hex.substring(13, 16)}',
-      'a${hex.substring(17, 20)}',
-      hex.substring(20),
-    ].join('-');
   }
 }
 

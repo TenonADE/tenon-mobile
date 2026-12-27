@@ -92,7 +92,7 @@ class NewTask extends ChangeNotifier {
     final limit = capabilities.defaultPermissionMode ?? PermissionMode.approvalRequired;
     return SessionConfig(
       modelId: model?.id,
-      options: _fit(options, model),
+      options: fitOptions(options, model),
       permissionMode: capabilities.permissionModes.contains(permissionMode) && permissionMode!.index <= limit.index
           ? permissionMode
           : null,
@@ -107,7 +107,7 @@ class NewTask extends ChangeNotifier {
       runtime?.models.where((model) => model.id == id).firstOrNull;
 
   /// 只留 [model] 也有的选项和取值。
-  static Map<String, Object?>? _fit(Map<String, Object?>? options, RuntimeModel? model) {
+  static Map<String, Object?>? fitOptions(Map<String, Object?>? options, RuntimeModel? model) {
     final kept = {
       for (final option in model?.optionDescriptors ?? const <ModelOptionDescriptor>[])
         if (options?[option.id] case final value?)
@@ -135,7 +135,7 @@ class NewTask extends ChangeNotifier {
       runtime!.id,
       SessionConfig(
         modelId: id,
-        options: _fit(options, _find(runtime, id)),
+        options: fitOptions(options, _find(runtime, id)),
         permissionMode: permissionMode,
         planMode: planMode,
       ),
@@ -149,7 +149,7 @@ class NewTask extends ChangeNotifier {
       runtime!.id,
       SessionConfig(
         modelId: modelId,
-        options: _fit({...?options, id: value}, model),
+        options: fitOptions({...?options, id: value}, model),
         permissionMode: permissionMode,
         planMode: planMode,
       ),

@@ -202,9 +202,10 @@ class DelegationCard extends StatelessWidget {
     return RequestCard(
       itemId: item.id,
       title: strings.needsAuthorization,
-      prompt: switch (delegation.targetPeerId) {
-        null => strings.delegationTo(harness),
-        final peerId => strings.delegationToTarget(harness, nameOf(peerId) ?? strings.otherComputer),
+      prompt: switch ((delegation.partner, delegation.targetPeerId)) {
+        (final partner?, _) => '${strings.delegationToPartner(partner.name)} · $harness',
+        (null, null) => strings.delegationTo(harness),
+        (null, final peerId?) => strings.delegationToTarget(harness, nameOf(peerId) ?? strings.otherComputer),
       },
       body: (_, submit) => [
         Text(strings.delegationMorePermission(mode(ask.parentMode), harness, mode(ask.requestedMode)), style: text),

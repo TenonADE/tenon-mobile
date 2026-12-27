@@ -18,11 +18,14 @@ class PageTitle extends StatelessWidget {
   Widget build(BuildContext context) => Text(text, style: context.sizes.page(context.colors.textPrimary));
 }
 
-/// 从别的页面进来的页面的顶栏：返回、居中的标题。
+/// 从别的页面进来的页面的顶栏：返回、居中的标题和右上角的操作。
 class PageBar extends StatelessWidget {
-  const PageBar(this.title, {super.key});
+  const PageBar(this.title, {super.key, this.trailing});
 
   final String title;
+
+  /// 右上角的操作。
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -45,7 +48,7 @@ class PageBar extends StatelessWidget {
             style: context.sizes.title(context.colors.textPrimary),
           ),
         ),
-        const SizedBox(width: 44),
+        trailing ?? const SizedBox(width: 44),
       ],
     ),
   );
@@ -154,6 +157,35 @@ class SettingRow extends StatelessWidget {
                   size: context.sizes.icon,
                   color: colors.textTertiary,
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 移除、删除这类红色的一行。
+class RemoveRow extends StatelessWidget {
+  const RemoveRow(this.label, {required this.onTap, super.key});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.error;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: max(44, context.sizes.row)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
+          child: Row(
+            spacing: SpaceTokens.space12,
+            children: [
+              Icon(PhosphorIcons.trash, size: context.sizes.iconToolbar, color: color),
+              Expanded(child: Text(label, style: context.sizes.ui(color))),
             ],
           ),
         ),

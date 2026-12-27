@@ -693,6 +693,23 @@ void main() {
       expect(find.text('跑测试的对话'), findsOneWidget);
     });
 
+    testWidgets('派给搭档时写明搭档的名字，仍看得出是哪个 Agent', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..runtimes = [runtime('r', harness: 'codex')]
+        ..items['s'] = [
+          _delegation(
+            more: {
+              'partner': {'id': 'p', 'name': '代码审查'},
+            },
+          ),
+        ];
+      await tester.openChat([desk], _notes('进行中 · 交给搭档“代码审查” · Codex · 书房的 Mac'));
+      tester.platformDispatcher.localesTestValue = const [Locale('en')];
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Delegate to partner “代码审查”'), findsOneWidget);
+    });
+
     testWidgets('没和手机配对的电脑写明打不开，不露出设备 ID', (tester) async {
       final desk = await start(tester);
       desk.items['s'] = [

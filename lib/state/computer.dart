@@ -84,6 +84,7 @@ class Computer extends ChangeNotifier {
       },
       onRoutes: _onRoutes,
       onRuntimeUpdated: _onRuntimeUpdated,
+      onPartners: _setPartners,
     )..start();
   }
 
@@ -150,6 +151,9 @@ class Computer extends ChangeNotifier {
 
   /// 各 Agent 的名称，按 Runtime ID 查。
   Map<String, String> harnesses = const {};
+
+  /// 这台电脑上的搭档，按创建顺序。为 null 表示还没读到，或电脑的版本太旧。
+  List<Partner>? partners;
 
   /// 能让会话成为 Domo 的插件。
   Set<String> _coordinators = const {};
@@ -354,6 +358,7 @@ class Computer extends ChangeNotifier {
       if (!switched || client.supports((f) => f.plugins)) unawaited(_readPlugins());
       // 按连接订阅的 Agent 目录在切换连接途径后也必须重新订阅，才能继续收到 RuntimeUpdated。
       unawaited(_readRuntimes());
+      unawaited(_readPartners());
       _projects.run();
       _sessions.run();
       if (!switched) {
@@ -396,6 +401,34 @@ class Computer extends ChangeNotifier {
     } on Exception catch (error) {
       debugPrint('读取 Agent 失败: $error');
     }
+  }
+
+  /// 读取搭档。之后的变化由电脑推送。
+  Future<void> _readPartners() async {
+    if (!client.supports((features) => features.partners)) {
+      partners = null;
+      return;
+    }
+    try {
+      await _requestPartners(const ListPartners());
+    } on Disconnected {
+      // 重连后会重新读取。
+    } on Exception catch (error) {
+      debugPrint('读取搭档失败: $error');
+    }
+  }
+
+  /// 新建搭档，ID 已存在时整体替换。
+  Future<void> savePartner(Partner partner) => _requestPartners(SavePartner(partner: partner));
+
+  Future<void> removePartner(String id) => _requestPartners(RemovePartner(partnerId: id));
+
+  Future<void> _requestPartners(Command command) async =>
+      _setPartners((await client.request<PartnerList>(command)).partners);
+
+  void _setPartners(List<Partner> next) {
+    partners = next;
+    notifyListeners();
   }
 
   /// 按 ID 查当前已缓存的 Agent。

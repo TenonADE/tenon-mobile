@@ -34,6 +34,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
 | `lib/ui/home_page.dart` | 悬浮的底栏、三个页签和角标。三页在 `sessions_page.dart`、`needs_you_page.dart`、`settings_page.dart` |
 | `lib/ui/new_task_page.dart` | 新建对话页：第一条消息，选电脑、项目、Agent、模型及其选项、权限和计划模式 |
+| `lib/ui/partner_page.dart` | 新建和编辑搭档，从电脑页的“搭档”一组进入 |
 | `lib/ui/task_row.dart` | 按文件夹时的单行：缩进、箭头、连线和行尾状态 |
 | `lib/ui/tall_row.dart` | 带头像的两行，有大小两档：Domo 和搜索结果用大的，活动视图、稍后提醒、更早、“需要你”和 Domo 派出的任务用小的 |
 | `lib/ui/domo_tasks_page.dart` | Domo 派出的任务和状态，以及 Domo 会话页顶栏里的入口 |
@@ -274,6 +275,12 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 创建途中断线，连上后用同一个请求 ID 核对，不会建出两个。建好后第一条消息转到新会话的输入框，由 `Conversation.sendFirst()` 发出，没发出去也留在那里。
 - 思考深度等模型选项只在选了具体模型后显示，协议要求选项和模型一起指定。换模型时保留新模型也有的选项和取值。
 - 计划模式和各档权限列在一起，和桌面端一致。选它时原来的权限留着，同意方案后由电脑恢复。Agent 不支持时不显示。
+
+搭档由各台电脑保存，规则见 `../docs/decisions.md` 的“搭档”，读写见 `../protocol/docs/v4.md` 的“搭档”（`partners`）：
+
+- 每次连上和换途径时用 `ListPartners` 读取，之后的 `PartnersUpdated` 整体替换 `Computer.partners`。电脑离线或没有 `partners` 时，电脑页不显示这一组。
+- 模型和思考深度必须写进配置。模型先用 Agent 的默认值，深度先用模型的默认值，没有默认值就要用户选好才能保存。Agent 暂时不能用时读不到模型，保留原来的配置。
+- 没存成时留在编辑页，内容不清空，新建的再存仍用同一个 ID。
 
 移除电脑只删除手机上的记录。撤销配对的命令只能在电脑本机使用，手机不能撤销自己。
 

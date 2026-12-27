@@ -811,6 +811,14 @@
       }
     }
   },
+  "delegationToPartner": "交给搭档“{name}”",
+  "@delegationToPartner": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "delegationToTarget": "交给 {harness} · {target}",
   "@delegationToTarget": {
     "placeholders": {
@@ -1541,6 +1549,31 @@
   },
   "assistantsOffline": "连上这台电脑后可查看 Agent 状态和额度。",
   "noAssistants": "这台电脑上还没有检测到 Agent。",
+  "partners": "搭档",
+  "partnersEmpty": "给一个 Agent 预设好专做的活，比如代码审查，派活时就能直接交给它。",
+  "partnerNew": "新建搭档",
+  "partnerEdit": "编辑搭档",
+  "partnerPick": "请选择",
+  "partnerPickHint": "选好才能保存",
+  "partnerNameHint": "必填，比如“代码审查”",
+  "partnerPermission": "怎么放行",
+  "partnerPermissionDefault": "按交办规则",
+  "partnerPermissionDefaultHint": "优先“让 Agent 自己判断”，权限比派活的对话高时先问你",
+  "partnerDescription": "适合做什么（选填）",
+  "partnerDescriptionHint": "其他 Agent 挑搭档时会参考，比如“只读审查改动，找出会出错的地方”",
+  "partnerInstructions": "提示词（选填）",
+  "partnerInstructionsHint": "加在 Agent 原有的系统提示后面，不会替换它",
+  "partnerDelete": "删除搭档",
+  "partnerDeleteTitle": "删除搭档“{name}”？",
+  "@partnerDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "partnerDeleteBody": "已经派出的活不受影响。",
+  "partnerDeleteAction": "删除",
   "discoveryDiscovering": "探测中",
   "discoveryReady": "可用",
   "discoveryNotInstalled": "未安装",

@@ -9,8 +9,10 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import 'away_page.dart';
+import 'choose.dart';
 import 'connection_notice.dart';
 import 'harness_mark.dart';
+import 'partner_page.dart';
 import 'place_icon.dart';
 import 'quota_bar.dart';
 import 'runtime_detail_page.dart';
@@ -19,7 +21,7 @@ import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 单台电脑设置页（第 2 级）：连接诊断信息、Agent 列表（含刷新）与移除电脑。
+/// 单台电脑设置页（第 2 级）：连接诊断信息、搭档、Agent 列表（含刷新）与移除电脑。
 class ComputerSettingsPage extends StatefulWidget {
   const ComputerSettingsPage(this.computers, this.computer, {super.key});
 
@@ -46,6 +48,9 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
       if (mounted) setState(() => _refreshing = false);
     }
   }
+
+  void _openPartner([Partner? partner]) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => PartnerPage(widget.computer, partner: partner)));
 
   Future<void> _remove() async {
     final computer = widget.computer;
@@ -114,6 +119,26 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                           ),
                         ],
                       ),
+                      // 电脑的版本太旧时没有搭档。
+                      if (computer.partners case final partners? when online)
+                        Section(
+                          title: strings.partners,
+                          divided: true,
+                          children: [
+                            if (partners.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.all(SpaceTokens.space16),
+                                child: Text(strings.partnersEmpty, style: context.sizes.meta(colors.textSecondary)),
+                              ),
+                            for (final partner in partners)
+                              _PartnerRow(
+                                partner,
+                                runtime: computer.runtimeById(partner.runtimeId),
+                                onTap: () => _openPartner(partner),
+                              ),
+                            SettingRow(strings.partnerNew, icon: PhosphorIcons.plus, onTap: _openPartner),
+                          ],
+                        ),
                       Section(
                         title: strings.assistants,
                         divided: true,
@@ -161,31 +186,7 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                               ),
                         ],
                       ),
-                      Section(
-                        children: [
-                          InkWell(
-                            onTap: _remove,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(minHeight: max(44, context.sizes.row)),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: SpaceTokens.space16,
-                                  vertical: SpaceTokens.space8,
-                                ),
-                                child: Row(
-                                  spacing: SpaceTokens.space12,
-                                  children: [
-                                    Icon(PhosphorIcons.trash, size: context.sizes.iconToolbar, color: colors.error),
-                                    Expanded(
-                                      child: Text(strings.removeThisComputer, style: context.sizes.ui(colors.error)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      Section(children: [RemoveRow(strings.removeThisComputer, onTap: _remove)]),
                     ],
                   ),
                 ),
@@ -240,6 +241,73 @@ class _ConnectionCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 一个搭档：Agent 的图标、名字、适合做什么和模型。
+class _PartnerRow extends StatelessWidget {
+  const _PartnerRow(this.partner, {required this.runtime, required this.onTap});
+
+  final Partner partner;
+
+  /// Agent 已经不在这台电脑上时为 null。
+  final Runtime? runtime;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final Partner(:name, :description, config: SessionConfig(:modelId)) = partner;
+    final model = switch (runtime) {
+      null => modelId,
+      final runtime => modelOf(runtime, modelId) ?? defaultModel(strings, runtime),
+    };
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: max(44, context.sizes.rowTall)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
+          child: Row(
+            spacing: SpaceTokens.space12,
+            children: [
+              HarnessMark(runtime?.harness, size: context.sizes.iconToolbar),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: SpaceTokens.space4,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                    ),
+                    if (description != null)
+                      Text(
+                        description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.sizes.meta(colors.textSecondary),
+                      ),
+                    if (model != null)
+                      Text(
+                        model,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.sizes.meta(colors.textTertiary),
+                      ),
+                  ],
+                ),
+              ),
+              Icon(PhosphorIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
+            ],
+          ),
+        ),
       ),
     );
   }
