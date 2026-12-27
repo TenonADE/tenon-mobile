@@ -345,7 +345,7 @@ void main() {
       await show(tester, Timeline(snapshot(0, [tool])));
       await tester.tap(find.text('npm test'));
       await tester.pump();
-      expect(find.text('仅展示输出的前后各 512 个字符。'), clipped ? findsOneWidget : findsNothing);
+      expect(find.text('仅显示输出的首尾各 512 个字符。'), clipped ? findsOneWidget : findsNothing);
       expect(find.text(clipped ? '$head\n…\n$tail' : '$head$tail'), findsOneWidget);
     });
   }
