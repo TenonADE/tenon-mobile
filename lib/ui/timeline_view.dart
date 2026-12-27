@@ -74,6 +74,7 @@ class TimelineViewState extends State<TimelineView> {
 
   /// 当前画面上的行。
   late List<TimelineRow> _rows;
+  late bool _workingWithReply;
 
   /// 各行是否另起一张卡片。
   late List<bool> _starts;
@@ -236,11 +237,15 @@ class TimelineViewState extends State<TimelineView> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final timeline = widget.timeline;
+    final status = TurnStatus.visible(timeline, live: RequestScope.of(context).live);
+    final tail = timeline.rows.lastOrNull?.entries.lastOrNull?.value;
+    // 正在处理的提示跟最后一段文字共用宽度，输出途中不把纯文字短卡撑满。
+    _workingWithReply = status && tail is AgentMessageItem && tail.turnId == timeline.activeTurnId;
     _rows = [
       // 翻到开头才有分叉的地方。
       if (timeline.forkedFrom != null && timeline.before == null) TimelineRow(_forkId, const []),
       ...timeline.rows,
-      if (TurnStatus.visible(timeline, live: RequestScope.of(context).live)) TimelineRow('turn-status', const []),
+      if (status && !_workingWithReply) TimelineRow('turn-status', const []),
     ];
     if (_rows.isEmpty) {
       return Center(
@@ -254,7 +259,7 @@ class TimelineViewState extends State<TimelineView> {
         ? _rows.length
         : _rows.indexWhere((row) => row.id == _splitId);
     if (split < 0) {
-      // 子助手刚完成，原来的分界行可能并入了前面的卡片。
+      // 子助手或回复刚完成，原来的分界行可能并入了前面的卡片。
       split = _rows.indexWhere((row) => row.entries.any((entry) => entry.value.id == _splitId));
       if (split >= 0) _splitId = _rows[split].id;
     }
@@ -396,7 +401,7 @@ class TimelineViewState extends State<TimelineView> {
       turnId = own ?? turnId;
       if (turnId != null && turnId != widget.timeline.activeTurnId && _shares(row)) {
         tails[turnId] = starts.length - 1;
-        if (row.entries.firstOrNull?.value is AgentMessageItem) replies[turnId] = row.entries.first;
+        if (row.entries.firstOrNull?.value is AgentMessageItem) replies[turnId] = row.entries.last;
       }
       above = row;
     }
@@ -424,12 +429,23 @@ class TimelineViewState extends State<TimelineView> {
       final last = _starts.elementAtOrNull(index + 1) ?? true;
       // 步骤的一行有 44 高，自带上下留白。
       final gap = entry?.value is ToolItem || entry?.value is ReasoningItem ? 0.0 : 6.0;
+      if (_workingWithReply && index == _rows.length - 1) {
+        child = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [child, TurnStatus(widget.timeline)],
+        );
+      }
       child = ReplyCard(
         first: first,
         last: last,
         padding: EdgeInsets.fromLTRB(13, first ? gap + 5 : gap, 13, last ? gap + 5 : gap),
         child: child,
       );
+      // 只有正文独立成卡时才按内容收窄，和思考、工具拼接的各段要保持同宽。
+      if (first && last && entry?.value is AgentMessageItem) {
+        child = Align(alignment: Alignment.centerLeft, child: child);
+      }
       if (_footers[index] case (:final reply, :final elapsed)) {
         child = reply == null
             ? MessageWithFooter(elapsed: elapsed, overlap: 0, child: child)

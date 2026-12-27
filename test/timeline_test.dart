@@ -21,8 +21,8 @@ void main() {
     final timeline = Timeline(snapshot(0, [agent('a', '一'), agent('b', '二')]));
     final rows = timeline.rows;
     final notified = <String>[];
-    for (final row in rows) {
-      row.entries.single.addListener(() => notified.add(row.id));
+    for (final entry in rows.expand((row) => row.entries)) {
+      entry.addListener(() => notified.add(entry.value.id));
     }
     expect(timeline.apply(delta(1, 'b', '三')), isFalse);
     expect(notified, ['b']);
