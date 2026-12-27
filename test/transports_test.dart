@@ -59,31 +59,45 @@ void main() {
     flush();
   }
 
-  /// 用假时钟，两条路都已开始拨号。
-  void run(void Function() body, {bool hasRelay = true, bool hasAssist = false}) => fakeAsync((fake) {
-    clock = fake;
-    calls = {for (final path in Transport.values) path: []};
-    statuses = [];
-    routes = [];
-    activities = [];
-    client = DaemonClient(
-      dial: (transport, cancelled) {
-        if (transport == relay && !hasRelay || transport == assist && !hasAssist) return null;
-        final call = _Call(cancelled);
-        calls[transport]!.add(call);
-        return call._result.future;
-      },
-      onStatus: (status, _) => statuses.add(status),
-      onListChanged: (_) {},
-      onActivities: (list) => activities.add(list.single.waitingCount),
-      onRoutes: routes.add,
-    )..start();
-    flush();
-    body();
-    client.close();
-    flush();
-    expect(fake.pendingTimers, isEmpty);
-  });
+  /// 用假时钟。旧主机仅在中转建立后允许通过业务 RPC 协商升级。
+  void run(void Function() body, {bool hasRelay = true, bool hasAssist = false, bool hasSignal = false}) =>
+      fakeAsync((fake) {
+        clock = fake;
+        calls = {for (final path in Transport.values) path: []};
+        statuses = [];
+        routes = [];
+        activities = [];
+        client = DaemonClient(
+          dial: (transport, cancelled) {
+            if (transport == relay && !hasRelay || transport == assist && !hasAssist) return null;
+            if (transport == webRtc &&
+                !hasSignal &&
+                (client.transport != relay || !client.supports((f) => f.directChannel))) {
+              return null;
+            }
+            final call = _Call(cancelled);
+            calls[transport]!.add(call);
+            return call._result.future;
+          },
+          onStatus: (status, _) => statuses.add(status),
+          onListChanged: (_) {},
+          onActivities: (list) => activities.add(list.single.waitingCount),
+          onRoutes: routes.add,
+        )..start();
+        flush();
+        body();
+        client.close();
+        flush();
+        expect(fake.pendingTimers, isEmpty);
+      });
+
+  // 给已有的旧版中转用例模拟直连不通，随后继续尝试恢复。
+  FakeLink fallback({Welcome host = welcome, bool retry = false}) {
+    if (!calls[direct]!.last._result.isCompleted) fail(direct, DialFailure.unreachable);
+    final result = open(relay, host: host);
+    if (retry) client.retryNow();
+    return result;
+  }
 
   int count(Transport transport) => calls[transport]!.length;
 
@@ -95,58 +109,86 @@ void main() {
   int pings(FakeLink link) => link.sent.whereType<Ping>().length;
 
   group('拨号', () {
-    test('辅助直连断开后能重连，局域网直连成功后接替，自建中继先接通就取消官方协商', () {
+    test('已知地址可用就不打开信令和中转', () {
       run(() {
+        expect((count(direct), count(webRtc), count(relay)), (1, 0, 0));
+        open(direct);
+        clock.elapse(const Duration(hours: 1));
+        expect((client.transport, client.address), (direct, '10.0.0.1:1'));
+        expect((count(webRtc), count(relay)), (0, 0));
+      }, hasSignal: true);
+    });
+
+    test('打洞和加密协商成功不打开业务中转，打洞失败才拨中转', () {
+      run(() {
+        fail(direct, DialFailure.unreachable);
+        expect((count(webRtc), count(relay)), (1, 0));
+        final rtc = calls[webRtc]!.single.connect();
+        flush();
+        expect(count(relay), 0);
+        rtc.receive(welcome);
+        flush();
+        expect((client.transport, count(relay)), (webRtc, 0));
+      }, hasSignal: true);
+      run(() {
+        fail(direct, DialFailure.unreachable);
+        fail(webRtc, DialFailure.handshake);
+        expect(count(relay), 1);
+        open(relay);
+        expect(client.transport, relay);
+      }, hasSignal: true);
+    });
+
+    test('信令限流时不偷拨业务入口，到期再试信令和兜底', () {
+      run(() {
+        fail(direct, DialFailure.unreachable);
+        fail(webRtc, DialFailure.relayLimited);
+        expect(client.failure, DialFailure.relayLimited);
+        client.retryNow();
+        clock.elapse(const Duration(seconds: 59));
+        expect((count(webRtc), count(relay)), (1, 0));
+        clock.elapse(const Duration(seconds: 1));
+        fail(webRtc, DialFailure.unreachable);
+        expect(count(relay), 1);
+      }, hasSignal: true);
+    });
+
+    test('辅助直连断开后重连，局域网恢复后接替', () {
+      run(() {
+        fail(direct, DialFailure.unreachable);
         final live = open(assist);
         expect(client.transport, assist);
         live.drop();
         flush();
+        fail(direct, DialFailure.unreachable);
         expect(count(assist), 2);
         open(assist);
+        client.retryNow();
         open(direct);
-        expect(client.transport, direct);
-      }, hasAssist: true);
-      run(() {
-        open(relay);
-        expect(calls[assist]!.single.abandoned, isTrue);
-        expect(client.transport, relay);
+        expect((client.transport, count(relay)), (direct, 0));
       }, hasAssist: true);
     });
 
-    test('辅助信令失败不改变配对状态，原直连仍然可以使用', () {
+    test('旧辅助信令失败不改变配对状态，可回到中转并重试直连', () {
       run(() {
+        fail(direct, DialFailure.unreachable);
         fail(assist, const ConnectionRejected(ConnectionRejectReason.unknownClient));
         expect(statuses, isNot(contains(ConnectionStatus.untrusted)));
+        open(relay);
+        client.retryNow();
         open(direct);
         expect(client.transport, direct);
       }, hasAssist: true);
     });
 
-    test('两条路同时开始，直连先协商好就用直连，放弃 relay', () {
-      run(() {
-        expect((count(direct), count(relay)), (1, 1));
-        final link = open(direct);
-        expect((client.transport, client.address), (direct, '10.0.0.1:1'));
-        expect(calls[relay]!.single.abandoned, isTrue);
-        // 迟到的连接立即关闭。
-        final late = calls[relay]!.single.connect();
-        flush();
-        expect((late.closed, link.closed), (true, false));
-        clock.elapse(const Duration(hours: 1));
-        expect((count(direct), count(relay)), (1, 1));
-        expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.open]);
-      });
-    });
-
-    test('握手成功但没协商完的不算连上', () {
+    test('握手成功但没协商完要等超时才中转', () {
       run(() {
         final stuck = calls[direct]!.single.connect();
         flush();
-        open(relay);
-        expect(client.transport, relay);
-        expect(stuck.closed, isFalse);
+        expect(count(relay), 0);
         clock.elapse(const Duration(seconds: 10));
         expect(stuck.closed, isTrue);
+        open(relay);
         expect(client.transport, relay);
       });
     });
@@ -179,8 +221,8 @@ void main() {
 
     test('被 relay 限流时隔 1 分钟再试，回到前台也不提前，直连照常', () {
       run(() {
-        fail(relay, DialFailure.relayLimited);
         fail(direct, DialFailure.unreachable);
+        fail(relay, DialFailure.relayLimited);
         client.retryNow();
         expect((count(direct), count(relay)), (2, 1));
         clock.elapse(const Duration(seconds: 59));
@@ -192,34 +234,35 @@ void main() {
 
     test('relay 不支持这个版本时不再试它，直连照常', () {
       run(() {
-        fail(relay, DialFailure.relayUnsupported);
         fail(direct, DialFailure.unreachable);
+        fail(relay, DialFailure.relayUnsupported);
         client.retryNow();
         clock.elapse(const Duration(hours: 1));
         expect((count(direct), count(relay)), (2, 1));
         expect(client.failure, DialFailure.relayUnsupported);
         client.reconnect();
+        fail(direct, DialFailure.unreachable);
         expect(count(relay), 2);
       });
     });
 
     test('电脑明确拒绝时两条路都停下', () {
       run(() {
-        fail(relay, const ConnectionRejected(ConnectionRejectReason.unknownClient));
+        fail(direct, const ConnectionRejected(ConnectionRejectReason.unknownClient));
         expect(statuses.last, ConnectionStatus.untrusted);
-        expect(calls[direct]!.single.abandoned, isTrue);
+        expect(count(relay), 0);
         clock.elapse(const Duration(hours: 1));
-        expect((count(direct), count(relay)), (1, 1));
+        expect((count(direct), count(relay)), (1, 0));
       });
     });
 
-    test('断开后两条路重新一起拨', () {
+    test('断开后从直连开始重新拨', () {
       run(() {
         open(direct).drop();
         flush();
         expect(statuses.last, ConnectionStatus.reconnecting);
         clock.elapse(const Duration(seconds: 1));
-        expect((count(direct), count(relay)), (2, 2));
+        expect((count(direct), count(relay)), (2, 0));
       });
     });
   });
@@ -227,14 +270,14 @@ void main() {
   group('用上 relay 后', () {
     test('正在拨的直连继续，失败后按较长的间隔重试', () {
       run(() {
-        open(relay);
-        expect(calls[direct]!.single.abandoned, isFalse);
+        fallback(retry: true);
+        expect(calls[direct]!.last.abandoned, isFalse);
         fail(direct, DialFailure.unreachable);
         for (final (wait, dials) in [(30, 2), (60, 3), (120, 4), (300, 5), (300, 6)]) {
           clock.elapse(Duration(seconds: wait - 1));
-          expect(count(direct), dials - 1);
-          clock.elapse(const Duration(seconds: 1));
           expect(count(direct), dials);
+          clock.elapse(const Duration(seconds: 1));
+          expect(count(direct), dials + 1);
           fail(direct, DialFailure.unreachable);
         }
         expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.open]);
@@ -243,26 +286,26 @@ void main() {
 
     test('回到前台或收到新地址时立即试直连，正在拨旧地址的放弃', () {
       run(() {
-        final link = open(relay);
+        final link = fallback(retry: true);
         fail(direct, DialFailure.unreachable);
         client.retryNow();
-        expect(count(direct), 2);
+        expect(count(direct), 3);
         link.receive(const HostRoutes(addresses: ['10.0.0.2:1']));
         flush();
         expect(routes.single.addresses, ['10.0.0.2:1']);
         client.addressesChanged();
         flush();
-        expect(count(direct), 3);
-        expect(calls[direct]![1].abandoned, isTrue);
+        expect(count(direct), 4);
+        expect(calls[direct]![2].abandoned, isTrue);
         open(direct);
         client.addressesChanged();
-        expect(count(direct), 3);
+        expect(count(direct), 4);
       });
     });
 
     test('直连被拒绝时继续用 relay', () {
       run(() {
-        final link = open(relay);
+        final link = fallback(retry: true);
         fail(direct, const ConnectionRejected(ConnectionRejectReason.unknownClient));
         expect((statuses.last, link.closed), (ConnectionStatus.open, false));
       });
@@ -275,7 +318,7 @@ void main() {
 
     /// 已用 relay 打开会话，处理到第 8 个事件。
     FakeLink subscribed() {
-      final link = open(relay);
+      final link = fallback(retry: true);
       events = [];
       snapshots = [];
       client.subscribe(
@@ -321,9 +364,38 @@ void main() {
       });
     });
 
+    test('从普通中转恢复直连后重新取首屏，不能沿用省略内容的游标', () {
+      run(() {
+        final old = fallback(
+          host: const Welcome(
+            versions: protocolVersions,
+            version: 4,
+            relayTier: RelayTier.ordinary,
+            features: PeerFeatures(relayService: true, snapshotPaging: true),
+          ),
+          retry: true,
+        );
+        expect(client.ordinary, isTrue);
+        final seen = <int>[];
+        client.subscribe('s', onSnapshot: (s) => seen.add(s.cursor), onEvent: (_) {});
+        old.reply<GetSnapshot>(const Snapshot(sessionId: 's', cursor: 7, entities: [], items: []));
+        flush();
+        old.reply<Subscribe>(const Subscribed(streamId: 'old', highWater: 7));
+        flush();
+        final next = open(direct);
+        expect(client.ordinary, isFalse);
+        expect(next.request<GetSnapshot>().command, isA<GetSnapshot>());
+        next.reply<GetSnapshot>(const Snapshot(sessionId: 's', cursor: 8, entities: [], items: []));
+        flush();
+        expect(seen, [7, 8]);
+        next.reply<Subscribe>(const Subscribed(streamId: 'new', highWater: 8));
+        flush();
+      });
+    });
+
     test('在途的请求在旧连接上等结果，不重发，新请求走新连接', () {
       run(() {
-        final old = open(relay);
+        final old = fallback(retry: true);
         Turn? sent;
         client
             .request<Turn>(
@@ -344,7 +416,7 @@ void main() {
 
     test('旧连接没等到结果就断了，用同一个请求 ID 在新连接上重发', () {
       run(() {
-        final old = open(relay);
+        final old = fallback(retry: true);
         Turn? sent;
         client
             .request<Turn>(
@@ -365,7 +437,7 @@ void main() {
 
     test('还没读完的首屏改在新连接上读', () {
       run(() {
-        final old = open(relay);
+        final old = fallback(retry: true);
         final seen = <int>[];
         client.subscribe('s', onSnapshot: (snapshot) => seen.add(snapshot.cursor), onEvent: (_) {});
         final next = open(direct);
@@ -389,7 +461,7 @@ void main() {
         flush();
         expect(statuses.last, ConnectionStatus.reconnecting);
         clock.elapse(const Duration(seconds: 1));
-        final again = open(relay);
+        final again = fallback(retry: true);
         expect((again.request<Subscribe>().command as Subscribe).cursor, 8);
       });
     });
@@ -412,27 +484,18 @@ void main() {
       return link;
     }
 
-    test('用上 relay 才协商，先给直连 2 秒', () {
+    test('旧版先等地址失败再中转，有直连能力才在旧连接上协商', () {
       run(() {
         clock.elapse(const Duration(seconds: 10));
-        expect(count(webRtc), 0);
-        open(relay, host: host);
+        expect((count(webRtc), count(relay)), (0, 0));
+        fallback(host: host);
         clock.elapse(beforeFirst - const Duration(milliseconds: 1));
         expect(count(webRtc), 0);
         clock.elapse(const Duration(milliseconds: 1));
         expect(count(webRtc), 1);
       });
-    });
-
-    test('走直连，或电脑不支持时不协商', () {
       run(() {
-        open(relay, host: host);
-        open(direct, host: host);
-        clock.elapse(const Duration(hours: 1));
-        expect(count(webRtc), 0);
-      });
-      run(() {
-        open(relay);
+        fallback();
         client.retryNow();
         clock.elapse(const Duration(hours: 1));
         expect(count(webRtc), 0);
@@ -454,7 +517,7 @@ void main() {
         expect(count(direct), greaterThan(4));
         client.retryNow();
         expect(count(webRtc), 7);
-        expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.connecting, ConnectionStatus.open]);
+        expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.open]);
       });
     });
 
@@ -480,7 +543,7 @@ void main() {
         expect(count(webRtc), 1);
         link.drop();
         clock.elapse(const Duration(seconds: 1));
-        open(relay, host: host);
+        fallback(host: host);
         clock.elapse(beforeFirst);
         expect(count(webRtc), 2);
       });
@@ -528,7 +591,7 @@ void main() {
           ..receive(StreamData(streamId: 'new', event: turnStarted(9)));
         flush();
         expect((seen.join(','), old.closed), ('8,9', true));
-        expect(statuses.sublist(2), [ConnectionStatus.open, ConnectionStatus.open]);
+        expect(statuses.sublist(1), [ConnectionStatus.open, ConnectionStatus.open]);
 
         final dials = count(direct);
         fail(direct, DialFailure.unreachable);
@@ -564,7 +627,7 @@ void main() {
       });
     });
 
-    test('断开后直连和 relay 立即同时拨', () {
+    test('打洞通道断开后先拨直连，失败才回到中转', () {
       run(() {
         negotiating();
         final link = open(webRtc, host: host);
@@ -572,7 +635,9 @@ void main() {
         link.drop();
         flush();
         expect(statuses.last, ConnectionStatus.reconnecting);
-        expect((count(direct), count(relay)), (before.$1 + 1, before.$2 + 1));
+        expect((count(direct), count(relay)), (before.$1 + 1, before.$2));
+        fail(direct, DialFailure.unreachable);
+        expect(count(relay), before.$2 + 1);
         clock.elapse(const Duration(minutes: 1));
         expect(count(webRtc), 1);
       });
@@ -585,7 +650,7 @@ void main() {
         for (final wait in [30, 60, 120]) {
           open(webRtc, host: host).drop();
           flush();
-          open(relay, host: host);
+          fallback(host: host);
           clock.elapse(Duration(seconds: wait) - const Duration(milliseconds: 1));
           expect(count(webRtc), dials);
           clock.elapse(const Duration(milliseconds: 1));
@@ -595,7 +660,7 @@ void main() {
         clock.elapse(const Duration(minutes: 1));
         link.drop();
         flush();
-        open(relay, host: host);
+        fallback(host: host);
         clock.elapse(beforeFirst);
         expect(count(webRtc), ++dials);
       });
@@ -648,8 +713,8 @@ void main() {
         clock.elapse(const Duration(seconds: 10));
         expect((next.closed, statuses.last), (true, ConnectionStatus.reconnecting));
         expect(count(direct), greaterThan(before.$1));
-        expect(count(relay), before.$2 + 1);
-        final again = open(relay, host: beating);
+        expect(count(relay), before.$2);
+        final again = fallback(host: beating);
         clock.elapse(const Duration(seconds: 15));
         expect((client.transport, pings(again)), (relay, 1));
       });
@@ -695,7 +760,9 @@ void main() {
         failAll();
         final directs = count(direct);
         change();
-        expect((count(direct), count(relay)), (directs + 1, ++dials));
+        expect((count(direct), count(relay)), (directs + 1, dials));
+        fail(direct, DialFailure.unreachable);
+        expect(count(relay), ++dials);
         failAll();
         clock.elapse(const Duration(seconds: 1));
         expect(count(relay), ++dials);
@@ -705,10 +772,11 @@ void main() {
 
     test('在旧网络上还没拨完的放弃，立即重新拨', () {
       run(() {
+        fail(direct, DialFailure.unreachable);
         change();
-        expect((count(direct), count(relay)), (2, 2));
-        expect((calls[direct]!.first.abandoned, calls[relay]!.first.abandoned), (true, true));
-        open(relay);
+        expect(count(relay), 1);
+        expect(calls[relay]!.first.abandoned, isTrue);
+        fallback();
         expect(client.transport, relay);
       });
     });
@@ -719,18 +787,18 @@ void main() {
           client.networkChanged();
           clock.elapse(const Duration(milliseconds: 100));
         }
-        expect(count(relay), 1);
+        expect(count(direct), 1);
         clock.elapse(const Duration(milliseconds: 100));
-        expect(count(relay), 2);
+        expect(count(direct), 2);
         clock.elapse(const Duration(seconds: 5));
-        expect(count(relay), 2);
+        expect((count(direct), count(relay)), (2, 0));
       });
     });
 
     test('被 relay 限流时仍等够 1 分钟，直连照常', () {
       run(() {
-        fail(relay, DialFailure.relayLimited);
         fail(direct, DialFailure.unreachable);
+        fail(relay, DialFailure.relayLimited);
         change();
         expect((count(direct), count(relay)), (3, 1));
         clock.elapse(const Duration(milliseconds: 58900));
@@ -752,7 +820,7 @@ void main() {
         link.reply<SendTurn>(turnStarted(1).turn);
         flush();
         expect((sent?.id, link.closed), ('t1', false));
-        expect((count(direct), count(relay)), (1, 1));
+        expect((count(direct), count(relay)), (1, 0));
         expect(statuses, [ConnectionStatus.connecting, ConnectionStatus.open]);
       });
     });
@@ -764,21 +832,21 @@ void main() {
         clock.elapse(const Duration(seconds: 10));
         expect((link.closed, statuses.last), (true, ConnectionStatus.reconnecting));
         clock.elapse(const Duration(seconds: 1));
-        open(relay, host: beating);
+        fallback(host: beating);
         expect(client.transport, relay);
       });
       run(() {
         fail(direct, DialFailure.unreachable);
-        open(relay, host: beating);
+        fallback(host: beating);
         clock.elapse(const Duration(seconds: 2));
         final link = open(webRtc, host: beating);
         final directs = count(direct);
         change();
         expect((count(direct), count(relay)), (directs + 1, 1));
         clock.elapse(const Duration(seconds: 10));
-        expect((link.closed, count(relay)), (true, 2));
+        expect((link.closed, count(relay)), (true, 1));
         // 才用了几秒，但不是它不稳定，新网络上照常很快再试。
-        open(relay, host: beating);
+        fallback(host: beating);
         clock.elapse(const Duration(seconds: 2));
         expect(count(webRtc), 2);
       });
@@ -786,7 +854,7 @@ void main() {
 
     test('正在用 relay 时立即再试直连，随后重新协商 WebRTC，不等升级间隔', () {
       run(() {
-        final link = open(relay, host: beating);
+        final link = fallback(host: beating);
         for (var second = 0; second < 1000; second++) {
           for (final transport in [direct, webRtc]) {
             if (calls[transport]!.lastOrNull?._result.isCompleted == false) fail(transport, DialFailure.unreachable);
@@ -812,7 +880,7 @@ void main() {
 
     test('App 在后台时不拨号也不做心跳，回到前台立即处理', () {
       run(() {
-        final link = open(relay, host: beating);
+        final link = fallback(host: beating);
         client.networkChanged();
         client.pause();
         change();
@@ -824,7 +892,7 @@ void main() {
         clock.elapse(const Duration(hours: 1));
         expect((count(direct), count(relay)), (1, 1));
         client.resume();
-        expect((count(direct), count(relay)), (2, 2));
+        expect((count(direct), count(relay)), (2, 1));
       });
       run(() {
         final link = open(direct, host: beating);
@@ -837,6 +905,7 @@ void main() {
 
     test('在后台等够限流时间的，回到前台立即重试，没等够的继续等', () {
       run(() {
+        fail(direct, DialFailure.unreachable);
         fail(relay, DialFailure.relayLimited);
         client.pause();
         clock.elapse(const Duration(seconds: 30));
@@ -846,6 +915,7 @@ void main() {
         clock.elapse(const Duration(minutes: 1));
         expect(count(relay), 1);
         client.resume();
+        fail(direct, DialFailure.unreachable);
         expect(count(relay), 2);
       });
     });

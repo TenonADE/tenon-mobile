@@ -201,6 +201,52 @@ void main() {
     await tester.show(find.textContaining('这台电脑不在线'));
   });
 
+  testWidgets('两台电脑各自带中继地址和档位，一台重连不影响另一台', (tester) async {
+    final b = await start(tester, name: 'B')
+      ..relayTier = RelayTier.ordinary;
+    final c = await start(tester, name: 'C')
+      ..relayTier = RelayTier.full;
+    final shared = (await tester.runAsync(FakeRelay.start))!..upstream = b.host.address;
+    final own = (await tester.runAsync(FakeRelay.start))!..upstream = c.host.address;
+    addTearDown(shared.close);
+    addTearDown(own.close);
+    b.invite = b.host.link(addresses: []) + shared.query;
+    c.invite = c.host.link(addresses: []) + own.query;
+    final computers = await launch(tester, [b, c]);
+    await tester.waitFor(() => computers.all.every((computer) => computer.live));
+    final first = computers.all.singleWhere((computer) => computer.host.name == 'B');
+    final second = computers.all.singleWhere((computer) => computer.host.name == 'C');
+    expect(first.host.relay!.url, shared.route.url);
+    expect(second.host.relay!.url, own.route.url);
+    expect(first.client.ordinary, isTrue);
+    expect(second.client.relayTier, RelayTier.full);
+    final connections = own.clients;
+    final previous = shared.sockets.last;
+    await tester.runAsync(shared.drop);
+    await tester.waitFor(() => shared.sockets.last != previous && first.live);
+    expect(first.client.ordinary, isTrue);
+    expect(second.live, isTrue);
+    expect(own.clients, connections);
+  });
+
+  testWidgets('普通中转显示文字范围，完整中转仍可访问工具图片', (tester) async {
+    final desk = await start(tester)
+      ..relayTier = RelayTier.ordinary;
+    final relay = (await tester.runAsync(FakeRelay.start))!..upstream = desk.host.address;
+    addTearDown(relay.close);
+    desk.invite = desk.host.link(addresses: []) + relay.query;
+    final computers = await launch(tester, [desk]);
+    await tester.tapOn(tab('设置'));
+    await tester.show(find.textContaining('普通中转，限文字和工具摘要'));
+    final computer = computers.all.single;
+    expect(computer.conversation('s').images.supported, isFalse);
+    expect(desk.commands.whereType<ListPlugins>(), isEmpty);
+    desk.relayTier = RelayTier.full;
+    await tester.runAsync(relay.drop);
+    await tester.show(find.text('已连接 · 完整中转'));
+    expect(computer.conversation('s').images.supported, isTrue);
+  });
+
   testWidgets('移除电脑要确认，移除最后一台后进配对页', (tester) async {
     final desk = await start(tester);
     final other = await start(tester, name: '客厅的 Mac');

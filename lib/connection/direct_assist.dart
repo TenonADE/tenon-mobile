@@ -30,6 +30,29 @@ Future<Link> dialAssisted(
   );
 }
 
+/// 使用被连接电脑邀请中给出的服务。认证后即使打洞失败，后续也只能使用已配对身份。
+Future<Link> dialRelayDirect(
+  ClientHandshake Function() reconnect,
+  HostRelay relay,
+  Future<void> cancelled, {
+  ClientHandshake Function()? invitation,
+  void Function(HostHello)? paired,
+}) => dialWebRtc(
+  reconnect,
+  stunUrl: relay.url,
+  stunAddress: relay.stunAddress,
+  exchange: (offer) => exchangeAssist(
+    invitation ?? reconnect,
+    relay.routeId,
+    offer,
+    cancelled,
+    endpoint: relay.url,
+    service: true,
+    paired: paired,
+  ),
+  cancelled: cancelled,
+);
+
 /// IK 握手、一次 offer 和 answer 后立即关闭。这里没有业务 Hello，也不订阅消息。
 Future<String> exchangeAssist(
   ClientHandshake Function() reconnect,
@@ -37,11 +60,12 @@ Future<String> exchangeAssist(
   String offer,
   Future<void> cancelled, {
   String endpoint = _official,
+  bool service = false,
+  void Function(HostHello)? paired,
 }) async {
-  final (:channel, :abort, :stopPing) = openSocket(
-    Uri.parse('$endpoint/assist/client'),
-    protocols: ['tenon-assist.v1', routeId],
-  );
+  final protocol = service ? 'tenon-relay.v1' : 'tenon-assist.v1';
+  final path = service ? '/signal' : '/assist/client';
+  final (:channel, :abort, :stopPing) = openSocket(Uri.parse('$endpoint$path'), protocols: [protocol, routeId]);
   var closed = false;
   void close() {
     if (closed) return;
@@ -53,12 +77,13 @@ Future<String> exchangeAssist(
   unawaited(cancelled.then((_) => close()));
   try {
     await channel.ready.timeout(const Duration(seconds: 8));
-    if (closed || channel.protocol != 'tenon-assist.v1') throw DialFailure.unreachable;
-    final (_, link) = await handshake(
+    if (closed || channel.protocol != protocol) throw DialFailure.unreachable;
+    final (host, link) = await handshake(
       (incoming: channel.stream, send: channel.sink.add, close: close),
       reconnect(),
       stopPing: stopPing,
     );
+    paired?.call(host);
     link.send(
       Request(
         requestId: 'open',

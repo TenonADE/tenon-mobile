@@ -156,7 +156,7 @@ class _ComputerSummaryRow extends StatelessWidget {
                       children: [
                         Dot(connectionColor(colors, status)),
                         Expanded(
-                          child: Text(state, maxLines: 1, overflow: TextOverflow.ellipsis, style: detail),
+                          child: Text(state, style: detail),
                         ),
                       ],
                     ),

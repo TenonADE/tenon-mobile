@@ -290,6 +290,12 @@ class _Step extends StatelessWidget {
       return [if (step.text.isNotEmpty) MarkdownText(step.text, small: true)];
     }
     final ToolItem(:kind, :command, :output, :exitCode, :content, :locations, :rawInput) = step as ToolItem;
+    final ordinary = RequestScope.of(context).conversation.ordinary;
+    String preview(String text) {
+      if (step.outputTruncated != true || text.runes.length != 1024) return text;
+      return '${String.fromCharCodes(text.runes.take(512))}\n…\n${String.fromCharCodes(text.runes.skip(512))}';
+    }
+
     final hasDiff = content.any((item) => item is DiffContent);
     final images = step.status == ItemStatus.completed && RequestScope.of(context).conversation.images.supported;
     final embedded = content.whereType<RefContent>().any((item) => item.uri.startsWith('tenon-image:'));
@@ -304,13 +310,14 @@ class _Step extends StatelessWidget {
       if (command != null) CodeBox(command),
       if (!hasDiff)
         for (final ToolLocation(:path, :line) in locations) Text(line == null ? path : '$path:$line', style: note),
-      if (const {ToolKind.search, ToolKind.fetch, ToolKind.other}.contains(kind) && rawInput != null)
+      if ((ordinary || const {ToolKind.search, ToolKind.fetch, ToolKind.other}.contains(kind)) && rawInput != null)
         CodeBox(const JsonEncoder.withIndent('  ').convert(rawInput)),
-      if (output != null && output.isNotEmpty) CodeBox(output),
+      if (step.outputTruncated == true) Text(strings.relayClipped, style: note),
+      if (output != null && output.isNotEmpty) CodeBox(preview(output)),
       if (exitCode != null && exitCode != 0) Text(strings.exitCode(exitCode), style: note),
       for (final (index, item) in content.indexed)
         switch (item) {
-          MarkdownContent(:final text) => CodeBox(text),
+          MarkdownContent(:final text) => CodeBox(preview(text)),
           // 只改了一个文件时，增减行数已经写在上面。
           DiffContent() => DiffView(item, count: content.length > 1),
           RefContent(:final title, :final uri) when uri.startsWith('tenon-image:') =>

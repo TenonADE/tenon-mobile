@@ -155,6 +155,7 @@ class FakeDesk {
   /// 为 false 时模拟不能分页的旧版电脑。
   bool paging = true;
   bool sessionImages = true;
+  RelayTier? relayTier;
 
   /// 为 false 时模拟没有三种置顶、稍后提醒和分组的旧版电脑。
   bool organizes = true;
@@ -254,17 +255,19 @@ class FakeDesk {
         Welcome(
           versions: protocolVersions,
           version: 4,
+          relayTier: relayTier,
           features: PeerFeatures(
+            relayService: true,
             sessionManagement: manages,
             sessionOrganization: organizes,
             projectRemoval: true,
             displaySettings: displaySettings,
             projectAvatars: projectAvatars,
-            plugins: true,
+            plugins: relayTier != RelayTier.ordinary,
             questionBatches: true,
             sessionActivity: reportsActivity,
             snapshotPaging: paging,
-            sessionImages: sessionImages,
+            sessionImages: sessionImages && relayTier != RelayTier.ordinary,
             heartbeat: heartbeat,
             topics: topics,
           ),
@@ -341,6 +344,11 @@ late MockStreamHandlerEventSink phoneNetwork;
 
 /// 让测试里的连接走真实网络，并从空的存储开始。手机一开始在 Wi-Fi 上。
 void useRealNetwork() {
+  // 组件测试没有原生 WebRTC。允许插件订阅事件，创建连接时仍会返回“不支持”。
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockStreamHandler(
+    const EventChannel('FlutterWebRTC.Event'),
+    MockStreamHandler.inline(onListen: (_, _) {}),
+  );
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockStreamHandler(
     const EventChannel('dev.fluttercommunity.plus/connectivity_status'),
     MockStreamHandler.inline(

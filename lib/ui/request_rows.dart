@@ -75,6 +75,7 @@ class ApprovalCard extends StatelessWidget {
       final ToolItem tool => tool,
       _ => null,
     };
+    final missing = incomplete || item.detailsOmitted == true;
     if (status != RequestStatus.pending) {
       final allowed = decision != null && _allows(decision);
       final device = answeredElsewhere(item.answeredOn);
@@ -110,7 +111,7 @@ class ApprovalCard extends StatelessWidget {
         Text(where, style: note),
         if (grant != null) Text(_grant(strings, grant), style: note),
         // 命令可能很长，写在按钮旁边才看得到。
-        if (incomplete)
+        if (missing)
           const _Incomplete()
         else if (_diffs(tool).any((diff) => diff.truncated))
           Text(strings.diffTruncated, style: note),
@@ -120,7 +121,7 @@ class ApprovalCard extends StatelessWidget {
               ActionButton(
                 strings.approvalOption(option.value),
                 primary: option == ApprovalDecision.allowOnce,
-                onPressed: submit == null || (incomplete && _allows(option))
+                onPressed: submit == null || (missing && _allows(option))
                     ? null
                     : () => submit(DecideApproval(sessionId: sessionId, approvalId: item.id, decision: option)),
               ),

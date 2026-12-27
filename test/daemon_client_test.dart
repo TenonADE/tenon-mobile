@@ -83,6 +83,7 @@ void main() {
       'snapshotPaging': true,
       'sessionImages': true,
       'heartbeat': true,
+      'relayService': true,
       'hostRoutes': true,
       'directChannel': true,
       'directAssist': true,

@@ -38,16 +38,21 @@ class Computer extends ChangeNotifier {
           net.Transport.direct => host.addresses.isEmpty ? null : dial(host.addresses, null),
           net.Transport.webrtc => switch (host.relay) {
             null => null,
-            final relay => _negotiations.run(
-              cancelled,
-              () => dialWebRtc(
-                () => _identity.reconnect(host.deviceId, host.publicKey),
-                stunUrl: relay.url,
-                stunAddress: relay.stunAddress,
-                exchange: client.openDirectChannel,
-                cancelled: cancelled,
-              ),
-            ),
+            final relay => _negotiations.run(cancelled, () {
+              reconnect() => _identity.reconnect(host.deviceId, host.publicKey);
+              if (client.transport == net.Transport.relay && !client.supports((f) => f.relayService)) {
+                // 老版电脑只支持在已建立的加密业务通道里协商升级。
+                if (!client.supports((f) => f.directChannel)) throw const WebRtcUnsupported();
+                return dialWebRtc(
+                  reconnect,
+                  stunUrl: relay.url,
+                  stunAddress: relay.stunAddress,
+                  exchange: client.openDirectChannel,
+                  cancelled: cancelled,
+                );
+              }
+              return dialRelayDirect(reconnect, relay, cancelled);
+            }),
           },
           net.Transport.assist => switch (host.assist) {
             null => null,
@@ -111,7 +116,7 @@ class Computer extends ChangeNotifier {
           : relay == null
           ? net.Transport.direct
           : net.Transport.relay;
-      final connection = await Connection.negotiate(link, transport, const PeerFeatures());
+      final connection = await Connection.negotiate(link, transport, const PeerFeatures(relayService: true));
       connection.close();
       return true;
     } on Exception {
@@ -346,7 +351,7 @@ class Computer extends ChangeNotifier {
     }
     if (next == ConnectionStatus.open) {
       // 先于会话列表，免得 Domo 先当成普通任务显示。
-      if (!switched) unawaited(_readPlugins());
+      if (!switched || client.supports((f) => f.plugins)) unawaited(_readPlugins());
       // 按连接订阅的助手目录在切换连接途径后也必须重新订阅，才能继续收到 RuntimeUpdated。
       unawaited(_readRuntimes());
       _projects.run();
@@ -455,7 +460,7 @@ class Computer extends ChangeNotifier {
   /// 读取两个列表里还没有的头像图片，删掉不再用的。没读到的下次读列表时再读。
   Future<void> _readAvatars() async {
     final used = <String, Command>{
-      if (client.supports((features) => features.sessionOrganization))
+      if (!client.ordinary && client.supports((features) => features.sessionOrganization))
         for (final session in sessions ?? const <Session>[])
           if (session.superAgentSettings?.avatar case AvatarImage(:final id)) id: ReadAvatar(sessionId: session.id),
       if (client.supports((features) => features.projectAvatars))
