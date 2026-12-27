@@ -8,6 +8,7 @@ import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/vault.dart';
 import 'package:tenon_mobile/ui/computer_settings_page.dart';
 import 'package:tenon_mobile/ui/connection_notice.dart';
+import 'package:tenon_mobile/ui/harness_mark.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/quota_bar.dart';
 import 'package:tenon_mobile/ui/runtime_detail_page.dart';
@@ -495,6 +496,39 @@ void main() {
       await tester.tapOn(find.byTooltip('返回'));
       await tester.tapOn(find.text('Pi'));
       await tester.show(find.text('此助手不支持额度查看。'));
+    });
+
+    testWidgets('Cursor 详情显示安装页、登录命令和探测后的额度', (tester) async {
+      final desk = await startDesk(tester);
+      desk.runtimes = [_makeRuntime('cursor', status: 'not-installed')];
+      final states = [
+        _makeRuntime('cursor', status: 'not-logged-in'),
+        _makeRuntime(
+          'cursor',
+          quotaReport: true,
+          quotaWindows: [
+            {'id': 'monthly', 'label': '每月', 'usedRatio': 0.75, 'source': 'response', 'updatedAt': 1},
+          ],
+        ),
+      ];
+      desk.answer = (request) {
+        if (request.command case RefreshRuntime(runtimeId: 'cursor')) {
+          return Response(requestId: request.requestId, result: states.removeAt(0));
+        }
+        return null;
+      };
+      final computers = await launch(tester, [desk]);
+      await tester.waitFor(() => computers.all.single.runtimes.isNotEmpty);
+      await tester.tapOn(settingsTab());
+      await tester.tapOn(find.text('书房的 Mac'));
+      await tester.tapOn(find.text('Cursor'));
+      expect(find.descendant(of: find.byType(HarnessMark), matching: find.byType(CustomPaint)), findsOneWidget);
+      await tester.show(find.textContaining('https://cursor.com/cli'));
+      await tester.tapOn(find.text('重新探测'));
+      await tester.show(find.textContaining('cursor-agent login'));
+      await tester.tapOn(find.text('重新探测'));
+      await tester.show(find.text('每月'));
+      expect(find.text('已用 75%'), findsOneWidget);
     });
 
     testWidgets('详情页展示未安装/未登录/失败提示，点重新探测调用 RefreshRuntime 并实时更新', (tester) async {

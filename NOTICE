@@ -103,9 +103,10 @@ infringement, then any patent rights granted to you under this License
 for this implementation of the WebRTC code package shall terminate as
 of the date such litigation is filed.
 
-The assistant brand icons in lib/ui/harness_mark.dart (Claude,
-Codex, Antigravity, Grok) are taken from LobeHub Icons 1.107.0
-(https://github.com/lobehub/lobe-icons). The Codex and Antigravity gradients are
+The assistant brand icons in lib/ui/harness_mark.dart and assets/usage.html
+(Claude, Codex, Antigravity, Grok) are taken from LobeHub Icons 1.107.0
+(https://github.com/lobehub/lobe-icons). The Cursor logo also comes from LobeHub
+Icons (SVG, cursor.svg). The Codex and Antigravity gradients are
 redrawn after the color versions of the same icons. The three-color Pi icon
 follows the official logo at https://pi.dev/logo-auto.svg; the Pi project
 (https://github.com/earendil-works/pi) is licensed under the MIT License,

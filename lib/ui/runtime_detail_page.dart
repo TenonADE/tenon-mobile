@@ -187,6 +187,10 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
       if (runtime.cliVersion case final version? when version.isNotEmpty) 'v$version',
     ];
     final hint = switch (status) {
+      RuntimeDiscoveryStatus.notInstalled when runtime.harness == 'cursor' =>
+        '${strings.discoveryHintNotInstalled('Cursor')}\nhttps://cursor.com/cli',
+      RuntimeDiscoveryStatus.notLoggedIn when runtime.harness == 'cursor' =>
+        '${strings.discoveryHintNotLoggedIn('Cursor')}\ncursor-agent login',
       RuntimeDiscoveryStatus.notInstalled => strings.discoveryHintNotInstalled(runtime.harness),
       RuntimeDiscoveryStatus.notLoggedIn => strings.discoveryHintNotLoggedIn(runtime.harness),
       RuntimeDiscoveryStatus.failed =>
