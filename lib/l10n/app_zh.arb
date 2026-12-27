@@ -551,7 +551,24 @@
     }
   },
   "lastSynced": "上次同步的状态",
-  "working": "正在处理…",
+  "working": "处理中",
+  "turnElapsed": "用时 {duration}",
+  "@turnElapsed": {
+    "placeholders": {
+      "duration": { "type": "String" }
+    }
+  },
+  "turnHours": "{hours} 小时 {minutes} 分",
+  "@turnHours": {
+    "placeholders": {
+      "hours": { "type": "int" },
+      "minutes": { "type": "int" }
+    }
+  },
+  "turnTotal": "累计",
+  "turnAfterRefresh": "整理后累计",
+  "turnSessionTotal": "会话累计",
+  "turnRunTotal": "本次运行",
   "stepAwaiting": "等待批准",
   "workingStale": "上次同步时仍在进行，当前状态未知",
   "background": "后台还在跑",

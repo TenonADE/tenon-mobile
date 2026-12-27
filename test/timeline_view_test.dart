@@ -196,7 +196,7 @@ void main() {
     expect(find.byTooltip('复制'), findsOneWidget);
   });
 
-  testWidgets('第二段文字还在输出时，短卡和正在处理提示保持同宽', (tester) async {
+  testWidgets('第二段文字还在输出时，加载动画在短卡下面，卡片宽度只跟随正文', (tester) async {
     tester.usePhone();
     final timeline = Timeline(
       snapshot(0, [agent('a', '先整理进度。', status: ItemStatus.completed), agent('b', '再写摘要。')], running: 't'),
@@ -205,7 +205,7 @@ void main() {
     final card = find.byType(ReplyCard);
     expect(card, findsOneWidget);
     expect(tester.getSize(card).width, lessThan(370));
-    expect(find.descendant(of: card, matching: find.byType(Spinner)), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(Spinner)).dy, greaterThanOrEqualTo(tester.getBottomLeft(card).dy));
     expect(find.byTooltip('复制'), findsNothing);
   });
 
@@ -216,7 +216,7 @@ void main() {
       if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
       return null;
     });
-    final start = DateTime.now().copyWith(hour: 14, minute: 21).millisecondsSinceEpoch;
+    final start = DateTime.now().copyWith(hour: 14, minute: 21, second: 55).millisecondsSinceEpoch;
     final timeline = Timeline(
       Snapshot(
         sessionId: 's',
@@ -243,7 +243,7 @@ void main() {
     final userCard = find.descendant(of: find.byType(Bubble), matching: find.byType(Container)).first;
     final card = find.byType(ReplyCard).last;
     expect(tester.getTopLeft(find.text('14:21')).dy, greaterThan(tester.getBottomLeft(userCard).dy));
-    expect(tester.getTopLeft(find.text('8 秒')).dy, greaterThan(tester.getBottomLeft(card).dy));
+    expect(tester.getTopLeft(find.text('14:22 · 用时 8 秒')).dy, greaterThan(tester.getBottomLeft(card).dy));
     final next = tester.getTopLeft(find.byType(ReplyCard).first).dy;
     expect(next - tester.getBottomLeft(userCard).dy, closeTo(32, 0.1));
     expect(tester.getBottomLeft(copy.first).dy, lessThanOrEqualTo(next));
@@ -254,6 +254,79 @@ void main() {
     await tester.tap(copy.last);
     await tester.pumpAndSettle();
     expect(copied, ['发给你', '**查好了**']);
+  });
+
+  testWidgets('用时满一小时只显示小时和分钟，保留具体结束时刻', (tester) async {
+    final end = DateTime.now().copyWith(hour: 16, minute: 47, second: 0).millisecondsSinceEpoch;
+    for (final (seconds, label) in [(3599, '59 分 59 秒'), (3600, '1 小时 0 分'), (7665, '2 小时 7 分')]) {
+      final timeline = Timeline(
+        Snapshot(
+          sessionId: 's',
+          cursor: 1,
+          entities: [
+            Turn.fromJson({
+              ...turn('t', ExecutionStatus.completed).toJson(),
+              'startedAt': end - seconds * 1000,
+              'endedAt': end,
+            }),
+          ],
+          items: [agent('a', '完成了', status: ItemStatus.completed)],
+        ),
+      );
+      await show(tester, timeline);
+      expect(find.text('16:47 · 用时 $label'), findsOneWidget);
+    }
+  });
+
+  testWidgets('回复中显示整轮已用时间，完成后显示结束时刻和累计费用，历史轮不重复费用', (tester) async {
+    tester.usePhone();
+    final start = DateTime.now().millisecondsSinceEpoch - const Duration(hours: 2, minutes: 37).inMilliseconds;
+    final end = DateTime.now().copyWith(hour: 16, minute: 47, second: 0).millisecondsSinceEpoch;
+    final timeline = Timeline(
+      Snapshot(
+        sessionId: 's',
+        cursor: 1,
+        entities: [
+          Turn.fromJson({...turn('old', ExecutionStatus.completed).toJson(), 'endedAt': end - 60000}),
+          Turn.fromJson({...turn('t', ExecutionStatus.running).toJson(), 'startedAt': start}),
+        ],
+        items: [
+          agent('a0', '上一条', turnId: 'old', status: ItemStatus.completed),
+          agent('a1', '正在整理', status: ItemStatus.completed),
+        ],
+      ),
+    );
+    await show(tester, timeline);
+    expect(find.text('16:46'), findsOneWidget);
+    expect(find.text('2 小时 37 分 · 处理中'), findsOneWidget);
+    expect(find.byType(Spinner), findsOneWidget);
+    rebuild(() {
+      timeline.apply(
+        const UsageUpdated(sessionId: 's', seq: 2, runId: 'r', inputTokens: 10, outputTokens: 5, costUsd: 1.46),
+      );
+      timeline.apply(TurnEnded(sessionId: 's', seq: 3, turnId: 't', status: EndStatus.completed, endedAt: end));
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(Spinner), findsNothing);
+    expect(find.textContaining('16:47'), findsOneWidget);
+    expect(find.text('16:46'), findsOneWidget);
+    expect(find.textContaining(r'累计 $1.46'), findsOneWidget);
+    rebuild(
+      () => timeline.prepend(
+        snapshot(0, [
+          const ContextRefreshItem(
+            id: 'context',
+            status: ContextRefreshItemStatus.completed,
+            trigger: ContextRefreshItemTrigger.manual,
+            estimatedTokens: 1,
+            sections: [],
+          ),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'整理后累计 $1.46'), findsOneWidget);
+    expect(find.textContaining('token'), findsNothing);
   });
 
   testWidgets('回复完成才显示复制，系统剪贴板拒绝时提示失败', (tester) async {
@@ -297,10 +370,12 @@ void main() {
     // 新一轮刚开始，还没有内容。
     rebuild(() => timeline.apply(started(1, 't3')));
     await tester.pump();
-    expect(tester.cards().last, ['正在处理…']);
+    expect(find.byType(Spinner), findsOneWidget);
+    expect(find.text('处理中'), findsOneWidget);
     rebuild(() => timeline.apply(added(2, agent('c1', '第三轮', turnId: 't3'))));
     await tester.pump();
-    expect(tester.cards().last, ['第三轮', '正在处理…']);
+    expect(tester.cards().last, ['第三轮']);
+    expect(find.text('处理中'), findsOneWidget);
   });
 
   testWidgets('“回到底部”不挡步骤的图标，点图标可以展开', (tester) async {
@@ -401,7 +476,7 @@ void main() {
       expect(find.textContaining(RegExp(r'^\d+s$')), findsNothing);
       rebuild(() => live = true);
       await tester.pump();
-      expect(find.text('正在处理…'), findsOneWidget);
+      expect(find.text('处理中'), findsOneWidget);
       expect(find.byType(Spinner), findsNWidgets(2));
       expect(find.textContaining(RegExp(r'^\d+s$')), findsOneWidget);
     });

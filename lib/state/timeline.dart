@@ -33,7 +33,8 @@ class Timeline {
       Session(:final delegatedFrom?) => (sessionId: delegatedFrom.sessionId, peerId: delegatedFrom.peerId),
       _ => null,
     };
-    for (final Turn(:id, :status, :error, :reason) in snapshot.entities.whereType<Turn>()) {
+    for (final Turn(:id, :runId, :status, :error, :reason) in snapshot.entities.whereType<Turn>()) {
+      _latestRunId = runId;
       _status = status;
       switch (status) {
         case ExecutionStatus.running:
@@ -46,6 +47,7 @@ class Timeline {
           lastEnd = (turnId: id, status: EndStatus.cancelled, error: null, reason: null);
       }
     }
+    if (snapshot.usage?.runId == _latestRunId) _costUsd = snapshot.usage?.costUsd;
   }
 
   /// 这个对话从哪里分出。话题从主对话开出，不算。
@@ -91,6 +93,16 @@ class Timeline {
   /// 手里各轮的结果，还在进行的没有。
   final _ends = <String, EndStatus>{};
   final _times = <String, ({int? start, int? end})>{};
+
+  int? get activeSince => _times[activeTurnId]?.start;
+  int? endedAt(String id) => _times[id]?.end;
+
+  // 费用随最新运行累计，不按轮拆分，不从更早的分页回填。
+  String? _latestRunId;
+  num? _costUsd;
+  bool get refreshed =>
+      _items.whereType<ContextRefreshItem>().any((item) => item.status == ContextRefreshItemStatus.completed);
+  num? costOf(String id) => id == (activeTurnId ?? lastEnd?.turnId) ? _costUsd : null;
 
   int? sentAt(UserMessageItem item) {
     if (item.startedAt != null) return item.startedAt;
@@ -235,6 +247,8 @@ class Timeline {
     }
     activeTurnId = newer.activeTurnId;
     lastEnd = newer.lastEnd;
+    _latestRunId = newer._latestRunId;
+    _costUsd = newer._costUsd;
     background = newer.background;
     _ends.addAll(newer._ends);
     _times.addAll(newer._times);
@@ -250,7 +264,17 @@ class Timeline {
     if (event.seq <= _cursor) return false;
     _cursor = event.seq;
     switch (event) {
+      case RunStarted(:final run) when run.id != _latestRunId:
+        final hadCost = _costUsd != null;
+        _costUsd = null;
+        _latestRunId = null;
+        return hadCost;
+      case UsageUpdated(:final runId, costUsd: final cost?) when runId == _latestRunId && cost != _costUsd:
+        _costUsd = cost;
+        return true;
       case TurnStarted(:final turn):
+        if (turn.runId != _latestRunId) _costUsd = null;
+        _latestRunId = turn.runId;
         activeTurnId = turn.id;
         _times[turn.id] = (start: turn.startedAt, end: null);
         _status = ExecutionStatus.running;

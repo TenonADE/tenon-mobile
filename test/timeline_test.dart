@@ -121,6 +121,45 @@ void main() {
     expect(Timeline(page(timed('t', ExecutionStatus.failed, 6000, 5000))).elapsed('t'), isNull);
   });
 
+  test('费用来自当前运行，随最新一轮移动，切换运行和翻页不带入旧金额', () {
+    UsageUpdated usage(String runId, int seq, num? usd) =>
+        UsageUpdated(sessionId: 's', seq: seq, runId: runId, inputTokens: 9, outputTokens: 4, costUsd: usd);
+    Snapshot page(String id, UsageUpdated report) => Snapshot(
+      sessionId: 's',
+      cursor: report.seq,
+      entities: [turn(id, ExecutionStatus.completed)],
+      items: const [],
+      usage: report,
+    );
+    final timeline = Timeline(page('first', usage('r', 2, 1.46)));
+    expect(timeline.costOf('first'), 1.46);
+    timeline.prepend(page('old', usage('r', 1, 0.37)));
+    expect(timeline.costOf('old'), isNull);
+    expect(timeline.costOf('first'), 1.46);
+    timeline.apply(started(3, 'next'));
+    expect(timeline.costOf('first'), isNull);
+    expect(timeline.costOf('next'), 1.46);
+    timeline.apply(usage('r', 4, null));
+    expect(timeline.costOf('next'), 1.46);
+    timeline.apply(usage('old-run', 5, 900));
+    expect(timeline.costOf('next'), 1.46);
+    timeline.apply(ended(6, 'next'));
+    expect(timeline.apply(usage('r', 7, 1.63)), isTrue);
+    expect(timeline.costOf('next'), 1.63);
+    timeline.apply(
+      TurnStarted(
+        sessionId: 's',
+        seq: 8,
+        turn: Turn.fromJson({...turn('last', ExecutionStatus.running).toJson(), 'runId': 'other'}),
+      ),
+    );
+    expect(timeline.costOf('last'), isNull);
+    timeline.apply(usage('other', 9, 0));
+    expect(timeline.costOf('last'), 0);
+    timeline.refresh(Timeline(page('restored', usage('old-run', 10, 5))));
+    expect(timeline.costOf('restored'), isNull);
+  });
+
   test('只有确认是开轮消息才用轮次时间，缺少时间的插话不显示', () {
     final first = user('first', '旧消息');
     final second = user('second', '插话');
