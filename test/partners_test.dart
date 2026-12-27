@@ -188,7 +188,7 @@ void main() {
     await tester.enterText(input(2), '按严重程度列出');
     await tester.pump();
     await tester.tapOn(saveButton());
-    await tester.show(find.textContaining('Model is no longer available'));
+    await tester.show(find.text('没有改成：选的模型、思考深度或放行方式已经不能用，重新选一次'));
     expect(find.text('跑测试'), findsOneWidget);
     expect(find.text('按严重程度列出'), findsOneWidget);
 

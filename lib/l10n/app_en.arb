@@ -531,6 +531,8 @@
   "partnerPickHint": "Required before you can save",
   "partnerNameHint": "Required, such as “Code review”",
   "partnerNameTaken": "Another partner already has this name",
+  "partnerLimit": "This computer already has 30 partners, the most allowed. Delete one first",
+  "partnerConfigGone": "The model, thinking depth or approval setting is no longer available. Choose again",
   "partnerPermission": "What needs your OK",
   "partnerPermissionDefault": "Follow delegation rules",
   "partnerPermissionDefaultHint": "Prefers “Let the agent decide”. You're asked first if that's more permission than the chat delegating to it",
