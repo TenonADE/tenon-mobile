@@ -27,7 +27,7 @@ class StepsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (steps.length == 1) return _step(steps.single);
+    if (steps.length == 1) return _Step(steps.single, timeline, standalone: true);
     final strings = Strings.of(context);
     final colors = context.colors;
     final current = steps.where(_isRunning).lastOrNull;
@@ -35,7 +35,8 @@ class StepsRow extends StatelessWidget {
     final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed && !timeline.denied(step)).length;
     final foldId = 'steps:$id';
     final open = _isOpen(context, foldId);
-    final kinds = {for (final step in steps) _kindOf(step)}.take(3).toList();
+    final extra = max(0, steps.length - 3);
+    final kinds = steps.skip(extra).map(_kindOf).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -43,24 +44,6 @@ class StepsRow extends StatelessWidget {
           id: foldId,
           children: [
             Icon(open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
-            // 运行中显示的是当前一步，全文在下面那一步里。
-            if (current != null)
-              ToolChip(_kindOf(current))
-            else
-              SizedBox(
-                width: 20 + 15.0 * (kinds.length - 1),
-                height: 20,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    for (final (index, kind) in kinds.indexed)
-                      Positioned(
-                        left: 15.0 * index,
-                        child: ToolChip(kind, outlined: index > 0),
-                      ),
-                  ],
-                ),
-              ),
             Expanded(
               child: Text.rich(
                 TextSpan(
@@ -84,15 +67,41 @@ class StepsRow extends StatelessWidget {
             ),
             if (failed > 0) Text(strings.stepsFailed(failed), style: context.sizes.meta(colors.error)),
             if (current != null && !awaiting) _Running(current, timeline),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                SizedBox(
+                  width: 20 + 15.0 * (kinds.length - 1),
+                  height: 20,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (final (index, kind) in kinds.indexed)
+                        Positioned(
+                          left: 15.0 * index,
+                          child: ToolChip(kind, outlined: index > 0),
+                        ),
+                    ],
+                  ),
+                ),
+                if (extra > 0)
+                  DecoratedBox(
+                    decoration: BoxDecoration(color: colors.field, borderRadius: TenonRadius.full),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text('+$extra', style: context.sizes.meta(colors.textSecondary)),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
         if (open)
-          for (final step in steps) _step(step, rail: step != steps.last),
+          for (final step in steps) _Step(step, timeline, rail: step != steps.last),
       ],
     );
   }
-
-  _Step _step(SessionItem step, {bool rail = false}) => _Step(step, timeline, rail: rail);
 
   String _summary(Strings strings) {
     // 改同一个文件几次只算一个文件，没有路径的各算一次。
@@ -164,13 +173,14 @@ String stepDetail(SessionItem step) {
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.step, this.timeline, {required this.rail});
+  const _Step(this.step, this.timeline, {this.rail = false, this.standalone = false});
 
   final SessionItem step;
   final Timeline timeline;
 
   /// 下面还有同一组的步骤，用竖线连到下一步。
   final bool rail;
+  final bool standalone;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +208,14 @@ class _Step extends StatelessWidget {
         _Header(
           id: sections.isEmpty ? null : step.id,
           children: [
-            ToolChip(kind, failed: failed),
+            if (!standalone)
+              ToolChip(kind, failed: failed)
+            else if (sections.isNotEmpty)
+              Icon(
+                _isOpen(context, step.id) ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                size: 14,
+                color: colors.textTertiary,
+              ),
             if (!awaiting && memory == null)
               Text(strings.stepKind(kind.value), style: context.sizes.meta(colors.textBody, weight: FontWeight.w600)),
             Expanded(
@@ -243,11 +260,12 @@ class _Step extends StatelessWidget {
               _Running(step, timeline)
             else if ((timeline.startOf(step), step.endedAt) case (final start?, final end?) when end - start >= 1000)
               _Elapsed(end - start),
+            if (standalone) ToolChip(kind, failed: failed),
           ],
         ),
         if (sections.isNotEmpty && _isOpen(context, step.id))
           Padding(
-            padding: const EdgeInsets.only(left: 29, bottom: 8),
+            padding: EdgeInsets.only(left: standalone ? 23 : 29, bottom: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: sections),
           ),
       ],
