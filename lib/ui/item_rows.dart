@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -15,6 +17,7 @@ import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
+import 'tokens.gen.dart';
 import 'topic_rows.dart';
 import 'wall.dart';
 
@@ -421,14 +424,22 @@ class Bubble extends StatelessWidget {
   final List<String> notes;
   final String? time;
 
+  // 以助手卡片可用的宽度为准。平板分屏时在两种布局之间连续过渡。
+  static double _leftInset(double width) {
+    const compact = 600.0;
+    const wide = 840.0;
+    if (width <= compact) return SpaceTokens.space32;
+    if (width >= wide) return width * 0.3;
+    return lerpDouble(SpaceTokens.space32, wide * 0.3, (width - compact) / (wide - compact))!;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final secondary = colors.mineSecondary(Theme.of(context).brightness);
-    return Align(
-      alignment: Alignment.centerRight,
-      child: FractionallySizedBox(
-        widthFactor: 0.84,
+    return LayoutBuilder(
+      builder: (context, bounds) => Padding(
+        padding: EdgeInsets.only(left: _leftInset(bounds.maxWidth)),
         child: Align(
           alignment: Alignment.centerRight,
           child: Container(
