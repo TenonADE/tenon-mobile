@@ -616,5 +616,5 @@
   "attachUnreadable": "Couldn't open {name}",
   "attachTooMany": "A message can have up to 20. The rest weren't added",
   "attachPickFailed": "Couldn't open photos or files",
-  "attachRetry": "{name} didn't upload. Tap to retry"
+  "attachFailed": "{name} didn't upload. Open to retry or remove"
 }

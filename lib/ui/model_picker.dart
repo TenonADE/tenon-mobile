@@ -135,7 +135,7 @@ Future<void> chooseModel(
     child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * (_short(context) ? 0.9 : 0.7)),
         child: ListenableBuilder(
           listenable: listenable,
           builder: (context, _) => _ModelSheet(current, listenable, onChanged, options: options, note: note),
@@ -144,6 +144,9 @@ Future<void> chooseModel(
     ),
   ),
 );
+
+/// 横屏手机、小屏或字号很大时，选项固定在下面会把模型挤没，改为跟着列表一起滚动。
+bool _short(BuildContext context) => MediaQuery.sizeOf(context).height < MediaQuery.textScalerOf(context).scale(600);
 
 class _ModelSheet extends StatefulWidget {
   const _ModelSheet(this.current, this.listenable, this.onChanged, {required this.options, required this.note});
@@ -198,6 +201,16 @@ class _ModelSheetState extends State<_ModelSheet> {
             onChanged: widget.onChanged,
           )
         : const <Widget>[];
+    final panel = [
+      if (fields.isNotEmpty) ...[
+        Divider(height: 1, thickness: 1, indent: 20, endIndent: 20, color: colors.borderSubtle),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: fields),
+        ),
+      ],
+    ];
+    final short = _short(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -209,12 +222,19 @@ class _ModelSheetState extends State<_ModelSheet> {
             children: [
               HarnessMark(runtime.harness),
               Expanded(
-                child: Text(
-                  capitalize(runtime.harness),
-                  style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    Text(
+                      capitalize(runtime.harness),
+                      style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                    ),
+                    if (widget.note case final note?) Text(note, style: context.sizes.meta(colors.textTertiary)),
+                  ],
                 ),
               ),
-              if (widget.note case final note?) Text(note, style: context.sizes.meta(colors.textTertiary)),
             ],
           ),
         ),
@@ -259,16 +279,11 @@ class _ModelSheetState extends State<_ModelSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   child: Text(strings.noModelMatches, style: context.sizes.meta(colors.textSecondary)),
                 ),
+              if (short) ...panel,
             ],
           ),
         ),
-        if (fields.isNotEmpty) ...[
-          Divider(height: 1, thickness: 1, indent: 20, endIndent: 20, color: colors.borderSubtle),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: fields),
-          ),
-        ],
+        if (!short) ...panel,
       ],
     );
   }
@@ -382,7 +397,11 @@ class _EffortField extends StatelessWidget {
                   onPressed: onChanged == null
                       ? null
                       : () => onChanged!(endless ? option.defaultValue ?? steps.lastOrNull?.id ?? _endless : _endless),
-                  icon: Text('∞', style: context.sizes.body(endless ? colors.accentText : colors.textSecondary)),
+                  icon: Text(
+                    '∞',
+                    textScaler: TextScaler.noScaling,
+                    style: context.sizes.body(endless ? colors.accentText : colors.textSecondary),
+                  ),
                 ),
             ],
           ),

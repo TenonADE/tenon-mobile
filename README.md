@@ -28,6 +28,9 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
 | `lib/ui/mention_field.dart` | 输入框的 @ 按钮和搭档列表，以及外接键盘的 ⌘+Enter、Ctrl+Enter 发送 |
 | `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览、重试与全屏缩放 |
+| `lib/state/uploads.dart` | 一个输入框里要带的照片和文件：分段上传、断线续传、重试和移除 |
+| `lib/ui/composer.dart` | 对话底部的输入区：附件、正文、加号、模型、发送和停止，以及下沿的权限和用量 |
+| `lib/ui/model_picker.dart` | 选模型、思考深度和其他选项 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
 | `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版不保存 |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
@@ -293,9 +296,16 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 每次连上和换途径时用 `ListPartners` 读取，之后的 `PartnersUpdated` 整体替换 `Computer.partners`。电脑离线或没有 `partners` 时，电脑页不显示这一组。
 - 模型和思考深度必须写进配置。新建时填好这台手机上次用的模型和深度，没记过就用默认值。Agent 暂时不能用时读不到模型，保留原来的配置。
 - 没存成时留在编辑页，内容不清空，新建的再存仍用同一个 ID。
-- 输入框里点 @ 按钮或键入 `@` 列出这台电脑上的搭档，规则见 `../docs/decisions.md` 的“`@` 弹层收起”，由 `mentionAt()` 判断。手机上还不能 `@会话`。没有搭档时没有按钮，也不列出。对话由其他电脑的 Agent 运行时也能用。
+- 输入框里点 @ 或键入 `@` 列出这台电脑上的搭档，规则见 `../docs/decisions.md` 的“`@` 弹层收起”，由 `mentionAt()` 判断。手机上还不能 `@会话`。对话里 @ 在加号菜单里，新建页是单独的按钮；没有搭档时都不显示。对话由其他电脑的 Agent 运行时也能用。
 - 选中的搭档记在 `MessageInput.partners`，正文里的 `@名字` 删掉就去掉，和文字一起存草稿、一起随 `SendTurn` 或 `SteerTurn` 发出。新建对话时换电脑只带走文字，搭档是原来那台电脑上的。
 - 这一轮没有派活的工具时电脑返回 `TurnBusy`，搭档已删除时返回 `NotFound`，都没有送达，输入和 @ 留着，由用户再发。
+
+对话的输入区（`composer.dart`）的规则见 `../docs/decisions.md` 的“手机端”：
+
+- 改过的模型和权限先记在 `Conversation`，随下一条 `SendTurn` 带出，电脑收下后以会话自己的配置为准。`SteerTurn` 不能带配置，留到下一轮。自动放行单独发 `SetUnattended`。
+- 附件 ID 用 UUID，按 512 KB 分段用 `UploadAttachment` 上传，断线后从电脑确认的位置接着传。太大的或模型不认的照片（例如 HEIC）先改成 JPEG 或 PNG，其余原样传。
+- 普通中转不能传附件，也不能新开自动放行。没有协商到 `attachments` 的旧版电脑，点照片或文件时提示升级。
+- 没发出的附件只在内存里，App 重启后不保留。
 
 移除电脑只删除手机上的记录。撤销配对的命令只能在电脑本机使用，手机不能撤销自己。
 

@@ -126,7 +126,10 @@ class _SessionPageState extends State<SessionPage> {
 
   @override
   Widget build(BuildContext context) {
-    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // 平板接外接键盘时底部只有一条快捷栏，不算打开键盘。
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final typing = keyboard > 100;
+    final cramped = MediaQuery.sizeOf(context).height - keyboard < 240;
     return Scaffold(
       backgroundColor: AppShell.splitOf(context) ? Colors.transparent : null,
       body: Wall(
@@ -141,7 +144,7 @@ class _SessionPageState extends State<SessionPage> {
                     Expanded(child: _content(header + 4)),
                     ListenableBuilder(
                       listenable: Listenable.merge([_conversation, _conversation.batch, ...widget.computer.all()]),
-                      builder: (context, _) => _bottom(context, typing: typing),
+                      builder: (context, _) => _bottom(context, typing: typing, cramped: cramped),
                     ),
                   ],
                 ),
@@ -189,7 +192,7 @@ class _SessionPageState extends State<SessionPage> {
   );
 
   /// 输入栏，上面可以有连接或发送出的问题。
-  Widget _bottom(BuildContext context, {required bool typing}) => Padding(
+  Widget _bottom(BuildContext context, {required bool typing, required bool cramped}) => Padding(
     // 键盘收起时底部是系统的横条，可以贴近一些。
     padding: EdgeInsets.fromLTRB(10, 0, 10, max(8, MediaQuery.paddingOf(context).bottom - 4)),
     child: Column(
@@ -230,6 +233,7 @@ class _SessionPageState extends State<SessionPage> {
             runtime: widget.computer._runtime(widget.session),
             online: widget.computer._usable,
             typing: typing,
+            cramped: cramped,
             onSend: () {
               _timeline.currentState?.follow();
               _conversation.send();

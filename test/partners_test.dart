@@ -109,7 +109,7 @@ void main() {
     // 换模型后深度还支持就保留。
     await pick(tester, '模型', 'WIDE');
     expect(find.text('High'), findsOneWidget);
-    await pick(tester, '怎么放行', '每一步都问我');
+    await pick(tester, '怎么放行', '编辑前询问');
     await tester.enterText(input(1), '只读审查改动');
     await tester.pump();
     await tester.tapOn(saveButton());

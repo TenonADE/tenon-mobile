@@ -37,6 +37,7 @@ class Composer extends StatelessWidget {
     required this.runtime,
     required this.online,
     required this.typing,
+    required this.cramped,
     required this.onSend,
   });
 
@@ -52,6 +53,9 @@ class Composer extends StatelessWidget {
 
   /// 键盘开着。
   final bool typing;
+
+  /// 横屏手机打开键盘后剩下的高度很少，照片和文件并进按钮那一行，正文少显示几行。
+  final bool cramped;
   final VoidCallback onSend;
 
   @override
@@ -80,7 +84,7 @@ class Composer extends StatelessWidget {
               child: Column(
                 children: [
                   if (uploads.files.isNotEmpty) ...[
-                    _Files(uploads, enabled: !sending),
+                    if (!cramped) _Files(uploads, enabled: !sending),
                     if (online && !uploads.supported)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -100,7 +104,7 @@ class Composer extends StatelessWidget {
                       focusNode: focus,
                       readOnly: sending,
                       minLines: 1,
-                      maxLines: 5,
+                      maxLines: cramped ? 2 : 5,
                       style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
                       decoration: InputDecoration(
                         hintText: !online
@@ -125,6 +129,8 @@ class Composer extends StatelessWidget {
                     child: Row(
                       children: [
                         _AddButton(conversation, mention: mention, enabled: online && !sending),
+                        if (cramped && uploads.files.isNotEmpty)
+                          Expanded(child: _Files(uploads, enabled: !sending, small: true)),
                         Expanded(
                           child: Align(
                             alignment: Alignment.centerRight,
@@ -158,17 +164,20 @@ class Composer extends StatelessWidget {
               ),
             ),
             if (!typing)
-              Row(
-                children: [
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
+              LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  children: [
+                    const SizedBox(width: 4),
+                    // 放不下时用量先省去文字，权限的名称要看得到。
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: constraints.maxWidth - 4 - _UsageButton.minWidth),
                       child: _PermissionButton(computer, conversation, session: session, runtime: runtime),
                     ),
-                  ),
-                  _UsageButton(timeline?.context, runtime),
-                ],
+                    Expanded(
+                      child: Align(alignment: Alignment.centerRight, child: _UsageButton(timeline?.context, runtime)),
+                    ),
+                  ],
+                ),
               ),
           ],
         ),
@@ -282,19 +291,22 @@ class _AddButton extends StatelessWidget {
 
 /// 选好的照片和文件。照片显示缩略图，文件显示名字。
 class _Files extends StatelessWidget {
-  const _Files(this.uploads, {required this.enabled});
+  const _Files(this.uploads, {required this.enabled, this.small = false});
 
   final Uploads uploads;
   final bool enabled;
 
-  static const _size = 60.0;
+  /// 和按钮同高，点哪里都是移除。
+  final bool small;
+
+  double get _size => small ? 44 : 60;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: _size + 12,
+    height: small ? _size : _size + 12,
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      padding: small ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 12, 12, 0),
       itemCount: uploads.files.length,
       separatorBuilder: (_, _) => const SizedBox(width: 8),
       itemBuilder: (context, index) => _tile(context, uploads.files[index]),
@@ -346,10 +358,15 @@ class _Files extends StatelessWidget {
               if (file.failed)
                 Semantics(
                   button: true,
-                  label: strings.attachRetry(file.name),
+                  label: strings.attachFailed(file.name),
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: enabled ? () => uploads.retry(file) : null,
+                    onTap: enabled
+                        ? () => showActionSheet(context, file.name, [
+                            SheetItem(strings.retry, icon: LineIcons.arrowClockwise, onTap: () => uploads.retry(file)),
+                            SheetItem(strings.remove, icon: LineIcons.x, onTap: () => uploads.remove(file)),
+                          ])
+                        : null,
                     child: ColoredBox(
                       color: colors.errorSurface.withValues(alpha: 0.8),
                       child: Center(
@@ -363,30 +380,32 @@ class _Files extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   child: LinearProgressIndicator(value: progress, minHeight: 3, backgroundColor: Colors.transparent),
                 ),
-              Positioned(
-                top: 0,
-                right: 0,
-                child: Semantics(
-                  button: true,
-                  label: strings.composerRemove(file.name),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: enabled ? () => uploads.remove(file) : null,
-                    child: SizedBox.square(
-                      dimension: 44,
-                      child: Align(
-                        alignment: Alignment.topRight,
-                        child: Container(
-                          margin: const EdgeInsets.all(4),
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: colors['surface.tooltip']),
-                          child: LineIcon(LineIcons.x, size: 12, color: colors['text.tooltip']),
+              // 传失败的在菜单里移除，免得点重试时误点到。
+              if (!file.failed)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Semantics(
+                    button: true,
+                    label: strings.composerRemove(file.name),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: enabled ? () => uploads.remove(file) : null,
+                      child: SizedBox.square(
+                        dimension: 44,
+                        child: Align(
+                          alignment: Alignment.topRight,
+                          child: Container(
+                            margin: const EdgeInsets.all(4),
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: colors['surface.tooltip']),
+                            child: LineIcon(LineIcons.x, size: 12, color: colors['text.tooltip']),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -477,7 +496,8 @@ class _PermissionButton extends StatelessWidget {
     final config = conversation.configOf(session);
     final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
     final plan = config.planMode == true;
-    final color = !plan && mode == PermissionMode.fullAccess ? colors.error : colors.textSecondary;
+    final full = !plan && mode == PermissionMode.fullAccess;
+    final color = full ? colors.error : colors.textSecondary;
     return Semantics(
       button: true,
       label: strings.permission,
@@ -487,7 +507,7 @@ class _PermissionButton extends StatelessWidget {
           context: context,
           isScrollControlled: true,
           useSafeArea: true,
-          constraints: const BoxConstraints(maxWidth: 640),
+          constraints: BoxConstraints(maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * 0.9),
           builder: (_) => ListenableBuilder(
             listenable: Listenable.merge([conversation, computer]),
             builder: (_, _) => _PermissionSheet(
@@ -522,7 +542,8 @@ class _PermissionButton extends StatelessWidget {
                 LineIcon(
                   LineIcons.shieldChecks,
                   size: context.sizes.icon,
-                  color: colors.success,
+                  // 红色旁边不放绿色。
+                  color: full ? color : colors.success,
                   semanticLabel: strings.unattended,
                 ),
             ],
@@ -606,11 +627,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
               child: Row(
                 spacing: 12,
                 children: [
-                  LineIcon(
-                    LineIcons.shieldChecks,
-                    size: context.sizes.iconToolbar,
-                    color: on ? colors.success : colors.textSecondary,
-                  ),
+                  LineIcon(LineIcons.shieldChecks, size: context.sizes.iconToolbar, color: colors.textSecondary),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -647,6 +664,12 @@ class _UsageButton extends StatelessWidget {
   final ContextUsage? usage;
   final Runtime? runtime;
 
+  static const _gap = 5.0;
+  static const _padding = 10.0;
+
+  /// 只剩两个图形时的宽度。
+  static const minWidth = _padding * 2 + _Dial.size * 2 + _gap * 2 + 4;
+
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
@@ -656,31 +679,67 @@ class _UsageButton extends StatelessWidget {
     if (window == null && usage == null) return const SizedBox(height: 44);
     final style = context.sizes.meta(colors.textSecondary);
     String percent(num ratio) => '${(ratio * 100).round()}%';
+    final span = window == null ? null : quotaSpan(strings, window);
+    final quota = window == null ? null : percent(window.usedRatio!);
+    final occupied = switch (usage) {
+      null => null,
+      final usage => percent(usage.ratio),
+    };
     return InkWell(
       borderRadius: TenonRadius.md,
       onTap: () => showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
-        constraints: const BoxConstraints(maxWidth: 640),
+        constraints: BoxConstraints(maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * 0.9),
         builder: (_) => _UsageSheet(usage, runtime),
       ),
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: Row(
-          spacing: 5,
-          children: [
-            if (window != null) ...[
-              _Dial(window.usedRatio!),
-              Text('${quotaSpan(strings, window)} ${percent(window.usedRatio!)}', style: style),
-            ],
-            if (window != null && usage != null) const SizedBox(width: 4),
-            if (usage case final usage?) ...[_Dial(usage.ratio, pie: true), Text(percent(usage.ratio), style: style)],
-          ],
+      child: Semantics(
+        label: [?span, ?quota, if (occupied != null) '${strings.contextUsage} $occupied'].join(' '),
+        button: true,
+        excludeSemantics: true,
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: _padding),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // 依次试：额度的时段和占比、只有占比、只有图形。
+              final (first, second) = [(quota == null ? null : '$span $quota', occupied), (quota, occupied)].firstWhere(
+                (texts) => _widthOf(context, texts, style) <= constraints.maxWidth,
+                orElse: () => (null, null),
+              );
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: _gap,
+                children: [
+                  if (window != null) ...[_Dial(window.usedRatio!), if (first != null) Text(first, style: style)],
+                  if (window != null && usage != null) const SizedBox(width: 4),
+                  if (usage case final usage?) ...[
+                    _Dial(usage.ratio, pie: true),
+                    if (second != null) Text(second, style: style),
+                  ],
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
+  }
+
+  static double _widthOf(BuildContext context, (String?, String?) texts, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: '${texts.$1 ?? ''}${texts.$2 ?? ''}',
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    // 两个图形、中间的空和各处间隔。
+    return width + _Dial.size * 2 + 4 + _gap * 4;
   }
 }
 
@@ -738,16 +797,18 @@ class _UsageSheet extends StatelessWidget {
   }
 }
 
-/// 14 见方的占比图形，圆环是额度，扇形是上下文。
+/// 占比图形，圆环是额度，扇形是上下文。
 class _Dial extends StatelessWidget {
   const _Dial(this.ratio, {this.pie = false});
 
   final num ratio;
   final bool pie;
 
+  static const size = 14.0;
+
   @override
   Widget build(BuildContext context) => CustomPaint(
-    size: const Size.square(14),
+    size: const Size.square(size),
     painter: _DialPainter(ratio.clamp(0, 1).toDouble(), quotaColor(context.colors, ratio), pie: pie),
   );
 }

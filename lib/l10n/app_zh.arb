@@ -1808,8 +1808,8 @@
   },
   "attachTooMany": "一条消息最多带 20 个，多出的没有加上",
   "attachPickFailed": "没能打开照片或文件",
-  "attachRetry": "{name} 没传成，点一下重试",
-  "@attachRetry": {
+  "attachFailed": "{name} 没传成，点开重试或移除",
+  "@attachFailed": {
     "placeholders": {
       "name": {
         "type": "String"
