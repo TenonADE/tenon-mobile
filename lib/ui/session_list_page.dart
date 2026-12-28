@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -7,6 +6,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/tasks.dart';
+import 'line_icon.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'tall_row.dart';
@@ -130,8 +130,8 @@ class _SessionListPageState extends State<SessionListPage> {
                     decoration: InputDecoration(
                       hintText: widget.archived ? strings.searchArchivedHint : strings.searchTasksHint,
                       hintStyle: TextStyle(color: colors.textTertiary),
-                      prefixIcon: Icon(
-                        PhosphorIcons.magnifyingGlass,
+                      prefixIcon: LineIcon(
+                        LineIcons.magnifyingGlass,
                         size: context.sizes.icon,
                         color: colors.textTertiary,
                       ),

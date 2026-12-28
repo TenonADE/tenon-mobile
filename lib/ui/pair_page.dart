@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
 import 'away_page.dart';
+import 'line_icon.dart';
 import 'round_button.dart';
 import 'scan_invite.dart';
 import 'section.dart';
@@ -101,7 +101,7 @@ class _PairPageState extends State<PairPage> {
                   children: [
                     if (Navigator.canPop(context))
                       RoundButton(
-                        PhosphorIcons.caretLeft,
+                        LineIcons.caretLeft,
                         label: strings.back,
                         raised: true,
                         onPressed: () => Navigator.pop(context),
@@ -118,7 +118,7 @@ class _PairPageState extends State<PairPage> {
                 if (canScan) ...[
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    icon: const Icon(PhosphorIcons.scan),
+                    icon: const LineIcon(LineIcons.qrCode),
                     label: Text(strings.pairScan),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
                     onPressed: _busy ? null : _scan,
@@ -182,7 +182,7 @@ class _PairPageState extends State<PairPage> {
                           children: [
                             Padding(
                               padding: const EdgeInsets.only(top: 3),
-                              child: Icon(PhosphorIcons.check, size: 15, color: colors.link),
+                              child: LineIcon(LineIcons.check, size: 17, color: colors.link),
                             ),
                             Expanded(child: Text(grant, style: body)),
                           ],

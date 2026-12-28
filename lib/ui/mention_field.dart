@@ -2,12 +2,12 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/message_input.dart';
+import 'line_icon.dart';
 import 'partner_row.dart';
 import 'theme.dart';
 
@@ -127,7 +127,7 @@ class _MentionFieldState extends State<MentionField> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         foregroundColor: context.colors.textSecondary,
                       ),
-                      icon: Icon(PhosphorIcons.at, size: context.sizes.iconToolbar),
+                      icon: LineIcon(LineIcons.at, size: context.sizes.iconToolbar),
                     ),
             ),
           ),

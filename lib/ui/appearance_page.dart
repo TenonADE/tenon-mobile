@@ -1,6 +1,5 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -11,6 +10,7 @@ import '../state/view_settings.dart';
 import 'action_sheet.dart';
 import 'color_sheet.dart';
 import 'item_rows.dart';
+import 'line_icon.dart';
 import 'reply_card.dart';
 import 'section.dart';
 import 'segments.dart';
@@ -209,7 +209,7 @@ class AppearancePage extends StatelessWidget {
               label: strings.accentOption('theme'),
               color: TenonColors.sample(appearance, appearance.theme, Theme.of(context).brightness).accent,
               selected: accent == null,
-              icon: PhosphorIcons.palette,
+              icon: LineIcons.palette,
               onTap: () => appearance.accent = null,
             ),
             for (final MapEntry(key: name, value: color) in _accents.entries)
@@ -464,7 +464,7 @@ class _Swatch extends StatelessWidget {
   final String label;
   final Color? color;
   final bool selected;
-  final IconData? icon;
+  final LineIconData? icon;
   final VoidCallback onTap;
 
   static const _rainbow = SweepGradient(
@@ -506,7 +506,7 @@ class _Swatch extends StatelessWidget {
                       border: Border.all(color: color ?? context.colors.link, width: 2, strokeAlign: 3),
                     )
                   : null,
-              child: icon == null ? null : Icon(icon, size: 16, color: Colors.white),
+              child: icon == null ? null : LineIcon(icon!, size: 18, color: Colors.white),
             ),
           ),
         ),

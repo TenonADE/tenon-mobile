@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/conversation.dart';
 import '../state/timeline.dart';
+import 'line_icon.dart';
 import 'theme.dart';
 
 /// 断线时这一轮还没结束，只知道上次同步时的状态。
@@ -64,21 +64,21 @@ class _StepIcon extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     if (stale && status == ItemStatus.running) {
-      return Icon(
-        PhosphorIcons.cloudSlash,
+      return LineIcon(
+        LineIcons.cloudSlash,
         size: size,
         color: colors.textTertiary,
         semanticLabel: strings.workingStale,
       );
     }
     final (icon, color) = switch (status) {
-      ItemStatus.pending => (PhosphorIcons.circle, colors.starting),
-      ItemStatus.running => (PhosphorIcons.radioButtonFill, colors.running),
-      ItemStatus.completed => (PhosphorIcons.checkCircle, colors.success),
-      ItemStatus.failed => (PhosphorIcons.xCircle, colors.error),
-      ItemStatus.cancelled => (PhosphorIcons.prohibit, colors.interrupted),
+      ItemStatus.pending => (LineIcons.circle, colors.starting),
+      ItemStatus.running => (LineIcons.radioButton, colors.running),
+      ItemStatus.completed => (LineIcons.checkCircle, colors.success),
+      ItemStatus.failed => (LineIcons.xCircle, colors.error),
+      ItemStatus.cancelled => (LineIcons.prohibit, colors.interrupted),
     };
-    return Icon(icon, size: size, color: color, semanticLabel: strings.itemStatus(status.value));
+    return LineIcon(icon, size: size, color: color, semanticLabel: strings.itemStatus(status.value));
   }
 }
 
@@ -160,7 +160,7 @@ class _PlanLine extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          Icon(PhosphorIcons.caretDown, size: 14, color: context.colors.textTertiary),
+          LineIcon(LineIcons.caretDown, size: 16, color: context.colors.textTertiary),
         ],
       ),
     );

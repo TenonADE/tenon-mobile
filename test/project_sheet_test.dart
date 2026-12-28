@@ -86,7 +86,7 @@ void main() {
   const plain = Project(id: 'p', deviceId: 'host', name: 'tenon', path: '/tenon');
   Finder field(String label) => find.widgetWithText(TextField, label);
 
-  testWidgets('只发改过的：名称、文字和背景色；文字最多两个字', (tester) async {
+  testWidgets('只发改过的：名称和文字；文字最多两个字', (tester) async {
     final desk = await open(tester, plain);
     expect(find.textContaining('“Te”'), findsOneWidget);
     await tester.enterText(field('名称'), ' ');
@@ -96,16 +96,14 @@ void main() {
     await tester.enterText(field('头像文字'), '👨‍👩‍👧周报');
     await tester.pump();
     expect(tester.widget<TextField>(field('头像文字')).controller!.text, '👨‍👩‍👧周');
-    await tap(tester, find.bySemanticsLabel('青'));
     expect(await save(tester, desk), {
       'projectId': 'p',
       'name': 'tenon 手机',
       'avatar': {'type': 'text', 'text': '👨‍👩‍👧周'},
-      'color': 'teal',
     });
   });
 
-  testWidgets('没有改动时保存只关闭；换种类不带背景色', (tester) async {
+  testWidgets('没有改动时保存只关闭；换种类不动以前选过的颜色', (tester) async {
     final desk = await open(
       tester,
       const Project(
@@ -113,8 +111,7 @@ void main() {
         deviceId: 'host',
         name: 'tenon',
         path: '/tenon',
-        // 不认识的颜色留着，不因为打开过就清掉。
-        color: 'gold',
+        color: 'pink',
         avatar: TextAvatar(text: '周'),
       ),
     );
@@ -127,10 +124,41 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tap(tester, find.text('图标'));
+    // 第一次打开要读一次清单。
+    await tester.pump();
     await tap(tester, find.bySemanticsLabel('火箭'));
     expect(await save(tester, desk), {
       'projectId': 'p',
       'icon': {'type': 'builtin', 'name': 'rocket'},
+    });
+  });
+
+  testWidgets('图标按类别分组，选中的标出来，每个都够大', (tester) async {
+    final desk = await open(
+      tester,
+      const Project(
+        id: 'p',
+        deviceId: 'host',
+        name: 'tenon',
+        path: '/tenon',
+        icon: BuiltinIcon(name: 'rocket', color: 'red'),
+      ),
+    );
+    for (final group in ['开发', '文件和办公', '设计和制作', '商业', '影音和娱乐', '生活', '出行', '动物和自然']) {
+      expect(find.text(group), findsOneWidget);
+    }
+    Finder choice(String label) =>
+        find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == label);
+    bool selected(String label) => tester.widget<Semantics>(choice(label)).properties.selected!;
+    expect((selected('火箭'), selected('外星人')), (true, false));
+    expect(find.byTooltip('外星人'), findsOneWidget);
+    final size = tester.getSize(choice('外星人'));
+    expect(size.shortestSide, greaterThanOrEqualTo(44));
+    await tap(tester, choice('外星人'));
+    expect((selected('火箭'), selected('外星人')), (false, true));
+    expect(await save(tester, desk), {
+      'projectId': 'p',
+      'icon': {'type': 'builtin', 'name': 'alien'},
     });
   });
 
@@ -148,7 +176,7 @@ void main() {
     });
   });
 
-  testWidgets('恢复默认时图标、头像和背景色都清掉', (tester) async {
+  testWidgets('恢复默认时图标和头像都清掉，不动以前选过的颜色', (tester) async {
     final desk = await open(
       tester,
       const Project(
@@ -161,10 +189,10 @@ void main() {
       ),
     );
     await tap(tester, find.text('恢复默认头像'));
-    expect(await save(tester, desk), {'projectId': 'p', 'icon': null, 'avatar': null, 'color': null});
+    expect(await save(tester, desk), {'projectId': 'p', 'icon': null, 'avatar': null});
   });
 
-  testWidgets('旧版电脑只能改名称、图标和表情，不发头像和背景色', (tester) async {
+  testWidgets('旧版电脑只能改名称、图标和表情，不发头像', (tester) async {
     final desk = await open(
       tester,
       const Project(
@@ -177,7 +205,7 @@ void main() {
       projectAvatars: false,
     );
     expect(find.textContaining('版本较旧'), findsOneWidget);
-    for (final text in ['文字', '图片', '背景']) {
+    for (final text in ['文字', '图片']) {
       expect(find.text(text), findsNothing);
     }
     await tap(tester, find.text('恢复默认头像'));
@@ -216,7 +244,7 @@ void main() {
     expect(canSave(tester), isTrue);
   });
 
-  testWidgets('选图片：可以拖动和缩放，上传正方形，背景色不能选', (tester) async {
+  testWidgets('选图片：可以拖动和缩放，上传正方形', (tester) async {
     final desk = await open(tester, plain);
     // 左红右蓝。
     final photo = codec.Image(width: 600, height: 300);

@@ -5,7 +5,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
@@ -21,6 +20,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
 import 'items.dart';
+import 'line_icons.dart';
 
 void main() {
   Future<FakeDesk> start(WidgetTester tester, {String name = '书房的 Mac'}) async => (await tester.runAsync(() {
@@ -112,7 +112,7 @@ void main() {
 
     desk.changeSessions([session('a', title: '整理下载文件夹', pinned: true), session('d', title: '新任务')]);
     await tester.show(find.text('新任务'));
-    expect(find.byIcon(PhosphorIcons.pushPinFill), findsOneWidget);
+    expect(findLine(LineIcons.pushPin), findsOneWidget);
     expect(find.text('写周报'), findsNothing);
 
     await tester.runAsync(() async {
@@ -175,7 +175,7 @@ void main() {
 
     await hold(tester, '写周报');
     await tester.tapOn(inSheet('置顶'));
-    expect(find.descendant(of: sheet, matching: find.byIcon(PhosphorIcons.check)), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: findLine(LineIcons.check)), findsOneWidget);
     // 只有一台电脑时不提机器置顶。
     expect(inSheet('在 书房的 Mac'), findsNothing);
     await tester.tapOn(inSheet('在 tenon'));
@@ -637,7 +637,15 @@ void main() {
     final computers = await launch(tester, [desk, old]);
     await tester.waitFor(() => computers.all.first.imageOf(picture) != null);
     await tester.pump();
-    expect(find.byType(Image), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is ResizeImage &&
+            (widget.image as ResizeImage).imageProvider is MemoryImage,
+      ),
+      findsOneWidget,
+    );
     expect(desk.commands.whereType<ReadProjectAvatar>(), hasLength(1));
     expect(old.commands.whereType<ReadProjectAvatar>(), isEmpty);
     desk.send(const ListChanged(list: ListChangedList.projects));

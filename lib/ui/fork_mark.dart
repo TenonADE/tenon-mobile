@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/computer.dart';
+import 'line_icon.dart';
 import 'request_rows.dart';
 import 'session_page.dart';
 import 'theme.dart';
@@ -63,7 +63,7 @@ class _ForkMarkState extends State<ForkMark> {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 8,
                 children: [
-                  Icon(PhosphorIcons.gitBranch, size: 16, color: colors.textSecondary),
+                  LineIcon(LineIcons.gitBranch, size: 18, color: colors.textSecondary),
                   Flexible(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,7 +78,7 @@ class _ForkMarkState extends State<ForkMark> {
                       ],
                     ),
                   ),
-                  if (session != null) Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
+                  if (session != null) LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
                 ],
               ),
             ),

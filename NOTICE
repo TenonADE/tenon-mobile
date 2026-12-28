@@ -11,12 +11,6 @@ react-native-webrtc, parts of which are included in flutter_webrtc
 Copyright (c) 2015 Howard Yang
 Used unmodified for WebRTC data channels, under the MIT License.
 
-Phosphor Icons (https://phosphoricons.com)
-Copyright (c) 2020-2021 Phosphor Icons
-phosphoricons_flutter 1.1.1 (https://github.com/lucaszafret/phosphoricons_flutter)
-Copyright (c) 2026 Lucas Zafret
-Used unmodified for interface icons, under the MIT License.
-
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

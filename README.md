@@ -44,7 +44,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/project_face.dart` | 项目的头像和单行列表里的项目图标，自动分配的颜色和字母在这里算 |
 | `lib/ui/glass.dart` | 悬浮的玻璃底，以及列表在它下面逐渐隐去 |
 | `lib/ui/domo_avatar.dart` | Domo 的头像：内置形象的动画，以及上传的图片。形象、底色和动作的计算在 `avatar_set.dart` |
-| `lib/ui/project_sheet.dart` | 编辑项目的底部弹层：名称、四种头像和背景色 |
+| `lib/ui/project_sheet.dart` | 编辑项目的底部弹层：名称和四种头像 |
 | `lib/ui/task_menus.dart` | 长按对话、分组和项目的菜单，左滑的操作。底部菜单在 `action_sheet.dart`，提醒时间在 `snooze.dart` |
 | `lib/ui/session_list_page.dart` | 搜索页和已归档页 |
 | `lib/ui/needs_you_sheet.dart` | 从“需要你”点开的底部弹层，用会话里的卡片处理一个会话的事 |
@@ -57,7 +57,8 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，话题的提议和交回在 `topic_rows.dart`，派出的任务在 `delegation_brief.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
 | `lib/ui/appearance_page.dart` | 设置 → 外观。取色在 `color_sheet.dart`，主题文件的校验和导出在 `theme_file.dart` |
 | `lib/ui/theme.dart` | 主题：按外观设置算出颜色、字号和尺寸，接到 Flutter。组件用 `context.colors` 和 `context.sizes` 取，不写数值 |
-| `lib/ui/place_icon.dart` | 电脑和项目的图标，以及内置图标的名字。界面图标都取自 `phosphoricons_flutter`，官方的 `phosphor_flutter` 停更且在 Flutter 3.50 上编译不过 |
+| `lib/ui/line_icon.dart` | 界面里的线条图标 `LineIcon(LineIcons.xxx)`，用法和 `Icon` 相同，选中传 `selected`。图形在生成的 `icons.gen.dart` |
+| `lib/ui/place_icon.dart` | 电脑和项目的彩色图标和表情，以及选择界面用的分组和名称。图片和清单在 `assets/objects/` |
 | `lib/ui/tokens.gen.dart` | 由 `../design`（`tenon-design` 仓库）的设计 token 生成，提交进仓库，不要手改 |
 | `lib/ui/` 其余文件 | 其他页面和共用组件 |
 | `assets/domo/` | Domo 的内置头像和动作参数，从 `../design` 复制，提交进仓库，不要手改 |
@@ -249,8 +250,8 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 编辑项目从项目的长按菜单打开，协议见 `../protocol/docs/v4.md` 的“项目头像”：
 
-- `UpdateProject` 只带改过的项。`icon` 和 `avatar` 只发一个，换种类时不带 `color`。恢复默认时三项都传 `null`。
-- 旧版电脑没有 `projectAvatars` 时会忽略 `avatar` 和 `color` 却回答成功，所以不发，只提供名称、图标和表情。连 `displaySettings` 也没有，或电脑离线时，弹层锁住并写明原因。
+- `UpdateProject` 只带改过的项。`icon` 和 `avatar` 只发一个，恢复默认时都传 `null`。`color` 是以前选过的背景色，不显示也不发。
+- 旧版电脑没有 `projectAvatars` 时会忽略 `avatar` 却回答成功，所以不发，只提供名称、图标和表情。连 `displaySettings` 也没有，或电脑离线时，弹层锁住并写明原因。
 - 图片在手机上裁成正方形，边长不超过 256、不超过 64 KB：PNG 放得下就用 PNG，否则用 JPEG，透明处填白。小图不放大。
 
 对话列表的状态来自活动摘要（`sessionActivity`），不订阅会话，规则见 `../protocol/docs/v4.md` 的“活动摘要”：
@@ -323,6 +324,13 @@ flutter run -d web-server --web-port 8080   # 打开 http://localhost:8080
 
 ```sh
 node ../design/build.mjs dart=lib/ui/tokens.gen.dart
+```
+
+改了 `../design/icons/` 后重新生成线条图标、复制彩色图标：
+
+```sh
+node ../design/build.mjs icons-dart=lib/ui/icons.gen.dart objects=assets/objects
+node ../design/build.mjs icons-dart=lib/ui/icons.gen.dart objects=assets/objects --check   # 只检查是否过期
 ```
 
 改了 `../design/domo/` 后重新复制头像，同样可以加 `--check`。增加形象时，还要在 `pubspec.yaml` 的 `assets` 里登记它的目录，Flutter 不会递归查找。

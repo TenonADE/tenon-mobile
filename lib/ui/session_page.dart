@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -14,6 +13,7 @@ import 'domo_tasks_page.dart';
 import 'glass.dart';
 import 'harness_mark.dart';
 import 'item_rows.dart';
+import 'line_icon.dart';
 import 'mention_field.dart';
 import 'plan_steps.dart';
 import 'reply_card.dart';
@@ -201,7 +201,7 @@ class _SessionPageState extends State<SessionPage> {
                   ),
                   TextButton.icon(
                     onPressed: () => SessionPage.open(context, widget.computer, parent, replace: true),
-                    icon: Icon(PhosphorIcons.arrowLeft, size: context.sizes.icon),
+                    icon: LineIcon(LineIcons.arrowLeft, size: context.sizes.icon),
                     label: Text(Strings.of(context).back),
                   ),
                 ],
@@ -288,7 +288,7 @@ class _Header extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              icon: Icon(PhosphorIcons.caretLeft, size: context.sizes.iconToolbar, color: colors.textPrimary),
+              icon: LineIcon(LineIcons.caretLeft, size: context.sizes.iconToolbar, color: colors.textPrimary),
             ),
           ),
           Expanded(
@@ -331,7 +331,7 @@ class _Header extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                  Icon(PhosphorIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
+                                  LineIcon(LineIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
                                 ],
                                 Flexible(
                                   child: Text(
@@ -545,7 +545,7 @@ class _Composer extends StatelessWidget {
               color: colors.textPrimary,
               iconColor: colors.raised,
               onPressed: online && !stopping ? conversation.stop : null,
-              child: stopping && online ? const Spinner() : const Icon(PhosphorIcons.stopFill, size: 18),
+              child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 20, filled: true),
             ),
           // 运行中没写字时只需要停止。
           if (!running || sending || draft.text.isNotEmpty)
@@ -555,7 +555,7 @@ class _Composer extends StatelessWidget {
               iconColor: colors.accentText,
               onPressed: online && !wait && conversation.canSend ? onSend : null,
               // 断线时没在发送，连上后才核对。
-              child: sending && online ? const Spinner() : const Icon(PhosphorIcons.arrowUp, size: 20),
+              child: sending && online ? const Spinner() : const LineIcon(LineIcons.arrowUp, size: 20),
             ),
         ],
       ),

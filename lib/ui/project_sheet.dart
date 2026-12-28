@@ -6,18 +6,17 @@ import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/picture.dart';
+import 'line_icon.dart';
 import 'place_icon.dart';
 import 'project_face.dart';
 import 'segments.dart';
 import 'theme.dart';
-import 'tokens.gen.dart';
 
 /// 从底部弹出，改一个项目的名称和头像。
 Future<void> showProjectSheet(BuildContext context, Computer computer, Project project) => showModalBottomSheet<void>(
@@ -55,7 +54,6 @@ class _ProjectSheetState extends State<_ProjectSheet> {
   late _Kind _kind;
   String? _icon;
   String? _emojiPicked;
-  late String? _color = avatarGradients.containsKey(_project.color) ? _project.color : null;
 
   /// 新选的图片，和从里面裁出来的结果。
   ({ui.Image image, Crop crop})? _photo;
@@ -64,14 +62,13 @@ class _ProjectSheetState extends State<_ProjectSheet> {
 
   /// 打开时的头像，没变就不发。
   late final (_Kind, String?) _before = _look;
-  late final String? _colorBefore = _color;
   bool _busy = false;
   String? _failure;
   String? _imageFailure;
 
   Computer get _computer => widget.computer;
 
-  /// 旧版电脑会忽略 `avatar` 和 `color` 却回答成功，不能发。
+  /// 旧版电脑会忽略 `avatar` 却回答成功，不能发。
   bool get _rich => _computer.client.supports((features) => features.projectAvatars);
 
   /// 头像样式和取值。图片只有新选的才有取值。
@@ -104,7 +101,6 @@ class _ProjectSheetState extends State<_ProjectSheet> {
         _kind = _Kind.text;
     }
     _before;
-    _colorBefore;
   }
 
   @override
@@ -125,7 +121,6 @@ class _ProjectSheetState extends State<_ProjectSheet> {
   void _reset() => setState(() {
     _kind = _Kind.text;
     _text.clear();
-    _color = null;
     _dropPhoto();
   });
 
@@ -181,8 +176,7 @@ class _ProjectSheetState extends State<_ProjectSheet> {
     final name = _name.text.trim();
     final changed = _look != _before || _photo != null && _kind == _Kind.image;
     final reset = _kind == _Kind.text && _text.text.trim().isEmpty && changed;
-    final recolored = _rich && _color != _colorBefore;
-    if (name == _project.name && !changed && !recolored) return null;
+    if (name == _project.name && !changed) return null;
     const none = Nullable<Never>(null);
     return UpdateProject(
       projectId: _project.id,
@@ -203,8 +197,6 @@ class _ProjectSheetState extends State<_ProjectSheet> {
               _Kind.image => Nullable(AvatarUpload(data: base64Encode(_encoded!.bytes))),
               _ => null,
             },
-      // 恢复默认时三项都清掉。
-      color: recolored || (_rich && reset && _color == null) ? Nullable(_color) : null,
     );
   }
 
@@ -338,7 +330,6 @@ class _ProjectSheetState extends State<_ProjectSheet> {
       deviceId: _project.deviceId,
       name: _name.text.trim().isEmpty ? _project.name : _name.text.trim(),
       path: _project.path,
-      color: _color,
       icon: switch (_kind) {
         _Kind.icon => BuiltinIcon(name: _icon!),
         _Kind.emoji => EmojiIcon(emoji: _emojiPicked!),
@@ -402,29 +393,12 @@ class _ProjectSheetState extends State<_ProjectSheet> {
             constraints: const BoxConstraints(minHeight: 208),
             child: switch (shown) {
               _Kind.text => _textPanel(context),
-              _Kind.icon => _grid([
-                for (final MapEntry(key: name, value: (icon, _)) in PlaceIcon.choices.entries)
-                  _Choice(
-                    label: strings.iconName(name),
-                    selected: _kind == _Kind.icon && _icon == name,
-                    onTap: () => setState(() {
-                      _kind = _Kind.icon;
-                      _icon = name;
-                    }),
-                    child: Icon(
-                      icon,
-                      size: 22,
-                      color: _kind == _Kind.icon && _icon == name ? colors.link : colors.textSecondary,
-                    ),
-                  ),
-              ]),
+              _Kind.icon => _iconPanel(context),
               _Kind.emoji => _emojiPanel(context),
               _Kind.image => _imagePanel(context),
             },
           ),
-          if (_rich)
-            _colors(context)
-          else
+          if (!_rich)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
               child: Text(strings.avatarOutdated, style: context.sizes.meta(colors.textSecondary)),
@@ -434,13 +408,54 @@ class _ProjectSheetState extends State<_ProjectSheet> {
     );
   }
 
-  /// 每行八个，每个的点击范围不小于 44。
+  /// 每个的点击范围不小于 44，宽了多放几列。
   static Widget _grid(List<Widget> children) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 6),
-    child: Column(
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = (constraints.maxWidth ~/ 44).clamp(1, 12);
+        return Column(
+          children: [
+            for (var i = 0; i < children.length; i += columns)
+              Row(
+                children: [
+                  for (var j = i; j < i + columns; j++)
+                    Expanded(child: j < children.length ? children[j] : const SizedBox()),
+                ],
+              ),
+          ],
+        );
+      },
+    ),
+  );
+
+  Widget _iconPanel(BuildContext context) => FutureBuilder(
+    future: ObjectIcons.projects(context),
+    builder: (context, groups) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < children.length; i += 8)
-          Row(children: [for (final child in children.skip(i).take(8)) Expanded(child: child)]),
+        for (final (:label, :items) in groups.data ?? const <ObjectGroup>[]) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+            child: Semantics(
+              header: true,
+              child: Text(label, style: context.sizes.meta(context.colors.textSecondary, weight: FontWeight.w600)),
+            ),
+          ),
+          _grid([
+            for (final (:name, :label) in items)
+              _Choice(
+                label: label,
+                selected: _kind == _Kind.icon && _icon == name,
+                onTap: () => setState(() {
+                  _kind = _Kind.icon;
+                  _icon = name;
+                }),
+                child: ObjectImage(name, size: 28),
+              ),
+          ]),
+          const SizedBox(height: 8),
+        ],
       ],
     ),
   );
@@ -545,7 +560,7 @@ class _ProjectSheetState extends State<_ProjectSheet> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     spacing: 4,
                     children: [
-                      Icon(PhosphorIcons.image, size: 24, color: colors.textSecondary),
+                      LineIcon(LineIcons.image, size: 24, color: colors.textSecondary),
                       Text(
                         _project.avatar is AvatarImage ? strings.changePhoto : strings.pickPhoto,
                         style: context.sizes.ui(colors.link, weight: FontWeight.w600),
@@ -601,91 +616,6 @@ class _ProjectSheetState extends State<_ProjectSheet> {
           if (_imageFailure case final failure?)
             Semantics(liveRegion: true, child: Text(failure, style: context.sizes.meta(colors.error))),
         ],
-      ),
-    );
-  }
-
-  /// 背景色，图片盖住了背景，不能选。
-  Widget _colors(BuildContext context) {
-    final strings = Strings.of(context);
-    final colors = context.colors;
-    final off = _kind == _Kind.image;
-    void pick(String? color) => setState(() => _color = color);
-    return Opacity(
-      opacity: off ? 0.4 : 1,
-      child: AbsorbPointer(
-        absorbing: off,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 12, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      strings.avatarBackground,
-                      style: context.sizes.meta(colors.textSecondary, weight: FontWeight.w600),
-                    ),
-                  ),
-                  Semantics(
-                    selected: _color == null,
-                    child: TextButton(
-                      onPressed: off ? null : () => pick(null),
-                      style: TextButton.styleFrom(
-                        backgroundColor: _color == null ? colors.selected : colors.field,
-                        foregroundColor: _color == null ? colors.link : colors.textSecondary,
-                      ),
-                      child: Text(strings.avatarAuto),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 2, 6, 6),
-              child: Row(
-                children: [
-                  for (final MapEntry(key: name, value: [top, bottom]) in avatarGradients.entries)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        enabled: !off,
-                        selected: _color == name,
-                        label: strings.avatarColor(name),
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => pick(name),
-                          child: SizedBox(
-                            height: 44,
-                            child: Center(
-                              child: Container(
-                                width: 28,
-                                height: 28,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [top, bottom],
-                                  ),
-                                ),
-                                foregroundDecoration: _color == name
-                                    ? BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: bottom, width: 2, strokeAlign: 3),
-                                      )
-                                    : null,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -772,9 +702,12 @@ class _Choice extends StatelessWidget {
           side: selected ? BorderSide(color: colors.link, width: 2) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(height: 44, child: Center(child: child)),
+        child: Tooltip(
+          message: label,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(height: 44, child: Center(child: child)),
+          ),
         ),
       ),
     );

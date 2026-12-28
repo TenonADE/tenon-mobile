@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import 'glass.dart';
+import 'line_icon.dart';
 import 'markdown.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
@@ -30,7 +30,7 @@ class BriefBox extends StatelessWidget {
 class BriefHead extends StatelessWidget {
   const BriefHead(this.icon, this.title, {super.key, required this.notes, this.muted = false, required this.onTap});
 
-  final IconData icon;
+  final LineIconData icon;
   final String title;
   final List<InlineSpan> notes;
   final bool muted;
@@ -54,7 +54,7 @@ class BriefHead extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(shape: BoxShape.circle, color: muted ? colors.field : colors.selected),
-                child: Icon(icon, size: 20, color: muted ? colors.textTertiary : colors.link),
+                child: LineIcon(icon, size: 20, color: muted ? colors.textTertiary : colors.link),
               ),
               Expanded(
                 child: Column(
@@ -82,7 +82,7 @@ class BriefHead extends StatelessWidget {
                   ],
                 ),
               ),
-              if (onTap != null) Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
+              if (onTap != null) LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
             ],
           ),
         ),

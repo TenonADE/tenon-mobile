@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'line_icon.dart';
 import 'theme.dart';
 
 /// 圆形的图标按钮，点击范围 44。[raised] 时浮在灰底上，否则是输入框那样的浅底。
 class RoundButton extends StatelessWidget {
   const RoundButton(this.icon, {required this.label, required this.onPressed, super.key, this.raised = false});
 
-  final IconData icon;
+  final LineIconData icon;
   final String label;
   final VoidCallback? onPressed;
   final bool raised;
@@ -19,7 +20,7 @@ class RoundButton extends StatelessWidget {
       child: IconButton(
         onPressed: onPressed,
         tooltip: label,
-        icon: Icon(icon, size: context.sizes.iconToolbar),
+        icon: LineIcon(icon, size: context.sizes.iconToolbar),
         style: IconButton.styleFrom(
           fixedSize: const Size.square(44),
           padding: EdgeInsets.zero,

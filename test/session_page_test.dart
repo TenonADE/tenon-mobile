@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/connection/dial.dart' show Transport;
 import 'package:tenon_mobile/state/computer.dart';
@@ -16,6 +15,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import 'fake_desk.dart';
 import 'fake_relay.dart';
 import 'items.dart';
+import 'line_icons.dart';
 
 /// 一台带着会话 `s` 的电脑。
 Future<FakeDesk> start(WidgetTester tester, {double height = 844, String name = '书房的 Mac'}) async {
@@ -174,8 +174,9 @@ void main() {
       return desk;
     }
 
-    VoidCallback? onSend(WidgetTester tester) =>
-        tester.widget<IconButton>(find.widgetWithIcon(IconButton, PhosphorIcons.arrowUp)).onPressed;
+    VoidCallback? onSend(WidgetTester tester) => tester
+        .widget<IconButton>(find.ancestor(of: findLine(LineIcons.arrowUp), matching: find.byType(IconButton)))
+        .onPressed;
 
     testWidgets('Agent 不支持插话时说明等这一轮结束，先写的留着，结束后直接发送', (tester) async {
       final desk = await running(tester, [runtime('r')]);

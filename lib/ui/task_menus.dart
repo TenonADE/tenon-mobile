@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -10,6 +9,7 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/tasks.dart';
 import 'action_sheet.dart';
+import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'project_sheet.dart';
 import 'snooze.dart';
@@ -45,7 +45,7 @@ class TaskMenus {
       [
         SheetItem(
           _strings.rename,
-          icon: PhosphorIcons.pencilSimple,
+          icon: LineIcons.pencilSimple,
           onTap: () => _rename(
             _strings.rename,
             _strings.taskName,
@@ -56,20 +56,19 @@ class TaskMenus {
         if (movable && !computer.organizable)
           SheetItem(
             pin == null ? _strings.pin : _strings.unpin,
-            icon: PhosphorIcons.pushPin,
+            icon: pin == null ? LineIcons.pushPin : LineIcons.pushPinSlash,
             onTap: () => _apply([_update(task, UpdateSession(sessionId: session.id, pinned: pin == null))]),
           ),
-        if (movable && computer.organizable)
-          SheetItem(_strings.pin, icon: PhosphorIcons.pushPin, items: _pinItems(task)),
+        if (movable && computer.organizable) SheetItem(_strings.pin, icon: LineIcons.pushPin, items: _pinItems(task)),
         if (snoozable(task, nested: nested)) ...[
           if (task.snoozed)
-            SheetItem(_strings.snoozeCancel, icon: PhosphorIcons.bellSlash, onTap: () => _snooze([task], null))
+            SheetItem(_strings.snoozeCancel, icon: LineIcons.alarmSlash, onTap: () => _snooze([task], null))
           else
-            SheetItem(_strings.snooze, icon: PhosphorIcons.alarm, items: _snoozeItems([task])),
+            SheetItem(_strings.snooze, icon: LineIcons.alarm, items: _snoozeItems([task])),
           if (task.groupable)
             _groupItem(
               _strings.chatGroup,
-              PhosphorIcons.chatsCircle,
+              LineIcons.chats,
               {
                 for (final ChatGroup(:id, :name) in tasks.chats.values)
                   if (id == task.groupId || tasks.accepts(id, task.folder, moving: task)) id: name,
@@ -79,7 +78,7 @@ class TaskMenus {
               none: _strings.chatGroupNone,
             ),
         ],
-        SheetItem(_strings.archive, icon: PhosphorIcons.archive, divided: true, onTap: () => archive([task])),
+        SheetItem(_strings.archive, icon: LineIcons.archive, divided: true, onTap: () => archive([task])),
       ],
     );
   }
@@ -116,7 +115,7 @@ class TaskMenus {
         if (tasks.accepts(id, first.folder))
           SheetItem(
             _strings.groupNewTask,
-            icon: PhosphorIcons.plus,
+            icon: LineIcons.plus,
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute<void>(
@@ -131,7 +130,7 @@ class TaskMenus {
           ),
         SheetItem(
           _strings.rename,
-          icon: PhosphorIcons.pencilSimple,
+          icon: LineIcons.pencilSimple,
           onTap: () => _rename(
             _strings.groupRename,
             _strings.groupName,
@@ -141,14 +140,14 @@ class TaskMenus {
         ),
         SheetItem(
           _strings.groupPin,
-          icon: PhosphorIcons.pushPin,
+          icon: LineIcons.pushPin,
           onTap: () => _apply([for (final task in members) _pin(task, PinScope.global)]),
         ),
-        SheetItem(_strings.groupSnooze, icon: PhosphorIcons.alarm, items: _snoozeItems(members)),
-        SheetItem(_strings.groupArchive, icon: PhosphorIcons.archive, onTap: () => archive(members)),
+        SheetItem(_strings.groupSnooze, icon: LineIcons.alarm, items: _snoozeItems(members)),
+        SheetItem(_strings.groupArchive, icon: LineIcons.archive, onTap: () => archive(members)),
         SheetItem(
           _strings.groupDissolve,
-          icon: PhosphorIcons.stackMinus,
+          icon: LineIcons.selectionSlash,
           divided: true,
           onTap: () => _apply([computers.updateGroup(UpdateGroupList.sessions, id, null)]),
         ),
@@ -167,13 +166,13 @@ class TaskMenus {
       for (final project in projects)
         SheetItem(
           many ? _strings.editOne(project.name) : _strings.editProject,
-          icon: PhosphorIcons.pencilSimple,
+          icon: LineIcons.pencilSimple,
           onTap: () => showProjectSheet(context, computer, project),
         ),
       if (computer.organizable)
         _groupItem(
           _strings.projectGroup,
-          PhosphorIcons.folders,
+          LineIcons.folders,
           {for (final ProjectGroup(:id, :name) in tasks.projectGroups.values) id: name},
           folder.group?.id,
           (group) => _regroup(folder, group),
@@ -182,7 +181,7 @@ class TaskMenus {
         for (final project in projects)
           SheetItem(
             many ? _strings.removeComputer(project.name) : _strings.removeProject,
-            icon: PhosphorIcons.trash,
+            icon: LineIcons.trash,
             divided: project == projects.first,
             onTap: () => _remove(computer, project),
           ),
@@ -196,12 +195,12 @@ class TaskMenus {
     showActionSheet(context, name, [
       SheetItem(
         _strings.rename,
-        icon: PhosphorIcons.pencilSimple,
+        icon: LineIcons.pencilSimple,
         onTap: () => _rename(_strings.groupRename, _strings.groupName, name, (name) => _apply([update(name)])),
       ),
       SheetItem(
         _strings.groupDissolve,
-        icon: PhosphorIcons.stackMinus,
+        icon: LineIcons.selectionSlash,
         divided: true,
         onTap: () => _leaveThen(
           // 离线的电脑收不到解散，留着自己的成员。
@@ -311,7 +310,7 @@ class TaskMenus {
   /// 换到 [groups] 里的一个、新建和移出。[groups] 是分组 ID 和名字，没有别的可选时写明 [none]。
   SheetItem _groupItem(
     String label,
-    IconData icon,
+    LineIconData icon,
     Map<String, String> groups,
     String? current,
     void Function(Group? group) join, {
@@ -329,7 +328,7 @@ class TaskMenus {
         ),
       SheetItem(
         _strings.groupCreate,
-        icon: PhosphorIcons.plus,
+        icon: LineIcons.plus,
         divided: groups.isNotEmpty,
         onTap: () => _rename(
           _strings.groupCreateTitle,
@@ -338,7 +337,7 @@ class TaskMenus {
           (name) => join(Group(id: newUuid(), name: name)),
         ),
       ),
-      if (current != null) SheetItem(_strings.groupLeave, icon: PhosphorIcons.minus, onTap: () => join(null)),
+      if (current != null) SheetItem(_strings.groupLeave, onTap: () => join(null)),
     ],
   );
 

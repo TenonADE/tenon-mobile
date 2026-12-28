@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -9,6 +8,7 @@ import '../state/timeline.dart';
 import '../state/topics.dart';
 import 'brief.dart';
 import 'choose.dart';
+import 'line_icon.dart';
 import 'request_rows.dart';
 import 'session_page.dart';
 import 'theme.dart';
@@ -40,7 +40,7 @@ class TopicResult extends StatelessWidget {
         final title = other?.session.title ?? '';
         final children = [
           BriefHead(
-            inTopic ? PhosphorIcons.check : PhosphorIcons.chatText,
+            inTopic ? LineIcons.check : LineIcons.chatText,
             inTopic
                 ? strings.topicHanded
                 : title.isEmpty
@@ -152,7 +152,7 @@ class TopicProposal extends StatelessWidget {
     final ProposedTopic(:title, :toDecide, :topicSessionId, :firstMessageStatus) = topic;
     final started = topicSessionId == null ? null : computer.find(topicSessionId);
     return BriefHead(
-      PhosphorIcons.chatText,
+      LineIcons.chatText,
       title,
       notes: [
         if (topicSessionId != null && firstMessageStatus == null)
@@ -326,7 +326,7 @@ class _Picker extends StatelessWidget {
                   style: context.sizes.ui(onTap == null ? colors.textTertiary : colors.textBody),
                 ),
               ),
-              Icon(PhosphorIcons.caretDown, size: 14, color: colors.textTertiary),
+              LineIcon(LineIcons.caretDown, size: 16, color: colors.textTertiary),
             ],
           ),
         ),

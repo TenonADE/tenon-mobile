@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import 'line_icon.dart';
 import 'theme.dart';
 
 /// 底部菜单里的一项。有 [items] 时点开下一层，否则收起菜单并执行 [onTap]。
@@ -17,7 +17,7 @@ class SheetItem {
   });
 
   final String label;
-  final IconData? icon;
+  final LineIconData? icon;
 
   /// 写在行尾的补充，例如提醒时间。
   final String? note;
@@ -98,7 +98,7 @@ class _ActionSheetState extends State<_ActionSheet> {
                   spacing: 14,
                   children: [
                     if (item.icon case final icon?)
-                      Icon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
+                      LineIcon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
                     Expanded(
                       child: Wrap(
                         alignment: WrapAlignment.spaceBetween,
@@ -110,8 +110,8 @@ class _ActionSheetState extends State<_ActionSheet> {
                         ],
                       ),
                     ),
-                    if (item.items != null) Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
-                    if (item.checked) Icon(PhosphorIcons.check, size: context.sizes.icon, color: colors.link),
+                    if (item.items != null) LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
+                    if (item.checked) LineIcon(LineIcons.check, size: context.sizes.icon, color: colors.link),
                   ],
                 ),
               ),

@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'line_icon.dart';
 import 'theme.dart';
 
-typedef SwipeAction = ({IconData icon, String label, bool primary, VoidCallback onTap});
+typedef SwipeAction = ({LineIconData icon, String label, bool primary, VoidCallback onTap});
 
 /// 向左滑出按钮的一行。[opened] 记着整个列表里滑开的那一行，同一时间只有一行。
 class SwipeActions extends StatefulWidget {
@@ -121,7 +122,7 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(action.icon, size: context.sizes.icon, color: color),
+                LineIcon(action.icon, size: context.sizes.icon, color: color),
                 Text(action.label, style: context.sizes.meta(color)),
               ],
             ),

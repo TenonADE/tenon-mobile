@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -11,6 +10,7 @@ import '../state/computers.dart';
 import 'away_page.dart';
 import 'connection_notice.dart';
 import 'harness_mark.dart';
+import 'line_icon.dart';
 import 'partner_page.dart';
 import 'partner_row.dart';
 import 'place_icon.dart';
@@ -113,7 +113,7 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                           _ConnectionCard(computer),
                           SettingRow(
                             strings.awayTitle,
-                            icon: PhosphorIcons.globe,
+                            icon: LineIcons.globe,
                             onTap: () =>
                                 Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AwayPage(computer))),
                           ),
@@ -135,13 +135,13 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                                 partner,
                                 runtime: computer.runtimeById(partner.runtimeId),
                                 onTap: () => _openPartner(partner),
-                                trailing: Icon(
-                                  PhosphorIcons.caretRight,
+                                trailing: LineIcon(
+                                  LineIcons.caretRight,
                                   size: context.sizes.icon,
                                   color: colors.textTertiary,
                                 ),
                               ),
-                            SettingRow(strings.partnerNew, icon: PhosphorIcons.plus, onTap: _openPartner),
+                            SettingRow(strings.partnerNew, icon: LineIcons.plus, onTap: _openPartner),
                           ],
                         ),
                       Section(
@@ -160,7 +160,7 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                                         child: const CircularProgressIndicator(strokeWidth: 2),
                                       )
                                     else
-                                      Icon(PhosphorIcons.arrowsClockwise, size: context.sizes.icon),
+                                      LineIcon(LineIcons.arrowsClockwise, size: context.sizes.icon),
                                     Text(strings.refresh),
                                   ],
                                 ),
@@ -225,7 +225,7 @@ class _ConnectionCard extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: SpaceTokens.space4 / 2),
-            child: PlaceIcon(computer.icon, fallback: PhosphorIcons.monitor, size: context.sizes.iconToolbar),
+            child: PlaceIcon.computer(computer, size: context.sizes.iconToolbar),
           ),
           Expanded(
             child: Column(
@@ -318,7 +318,7 @@ class _RuntimeRow extends StatelessWidget {
                 ),
               ),
               ?trailing,
-              Icon(PhosphorIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
+              LineIcon(LineIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
             ],
           ),
         ),

@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
@@ -11,6 +10,7 @@ import '../state/computers.dart';
 import 'appearance_page.dart';
 import 'computer_settings_page.dart';
 import 'connection_notice.dart';
+import 'line_icon.dart';
 import 'pair_page.dart';
 import 'place_icon.dart';
 import 'section.dart';
@@ -57,7 +57,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   SettingRow(
                     strings.appearance,
-                    icon: PhosphorIcons.palette,
+                    icon: LineIcons.palette,
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
@@ -67,7 +67,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                   SettingRow(
                     strings.usageStatistics,
-                    icon: PhosphorIcons.chartBar,
+                    icon: LineIcons.chartBar,
                     onTap: () =>
                         Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UsagePage(widget.computers))),
                   ),
@@ -75,7 +75,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     future: _package,
                     builder: (_, snapshot) => SettingRow(
                       strings.appVersion,
-                      icon: PhosphorIcons.info,
+                      icon: LineIcons.info,
                       value: switch (snapshot.data) {
                         null => null,
                         final package => '${package.version} (${package.buildNumber})',
@@ -98,7 +98,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   SettingRow(
                     strings.addComputer,
-                    icon: PhosphorIcons.plus,
+                    icon: LineIcons.plus,
                     onTap: () =>
                         Navigator.push(context, MaterialPageRoute<void>(builder: (_) => PairPage(widget.computers))),
                   ),
@@ -136,7 +136,7 @@ class _ComputerSummaryRow extends StatelessWidget {
           child: Row(
             spacing: SpaceTokens.space12,
             children: [
-              PlaceIcon(computer.icon, fallback: PhosphorIcons.monitor, size: context.sizes.iconToolbar),
+              PlaceIcon.computer(computer, size: context.sizes.iconToolbar),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -166,7 +166,7 @@ class _ComputerSummaryRow extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(PhosphorIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
+              LineIcon(LineIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
             ],
           ),
         ),

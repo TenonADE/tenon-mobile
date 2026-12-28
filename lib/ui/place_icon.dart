@@ -1,78 +1,102 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
-import 'theme.dart';
+import '../state/computer.dart';
 
-/// 电脑或项目的图标：用户选的表情或内置图标，没选时是 [fallback]。
-class PlaceIcon extends StatelessWidget {
-  const PlaceIcon(this.icon, {required this.fallback, required this.size, super.key, this.color});
+/// 一类可选的彩色图标，名称按界面语言取，`name` 存进用户数据。
+typedef ObjectGroup = ({String label, List<({String name, String label})> items});
 
-  final DisplayIcon? icon;
-  final IconData fallback;
+/// 电脑和项目的彩色图标，复制自 `../design/icons/objects/`。
+abstract final class ObjectIcons {
+  static const _root = 'assets/objects';
+
+  static String asset(String name) => '$_root/$name.png';
+
+  /// 项目可选的图标，按类别分组。只解析一次，之后同步返回。
+  static Future<List<ObjectGroup>> projects(BuildContext context) {
+    final language = Localizations.localeOf(context).languageCode == 'zh' ? 'zh' : 'en';
+    return DefaultAssetBundle.of(context)
+        .loadStructuredData(
+          '$_root/manifest.json',
+          (text) => SynchronousFuture(jsonDecode(text) as Map<String, Object?>),
+        )
+        .then(
+          (json) => [
+            for (final group in (json['projects']! as List).cast<Map<String, Object?>>())
+              (
+                label: group[language]! as String,
+                items: [
+                  for (final item in (group['items']! as List).cast<Map<String, Object?>>())
+                    (name: item['name']! as String, label: item[language]! as String),
+                ],
+              ),
+          ],
+        );
+  }
+}
+
+/// 一张彩色图标，不分电脑和项目。不认识的名字显示 [orElse]。
+class ObjectImage extends StatelessWidget {
+  const ObjectImage(this.name, {required this.size, super.key, this.frame, this.orElse});
+
+  final String name;
   final double size;
-  final Color? color;
 
-  /// 项目可以选的内置图标，平时的和放在彩色底上的。名字存进用户数据，和 `../design/SPEC.md` 的表一致。
-  static const choices = <String, (IconData, IconData)>{
-    'code': (PhosphorIcons.code, PhosphorIcons.codeFill),
-    'terminal': (PhosphorIcons.terminalWindow, PhosphorIcons.terminalWindowFill),
-    'globe': (PhosphorIcons.globe, PhosphorIcons.globeFill),
-    'phone': (PhosphorIcons.deviceMobile, PhosphorIcons.deviceMobileFill),
-    'desktop': (PhosphorIcons.monitor, PhosphorIcons.monitorFill),
-    'server': (PhosphorIcons.hardDrives, PhosphorIcons.hardDrivesFill),
-    'database': (PhosphorIcons.database, PhosphorIcons.databaseFill),
-    'cube': (PhosphorIcons.cube, PhosphorIcons.cubeFill),
-    'cloud': (PhosphorIcons.cloud, PhosphorIcons.cloudFill),
-    'chart': (PhosphorIcons.chartBar, PhosphorIcons.chartBarFill),
-    'shield': (PhosphorIcons.shieldCheck, PhosphorIcons.shieldCheckFill),
-    'wrench': (PhosphorIcons.wrench, PhosphorIcons.wrenchFill),
-    'book': (PhosphorIcons.bookOpen, PhosphorIcons.bookOpenFill),
-    'document': (PhosphorIcons.fileText, PhosphorIcons.fileTextFill),
-    'palette': (PhosphorIcons.palette, PhosphorIcons.paletteFill),
-    'camera': (PhosphorIcons.camera, PhosphorIcons.cameraFill),
-    'music': (PhosphorIcons.musicNotes, PhosphorIcons.musicNotesFill),
-    'game': (PhosphorIcons.gameController, PhosphorIcons.gameControllerFill),
-    'shop': (PhosphorIcons.shoppingBag, PhosphorIcons.shoppingBagFill),
-    'flask': (PhosphorIcons.flask, PhosphorIcons.flaskFill),
-    'lightbulb': (PhosphorIcons.lightbulb, PhosphorIcons.lightbulbFill),
-    'rocket': (PhosphorIcons.rocketLaunch, PhosphorIcons.rocketLaunchFill),
-    'heart': (PhosphorIcons.heart, PhosphorIcons.heartFill),
-    'house': (PhosphorIcons.house, PhosphorIcons.houseFill),
-  };
-
-  /// 只用于电脑，项目不再提供，以前选过的照常显示。
-  static const _computers = {
-    'laptop': (PhosphorIcons.laptop, PhosphorIcons.laptopFill),
-    'mini-pc': (PhosphorIcons.computerTower, PhosphorIcons.computerTowerFill),
-  };
-
-  /// 不认识的名字返回 null，由调用方显示默认图标。
-  static (IconData, IconData)? named(String name) => choices[name] ?? _computers[name];
+  /// 图片外面的底，不认识的名字没有。
+  final Widget Function(Widget image)? frame;
+  final Widget? orElse;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final plain = color ?? colors.textSecondary;
-    return switch (icon) {
-      EmojiIcon(:final emoji) => SizedBox.square(
-        dimension: size,
-        child: FittedBox(
-          child: Text(emoji, textScaler: TextScaler.noScaling, style: const TextStyle(height: 1)),
-        ),
+  Widget build(BuildContext context) => Image.asset(
+    ObjectIcons.asset(name),
+    width: size,
+    height: size,
+    cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+    excludeFromSemantics: true,
+    gaplessPlayback: true,
+    frameBuilder: (_, image, _, _) => frame?.call(image) ?? image,
+    errorBuilder: (_, _, _) => orElse ?? SizedBox.square(dimension: size),
+  );
+}
+
+/// 列表和按钮里电脑或项目的图标：用户选的表情或彩色图标，没选过或不认识时是 [fallback]。
+class PlaceIcon extends StatelessWidget {
+  const PlaceIcon(this.icon, {required this.fallback, required this.size, super.key});
+
+  /// 还没有电脑类型的数据，手机上看到的都是其他电脑，按服务器显示。
+  PlaceIcon.computer(Computer computer, {required double size, Key? key})
+    : this(computer.icon, fallback: 'server', size: size, key: key);
+
+  final DisplayIcon? icon;
+  final String fallback;
+  final double size;
+
+  /// 彩色图标居中放大，不改变占位。
+  static const _scale = 1.16;
+
+  Widget _object(String name, {Widget? orElse}) => ObjectImage(name, size: size * _scale, orElse: orElse);
+
+  @override
+  Widget build(BuildContext context) => switch (icon) {
+    EmojiIcon(:final emoji) => SizedBox.square(
+      dimension: size,
+      child: FittedBox(
+        child: Text(emoji, textScaler: TextScaler.noScaling, style: const TextStyle(height: 1)),
       ),
-      BuiltinIcon(:final name, color: final tint) => Icon(
-        named(name)?.$1 ?? fallback,
-        size: size,
-        color: switch (tint) {
-          'blue' => colors.running,
-          'green' => colors.success,
-          'orange' => colors.waiting,
-          'red' => colors.error,
-          _ => plain,
+    ),
+    final icon => SizedBox.square(
+      dimension: size,
+      child: OverflowBox(
+        maxWidth: size * _scale,
+        maxHeight: size * _scale,
+        child: switch (icon) {
+          BuiltinIcon(:final name) => _object(name, orElse: _object(fallback)),
+          _ => _object(fallback),
         },
       ),
-      null => Icon(fallback, size: size, color: plain),
-    };
-  }
+    ),
+  };
 }

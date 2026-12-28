@@ -4,12 +4,12 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import 'connection_notice.dart';
+import 'line_icon.dart';
 import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -239,7 +239,7 @@ class _AwayPageState extends State<AwayPage> {
                           SettingRow(
                             s.awaySetupTs,
                             expanded: _guide,
-                            icon: PhosphorIcons.globe,
+                            icon: LineIcons.globe,
                             onTap: () => setState(() => _guide = !_guide),
                           ),
                           if (_guide) ...[
@@ -253,7 +253,7 @@ class _AwayPageState extends State<AwayPage> {
                                   Text(s.awayTsB, style: meta),
                                   OutlinedButton.icon(
                                     onPressed: _download,
-                                    icon: const Icon(PhosphorIcons.arrowSquareOut),
+                                    icon: const LineIcon(LineIcons.arrowSquareOut),
                                     label: Text(s.awayDownloadMobile),
                                   ),
                                   Text(s.awayTsBack, style: meta),
@@ -271,7 +271,7 @@ class _AwayPageState extends State<AwayPage> {
                           SettingRow(
                             s.awayMorePaths,
                             expanded: _more,
-                            icon: PhosphorIcons.slidersHorizontal,
+                            icon: LineIcons.slidersHorizontal,
                             onTap: () => setState(() => _more = !_more),
                           ),
                           if (_more) ...[

@@ -1,7 +1,6 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -10,6 +9,7 @@ import '../state/timeline.dart';
 import 'fork_mark.dart';
 import 'glass.dart';
 import 'item_rows.dart';
+import 'line_icon.dart';
 import 'reply_card.dart';
 import 'request_rows.dart';
 import 'round_button.dart';
@@ -332,9 +332,9 @@ class TimelineViewState extends State<TimelineView> {
                         backgroundColor: colors.raised,
                         foregroundColor: colors.waiting,
                       ),
-                      icon: Icon(
-                        _askedSide == AxisDirection.up ? PhosphorIcons.arrowUp : PhosphorIcons.arrowDown,
-                        size: 16,
+                      icon: LineIcon(
+                        _askedSide == AxisDirection.up ? LineIcons.caretUp : LineIcons.caretDown,
+                        size: 18,
                       ),
                       label: Text(
                         strings.batchWaiting(asked.questions.length),
@@ -345,7 +345,7 @@ class TimelineViewState extends State<TimelineView> {
                   ),
                 ),
               if (_splitId != null)
-                RoundButton(PhosphorIcons.arrowDown, label: strings.toBottom, onPressed: follow, raised: true),
+                RoundButton(LineIcons.caretDown, label: strings.toBottom, onPressed: follow, raised: true),
             ],
           ),
         ),
@@ -518,7 +518,7 @@ class _Older extends StatelessWidget {
             spacing: 8,
             children: [
               if (!done && !failed)
-                online ? const Spinner() : Icon(PhosphorIcons.cloudSlash, size: 14, color: colors.textTertiary),
+                online ? const Spinner() : LineIcon(LineIcons.cloudSlash, size: 16, color: colors.textTertiary),
               Flexible(
                 child: Text(
                   done

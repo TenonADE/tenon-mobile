@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -13,6 +12,7 @@ import '../state/session_images.dart';
 import '../state/shell.dart';
 import '../state/timeline.dart';
 import 'item_rows.dart';
+import 'line_icon.dart';
 import 'markdown.dart';
 import 'request_rows.dart';
 import 'session_picture.dart';
@@ -49,14 +49,14 @@ class StepsRow extends StatelessWidget {
         FoldRow(
           id: foldId,
           leading: SizedBox(
-            width: 20 + 15.0 * (kinds.length - 1),
-            height: 20,
+            width: 22 + 16.0 * (kinds.length - 1),
+            height: 22,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 for (final (index, kind) in kinds.indexed)
                   Positioned(
-                    left: 15.0 * index,
+                    left: 16.0 * index,
                     child: ToolChip(kind, outlined: index > 0),
                   ),
               ],
@@ -314,7 +314,7 @@ class _Step extends StatelessWidget {
         ),
         if (sections.isNotEmpty && open)
           Padding(
-            padding: const EdgeInsets.only(left: 29, bottom: 8),
+            padding: const EdgeInsets.only(left: 31, bottom: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: sections),
           ),
       ],
@@ -465,7 +465,7 @@ class _Block extends StatelessWidget {
                 height: 44,
                 child: IconButton(
                   tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-                  icon: Icon(PhosphorIcons.copy, size: 16, color: colors.textTertiary),
+                  icon: LineIcon(LineIcons.copy, size: 18, color: colors.textTertiary),
                   onPressed: () => copyText(context, [?command, ...outputs].join('\n\n')),
                 ),
               ),
@@ -493,7 +493,7 @@ class _Running extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     if (!RequestScope.of(context).live) {
-      return Icon(PhosphorIcons.cloudSlash, size: 14, color: colors.textTertiary, semanticLabel: strings.workingStale);
+      return LineIcon(LineIcons.cloudSlash, size: 16, color: colors.textTertiary, semanticLabel: strings.workingStale);
     }
     if (_statusOf(step) == ItemStatus.pending) {
       return Text(strings.itemStatus('pending'), style: context.sizes.meta(colors.textTertiary));
@@ -544,8 +544,8 @@ class _Rail extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawLine(
-    Offset(10, height / 2 + 10),
-    Offset(10, size.height + height / 2 - 10),
+    Offset(11, height / 2 + 11),
+    Offset(11, size.height + height / 2 - 11),
     Paint()
       ..color = color
       ..strokeWidth = 1.5,
@@ -566,22 +566,22 @@ class ToolChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, color) = switch (kind) {
-      ToolKind.read => (PhosphorIcons.fileTextFill, ToolTokens.read),
-      ToolKind.edit => (PhosphorIcons.pencilSimpleFill, ToolTokens.edit),
-      ToolKind.delete => (PhosphorIcons.trashFill, ToolTokens.edit),
-      ToolKind.move => (PhosphorIcons.fileArrowUpFill, ToolTokens.edit),
-      ToolKind.search => (PhosphorIcons.magnifyingGlassFill, ToolTokens.search),
-      ToolKind.fetch => (PhosphorIcons.globeFill, ToolTokens.search),
-      ToolKind.execute => (PhosphorIcons.terminalWindowFill, ToolTokens.exec),
-      ToolKind.think => (PhosphorIcons.brainFill, ToolTokens.think),
-      ToolKind.switchMode => (PhosphorIcons.swapFill, ToolTokens.think),
-      ToolKind.other => (PhosphorIcons.wrenchFill, ToolTokens.think),
+      ToolKind.read => (LineIcons.fileText, ToolTokens.read),
+      ToolKind.edit => (LineIcons.pencilSimple, ToolTokens.edit),
+      ToolKind.delete => (LineIcons.fileX, ToolTokens.edit),
+      ToolKind.move => (LineIcons.folderOpen, ToolTokens.edit),
+      ToolKind.search => (LineIcons.magnifyingGlass, ToolTokens.search),
+      ToolKind.fetch => (LineIcons.globe, ToolTokens.search),
+      ToolKind.execute => (LineIcons.terminalWindow, ToolTokens.exec),
+      ToolKind.think => (LineIcons.lightbulb, ToolTokens.think),
+      ToolKind.switchMode => (LineIcons.arrowsLeftRight, ToolTokens.think),
+      ToolKind.other => (LineIcons.wrench, ToolTokens.think),
     };
     final colors = context.colors;
     final gray = colors.grayTools && !failed;
     return Container(
-      width: 20,
-      height: 20,
+      width: 22,
+      height: 22,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: failed
@@ -593,7 +593,7 @@ class ToolChip extends StatelessWidget {
             ? Border.all(color: colors.raised, width: 1.5, strokeAlign: BorderSide.strokeAlignOutside)
             : null,
       ),
-      child: Icon(icon, size: 12, color: gray ? colors.textSecondary : Colors.white),
+      child: LineIcon(icon, size: 14, color: gray ? colors.textSecondary : Colors.white, selected: true),
     );
   }
 }
@@ -641,9 +641,9 @@ class FoldRow extends StatelessWidget {
                     children: [
                       Flexible(child: title),
                       if (id != null)
-                        Icon(
-                          open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
-                          size: 14,
+                        LineIcon(
+                          open ? LineIcons.caretDown : LineIcons.caretRight,
+                          size: 16,
                           color: context.colors.textTertiary,
                         ),
                     ],

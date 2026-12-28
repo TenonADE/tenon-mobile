@@ -1,13 +1,13 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import 'harness_mark.dart';
+import 'line_icon.dart';
 import 'quota_bar.dart';
 import 'runtime_info.dart';
 import 'section.dart';
@@ -269,7 +269,7 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
                           child: const CircularProgressIndicator(strokeWidth: 2),
                         )
                       else
-                        Icon(PhosphorIcons.arrowsClockwise, size: context.sizes.icon),
+                        LineIcon(LineIcons.arrowsClockwise, size: context.sizes.icon),
                       Text(strings.runtimeRedetect),
                     ],
                   ),
@@ -305,7 +305,7 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
                       child: const CircularProgressIndicator(strokeWidth: 2),
                     )
                   else
-                    Icon(PhosphorIcons.arrowsClockwise, size: context.sizes.icon),
+                    LineIcon(LineIcons.arrowsClockwise, size: context.sizes.icon),
                   Text(strings.runtimeRefreshQuota),
                 ],
               ),
@@ -438,8 +438,8 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
                             child: Row(
                               spacing: SpaceTokens.space8,
                               children: [
-                                Icon(
-                                  _showUpdateError ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                                LineIcon(
+                                  _showUpdateError ? LineIcons.caretDown : LineIcons.caretRight,
                                   size: context.sizes.icon,
                                   color: colors.error,
                                 ),

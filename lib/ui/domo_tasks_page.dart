@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -8,6 +7,7 @@ import '../state/computer.dart';
 import '../state/tasks.dart';
 import 'connection_notice.dart';
 import 'glass.dart';
+import 'line_icon.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'tall_row.dart';
@@ -42,7 +42,7 @@ class DomoTasksButton extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              icon: Icon(PhosphorIcons.paperPlaneTilt, size: context.sizes.iconToolbar, color: colors.textPrimary),
+              icon: LineIcon(LineIcons.paperPlaneTilt, size: context.sizes.iconToolbar, color: colors.textPrimary),
             ),
           ),
           if (_sentBy(Tasks(computer.all()), session).any(_waits))

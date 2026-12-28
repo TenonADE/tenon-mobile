@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/session_images.dart';
 import 'item_rows.dart';
+import 'line_icon.dart';
 import 'request_rows.dart';
 import 'round_button.dart';
 import 'theme.dart';
@@ -110,7 +110,7 @@ class _ThumbnailState extends State<_Thumbnail> {
                         ),
                       ),
                       RoundButton(
-                        PhosphorIcons.x,
+                        LineIcons.x,
                         label: Strings.of(context).imageClose,
                         onPressed: () => Navigator.pop(context),
                       ),
@@ -201,10 +201,7 @@ class _ThumbnailState extends State<_Thumbnail> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               spacing: 6,
                               children: [
-                                Icon(
-                                  _failed ? PhosphorIcons.imageBroken : PhosphorIcons.image,
-                                  color: colors.textTertiary,
-                                ),
+                                LineIcon(_failed ? LineIcons.imageBroken : LineIcons.image, color: colors.textTertiary),
                                 Text(
                                   label,
                                   maxLines: 3,
