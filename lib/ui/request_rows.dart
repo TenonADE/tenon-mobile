@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
@@ -13,6 +12,7 @@ import '../state/reply.dart';
 import 'choose.dart';
 import 'connection_notice.dart';
 import 'item_rows.dart';
+import 'line_icon.dart';
 import 'reply_card.dart';
 import 'step_rows.dart';
 import 'theme.dart';
@@ -85,7 +85,7 @@ class ApprovalCard extends StatelessWidget {
       final allowed = decision != null && _allows(decision);
       final device = answeredElsewhere(item.answeredOn);
       return InfoLine(
-        allowed ? PhosphorIcons.check : PhosphorIcons.x,
+        allowed ? LineIcons.check : LineIcons.x,
         [
           if (decision == null)
             strings.requestExpired

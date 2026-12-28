@@ -1520,7 +1520,7 @@
       }
     }
   },
-  "avatarOutdated": "这台电脑的 Tenon 版本较旧，只能改名称、图标和表情。更新后可以用文字、图片和背景色。",
+  "avatarOutdated": "这台电脑的 Tenon 版本较旧，只能改名称、图标和表情。更新后可以用文字和图片。",
   "avatarKind": "{kind, select, text{文字} icon{图标} emoji{表情} other{图片}}",
   "@avatarKind": {
     "placeholders": {
@@ -1534,14 +1534,6 @@
   "@avatarTextHint": {
     "placeholders": {
       "text": {
-        "type": "String"
-      }
-    }
-  },
-  "iconName": "{name, select, terminal{终端} globe{地球} phone{手机} desktop{台式机} server{服务器} database{数据库} cube{立方体} cloud{云} chart{图表} shield{盾牌} wrench{扳手} book{书} document{文档} palette{调色板} camera{相机} music{音乐} game{游戏} shop{购物袋} flask{烧瓶} lightbulb{灯泡} rocket{火箭} heart{心} house{房子} other{代码}}",
-  "@iconName": {
-    "placeholders": {
-      "name": {
         "type": "String"
       }
     }
@@ -1562,16 +1554,6 @@
       },
       "kb": {
         "type": "int"
-      }
-    }
-  },
-  "avatarBackground": "背景",
-  "avatarAuto": "自动",
-  "avatarColor": "{color, select, blue{蓝} indigo{靛蓝} pink{粉} violet{紫} teal{青} green{绿} olive{橄榄} other{灰蓝}}",
-  "@avatarColor": {
-    "placeholders": {
-      "color": {
-        "type": "String"
       }
     }
   },

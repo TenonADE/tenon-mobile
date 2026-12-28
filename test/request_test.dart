@@ -1,7 +1,6 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/connection/identity.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
@@ -16,6 +15,7 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 
 import 'fake_link.dart';
 import 'items.dart';
+import 'line_icons.dart';
 
 const _base = {'turnId': 't', 'parentItemId': 'tool', 'status': 'pending'};
 
@@ -1069,14 +1069,14 @@ void main() {
       await tester.tap(find.byTooltip('回到底部'));
       await tester.pumpAndSettle();
       expect(find.text('后 29').hitTestable(), findsOneWidget);
-      expect(find.descendant(of: tip, matching: find.byIcon(PhosphorIcons.arrowUp)), findsOneWidget);
+      expect(find.descendant(of: tip, matching: findLine(LineIcons.arrowUp)), findsOneWidget);
       await tester.tap(tip);
       await tester.pumpAndSettle();
       expect(find.text('1. 哪种格式？').hitTestable(), findsOneWidget);
       expect(tip, findsNothing);
       await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 1500));
       await tester.pumpAndSettle();
-      expect(find.descendant(of: tip, matching: find.byIcon(PhosphorIcons.arrowDown)), findsOneWidget);
+      expect(find.descendant(of: tip, matching: findLine(LineIcons.caretDown)), findsOneWidget);
       // 两个按钮并排，都点得到。
       expect(tip.hitTestable(), findsOneWidget);
       expect(find.byTooltip('回到底部').hitTestable(), findsOneWidget);

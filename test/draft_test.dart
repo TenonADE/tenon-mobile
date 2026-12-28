@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
 import 'items.dart';
+import 'line_icons.dart';
 
 void main() {
   Future<FakeDesk> start(WidgetTester tester) async => (await tester.runAsync(() {
@@ -39,7 +39,8 @@ void main() {
     expect(find.text('第一版写好了'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '再短一点');
     await tester.pump();
-    IconButton send() => tester.widget(find.widgetWithIcon(IconButton, PhosphorIcons.arrowUp));
+    IconButton send() =>
+        tester.widget(find.ancestor(of: findLine(LineIcons.arrowUp), matching: find.byType(IconButton)));
     expect(send().onPressed, isNull);
 
     // 离开再回来，内容和草稿都在。

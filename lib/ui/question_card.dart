@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,6 +7,7 @@ import '../l10n/strings.dart';
 import '../state/reply.dart';
 import '../state/timeline.dart';
 import 'item_rows.dart';
+import 'line_icon.dart';
 import 'request_rows.dart';
 import 'step_rows.dart';
 import 'theme.dart';
@@ -193,7 +193,7 @@ class _Answered extends StatelessWidget {
         spacing: 4,
         children: [
           InfoLine(
-            expired ? PhosphorIcons.warningCircle : PhosphorIcons.clock,
+            expired ? LineIcons.warningCircle : LineIcons.clock,
             '${expired ? strings.questionUnconfirmed : strings.questionSubmitted} · $prompt',
             maxLines: null,
           ),
@@ -206,7 +206,7 @@ class _Answered extends StatelessWidget {
       );
     }
     if (expired) {
-      return InfoLine(PhosphorIcons.x, '${strings.requestExpired} · $prompt', detail: strings.requestExpiredReason);
+      return InfoLine(LineIcons.x, '${strings.requestExpired} · $prompt', detail: strings.requestExpiredReason);
     }
     final device = answeredElsewhere(item.answeredOn);
     final line = AnsweredRow(
@@ -278,7 +278,7 @@ class AnsweredRow extends StatelessWidget {
       children: [
         FoldRow(
           id: view == null ? null : foldId,
-          leading: SizedBox(width: 20, child: Icon(PhosphorIcons.checkCircle, size: 16, color: colors.success)),
+          leading: SizedBox(width: 20, child: LineIcon(LineIcons.checkCircle, size: 16, color: colors.success)),
           title: Text(
             answer.isEmpty ? title : Strings.of(context).questionAnswer(title, answer.replaceAll('\n', ' · ')),
             maxLines: open ? null : 1,
@@ -494,14 +494,15 @@ class OptionIcon extends StatelessWidget {
   final bool selected;
 
   @override
-  Widget build(BuildContext context) => Icon(
+  Widget build(BuildContext context) => LineIcon(
     switch ((multiple, selected)) {
-      (true, true) => PhosphorIcons.checkSquareFill,
-      (true, false) => PhosphorIcons.square,
-      (false, true) => PhosphorIcons.radioButtonFill,
-      (false, false) => PhosphorIcons.circle,
+      (true, true) => LineIcons.checkCircle,
+      (true, false) => LineIcons.circle,
+      (false, true) => LineIcons.radioButton,
+      (false, false) => LineIcons.circle,
     },
     size: 20,
+    selected: selected,
     color: selected ? context.colors.link : context.colors.textTertiary,
   );
 }

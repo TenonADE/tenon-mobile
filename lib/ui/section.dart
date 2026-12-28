@@ -1,9 +1,9 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
+import 'line_icon.dart';
 import 'round_button.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -34,7 +34,7 @@ class PageBar extends StatelessWidget {
       spacing: 8,
       children: [
         RoundButton(
-          PhosphorIcons.caretLeft,
+          LineIcons.caretLeft,
           label: Strings.of(context).back,
           raised: true,
           onPressed: () => Navigator.maybePop(context),
@@ -129,7 +129,7 @@ class SettingRow extends StatelessWidget {
   const SettingRow(this.label, {super.key, this.icon, this.value, this.onTap, this.expanded});
 
   final String label;
-  final IconData? icon;
+  final LineIconData? icon;
   final String? value;
   final bool? expanded;
 
@@ -148,12 +148,12 @@ class SettingRow extends StatelessWidget {
           child: Row(
             spacing: SpaceTokens.space12,
             children: [
-              if (icon case final icon?) Icon(icon, size: context.sizes.iconToolbar, color: colors.link),
+              if (icon case final icon?) LineIcon(icon, size: context.sizes.iconToolbar, color: colors.link),
               Expanded(child: Text(label, style: context.sizes.ui(colors.textPrimary))),
               if (value case final value?) Text(value, style: context.sizes.meta(colors.textTertiary)),
               if (onTap != null)
-                Icon(
-                  expanded == true ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                LineIcon(
+                  expanded == true ? LineIcons.caretDown : LineIcons.caretRight,
                   size: context.sizes.icon,
                   color: colors.textTertiary,
                 ),
@@ -184,7 +184,7 @@ class RemoveRow extends StatelessWidget {
           child: Row(
             spacing: SpaceTokens.space12,
             children: [
-              Icon(PhosphorIcons.trash, size: context.sizes.iconToolbar, color: color),
+              LineIcon(LineIcons.trash, size: context.sizes.iconToolbar, color: color),
               Expanded(child: Text(label, style: context.sizes.ui(color))),
             ],
           ),

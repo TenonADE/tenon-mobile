@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -7,6 +6,7 @@ import '../state/computer.dart';
 import 'brief.dart';
 import 'choose.dart';
 import 'item_rows.dart';
+import 'line_icon.dart';
 import 'markdown.dart';
 import 'request_rows.dart';
 import 'session_page.dart';
@@ -43,7 +43,7 @@ class DelegationBrief extends StatelessWidget {
         return BriefBox(
           children: [
             BriefHead(
-              PhosphorIcons.paperPlaneTilt,
+              LineIcons.paperPlaneTilt,
               firstLine(task),
               notes: [
                 TextSpan(

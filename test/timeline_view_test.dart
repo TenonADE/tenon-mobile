@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/state/appearance.dart';
@@ -21,6 +20,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
 import 'items.dart';
+import 'line_icons.dart';
 
 void main() {
   late StateSetter rebuild;
@@ -735,7 +735,7 @@ void main() {
     expect(time, findsOneWidget);
     expect(tester.getTopRight(time).dx, closeTo(tester.getTopRight(find.byType(ReplyCard).first).dx - 13, 0.1));
     final text = tester.getRect(find.text('搜索了 2 次'));
-    final caret = tester.getRect(find.byIcon(PhosphorIcons.caretRight));
+    final caret = tester.getRect(findLine(LineIcons.caretRight));
     expect(caret.left - text.right, closeTo(6, 0.1));
 
     await tester.pumpWidget(const SizedBox());
@@ -797,7 +797,7 @@ void main() {
   testWidgets('只有一步思考时直接写内容，只有标题不能点开，正文不露出记号也不重复标题', (tester) async {
     await show(tester, Timeline(snapshot(0, [thought('r', '**核对测试改动**')])));
     expect(find.text('思考 · 核对测试改动'), findsOneWidget);
-    expect(find.byIcon(PhosphorIcons.caretRight), findsNothing);
+    expect(findLine(LineIcons.caretRight), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await show(tester, Timeline(snapshot(0, [thought('r', '**核对测试改动**\n\n先看 **失败** 的用例。')])));
@@ -904,7 +904,9 @@ void main() {
                       .decoration!
                   as BoxDecoration)
               .color,
-          tester.widget<Icon>(find.descendant(of: find.byWidget(chip.widget), matching: find.byType(Icon))).color,
+          tester
+              .widget<LineIcon>(find.descendant(of: find.byWidget(chip.widget), matching: find.byType(LineIcon)))
+              .color,
         ),
     ];
     final gray = (light.field, light.textSecondary);
@@ -978,7 +980,7 @@ void main() {
       expect(find.byType(DiffView), findsOneWidget);
       expect(find.text('a\nb\nc\nd\ne'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      for (final caret in find.byIcon(PhosphorIcons.caretDown).evaluate()) {
+      for (final caret in findLine(LineIcons.caretDown).evaluate()) {
         expect(tester.getTopRight(find.byWidget(caret.widget)).dx, lessThan(310));
       }
     });

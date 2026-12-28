@@ -2,17 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'harness_mark.dart';
+import 'line_icon.dart';
 import 'place_icon.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 头像的背景色名。没指定或不认识时按项目文件夹名分配，各端的算法相同，见 `../design/SPEC.md` 的“项目头像”。
+/// 头像的背景色名，按项目文件夹名分配，各端的算法相同，见 `../design/SPEC.md` 的“项目头像”。
 String faceColor(Project project) {
-  if (avatarGradients.containsKey(project.color)) return project.color!;
   final folder = project.path.split(RegExp(r'[/\\]')).lastWhere((part) => part.isNotEmpty, orElse: () => '');
   // 32 位 FNV-1a，取最高 3 位。
   var hash = 0x811c9dc5;
@@ -58,36 +57,39 @@ class ProjectFace extends StatelessWidget {
         color: Colors.white,
       ),
     );
-    Widget icon(IconData icon) => Icon(icon, size: size * 0.52, color: Colors.white);
-    final fallback = letters(faceLetters(project?.name ?? ''));
-    final emoji = project?.avatar == null ? project?.icon : null;
-    final face = DecoratedBox(
+    Widget plain(Color color, Widget child) => DecoratedBox(
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      child: Center(child: child),
+    );
+    Widget gradient(Widget child) => DecoratedBox(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: emoji is EmojiIcon ? context.colors['avatar.$color.tint'] : null,
-        gradient: emoji is EmojiIcon
-            ? null
-            : LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [top, bottom]),
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [top, bottom]),
       ),
-      child: Center(
-        child: switch (project?.avatar) {
-          _ when project == null => icon(PhosphorIcons.folderFill),
-          TextAvatar(:final text) => letters(text),
-          AvatarImage() => switch (image) {
-            null => fallback,
-            final image => _Picture(image, size: size, fallback: fallback),
-          },
-          null => switch (project.icon) {
-            EmojiIcon() => PlaceIcon(project.icon, fallback: PhosphorIcons.folder, size: size * 0.5),
-            BuiltinIcon(:final name) => switch (PlaceIcon.named(name)) {
-              (_, final fill) => icon(fill),
-              null => fallback,
-            },
-            null => fallback,
-          },
-        },
-      ),
+      child: Center(child: child),
     );
+    final fallback = gradient(letters(faceLetters(project?.name ?? '')));
+    final face = switch ((project?.avatar, project?.icon)) {
+      _ when project == null => gradient(
+        LineIcon(LineIcons.chatCircle, size: size * 0.5, color: Colors.white, selected: true),
+      ),
+      (TextAvatar(:final text), _) => gradient(letters(text)),
+      (AvatarImage(), _) => switch (image) {
+        null => fallback,
+        final image => _Picture(image, size: size, fallback: fallback),
+      },
+      (null, final EmojiIcon icon) => plain(
+        context.colors['avatar.$color.tint'],
+        PlaceIcon(icon, fallback: 'folder', size: size * 0.5),
+      ),
+      (null, BuiltinIcon(:final name)) => ObjectImage(
+        name,
+        size: size * 0.62,
+        frame: (image) => plain(context.colors.field, image),
+        orElse: fallback,
+      ),
+      (null, null) => fallback,
+    };
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
@@ -115,31 +117,25 @@ class ProjectFace extends StatelessWidget {
   }
 }
 
-/// 单行列表里的项目图标：表情、内置图标和图片直接显示，其他的是 [folder]。
+/// 单行列表里的项目图标：表情、彩色图标和图片直接显示，其他的是文件夹，[open] 时是打开的。
 class ProjectIcon extends StatelessWidget {
-  const ProjectIcon(this.project, {required this.image, required this.folder, super.key});
+  const ProjectIcon(this.project, {required this.image, required this.open, super.key});
 
   final Project? project;
   final Uint8List? image;
-  final IconData folder;
+  final bool open;
 
   @override
   Widget build(BuildContext context) {
     final size = context.sizes.icon;
-    final plain = Icon(folder, size: size, color: context.colors.textTertiary);
-    return switch ((project?.avatar, project?.icon)) {
-      (AvatarImage(), _) => switch (image) {
-        null => plain,
-        final image => _Picture(image, size: size + 2, fallback: plain),
+    PlaceIcon icon(DisplayIcon? icon) => PlaceIcon(icon, fallback: open ? 'folder-open' : 'folder', size: size);
+    return switch (project?.avatar) {
+      AvatarImage() => switch (image) {
+        null => icon(null),
+        final image => _Picture(image, size: size + 2, fallback: icon(null)),
       },
-      (null, final EmojiIcon icon) => PlaceIcon(icon, fallback: folder, size: size),
-      // 以前存在图标里的颜色不用。
-      (null, BuiltinIcon(:final name)) => PlaceIcon(
-        BuiltinIcon(name: name),
-        fallback: folder,
-        size: size,
-      ),
-      _ => plain,
+      TextAvatar() => icon(null),
+      null => icon(project?.icon),
     };
   }
 }

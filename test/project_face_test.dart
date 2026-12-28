@@ -15,9 +15,8 @@ void main() {
     expect(faceColor(project(r'C:\work\relay')), 'blue');
   });
 
-  test('用户指定的颜色优先，不认识的颜色照旧自动分配', () {
-    expect(faceColor(project('/relay', color: 'pink')), 'pink');
-    expect(faceColor(project('/relay', color: 'gold')), 'blue');
+  test('以前选过的颜色不用', () {
+    expect(faceColor(project('/relay', color: 'pink')), 'blue');
   });
 
   test('字母取名称最后一段的前两个，中文取第一个字', () {

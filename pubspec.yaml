@@ -25,7 +25,6 @@ dependencies:
   package_info_plus: ^10.2.2
   path_parsing: ^1.1.0
   path_provider: ^2.1.7
-  phosphoricons_flutter: ^1.1.1
   tenon_protocol:
     path: ../protocol/dart
   url_launcher: ^6.3.3
@@ -49,9 +48,10 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
-  # Domo 的内置头像，从 ../design 复制。目录不递归，每个形象都要列出。
+  # 彩色图标和 Domo 的内置头像，从 ../design 复制。目录不递归，每个形象都要列出。
   assets:
     - assets/usage.html
+    - assets/objects/
     - assets/domo/manifest.json
     - assets/domo/geo/arch/
     - assets/domo/geo/aster/

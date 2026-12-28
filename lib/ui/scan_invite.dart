@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
+import 'line_icon.dart';
 import 'section.dart';
 import 'theme.dart';
 
@@ -89,7 +89,7 @@ class ScanInvitePage extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             TextButton.icon(
-              icon: const Icon(PhosphorIcons.linkSimple),
+              icon: const LineIcon(LineIcons.linkSimple),
               label: Text(strings.pairPaste),
               style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
               onPressed: () => Navigator.pop(context, ''),

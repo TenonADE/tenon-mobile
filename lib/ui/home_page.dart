@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/needs_you.dart';
 import '../state/tasks.dart';
 import 'glass.dart';
+import 'line_icon.dart';
 import 'needs_you_page.dart';
 import 'sessions_page.dart';
 import 'settings_page.dart';
@@ -85,21 +85,20 @@ class _HomePageState extends State<HomePage> {
         onSelected: (index) => setState(() => _tab = index),
         tabs: [
           (
-            icon: PhosphorIcons.listChecks,
-            on: PhosphorIcons.listChecksFill,
+            icon: LineIcons.chats,
             label: strings.tasks,
             // Domo 自己的只标在这一页里，不在“需要你”里。
             badge: tasks.agents.where((agent) => agent.waitingCount > 0 || agent.failureUnseen).length,
           ),
-          (icon: PhosphorIcons.bell, on: PhosphorIcons.bellFill, label: strings.needsYou, badge: entries.length),
-          (icon: PhosphorIcons.gearSix, on: PhosphorIcons.gearSixFill, label: strings.settings, badge: 0),
+          (icon: LineIcons.tray, label: strings.needsYou, badge: entries.length),
+          (icon: LineIcons.gearSix, label: strings.settings, badge: 0),
         ],
       ),
     );
   }
 }
 
-typedef DockTab = ({IconData icon, IconData on, String label, int badge});
+typedef DockTab = ({LineIconData icon, String label, int badge});
 
 /// 悬浮在内容上面的胶囊底栏。
 class TabDock extends StatelessWidget {
@@ -151,7 +150,7 @@ class TabDock extends StatelessWidget {
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(on ? tab.on : tab.icon, size: context.sizes.iconNav, color: color),
+                      LineIcon(tab.icon, size: context.sizes.iconNav, color: color, selected: on),
                       Text(
                         tab.label,
                         maxLines: 1,

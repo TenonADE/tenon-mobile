@@ -2,11 +2,11 @@ import 'dart:math';
 
 import 'package:intl/intl.dart' show toBeginningOfSentenceCase;
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/new_task.dart';
+import 'line_icon.dart';
 import 'theme.dart';
 
 /// 选择列表里的一项。[onTap] 为 null 时不能选，[detail] 说明原因。
@@ -88,7 +88,7 @@ class _OptionRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (selected) Icon(PhosphorIcons.check, size: context.sizes.icon, color: colors.link),
+              if (selected) LineIcon(LineIcons.check, size: context.sizes.icon, color: colors.link),
             ],
           ),
         ),
@@ -292,7 +292,7 @@ class ChoiceField extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
+            LineIcon(LineIcons.caretRight, size: 14, color: colors.textTertiary),
           ],
         ),
       ),

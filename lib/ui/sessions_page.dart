@@ -1,6 +1,5 @@
 import 'package:tenon_protocol/tenon_protocol.dart' show RelayTier;
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../connection/daemon_client.dart';
 import '../connection/dial.dart';
@@ -13,6 +12,7 @@ import 'avatar_set.dart';
 import 'connection_notice.dart';
 import 'glass.dart';
 import 'harness_mark.dart';
+import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'place_icon.dart';
 import 'project_face.dart';
@@ -109,7 +109,7 @@ class _SessionsPageState extends State<SessionsPage> {
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: RoundButton(
-                      PhosphorIcons.magnifyingGlass,
+                      LineIcons.magnifyingGlass,
                       label: strings.search,
                       raised: _cards,
                       onPressed: () => push(SessionListPage(widget.computers)),
@@ -176,7 +176,7 @@ class _SessionsPageState extends State<SessionsPage> {
                 child: IconButton(
                   onPressed: () => push(NewTaskPage(widget.computers)),
                   tooltip: strings.newTask,
-                  icon: const Icon(PhosphorIcons.notePencilFill, size: 24),
+                  icon: const LineIcon(LineIcons.notePencil, size: 24),
                   style: IconButton.styleFrom(
                     fixedSize: const Size.square(56),
                     foregroundColor: Colors.white,
@@ -277,33 +277,34 @@ class _SessionsPageState extends State<SessionsPage> {
     final colors = context.colors;
     final earlier = _cards ? _tasks.byActivity(_view.range)[TaskPlace.earlier] ?? const <Task>[] : const <Task>[];
     final style = context.sizes.ui(colors.textSecondary);
-    Widget icon(IconData icon) => Icon(icon, size: context.sizes.icon, color: colors.textTertiary);
-    List<Widget> item(_Foot item, IconData mark, String title, List<Task> tasks, List<Widget> Function(Task) row) => [
-      if (tasks.isNotEmpty) ...[
-        ListRow(
-          x: _start,
-          icon: icon(mark),
-          title: title,
-          style: style,
-          open: _foot == item,
-          trailing: [RowNote('${tasks.length}')],
-          onTap: () => setState(() => _foot = _foot == item ? null : item),
-        ),
-        if (_foot == item)
-          for (final task in tasks) ...row(task),
-      ],
-    ];
+    Widget icon(LineIconData icon) => LineIcon(icon, size: context.sizes.icon, color: colors.textTertiary);
+    List<Widget> item(_Foot item, LineIconData mark, String title, List<Task> tasks, List<Widget> Function(Task) row) =>
+        [
+          if (tasks.isNotEmpty) ...[
+            ListRow(
+              x: _start,
+              icon: icon(mark),
+              title: title,
+              style: style,
+              open: _foot == item,
+              trailing: [RowNote('${tasks.length}')],
+              onTap: () => setState(() => _foot = _foot == item ? null : item),
+            ),
+            if (_foot == item)
+              for (final task in tasks) ...row(task),
+          ],
+        ];
     final rows = [
-      ...item(_Foot.snoozed, PhosphorIcons.alarm, strings.snooze, _tasks.snoozed, (task) {
+      ...item(_Foot.snoozed, LineIcons.alarm, strings.snooze, _tasks.snoozed, (task) {
         final at = DateTime.fromMillisecondsSinceEpoch(task.session.snoozedUntil!);
         return _task(strings, task, _start, tall: true, time: snoozeText(strings, at, _tasks.now));
       }),
-      ...item(_Foot.earlier, PhosphorIcons.clock, strings.earlier, earlier, (task) => _task(strings, task, _start)),
+      ...item(_Foot.earlier, LineIcons.clock, strings.earlier, earlier, (task) => _task(strings, task, _start)),
       // 旧版电脑不能归档。
       if (_tasks.computers.any((computer) => computer.client.supports((features) => features.sessionManagement)))
         ListRow(
           x: _start,
-          icon: icon(PhosphorIcons.archive),
+          icon: icon(LineIcons.archive),
           title: strings.archivedTasks,
           style: style,
           onTap: () => Navigator.push(
@@ -323,10 +324,10 @@ class _SessionsPageState extends State<SessionsPage> {
     if (widget.needs > 0)
       ListRow(
         x: _start,
-        icon: Icon(PhosphorIcons.warningCircle, size: context.sizes.icon, color: context.colors.waiting),
+        icon: LineIcon(LineIcons.warningCircle, size: context.sizes.icon, color: context.colors.waiting),
         title: strings.needsCount(widget.needs),
         style: context.sizes.ui(context.colors.waiting, weight: FontWeight.w600),
-        trailing: [const RowMark(PhosphorIcons.caretRight)],
+        trailing: [const RowMark(LineIcons.caretRight)],
         onTap: widget.onNeeds,
       ),
   ];
@@ -349,17 +350,12 @@ class _SessionsPageState extends State<SessionsPage> {
       ListRow(
         x: _start,
         icon: alone
-            ? Icon(
-                open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+            ? LineIcon(
+                open ? LineIcons.caretDown : LineIcons.caretRight,
                 size: context.sizes.icon,
                 color: colors.textPrimary,
               )
-            : PlaceIcon(
-                computer.icon,
-                fallback: PhosphorIcons.monitor,
-                size: context.sizes.icon,
-                color: colors.textPrimary,
-              ),
+            : PlaceIcon.computer(computer, size: context.sizes.icon),
         title: alone ? strings.projects : computer.host.name,
         arrow: !alone,
         style: context.sizes.title(colors.textPrimary),
@@ -431,11 +427,7 @@ class _SessionsPageState extends State<SessionsPage> {
     return [
       ListRow(
         x: x,
-        icon: ProjectIcon(
-          project,
-          image: computer.imageOf(project),
-          folder: open ? PhosphorIcons.folderOpen : PhosphorIcons.folder,
-        ),
+        icon: ProjectIcon(project, image: computer.imageOf(project), open: open),
         title: project?.name ?? strings.noProject,
         style: context.sizes.ui(context.colors.textPrimary),
         open: open,
@@ -526,7 +518,7 @@ class _SessionsPageState extends State<SessionsPage> {
     return [
       ListRow(
         x: x,
-        icon: Icon(open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
+        icon: LineIcon(open ? LineIcons.caretDown : LineIcons.caretRight, size: 16, color: colors.textTertiary),
         title: name,
         style: context.sizes.ui(colors.textTertiary, weight: FontWeight.w500),
         after: Padding(
@@ -575,7 +567,7 @@ class _SessionsPageState extends State<SessionsPage> {
     void enter() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session)));
     final menu = TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
     final mark = status == TaskStatus.idle ? null : StatusMark(status);
-    final pin = pinned ? RowMark(PhosphorIcons.pushPinFill, label: strings.pinned) : null;
+    final pin = pinned ? RowMark(LineIcons.pushPin, label: strings.pinned, filled: true) : null;
     final twoLines = task.isAgent || tall || _cards && !nested;
     final Widget row;
     if (task.isAgent) {
@@ -643,7 +635,7 @@ class _SessionsPageState extends State<SessionsPage> {
           if (children.isNotEmpty && !open) RowNote('+${children.length}', whole: true),
           if (session.delegatedFrom != null && !nested)
             RowMark(
-              task.behind != null ? PhosphorIcons.robot : PhosphorIcons.arrowElbowDownRight,
+              task.behind != null ? LineIcons.robot : LineIcons.arrowElbowDownRight,
               label: dispatchedBy(strings, task),
             ),
           ?pin,
@@ -677,13 +669,8 @@ class _SessionsPageState extends State<SessionsPage> {
           color: _behind,
           actions: [
             if (TaskMenus.snoozable(task, nested: nested))
-              (icon: PhosphorIcons.alarmFill, label: strings.snooze, primary: true, onTap: () => _menus.snooze(task)),
-            (
-              icon: PhosphorIcons.archiveFill,
-              label: strings.archive,
-              primary: false,
-              onTap: () => _menus.archive([task]),
-            ),
+              (icon: LineIcons.alarm, label: strings.snooze, primary: true, onTap: () => _menus.snooze(task)),
+            (icon: LineIcons.archive, label: strings.archive, primary: false, onTap: () => _menus.archive([task])),
           ],
           child: row,
         ),

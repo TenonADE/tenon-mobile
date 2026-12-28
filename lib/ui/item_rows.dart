@@ -2,7 +2,6 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -11,6 +10,7 @@ import '../state/timeline.dart';
 import 'brief.dart';
 import 'delegation_brief.dart';
 import 'harness_mark.dart';
+import 'line_icon.dart';
 import 'markdown.dart';
 import 'mention_field.dart';
 import 'plan_steps.dart';
@@ -65,7 +65,7 @@ class ItemRow extends StatelessWidget {
               ),
       PlanItem() => _Plan(item, timeline),
       ErrorItem(:final message) => _ErrorCard(message),
-      NoticeItem(:final text) => InfoLine(PhosphorIcons.info, text, maxLines: null),
+      NoticeItem(:final text) => InfoLine(LineIcons.info, text, maxLines: null),
       ApprovalItem() => ApprovalCard(
         item,
         tool: timeline.item(item.parentItemId),
@@ -85,12 +85,12 @@ class ItemRow extends StatelessWidget {
         ),
       ),
       ContextRefreshItem(:final status) => InfoLine(
-        PhosphorIcons.stack,
+        LineIcons.stack,
         status == ContextRefreshItemStatus.failed ? strings.contextRefreshFailed : strings.contextRefreshDone,
       ),
-      CompactionItem(:final status) => InfoLine(PhosphorIcons.arrowsInLineVertical, strings.compaction(status.value)),
+      CompactionItem(:final status) => InfoLine(LineIcons.arrowsInSimple, strings.compaction(status.value)),
       PluginActivityItem(:final pluginId, :final phase, :final status) => InfoLine(
-        PhosphorIcons.puzzlePiece,
+        LineIcons.puzzlePiece,
         strings.pluginActivity(
           switch (_pluginName(context, pluginId)) {
             null => strings.plugin,
@@ -125,7 +125,7 @@ Future<void> copyText(BuildContext context, String text) async {
 class InfoLine extends StatelessWidget {
   const InfoLine(this.icon, this.text, {super.key, this.detail, this.color, this.maxLines = 2});
 
-  final IconData icon;
+  final LineIconData icon;
   final String text;
   final String? detail;
   final Color? color;
@@ -140,7 +140,7 @@ class InfoLine extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 15, color: color ?? colors.textTertiary),
+          child: LineIcon(icon, size: 15, color: color ?? colors.textTertiary),
         ),
         Expanded(
           child: Column(
@@ -199,7 +199,7 @@ class _Subagents extends StatelessWidget {
                     child: Row(
                       spacing: 8,
                       children: [
-                        Icon(PhosphorIcons.robot, size: 18, color: context.colors.link),
+                        LineIcon(LineIcons.robot, size: 18, color: context.colors.link),
                         Expanded(
                           child: Text(
                             strings.childrenCompleted(children.length),
@@ -207,8 +207,8 @@ class _Subagents extends StatelessWidget {
                           ),
                         ),
                         if (!waiting)
-                          Icon(
-                            open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                          LineIcon(
+                            open ? LineIcons.caretDown : LineIcons.caretRight,
                             size: 14,
                             color: context.colors.textTertiary,
                           ),
@@ -317,13 +317,13 @@ class _Subagent extends StatelessWidget {
                       ),
                     ),
                   if (done)
-                    Icon(
-                      PhosphorIcons.check,
+                    LineIcon(
+                      LineIcons.check,
                       size: 16,
                       color: context.colors.success,
                       semanticLabel: strings.itemStatus(status.value),
                     ),
-                  if (child != null) Icon(PhosphorIcons.caretRight, size: 14, color: context.colors.textTertiary),
+                  if (child != null) LineIcon(LineIcons.caretRight, size: 14, color: context.colors.textTertiary),
                 ],
               ),
             ),
@@ -351,7 +351,7 @@ class _Incoming extends StatelessWidget {
         final UserMessageItem(:origin, :replyFrom) = item;
         final plugin = origin == null && replyFrom == null ? timeline.wakeOf(item) : origin?.pluginId;
         if (plugin != null) {
-          return _card(context, PhosphorIcons.puzzlePiece, switch (_pluginName(context, plugin)) {
+          return _card(context, LineIcons.puzzlePiece, switch (_pluginName(context, plugin)) {
             null => strings.fromPluginUnknown,
             final name => origin == null ? strings.pluginWake(name) : strings.fromPlugin(name),
           });
@@ -369,11 +369,11 @@ class _Incoming extends StatelessWidget {
         if (origin?.kind == UserMessageItemOriginKind.delegation) {
           final text = task == null ? strings.fromTaskUnknown : strings.fromTask(firstLine(task.task));
           // 原文是写给 Agent 的审批说明，带着各种 ID，不显示。
-          return _card(context, PhosphorIcons.paperPlaneTilt, text, body: false, onTap: open);
+          return _card(context, LineIcons.paperPlaneTilt, text, body: false, onTap: open);
         }
         return _card(
           context,
-          PhosphorIcons.chatText,
+          LineIcons.chatText,
           source != null
               ? name.isEmpty
                     ? strings.fromComputer(source.host.name)
@@ -389,24 +389,25 @@ class _Incoming extends StatelessWidget {
     );
   }
 
-  Widget _card(BuildContext context, IconData icon, String source, {bool body = true, VoidCallback? onTap}) => InkWell(
-    borderRadius: TenonRadius.md,
-    onTap: onTap,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 4,
-      children: [
-        Row(
-          spacing: 8,
+  Widget _card(BuildContext context, LineIconData icon, String source, {bool body = true, VoidCallback? onTap}) =>
+      InkWell(
+        borderRadius: TenonRadius.md,
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 4,
           children: [
-            Expanded(child: InfoLine(icon, source)),
-            if (onTap != null) Icon(PhosphorIcons.caretRight, size: 14, color: context.colors.textTertiary),
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(child: InfoLine(icon, source)),
+                if (onTap != null) LineIcon(LineIcons.caretRight, size: 14, color: context.colors.textTertiary),
+              ],
+            ),
+            if (body) LongText('${item.id}/text', item.text),
           ],
         ),
-        if (body) LongText('${item.id}/text', item.text),
-      ],
-    ),
-  );
+      );
 }
 
 class _UserMessage extends StatelessWidget {
@@ -591,7 +592,7 @@ class MessageWithFooter extends StatelessWidget {
             child: IconButton(
               tooltip: MaterialLocalizations.of(context).copyButtonLabel,
               padding: EdgeInsets.only(top: overlap),
-              icon: Icon(PhosphorIcons.copy, size: 16, color: colors.textSecondary),
+              icon: LineIcon(LineIcons.copy, size: 16, color: colors.textSecondary),
               onPressed: () => copyText(context, text!),
             ),
           ),
@@ -637,7 +638,7 @@ class _ErrorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          Icon(PhosphorIcons.warningCircle, size: 17, color: colors.error),
+          LineIcon(LineIcons.warningCircle, size: 17, color: colors.error),
           Expanded(child: Text(message, style: context.sizes.ui(colors.textPrimary))),
         ],
       ),
@@ -663,7 +664,7 @@ class TurnStatus extends StatelessWidget {
     final strings = Strings.of(context);
     final live = RequestScope.of(context).live;
     if (timeline.activeTurnId != null) {
-      if (!live) return InfoLine(PhosphorIcons.cloudSlash, strings.workingStale);
+      if (!live) return InfoLine(LineIcons.clockCounterClockwise, strings.workingStale);
       final start = timeline.activeSince;
       final cost = turnCost(context, timeline, timeline.activeTurnId!);
       final line = Row(
@@ -701,15 +702,15 @@ class TurnStatus extends StatelessWidget {
         if (_interrupted(timeline)) _reason(strings),
         if (timeline.background)
           live
-              ? InfoLine(PhosphorIcons.hourglass, strings.background)
-              : InfoLine(PhosphorIcons.cloudSlash, strings.backgroundStale),
+              ? InfoLine(LineIcons.hourglassMedium, strings.background)
+              : InfoLine(LineIcons.clockCounterClockwise, strings.backgroundStale),
       ],
     );
   }
 
   Widget _reason(Strings strings) {
     final (turnId: _, :status, :error, :reason) = timeline.lastEnd!;
-    if (status == EndStatus.cancelled) return InfoLine(PhosphorIcons.prohibit, strings.turnCancelled);
+    if (status == EndStatus.cancelled) return InfoLine(LineIcons.prohibit, strings.turnCancelled);
     // 原因常常已经写成一条错误，不重复显示。
     final last = timeline.rows.lastOrNull?.entries.last.value;
     final repeated = last is ErrorItem && last.message == reason;

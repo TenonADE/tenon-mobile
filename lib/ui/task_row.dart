@@ -1,11 +1,11 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/strings.dart';
 import '../state/tasks.dart';
 import 'connection_notice.dart';
+import 'line_icon.dart';
 import 'theme.dart';
 
 /// 任务页里的一行。电脑、项目、分组、对话和末尾各项都用它，[x] 是图标左缘。
@@ -80,7 +80,7 @@ class ListRow extends StatelessWidget {
               if (open == false && arrow && toggle == null)
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
-                  child: Icon(PhosphorIcons.caretRight, size: 16, color: colors.textTertiary),
+                  child: LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
                 ),
             ],
           ),
@@ -201,8 +201,8 @@ class RowFrame extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Padding(
                     padding: EdgeInsets.only(left: (x - 27).clamp(0, 6)),
-                    child: Icon(
-                      open! ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                    child: LineIcon(
+                      open! ? LineIcons.caretDown : LineIcons.caretRight,
                       size: 16,
                       color: colors.textTertiary,
                     ),
@@ -307,15 +307,16 @@ class RowNote extends StatelessWidget {
 
 /// 行尾的小图标，和状态点在同样大的格子里居中。
 class RowMark extends StatelessWidget {
-  const RowMark(this.icon, {super.key, this.label});
+  const RowMark(this.icon, {super.key, this.label, this.filled = false});
 
-  final IconData icon;
+  final LineIconData icon;
   final String? label;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 18,
-    child: Icon(icon, size: 14, semanticLabel: label, color: context.colors.textTertiary),
+    child: LineIcon(icon, size: 14, semanticLabel: label, color: context.colors.textTertiary, filled: filled),
   );
 }
 
@@ -331,11 +332,17 @@ class StatusMark extends StatelessWidget {
     final colors = context.colors;
     final (label, mark) = switch (status) {
       TaskStatus.waiting => (strings.statusWaiting, Dot(colors.waitingDot)),
-      TaskStatus.failed => (strings.statusFailed, Icon(PhosphorIcons.warningCircle, size: 16, color: colors.error)),
+      TaskStatus.failed => (strings.statusFailed, LineIcon(LineIcons.warningCircle, size: 16, color: colors.error)),
       TaskStatus.running => (strings.statusRunning, const _Hop()),
       // 不动，和正在回复的跳动点区分开。
-      TaskStatus.background => (strings.background, Icon(PhosphorIcons.hourglass, size: 16, color: colors.background)),
-      TaskStatus.stale => (strings.workingStale, Icon(PhosphorIcons.cloudSlash, size: 16, color: colors.textTertiary)),
+      TaskStatus.background => (
+        strings.background,
+        LineIcon(LineIcons.hourglassMedium, size: 16, color: colors.background),
+      ),
+      TaskStatus.stale => (
+        strings.workingStale,
+        LineIcon(LineIcons.clockCounterClockwise, size: 16, color: colors.textTertiary),
+      ),
       TaskStatus.unread || TaskStatus.idle => (strings.statusUnread, Dot(colors.unread)),
     };
     return Semantics(

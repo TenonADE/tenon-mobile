@@ -1,13 +1,13 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../state/computer.dart';
 import '../state/tasks.dart';
 import 'avatar_set.dart';
 import 'domo_avatar.dart';
+import 'line_icon.dart';
 import 'place_icon.dart';
 import 'project_face.dart';
 import 'task_row.dart';
@@ -116,8 +116,8 @@ class TallRow extends StatelessWidget {
                               if (arrow != null)
                                 CompositedTransformTarget(
                                   link: arrow,
-                                  child: Icon(
-                                    open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                                  child: LineIcon(
+                                    open ? LineIcons.caretDown : LineIcons.caretRight,
                                     size: 14,
                                     color: colors.textTertiary,
                                   ),
@@ -287,7 +287,7 @@ class WhereLine extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 3,
         children: [
-          PlaceIcon(computer.icon, fallback: PhosphorIcons.monitor, size: style.fontSize!, color: style.color),
+          PlaceIcon.computer(computer, size: style.fontSize!),
           Flexible(child: Text(computer.host.name)),
         ],
       );

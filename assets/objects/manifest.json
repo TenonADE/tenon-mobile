@@ -1,0 +1,159 @@
+{
+  "computers": [
+    {"name": "laptop", "zh": "笔记本", "en": "Laptop"},
+    {"name": "studio", "zh": "小型工作站", "en": "Compact workstation"},
+    {"name": "mini-pc", "zh": "迷你主机", "en": "Mini PC"},
+    {"name": "mini-stack", "zh": "叠放的迷你主机", "en": "Stacked mini PCs"},
+    {"name": "desktop", "zh": "台式机", "en": "Desktop"},
+    {"name": "imac", "zh": "一体机", "en": "All-in-one"},
+    {"name": "ultrawide", "zh": "带鱼屏", "en": "Ultrawide monitor"},
+    {"name": "pc", "zh": "带键盘的电脑", "en": "PC with keyboard"},
+    {"name": "tower", "zh": "塔式机箱", "en": "Tower"},
+    {"name": "retro", "zh": "复古电脑", "en": "Retro computer"},
+    {"name": "server", "zh": "服务器", "en": "Server"},
+    {"name": "rack", "zh": "机柜", "en": "Server rack"},
+    {"name": "nas", "zh": "网络存储", "en": "NAS"},
+    {"name": "router", "zh": "路由器", "en": "Router"},
+    {"name": "cloud-server", "zh": "云服务器", "en": "Cloud server"},
+    {"name": "container", "zh": "容器", "en": "Container"},
+    {"name": "chip", "zh": "芯片", "en": "Chip"},
+    {"name": "board", "zh": "开发板", "en": "Dev board"},
+    {"name": "dish", "zh": "卫星天线", "en": "Satellite dish"},
+    {"name": "handheld", "zh": "掌机", "en": "Handheld console"},
+    {"name": "fold", "zh": "折叠设备", "en": "Foldable"},
+    {"name": "phone", "zh": "手机", "en": "Phone"},
+    {"name": "tablet", "zh": "平板", "en": "Tablet"}
+  ],
+  "projects": [
+    {
+      "zh": "开发", "en": "Development",
+      "items": [
+        {"name": "code", "zh": "代码", "en": "Code"},
+        {"name": "terminal", "zh": "终端", "en": "Terminal"},
+        {"name": "database", "zh": "数据库", "en": "Database"},
+        {"name": "cube", "zh": "立方体", "en": "Cube"},
+        {"name": "package", "zh": "包裹", "en": "Package"},
+        {"name": "cloud", "zh": "云", "en": "Cloud"},
+        {"name": "globe", "zh": "地球", "en": "Globe"},
+        {"name": "search", "zh": "放大镜", "en": "Magnifier"},
+        {"name": "robot", "zh": "机器人", "en": "Robot"},
+        {"name": "shield", "zh": "盾牌", "en": "Shield"},
+        {"name": "lock", "zh": "锁", "en": "Lock"},
+        {"name": "key", "zh": "钥匙", "en": "Key"}
+      ]
+    },
+    {
+      "zh": "文件和办公", "en": "Files and work",
+      "items": [
+        {"name": "folder", "zh": "文件夹", "en": "Folder"},
+        {"name": "folder-open", "zh": "打开的文件夹", "en": "Open folder"},
+        {"name": "document", "zh": "文档", "en": "Document"},
+        {"name": "book", "zh": "书", "en": "Book"},
+        {"name": "pencil", "zh": "铅笔", "en": "Pencil"},
+        {"name": "calendar", "zh": "日历", "en": "Calendar"},
+        {"name": "briefcase", "zh": "公文包", "en": "Briefcase"},
+        {"name": "mail", "zh": "邮件", "en": "Mail"},
+        {"name": "chat", "zh": "聊天", "en": "Chat"},
+        {"name": "calculator", "zh": "计算器", "en": "Calculator"},
+        {"name": "chart", "zh": "图表", "en": "Chart"},
+        {"name": "pie", "zh": "饼图", "en": "Pie chart"}
+      ]
+    },
+    {
+      "zh": "设计和制作", "en": "Design and craft",
+      "items": [
+        {"name": "lightbulb", "zh": "灯泡", "en": "Light bulb"},
+        {"name": "flask", "zh": "烧瓶", "en": "Flask"},
+        {"name": "palette", "zh": "调色板", "en": "Palette"},
+        {"name": "brush", "zh": "刷子", "en": "Brush"},
+        {"name": "wrench", "zh": "扳手", "en": "Wrench"},
+        {"name": "hammer", "zh": "锤子", "en": "Hammer"},
+        {"name": "planer", "zh": "刨子", "en": "Hand plane"},
+        {"name": "dovetail", "zh": "燕尾榫", "en": "Dovetail joint"},
+        {"name": "joint", "zh": "榫卯", "en": "Mortise and tenon"}
+      ]
+    },
+    {
+      "zh": "商业", "en": "Business",
+      "items": [
+        {"name": "shop", "zh": "购物袋", "en": "Shopping bag"},
+        {"name": "store", "zh": "店铺", "en": "Store"},
+        {"name": "cart", "zh": "购物车", "en": "Cart"},
+        {"name": "megaphone", "zh": "喇叭", "en": "Megaphone"},
+        {"name": "card", "zh": "银行卡", "en": "Bank card"},
+        {"name": "coins", "zh": "硬币", "en": "Coins"},
+        {"name": "bank", "zh": "银行", "en": "Bank"},
+        {"name": "office", "zh": "办公楼", "en": "Office building"},
+        {"name": "factory", "zh": "工厂", "en": "Factory"}
+      ]
+    },
+    {
+      "zh": "影音和娱乐", "en": "Media and play",
+      "items": [
+        {"name": "camera", "zh": "相机", "en": "Camera"},
+        {"name": "film", "zh": "影片", "en": "Film"},
+        {"name": "tv", "zh": "电视", "en": "TV"},
+        {"name": "music", "zh": "音乐", "en": "Music"},
+        {"name": "guitar", "zh": "吉他", "en": "Guitar"},
+        {"name": "headphones", "zh": "耳机", "en": "Headphones"},
+        {"name": "mic", "zh": "麦克风", "en": "Microphone"},
+        {"name": "game", "zh": "游戏", "en": "Game"},
+        {"name": "dice", "zh": "骰子", "en": "Dice"},
+        {"name": "puzzle", "zh": "拼图", "en": "Puzzle"},
+        {"name": "ball", "zh": "足球", "en": "Soccer ball"}
+      ]
+    },
+    {
+      "zh": "生活", "en": "Life",
+      "items": [
+        {"name": "house", "zh": "房子", "en": "House"},
+        {"name": "gift", "zh": "礼物", "en": "Gift"},
+        {"name": "coffee", "zh": "咖啡", "en": "Coffee"},
+        {"name": "apple", "zh": "苹果", "en": "Apple"},
+        {"name": "umbrella", "zh": "雨伞", "en": "Umbrella"},
+        {"name": "graduation", "zh": "学士帽", "en": "Graduation cap"},
+        {"name": "pill", "zh": "药", "en": "Pill"},
+        {"name": "stethoscope", "zh": "听诊器", "en": "Stethoscope"},
+        {"name": "heart", "zh": "心", "en": "Heart"},
+        {"name": "star", "zh": "星星", "en": "Star"},
+        {"name": "trophy", "zh": "奖杯", "en": "Trophy"},
+        {"name": "crown", "zh": "王冠", "en": "Crown"}
+      ]
+    },
+    {
+      "zh": "出行", "en": "Travel",
+      "items": [
+        {"name": "rocket", "zh": "火箭", "en": "Rocket"},
+        {"name": "airplane", "zh": "飞机", "en": "Airplane"},
+        {"name": "plane", "zh": "纸飞机", "en": "Paper plane"},
+        {"name": "car", "zh": "汽车", "en": "Car"},
+        {"name": "bike", "zh": "自行车", "en": "Bike"},
+        {"name": "compass", "zh": "指南针", "en": "Compass"},
+        {"name": "anchor", "zh": "锚", "en": "Anchor"},
+        {"name": "pin", "zh": "地点", "en": "Map pin"}
+      ]
+    },
+    {
+      "zh": "动物和自然", "en": "Animals and nature",
+      "items": [
+        {"name": "cat", "zh": "猫", "en": "Cat"},
+        {"name": "dog", "zh": "狗", "en": "Dog"},
+        {"name": "rabbit", "zh": "兔子", "en": "Rabbit"},
+        {"name": "fish", "zh": "鱼", "en": "Fish"},
+        {"name": "whale", "zh": "鲸鱼", "en": "Whale"},
+        {"name": "paw", "zh": "爪印", "en": "Paw"},
+        {"name": "leaf", "zh": "叶子", "en": "Leaf"},
+        {"name": "plant", "zh": "盆栽", "en": "Potted plant"},
+        {"name": "tree", "zh": "树", "en": "Tree"},
+        {"name": "mushroom", "zh": "蘑菇", "en": "Mushroom"},
+        {"name": "mountain", "zh": "山", "en": "Mountain"},
+        {"name": "sun", "zh": "太阳", "en": "Sun"},
+        {"name": "moon", "zh": "月亮", "en": "Moon"},
+        {"name": "snowflake", "zh": "雪花", "en": "Snowflake"},
+        {"name": "flame", "zh": "火焰", "en": "Flame"},
+        {"name": "ghost", "zh": "幽灵", "en": "Ghost"},
+        {"name": "alien", "zh": "外星人", "en": "Alien"}
+      ]
+    }
+  ]
+}

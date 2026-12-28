@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
@@ -13,6 +12,7 @@ import '../state/session_images.dart';
 import '../state/shell.dart';
 import '../state/timeline.dart';
 import 'item_rows.dart';
+import 'line_icon.dart';
 import 'markdown.dart';
 import 'request_rows.dart';
 import 'session_picture.dart';
@@ -465,7 +465,7 @@ class _Block extends StatelessWidget {
                 height: 44,
                 child: IconButton(
                   tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-                  icon: Icon(PhosphorIcons.copy, size: 16, color: colors.textTertiary),
+                  icon: LineIcon(LineIcons.copy, size: 16, color: colors.textTertiary),
                   onPressed: () => copyText(context, [?command, ...outputs].join('\n\n')),
                 ),
               ),
@@ -493,7 +493,12 @@ class _Running extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     if (!RequestScope.of(context).live) {
-      return Icon(PhosphorIcons.cloudSlash, size: 14, color: colors.textTertiary, semanticLabel: strings.workingStale);
+      return LineIcon(
+        LineIcons.clockCounterClockwise,
+        size: 14,
+        color: colors.textTertiary,
+        semanticLabel: strings.workingStale,
+      );
     }
     if (_statusOf(step) == ItemStatus.pending) {
       return Text(strings.itemStatus('pending'), style: context.sizes.meta(colors.textTertiary));
@@ -566,16 +571,16 @@ class ToolChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, color) = switch (kind) {
-      ToolKind.read => (PhosphorIcons.fileTextFill, ToolTokens.read),
-      ToolKind.edit => (PhosphorIcons.pencilSimpleFill, ToolTokens.edit),
-      ToolKind.delete => (PhosphorIcons.trashFill, ToolTokens.edit),
-      ToolKind.move => (PhosphorIcons.fileArrowUpFill, ToolTokens.edit),
-      ToolKind.search => (PhosphorIcons.magnifyingGlassFill, ToolTokens.search),
-      ToolKind.fetch => (PhosphorIcons.globeFill, ToolTokens.search),
-      ToolKind.execute => (PhosphorIcons.terminalWindowFill, ToolTokens.exec),
-      ToolKind.think => (PhosphorIcons.brainFill, ToolTokens.think),
-      ToolKind.switchMode => (PhosphorIcons.swapFill, ToolTokens.think),
-      ToolKind.other => (PhosphorIcons.wrenchFill, ToolTokens.think),
+      ToolKind.read => (LineIcons.fileText, ToolTokens.read),
+      ToolKind.edit => (LineIcons.pencilSimple, ToolTokens.edit),
+      ToolKind.delete => (LineIcons.fileX, ToolTokens.edit),
+      ToolKind.move => (LineIcons.folderOpen, ToolTokens.edit),
+      ToolKind.search => (LineIcons.magnifyingGlass, ToolTokens.search),
+      ToolKind.fetch => (LineIcons.globe, ToolTokens.search),
+      ToolKind.execute => (LineIcons.terminalWindow, ToolTokens.exec),
+      ToolKind.think => (LineIcons.lightbulb, ToolTokens.think),
+      ToolKind.switchMode => (LineIcons.arrowsLeftRight, ToolTokens.think),
+      ToolKind.other => (LineIcons.wrench, ToolTokens.think),
     };
     final colors = context.colors;
     final gray = colors.grayTools && !failed;
@@ -593,7 +598,7 @@ class ToolChip extends StatelessWidget {
             ? Border.all(color: colors.raised, width: 1.5, strokeAlign: BorderSide.strokeAlignOutside)
             : null,
       ),
-      child: Icon(icon, size: 12, color: gray ? colors.textSecondary : Colors.white),
+      child: LineIcon(icon, size: 12, color: gray ? colors.textSecondary : Colors.white, selected: true),
     );
   }
 }
@@ -641,8 +646,8 @@ class FoldRow extends StatelessWidget {
                     children: [
                       Flexible(child: title),
                       if (id != null)
-                        Icon(
-                          open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                        LineIcon(
+                          open ? LineIcons.caretDown : LineIcons.caretRight,
                           size: 14,
                           color: context.colors.textTertiary,
                         ),

@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/batch_draft.dart';
 import '../state/conversation.dart';
+import 'line_icon.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
 import 'theme.dart';
@@ -177,7 +177,7 @@ class _Settled extends StatelessWidget {
           Row(
             spacing: 8,
             children: [
-              Icon(PhosphorIcons.skipForward, size: 15, color: colors.textTertiary),
+              LineIcon(LineIcons.skipForward, size: 15, color: colors.textTertiary),
               Expanded(
                 child: Text(
                   strings.batchSkipped(questions.length),
