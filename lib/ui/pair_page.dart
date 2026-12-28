@@ -118,7 +118,7 @@ class _PairPageState extends State<PairPage> {
                 if (canScan) ...[
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    icon: const LineIcon(LineIcons.camera),
+                    icon: const LineIcon(LineIcons.qrCode),
                     label: Text(strings.pairScan),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
                     onPressed: _busy ? null : _scan,

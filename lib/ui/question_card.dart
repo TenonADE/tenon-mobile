@@ -496,8 +496,8 @@ class OptionIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LineIcon(
     switch ((multiple, selected)) {
-      (true, true) => LineIcons.checkCircle,
-      (true, false) => LineIcons.circle,
+      (true, true) => LineIcons.checkSquare,
+      (true, false) => LineIcons.square,
       (false, true) => LineIcons.radioButton,
       (false, false) => LineIcons.circle,
     },

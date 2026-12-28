@@ -333,7 +333,7 @@ class TimelineViewState extends State<TimelineView> {
                         foregroundColor: colors.waiting,
                       ),
                       icon: LineIcon(
-                        _askedSide == AxisDirection.up ? LineIcons.arrowUp : LineIcons.caretDown,
+                        _askedSide == AxisDirection.up ? LineIcons.caretUp : LineIcons.caretDown,
                         size: 16,
                       ),
                       label: Text(

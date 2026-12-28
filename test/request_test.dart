@@ -1069,7 +1069,7 @@ void main() {
       await tester.tap(find.byTooltip('回到底部'));
       await tester.pumpAndSettle();
       expect(find.text('后 29').hitTestable(), findsOneWidget);
-      expect(find.descendant(of: tip, matching: findLine(LineIcons.arrowUp)), findsOneWidget);
+      expect(find.descendant(of: tip, matching: findLine(LineIcons.caretUp)), findsOneWidget);
       await tester.tap(tip);
       await tester.pumpAndSettle();
       expect(find.text('1. 哪种格式？').hitTestable(), findsOneWidget);

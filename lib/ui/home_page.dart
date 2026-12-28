@@ -90,7 +90,7 @@ class _HomePageState extends State<HomePage> {
             // Domo 自己的只标在这一页里，不在“需要你”里。
             badge: tasks.agents.where((agent) => agent.waitingCount > 0 || agent.failureUnseen).length,
           ),
-          (icon: LineIcons.tray, label: strings.needsYou, badge: entries.length),
+          (icon: LineIcons.bell, label: strings.needsYou, badge: entries.length),
           (icon: LineIcons.gearSix, label: strings.settings, badge: 0),
         ],
       ),
