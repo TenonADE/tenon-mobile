@@ -153,15 +153,15 @@ class AppearancePage extends StatelessWidget {
           onChanged: appearance.fixed == null ? (mode) => appearance.mode = mode : null,
         ),
       ),
-      if (Theme.of(context).brightness == Brightness.dark)
-        _Field(
-          strings.tone,
-          child: Segments(
-            {false: strings.toneGraphite, true: strings.toneNavy},
-            selected: appearance.navy,
-            onChanged: (navy) => appearance.navy = navy,
-          ),
+      _Field(
+        strings.tone,
+        note: appearance.softOnly ? strings.toneFixed : null,
+        child: Segments<Tone>(
+          {Tone.soft: strings.toneSoft, Tone.strong: strings.toneStrong},
+          selected: appearance.toneOf(appearance.theme),
+          onChanged: appearance.softOnly ? null : (tone) => appearance.tone = tone,
         ),
+      ),
       _Field(
         strings.textSize,
         child: Segments(

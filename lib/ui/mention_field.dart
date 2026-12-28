@@ -12,7 +12,7 @@ import 'partner_row.dart';
 import 'theme.dart';
 
 /// 消息里 `@搭档` 的样式。
-TextStyle mentionStyle(TenonColors colors) => TextStyle(color: colors.link, fontWeight: FontWeight.w600);
+TextStyle mentionStyle(Color color) => TextStyle(color: color, fontWeight: FontWeight.w600);
 
 /// 能 `@搭档` 的输入框，[builder] 画输入框本身。写到 `@` 时在旁边列出 [computer] 上名字相符的搭档。
 ///
@@ -97,7 +97,7 @@ class _MentionFieldState extends State<MentionField> {
 
   @override
   Widget build(BuildContext context) {
-    _input.mentionStyle = mentionStyle(context.colors);
+    _input.mentionStyle = mentionStyle(context.colors.link);
     return ListenableBuilder(
       listenable: Listenable.merge([_input, _focus]),
       builder: (context, _) {

@@ -37,41 +37,62 @@ final _unused = {
   };
   if (name.isEmpty || name.length > 40) throw FormatException(strings.themeBadName);
   final ignored = <String>{};
-  Map<String, Color>? read(String mode) {
+  Map<String, Color>? read(Map<String, Object?> data, String mode, [String section = '']) {
     if (!data.containsKey(mode)) return null;
     final source = data[mode];
-    if (source is! Map<String, Object?>) throw FormatException(strings.themeBadValue(mode));
+    final path = '$section$mode';
+    if (source is! Map<String, Object?>) throw FormatException(strings.themeBadValue(path));
     final colors = <String, Color>{};
     for (final MapEntry(key: token, :value) in source.entries) {
       final Object? valid;
       if (TenonColors.themeable.contains(token)) {
-        valid = colors[token] = _color(value) ?? (throw FormatException(strings.themeBadValue('$mode · $token')));
+        valid = colors[token] = _color(value) ?? (throw FormatException(strings.themeBadValue('$path · $token')));
       } else if (_unused[token] case final pattern?) {
         valid = value is String && pattern.hasMatch(value) ? value : null;
       } else {
         ignored.add(token);
         continue;
       }
-      if (valid == null) throw FormatException(strings.themeBadValue('$mode · $token'));
+      if (valid == null) throw FormatException(strings.themeBadValue('$path · $token'));
     }
     return colors;
   }
 
-  final ThemeFile file = (name: name, light: read('light'), dark: read('dark'));
+  final strong = data['strong'];
+  if (strong != null && strong is! Map<String, Object?>) throw FormatException(strings.themeBadValue('strong'));
+  final ThemeFile file = (
+    name: name,
+    light: read(data, 'light'),
+    dark: read(data, 'dark'),
+    strong: strong is Map<String, Object?>
+        ? (light: read(strong, 'light', 'strong · '), dark: read(strong, 'dark', 'strong · '))
+        : null,
+  );
   if (file.light == null && file.dark == null) throw FormatException(strings.themeEmpty);
   return (file: file, ignored: [...ignored]);
 }
 
-/// 把当前的外观写成主题文件，只有一套的主题只写那一套。不含背景图片。
+/// 把当前的外观写成主题文件，只有一套深浅或只有淡的主题照样只写那些。浓只写和淡不同的值。不含背景图片。
 Uint8List exportTheme(Appearance appearance, String name) {
-  Map<String, String>? write(Brightness mode, Mode other) {
-    if (appearance.fixed == other) return null;
-    final colors = TenonColors.of(appearance, mode);
-    return {for (final token in TenonColors.themeable) token: hex(colors[token])};
-  }
+  Map<String, Map<String, String>> write(Tone tone) => {
+    for (final (mode, other) in const [(Brightness.light, Mode.dark), (Brightness.dark, Mode.light)])
+      if (appearance.fixed != other)
+        mode.name: {
+          for (final token in TenonColors.themeable) token: hex(TenonColors.of(appearance, mode, tone: tone)[token]),
+        },
+  };
 
+  final soft = write(Tone.soft);
+  final strong = {
+    if (!appearance.softOnly)
+      for (final MapEntry(key: mode, value: colors) in write(Tone.strong).entries)
+        mode: {
+          for (final MapEntry(key: token, :value) in colors.entries)
+            if (soft[mode]![token] != value) token: value,
+        },
+  };
   return utf8.encode(
-    '${const JsonEncoder.withIndent('  ').convert({'tenonTheme': _version, 'name': name, 'light': ?write(Brightness.light, Mode.dark), 'dark': ?write(Brightness.dark, Mode.light)})}\n',
+    '${const JsonEncoder.withIndent('  ').convert({'tenonTheme': _version, 'name': name, ...soft, if (!appearance.softOnly) 'strong': strong})}\n',
   );
 }
 

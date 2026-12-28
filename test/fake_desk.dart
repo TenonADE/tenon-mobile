@@ -11,6 +11,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/timeline.dart';
+import 'package:tenon_mobile/ui/card.dart';
 import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -386,6 +387,14 @@ void useRealNetwork() {
 /// 行尾状态为 [label] 的标记。
 Finder mark(String label) =>
     find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == label, description: label);
+
+/// [finder] 里背景上的卡片，每个是一张或其中的一段。
+Finder cardsIn(Finder finder) => find.descendant(
+  of: finder,
+  matching: find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is CardPainter),
+);
+
+CardPainter painterOf(Element card) => (card.widget as CustomPaint).painter! as CardPainter;
 
 extension RealSockets on WidgetTester {
   /// 中文界面，390×844。

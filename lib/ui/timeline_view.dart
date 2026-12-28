@@ -322,7 +322,7 @@ class TimelineViewState extends State<TimelineView> {
               if (widget.asked case final asked? when _askedSide != null)
                 Flexible(
                   child: DecoratedBox(
-                    decoration: BoxDecoration(borderRadius: TenonRadius.full, boxShadow: colors.shadow1),
+                    decoration: BoxDecoration(borderRadius: TenonRadius.full, boxShadow: colors.shadow2),
                     child: FilledButton.icon(
                       onPressed: () => _reveal(asked.id),
                       style: FilledButton.styleFrom(

@@ -148,7 +148,7 @@ class SettingRow extends StatelessWidget {
           child: Row(
             spacing: SpaceTokens.space12,
             children: [
-              if (icon case final icon?) LineIcon(icon, size: context.sizes.iconToolbar, color: colors.link),
+              if (icon case final icon?) LineIcon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
               Expanded(child: Text(label, style: context.sizes.ui(colors.textPrimary))),
               if (value case final value?) Text(value, style: context.sizes.meta(colors.textTertiary)),
               if (onTap != null)

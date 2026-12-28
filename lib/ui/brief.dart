@@ -53,7 +53,7 @@ class BriefHead extends StatelessWidget {
               Container(
                 width: 36,
                 height: 36,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: muted ? colors.field : colors.selected),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: muted ? colors.field : colors.tint),
                 child: LineIcon(icon, size: 20, color: muted ? colors.textTertiary : colors.link),
               ),
               Expanded(

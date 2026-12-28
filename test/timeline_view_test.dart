@@ -55,11 +55,11 @@ void main() {
     WidgetTester tester,
     Timeline timeline, {
     TextStep size = TextStep.standard,
-    TenonColors colors = TenonColors.light,
+    TenonColors? colors,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: themeOf(Brightness.light, colors, TenonSizes(size)),
+        theme: themeOf(Brightness.light, colors ?? TenonColors.light, TenonSizes(size)),
         locale: const Locale('zh'),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,
@@ -131,7 +131,7 @@ void main() {
       snapshot(0, [user('short', '好的'), user('long', '整理一下这次的改动，分别列出已完成的工作和还要确认的内容。' * 4), agent('answer', '已整理好。')]),
     );
     await show(tester, timeline);
-    final bubbles = find.descendant(of: find.byType(Bubble), matching: find.byType(Container));
+    final bubbles = cardsIn(find.byType(Bubble));
     for (final (width, limit) in [(370, 306), (599, 535), (600, 536), (720, 562), (840, 588), (1000, 700)]) {
       // 消息列表左右各留 10，自己的消息按栏宽限宽，不受上一张短回复影响。
       tester.view.physicalSize = Size((width + 20) * tester.view.devicePixelRatio, 2800);
@@ -146,6 +146,25 @@ void main() {
       expect(short.right, closeTo(width + 10, 0.1));
       expect(long.right, closeTo(width + 10, 0.1));
     }
+  });
+
+  testWidgets('自己的消息由上往下渐变、右下收小角，回复只在最后一段左下收小角', (tester) async {
+    tester.usePhone();
+    await show(
+      tester,
+      Timeline(snapshot(0, [user('u', '好的'), agent('a', '先看看'), command('c', 'ls'), agent('b', '做完了')])),
+    );
+    final mine = painterOf(cardsIn(find.byType(Bubble)).evaluate().single);
+    const small = Radius.circular(RadiusTokens.radiusSm);
+    const large = Radius.circular(RadiusTokens.radiusLg);
+    expect(mine.radius, const BorderRadius.all(large).copyWith(bottomRight: small));
+    expect((mine.top, mine.color), (LightTokens.surfaceMineTop, LightTokens.surfaceMine));
+    final reply = cardsIn(find.byType(ReplyCard)).evaluate().map(painterOf).toList();
+    expect(reply.length, greaterThan(1));
+    for (final part in reply) {
+      expect(part.radius, const BorderRadius.all(large).copyWith(bottomLeft: small));
+    }
+    expect([reply.where((part) => part.first).length, reply.where((part) => part.last).length], [1, 1]);
   });
 
   testWidgets('纯文字靠左随内容收窄，长文和带思考或工具的卡片用满整栏', (tester) async {
@@ -255,7 +274,7 @@ void main() {
     final copy = find.byTooltip('复制');
     expect(copy, findsNWidgets(2));
     expect(tester.getSize(copy.first), const Size.square(44));
-    final userCard = find.descendant(of: find.byType(Bubble), matching: find.byType(Container)).first;
+    final userCard = cardsIn(find.byType(Bubble)).first;
     final card = find.byType(ReplyCard).last;
     expect(tester.getTopLeft(find.text('14:21')).dy, greaterThan(tester.getBottomLeft(userCard).dy));
     expect(tester.getTopLeft(find.text('14:22 · 用时 8 秒')).dy, greaterThan(tester.getBottomLeft(card).dy));
@@ -892,7 +911,7 @@ void main() {
   });
 
   testWidgets('图标设成灰色时收起和点开后一起变，失败的一步仍是红色', (tester) async {
-    const light = TenonColors.light;
+    final light = TenonColors.light;
     final steps = [step('a', ToolKind.search), step('b', ToolKind.execute, status: ItemStatus.failed)];
     List<(Color?, Color?)> tones() => [
       for (final chip in find.byType(ToolChip).evaluate())

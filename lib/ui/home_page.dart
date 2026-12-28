@@ -115,7 +115,6 @@ class TabDock extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, inset > 40 ? inset + 8 : 22),
       child: Glass(
-        shadows: context.colors.shadow2,
         child: Container(
           height: 60,
           padding: const EdgeInsets.all(4),
@@ -131,7 +130,7 @@ class TabDock extends StatelessWidget {
   Widget _tab(BuildContext context, int index, DockTab tab) {
     final colors = context.colors;
     final on = index == selected;
-    final color = on ? colors.link : colors.textSecondary;
+    final color = on ? colors.textPrimary : colors.textSecondary;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
       child: Builder(

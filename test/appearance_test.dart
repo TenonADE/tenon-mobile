@@ -15,6 +15,7 @@ import 'package:tenon_mobile/ui/appearance_page.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
 import 'package:tenon_mobile/ui/line_icon.dart';
 import 'package:tenon_mobile/ui/reply_card.dart';
+import 'package:tenon_mobile/ui/segments.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/theme_file.dart';
@@ -39,51 +40,67 @@ void main() {
 
   test('自选的强调色算出的几种颜色和桌面一致', () async {
     final appearance = await Appearance.load(Vault());
-    List<String> tokens(int picked, Brightness mode, {bool navy = false}) {
+    List<String> tokens(int picked, Brightness mode, {Tone tone = Tone.soft}) {
       appearance
         ..accent = Color(picked)
-        ..navy = navy;
+        ..tone = tone;
       final colors = TenonColors.of(appearance, mode);
       return [
-        for (final name in ['accent.default', 'accent.link', 'accent.vivid', 'surface.selected', 'surface.mine'])
+        for (final name in [
+          'accent.default',
+          'accent.link',
+          'accent.vivid',
+          'accent.tint',
+          'surface.mine-top',
+          'surface.mine',
+        ])
           colors[name].toARGB32().toRadixString(16).substring(2),
       ];
     }
 
-    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '895c18', 'aa7f3e', 'f2ebe1', 'e5d8c4']);
-    expect(tokens(0xfff0a02b, Brightness.dark), ['9b681c', 'c2a475', 'aa7f3e', '4b391d', '61461d']);
-    expect(tokens(0xff6a55c4, Brightness.dark, navy: true), ['6a55c4', 'aea4df', '806fcd', '3a386a', '474083']);
+    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '895c18', 'aa7f3e', 'f2ebe1', 'e8dcca', 'e5d8c4']);
+    expect(tokens(0xfff0a02b, Brightness.dark), ['9b681c', 'c9ae85', 'aa7f3e', '4f3e25', '745c39', '644a23']);
+    expect(tokens(0xff6a55c4, Brightness.dark, tone: Tone.strong), [
+      '6a55c4',
+      'aea4df',
+      '806fcd',
+      '3a3768',
+      '59528e',
+      '473f81',
+    ]);
   });
 
   test('各套主题的文字在卡片、选中底和我的消息上都看得清', () async {
     final appearance = await Appearance.load(Vault());
     for (final theme in builtinThemes.keys) {
       for (final accent in [null, const Color(0xffffe14d), const Color(0xff202328)]) {
-        for (final (mode, navy) in [(Brightness.light, false), (Brightness.dark, false), (Brightness.dark, true)]) {
+        for (final (mode, tone) in [
+          for (final mode in Brightness.values)
+            for (final tone in Tone.values) (mode, tone),
+        ]) {
           appearance
             ..theme = theme
             ..accent = accent
-            ..navy = navy;
+            ..tone = tone;
           final colors = TenonColors.of(appearance, mode);
-          expect(colors.shadowMine.first, colors.shadow1.single);
-          expect(colors.shadowMine.length, mode == Brightness.light ? 2 : 1);
-          if (mode == Brightness.dark || accent == null) {
-            expect(colors.mineSecondary(mode), colors.textSecondary);
-          }
           if (mode == Brightness.light && accent == null) {
             expect(contrast(colors.mine, colors['wall.base']), greaterThanOrEqualTo(1.15), reason: theme);
           }
           for (final (name, text, surface) in [
             ('按钮', colors.accentText, colors.accent),
-            ('选中', colors.link, colors.selected),
+            ('淡底', colors.link, colors.tint),
+            ('选中', colors.textPrimary, Color.alphaBlend(colors.selected, colors.raised)),
             ('卡片', colors.link, colors.raised),
             ('侧栏', colors.link, colors.sidebar),
             ('底色', colors.link, colors.app),
             ('正文', colors.textTertiary, colors.raised),
-            ('我的消息', colors.textPrimary, colors.mine),
-            if (mode == Brightness.light) ('消息备注', colors.mineSecondary(mode), colors.mine),
+            for (final mine in [colors.mine, colors['surface.mine-top']]) ...[
+              ('我的消息', colors.textPrimary, mine),
+              ('消息备注', colors.mineSecondary, mine),
+              ('消息链接', colors.mineLink, mine),
+            ],
           ]) {
-            expect(contrast(text, surface), greaterThanOrEqualTo(4.5), reason: '$theme $mode $navy $name');
+            expect(contrast(text, surface), greaterThanOrEqualTo(4.5), reason: '$theme $accent $mode $tone $name');
           }
         }
       }
@@ -94,17 +111,47 @@ void main() {
     final appearance = await Appearance.load(Vault());
     appearance
       ..mode = Mode.dark
-      ..navy = true
+      ..tone = Tone.strong
       ..step = TextStep.large
       ..accent = const Color(0xff137a56);
     final saved = await Appearance.load(Vault());
     expect(
-      (saved.mode, saved.navy, saved.step, saved.accent),
-      (Mode.dark, true, TextStep.large, const Color(0xff137a56)),
+      (saved.mode, saved.tone, saved.step, saved.accent),
+      (Mode.dark, Tone.strong, TextStep.large, const Color(0xff137a56)),
     );
     saved.theme = 'mint';
     final next = await Appearance.load(Vault());
     expect((next.theme, next.accent), ('mint', null));
+  });
+
+  test('旧版存的深色底调：深蓝转成浓，石墨和没存过的转成淡，其余设置不变', () async {
+    for (final (saved, tone) in [
+      ({'navy': true}, Tone.strong),
+      ({'navy': false}, Tone.soft),
+      (<String, Object?>{}, Tone.soft),
+      ({'navy': true, 'tone': 'soft'}, Tone.soft),
+    ]) {
+      await Vault().saveAppearance({...saved, 'mode': 'light', 'theme': 'rose'});
+      final appearance = await Appearance.load(Vault());
+      expect((appearance.tone, appearance.mode, appearance.theme), (tone, Mode.light, 'rose'));
+    }
+  });
+
+  test('浓淡在深浅色下都换颜色和压印，纯色和图片背景没有压印', () async {
+    final appearance = await Appearance.load(Vault());
+    for (final mode in Brightness.values) {
+      appearance.tone = Tone.soft;
+      final soft = TenonColors.of(appearance, mode);
+      appearance.tone = Tone.strong;
+      final strong = TenonColors.of(appearance, mode);
+      expect(strong['wall.base'], isNot(soft['wall.base']));
+      expect(soft.joint, 'assets/wall/joint-soft-${mode.name}.svg');
+      expect(strong.joint, 'assets/wall/joint-strong-${mode.name}.svg');
+    }
+    appearance.backdrop = Backdrop.plain;
+    expect(TenonColors.of(appearance, Brightness.light).joint, isNull);
+    await appearance.useImage(pixel);
+    expect(TenonColors.of(appearance, Brightness.light).joint, isNull);
   });
 
   test('背景图片存在本机，换成别的背景时删掉', () async {
@@ -164,6 +211,40 @@ void main() {
       expect((saved.shownMode, saved.imported?.name), (Mode.system, '森林'));
     });
 
+    test('没有浓档的旧主题固定用淡，有浓档的可以切换', () async {
+      final appearance = await Appearance.load(Vault());
+      appearance.tone = Tone.strong;
+      final old = {
+        'tenonTheme': 1,
+        'name': '旧主题',
+        'dark': {'surface.mine': '#123456', 'surface.raised': '#222222'},
+      };
+      appearance.import(parseTheme(file(old), strings).file);
+      var saved = await Appearance.load(Vault());
+      expect((saved.softOnly, saved.toneOf(Appearance.own), saved.tone), (true, Tone.soft, Tone.strong));
+      final colors = TenonColors.of(saved, Brightness.dark);
+      expect(colors.joint, 'assets/wall/joint-soft-dark.svg');
+      // 没写的跟着写了的走。
+      expect(colors['surface.mine-top'], const Color(0xff123456));
+      expect(colors['surface.popover'], const Color(0xff222222));
+      final exported = jsonDecode(utf8.decode(exportTheme(saved, 'a'))) as Map<String, Object?>;
+      expect(exported.keys, ['tenonTheme', 'name', 'dark']);
+
+      final both = {
+        ...old,
+        'strong': {
+          'dark': {'surface.raised': '#333333'},
+        },
+      };
+      saved.import(parseTheme(file(both), strings).file);
+      saved = await Appearance.load(Vault());
+      expect((saved.softOnly, saved.toneOf(Appearance.own)), (false, Tone.strong));
+      expect(TenonColors.of(saved, Brightness.dark).raised, const Color(0xff333333));
+      expect(TenonColors.of(saved, Brightness.dark).mine, const Color(0xff123456));
+      saved.tone = Tone.soft;
+      expect(TenonColors.of(saved, Brightness.dark).raised, const Color(0xff222222));
+    });
+
     test('不合规时拒绝并指出是哪一项', () {
       final valid = {'tenonTheme': 1, 'name': 'a', 'dark': <String, Object?>{}};
       expect(errorOf(file(valid)), isNull);
@@ -173,6 +254,18 @@ void main() {
       expect(errorOf(file({...valid, 'name': 'a' * 41})), strings.themeBadName);
       expect(errorOf(file({'tenonTheme': 1, 'name': 'a'})), strings.themeEmpty);
       expect(errorOf(file({...valid, 'light': null})), strings.themeBadValue('light'));
+      expect(errorOf(file({...valid, 'strong': 1})), strings.themeBadValue('strong'));
+      expect(
+        errorOf(
+          file({
+            ...valid,
+            'strong': {
+              'dark': {'accent.link': 'red'},
+            },
+          }),
+        ),
+        strings.themeBadValue('strong · dark · accent.link'),
+      );
       for (final (token, value) in [
         ('accent.link', 'red'),
         ('surface.app', 1),
@@ -196,16 +289,20 @@ void main() {
       final appearance = await Appearance.load(Vault());
       appearance
         ..theme = 'rose'
-        ..navy = true
+        ..tone = Tone.strong
         ..accent = const Color(0xfff0a02b);
-      final before = [for (final mode in Brightness.values) TenonColors.of(appearance, mode)];
+      final shown = [
+        for (final tone in Tone.values)
+          for (final mode in Brightness.values) (tone, mode),
+      ];
+      final before = [for (final (tone, mode) in shown) TenonColors.of(appearance, mode, tone: tone)];
       final (file: theme, :ignored) = parseTheme(exportTheme(appearance, '我的主题'), strings);
       expect(ignored, isEmpty);
       appearance.import(theme);
-      for (final (index, mode) in Brightness.values.indexed) {
-        final colors = TenonColors.of(appearance, mode);
+      for (final (index, (tone, mode)) in shown.indexed) {
+        final colors = TenonColors.of(appearance, mode, tone: tone);
         for (final token in TenonColors.themeable) {
-          expect(colors[token], before[index][token], reason: '$mode $token');
+          expect(colors[token], before[index][token], reason: '$tone $mode $token');
         }
       }
     });
@@ -248,6 +345,17 @@ void main() {
     expect(appearance.theme, theme);
   });
 
+  testWidgets('导入的主题没有浓档时，浓淡显示为淡且不能改', (tester) async {
+    final appearance = await openAppearance(tester);
+    appearance
+      ..tone = Tone.strong
+      ..import((name: '旧主题', light: const {}, dark: const {}, strong: null));
+    await tester.pumpAndSettle();
+    expect(find.text('当前主题只有淡的一种，换一个主题后可以再选。'), findsOneWidget);
+    final segments = tester.widget<Segments<Tone>>(find.byType(Segments<Tone>));
+    expect((segments.selected, segments.onChanged), (Tone.soft, null));
+  });
+
   testWidgets('外观预览的 Agent 卡片铺满对话栏，右边与自己的消息对齐', (tester) async {
     await openAppearance(tester);
     final lane = tester.getRect(find.byType(Bubble));
@@ -268,20 +376,23 @@ void main() {
     expect((await tester.runAsync(() => Appearance.load(Vault())))!.toolTone, ToolTone.gray);
   });
 
-  testWidgets('外观页里选了立即生效，深色才有底调', (tester) async {
+  testWidgets('外观页里选了立即生效，浓淡在深浅色下都能选', (tester) async {
     final appearance = await openAppearance(tester);
-    expect(find.text('深色底调'), findsNothing);
+    await tester.tap(find.text('浓'));
+    expect(appearance.tone, Tone.strong);
     await tester.tap(find.text('深色'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('深蓝'));
+    await tester.tap(find.text('淡'));
+    expect(appearance.tone, Tone.soft);
+    await tester.tap(find.text('浓'));
     await tester.tap(find.text('大'));
     await tester.tap(find.text('薄荷'));
     await tester.tap(find.bySemanticsLabel('紫'));
     await tester.tap(find.text('纯色'));
     await tester.pumpAndSettle();
     expect(
-      (appearance.mode, appearance.navy, appearance.step, appearance.theme, appearance.accent, appearance.backdrop),
-      (Mode.dark, true, TextStep.large, 'mint', const Color(0xff6a55c4), Backdrop.plain),
+      (appearance.mode, appearance.tone, appearance.step, appearance.theme, appearance.accent, appearance.backdrop),
+      (Mode.dark, Tone.strong, TextStep.large, 'mint', const Color(0xff6a55c4), Backdrop.plain),
     );
     await tester.tap(find.bySemanticsLabel('自选颜色'));
     await tester.pumpAndSettle();

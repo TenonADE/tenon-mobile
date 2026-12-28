@@ -244,7 +244,7 @@ void main() {
       await tester.pump();
     }
 
-    const colors = TenonColors.light;
+    final colors = TenonColors.light;
     await tester.pumpWidget(host(avatar(AvatarMood.needs, name: null, image: pixel)));
     // 还没解码出来。
     expect(layer('needs'), findsOneWidget);

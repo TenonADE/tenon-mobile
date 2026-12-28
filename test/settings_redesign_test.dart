@@ -76,15 +76,15 @@ Runtime _makeRuntime(
 
 void main() {
   group('3 档额度色与纯函数边界', () {
-    test('quotaColor 在浅色、深色、深蓝底调下严格遵守 0.7 / 0.95 阈值', () async {
+    test('quotaColor 在浅色、深色和浓淡下严格遵守 0.7 / 0.95 阈值', () async {
       useRealNetwork();
       final appearance = await Appearance.load(Vault());
-      for (final (mode, navy, expectedCaution) in [
-        (Brightness.light, false, LightTokens.statusCaution),
-        (Brightness.dark, false, DarkTokens.statusCaution),
-        (Brightness.dark, true, NavyTokens.statusCaution),
+      for (final (mode, tone, expectedCaution) in [
+        (Brightness.light, Tone.soft, LightTokens.statusCaution),
+        (Brightness.dark, Tone.soft, DarkTokens.statusCaution),
+        (Brightness.dark, Tone.strong, DarkTokens.statusCaution),
       ]) {
-        appearance.navy = navy;
+        appearance.tone = tone;
         final colors = TenonColors.of(appearance, mode);
         expect(colors.caution, expectedCaution);
         expect(quotaColor(colors, 0.0), colors.link);
