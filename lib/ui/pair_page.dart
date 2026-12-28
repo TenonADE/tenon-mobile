@@ -5,6 +5,7 @@ import '../l10n/strings.dart';
 import '../state/computers.dart';
 import 'app_shell.dart';
 import 'away_page.dart';
+import 'card.dart';
 import 'line_icon.dart';
 import 'round_button.dart';
 import 'scan_invite.dart';
@@ -136,22 +137,22 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ),
                 ),
-                TextField(
-                  controller: _link,
-                  focusNode: _pasteFocus,
-                  enabled: !_busy,
-                  minLines: 3,
-                  maxLines: 5,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  onChanged: (_) => setState(() => _failure = null),
-                  style: context.sizes.meta(colors.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: 'tenon://pair?…',
-                    hintStyle: TextStyle(color: colors.textTertiary),
-                    filled: true,
-                    fillColor: colors.raised,
-                    border: const OutlineInputBorder(borderRadius: TenonRadius.lg, borderSide: BorderSide.none),
+                PageCard(
+                  child: TextField(
+                    controller: _link,
+                    focusNode: _pasteFocus,
+                    enabled: !_busy,
+                    minLines: 3,
+                    maxLines: 5,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    onChanged: (_) => setState(() => _failure = null),
+                    style: context.sizes.meta(colors.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: 'tenon://pair?…',
+                      hintStyle: TextStyle(color: colors.textTertiary),
+                      border: const OutlineInputBorder(borderRadius: TenonRadius.lg, borderSide: BorderSide.none),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -168,28 +169,29 @@ class _PairPageState extends State<PairPage> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 6,
-                    children: [
-                      Text(strings.pairGrants, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
-                      for (final grant in [strings.pairGrantTasks, strings.pairGrantProjects, strings.pairGrantReach])
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 8,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: LineIcon(LineIcons.check, size: 17, color: colors.link),
-                            ),
-                            Expanded(child: Text(grant, style: body)),
-                          ],
-                        ),
-                      Text(strings.pairDenies, style: context.sizes.meta(colors.textTertiary)),
-                    ],
+                PageCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 6,
+                      children: [
+                        Text(strings.pairGrants, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
+                        for (final grant in [strings.pairGrantTasks, strings.pairGrantProjects, strings.pairGrantReach])
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 8,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 3),
+                                child: LineIcon(LineIcons.check, size: 17, color: colors.link),
+                              ),
+                              Expanded(child: Text(grant, style: body)),
+                            ],
+                          ),
+                        Text(strings.pairDenies, style: context.sizes.meta(colors.textTertiary)),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),

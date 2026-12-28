@@ -51,6 +51,8 @@ Map<String, Object> usageEnvironment(BuildContext context) {
     'locale': Localizations.localeOf(context).languageCode == 'zh' ? 'zh' : 'en',
     'appearance': Theme.of(context).brightness.name,
     'theme': {
+      // 透出 App 里这一页的底色或背景。
+      '--tn-surface-panel': 'transparent',
       for (final name in tokens) '--tn-${name.replaceAll('.', '-')}': css(colors[name]),
       '--tn-step': sizes.step.name,
       for (final entry in styles.entries) ...{

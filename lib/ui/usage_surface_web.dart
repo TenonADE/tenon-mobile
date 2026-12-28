@@ -20,7 +20,7 @@ class UsageSurface {
     receive(jsonDecode((event.data as JSString).toDart) as Map<String, Object?>);
   }
 
-  Future<Widget> build(String html, Color background) async {
+  Future<Widget> build(String html) async {
     web.window.addEventListener('message', _listener);
     return HtmlElementView.fromTagName(
       tagName: 'iframe',

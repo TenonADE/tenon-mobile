@@ -424,6 +424,19 @@ extension RealSockets on WidgetTester {
     expect(ready(), isTrue);
   }
 
+  /// 外接键盘按住 [modifier] 再按 Enter，返回 App 有没有接住。[repeats] 是长按时重复的次数。
+  Future<bool> pressEnter({LogicalKeyboardKey? modifier, int repeats = 0}) async {
+    if (modifier != null) await sendKeyDownEvent(modifier);
+    var handled = await sendKeyDownEvent(LogicalKeyboardKey.enter);
+    for (var i = 0; i < repeats; i++) {
+      handled = await sendKeyRepeatEvent(LogicalKeyboardKey.enter) && handled;
+    }
+    await sendKeyUpEvent(LogicalKeyboardKey.enter);
+    if (modifier != null) await sendKeyUpEvent(modifier);
+    await pump();
+    return handled;
+  }
+
   Future<void> show(Finder finder) async {
     await waitFor(() => finder.evaluate().isNotEmpty);
     expect(finder, findsOneWidget);

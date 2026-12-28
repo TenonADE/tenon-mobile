@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,8 +15,12 @@ late Future<ui.Image> _tile;
 /// 把压印素材画成一块可平铺的图，每个像素对应屏幕上的一个像素。只留最近用的一张。
 Future<ui.Image> jointTile(String asset, double pixelRatio) {
   if (_key != (asset, pixelRatio)) {
-    _key = (asset, pixelRatio);
-    _tile = _draw(asset, (jointSize * pixelRatio).round());
+    final key = _key = (asset, pixelRatio);
+    _tile = _draw(asset, (jointSize * pixelRatio).round()).then((image) {
+      // 之后直接拿到，换一处显示时不会先闪一帧没有压印的。
+      if (_key == key) _tile = SynchronousFuture(image);
+      return image;
+    });
   }
   return _tile;
 }

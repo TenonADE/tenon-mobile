@@ -23,6 +23,7 @@ class MentionField extends StatefulWidget {
     this.input, {
     super.key,
     required this.enabled,
+    required this.onSend,
     required this.builder,
     this.below = false,
   });
@@ -30,6 +31,9 @@ class MentionField extends StatefulWidget {
   final Computer computer;
   final MessageInput input;
   final bool enabled;
+
+  /// 发送按钮现在做的事，不能发送时返回 null。外接键盘按 ⌘ 或 Ctrl 加 Enter 时用。
+  final VoidCallback? Function() onSend;
 
   /// 列表放在输入框下面，否则在上面。
   final bool below;
@@ -40,7 +44,7 @@ class MentionField extends StatefulWidget {
 }
 
 class _MentionFieldState extends State<MentionField> {
-  final _focus = FocusNode();
+  late final _focus = FocusNode(onKeyEvent: _onKey);
   final _portal = OverlayPortalController()..show();
 
   /// 列表被关掉的那个 `@` 的位置，接着写它后面的内容时不再列出。
@@ -64,6 +68,18 @@ class _MentionFieldState extends State<MentionField> {
         if (partner.name.toLowerCase().contains(at.query)) partner,
     ];
     return found.isEmpty ? null : (start: at.start, found: found);
+  }
+
+  static const _sendKeys = [
+    SingleActivator(LogicalKeyboardKey.enter, meta: true),
+    SingleActivator(LogicalKeyboardKey.enter, control: true),
+  ];
+
+  /// 不能发送时也不交给系统，免得换行。长按只发一次，拼音没选定或列着搭档时不发。
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (!_sendKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) return KeyEventResult.ignored;
+    if (event is KeyDownEvent && !_input.value.composing.isValid && _lookup() == null) widget.onSend()?.call();
+    return KeyEventResult.handled;
   }
 
   void _dismiss(int start) => setState(() => _dismissed = start);

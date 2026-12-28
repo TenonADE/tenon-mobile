@@ -15,8 +15,8 @@ class UsageSurface {
   bool _disposed = false;
   bool _inflate = false;
 
-  Future<Widget> build(String html, Color background) async {
-    await _controller.setBackgroundColor(background);
+  Future<Widget> build(String html) async {
+    await _controller.setBackgroundColor(const Color(0x00000000));
     await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
     await _controller.setNavigationDelegate(
       NavigationDelegate(

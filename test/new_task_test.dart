@@ -1,4 +1,5 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
@@ -84,6 +85,45 @@ void main() {
     expect((sent<SendTurn>(desk).single.sessionId, sent<SendTurn>(desk).single.text), ('new', '写周报'));
     await tester.waitFor(() => computers.all.single.conversation('new').draft.text.isEmpty);
     expect(computers.all.single.newTask.text.text, isEmpty);
+  });
+
+  testWidgets('外接键盘按 ⌘ 或 Ctrl 加 Enter 和点“开始”一样，空内容和拼音没选定时不建，长按只建一次', (tester) async {
+    for (final key in [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.controlLeft]) {
+      final desk = await start(tester);
+      desk.answer = (request) => switch (request.command) {
+        CreateSession() => Response(
+          requestId: request.requestId,
+          result: session('new', title: '新的一件'),
+        ),
+        SendTurn() => Response(requestId: request.requestId, result: turn('t', ExecutionStatus.running)),
+        _ => null,
+      };
+      final computers = await launch(tester, [desk]);
+      await open(tester, computers.all.single);
+      final input = find.byType(TextField);
+      await tester.showKeyboard(input);
+      expect(await tester.pressEnter(modifier: key), isTrue);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'zuo',
+          selection: TextSelection.collapsed(offset: 3),
+          composing: TextRange(start: 0, end: 3),
+        ),
+      );
+      await tester.pump();
+      expect(await tester.pressEnter(modifier: key), isTrue);
+      await tester.enterText(input, '做一件事');
+      await tester.pump();
+      expect(await tester.pressEnter(), isFalse);
+      expect(sent<CreateSession>(desk), isEmpty);
+
+      expect(await tester.pressEnter(modifier: key, repeats: 3), isTrue);
+      await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(sent<CreateSession>(desk), hasLength(1));
+      expect(sent<SendTurn>(desk).single.text, '做一件事');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('从分组的菜单新建，沿用那里的电脑和项目，建好后加入分组', (tester) async {

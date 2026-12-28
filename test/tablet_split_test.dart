@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -27,6 +28,7 @@ import 'package:tenon_mobile/ui/task_row.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
 import 'package:tenon_mobile/ui/usage_page.dart';
+import 'package:tenon_mobile/ui/wall.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
@@ -1089,6 +1091,111 @@ void main() {
     expect(tester.getSize(find.byType(PartnerPage)), _landscape);
     await tester.tapOn(find.byTooltip('返回'));
     expect(find.byType(ComputerSettingsPage), findsOneWidget);
+  });
+
+  group('背景', () {
+    /// 铺满整个窗口的背景。外观里的预览是另一小块。
+    WallPainter wall(WidgetTester tester) {
+      final window = Offset.zero & (tester.view.physicalSize / tester.view.devicePixelRatio);
+      return [
+            for (final element in find.byType(WallPaper).evaluate())
+              if (tester.getRect(find.byWidget(element.widget)) == window) element,
+          ]
+          .map((paper) => find.descendant(of: find.byWidget(paper.widget), matching: find.byType(CustomPaint)))
+          .map((paint) => tester.widget<CustomPaint>(paint).painter! as WallPainter)
+          .single;
+    }
+
+    /// 右栏各页自己的底色。
+    Iterable<Color?> grounds(WidgetTester tester) => find
+        .byType(Scaffold)
+        .evaluate()
+        .map((page) => (page.widget as Scaffold).backgroundColor ?? Theme.of(page).scaffoldBackgroundColor);
+
+    testWidgets('整个窗口只画一张，压印只在右栏；收起侧栏、旋转、去新建、设置和用量都不变', (tester) async {
+      fakeWeb();
+      final desk = await start(tester);
+      desk
+        ..sessions = [session('s', title: '写周报')]
+        ..items['s'] = [agent('a', '写好了', status: ItemStatus.completed)];
+      await launch(tester, desk);
+      await tester.waitFor(() => wall(tester).joint != null);
+
+      void check(double side, {int papers = 1}) {
+        expect(find.byType(WallPaper), findsNWidgets(papers));
+        expect(wall(tester).side, side);
+        expect(wall(tester).joint, isNotNull);
+        expect(grounds(tester), everyElement(Colors.transparent));
+      }
+
+      check(320);
+      await tester.tapOn(_inList('写周报'));
+      check(320);
+      await tester.tapOn(_entry('对话'));
+      check(Rail.width);
+      await tester.tapOn(_entry('新对话'));
+      check(Rail.width);
+      await tester.tapOn(find.byTooltip('返回'));
+      await tester.tapOn(_entry('用量统计'));
+      check(Rail.width);
+      await tester.tapOn(_entry('设置'));
+      // 外观的预览里有一小块。
+      check(320, papers: 2);
+      await tester.tapOn(find.text('书房的 Mac'));
+      check(320);
+
+      await tester.tapOn(_entry('对话'));
+      await tester.resize(_portrait);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(WallPaper), findsOneWidget);
+      // 单列时在对话里，整页都有压印，换过去的第一帧就有。
+      expect(wall(tester).side, 0);
+      expect(wall(tester).joint, isNotNull);
+      await tester.resize(_landscape);
+      check(Rail.width);
+    });
+
+    testWidgets('右栏里滑进一页时带着自己那一块，停下后只剩一张', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..coordinator = 'lead'
+        ..sessions = [domo('agent', title: '管家')];
+      await launch(tester, desk);
+      await tester.tapOn(_inList('管家'));
+      await tester.tap(find.byTooltip('派出的任务'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(WallPaper), findsNWidgets(2));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(DomoTasksPage), findsOneWidget);
+      expect(find.byType(WallPaper), findsOneWidget);
+    });
+
+    testWidgets('图片也是一整张，左栏和没有对话的整页垫一层半透明底，对话下面没有', (tester) async {
+      final desk = await start(tester);
+      desk.sessions = [session('s', title: '写周报')];
+      final folder = Directory.systemTemp.createTempSync('tenon-split');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (_) async => folder.path,
+      );
+      final computers = await launch(tester, desk);
+      await tester.runAsync(() => computers.appearance.useImage(pixel));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final glass = tester.element(find.byType(Rail)).colors.glass;
+      expect(tester.getRect(find.byType(WallPaper)), Offset.zero & _landscape);
+      final under = find.ancestor(
+        of: find.byType(Rail),
+        matching: find.byWidgetPredicate((widget) => widget is ColoredBox && widget.color == glass),
+      );
+      expect(tester.getRect(under), const Rect.fromLTRB(0, 0, 320, 820));
+      await tester.tapOn(_inList('写周报'));
+      expect(grounds(tester), [Colors.transparent]);
+      await tester.tapOn(_entry('新对话'));
+      expect(grounds(tester), [glass]);
+    });
   });
 
   testWidgets('两倍字号下左栏不溢出', (tester) async {
