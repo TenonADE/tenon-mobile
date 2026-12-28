@@ -235,7 +235,7 @@ class _AddButton extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     void warn(Iterable<String> problems) => messenger.showSnackBar(SnackBar(content: Text(problems.join('\n'))));
     final uploads = conversation.uploads;
-    // 旧版电脑和普通中转都收不了，先说明，不让用户白选。
+    // 旧版电脑和基础中继都收不了，先说明，不让用户白选。
     if (!uploads.supported) return warn([conversation.ordinary ? strings.attachOrdinary : strings.attachUpgrade]);
     final problems = <String>{};
     try {
@@ -480,7 +480,7 @@ class _ModelButton extends StatelessWidget {
   }
 }
 
-/// 现在的权限。开着自动放行时后面多一个图标。
+/// 现在的权限。开着自动批准时后面多一个图标。
 class _PermissionButton extends StatelessWidget {
   const _PermissionButton(this.computer, this.conversation, {required this.session, required this.runtime});
 
@@ -554,7 +554,7 @@ class _PermissionButton extends StatelessWidget {
   }
 }
 
-/// 选权限，最下面是自动放行。
+/// 选权限，最下面是自动批准。
 class _PermissionSheet extends StatefulWidget {
   const _PermissionSheet(this.computer, this.conversation, {required this.session, required this.runtime});
 
@@ -596,7 +596,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
     final _PermissionSheet(:conversation, :session, :runtime) = widget;
     final config = conversation.configOf(session);
     final on = session.unattended == true;
-    // 普通中转看不全要批准的内容，只能关。
+    // 基础中继看不全要批准的内容，只能关。
     final locked = conversation.ordinary && !on;
     final online = widget.computer.status == ConnectionStatus.open;
     final divider = Divider(height: 9, thickness: 1, indent: 20, endIndent: 20, color: colors.borderSubtle);

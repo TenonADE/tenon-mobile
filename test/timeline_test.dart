@@ -262,7 +262,7 @@ void main() {
       'delegatedFrom': {'sessionId': 'main', 'delegationId': 'd'},
     };
 
-    test('派出的任务只有第一句是，还没翻到开头时不认', () {
+    test('委派的任务只有第一句是，还没翻到开头时不认', () {
       expect(writers(Timeline(page(delegated))), ['main', null]);
       expect(writers(Timeline(page(delegated, before: 'a'))), [null, null]);
       expect(writers(Timeline(page(const {}))), [null, null]);

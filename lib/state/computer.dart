@@ -338,7 +338,7 @@ class Computer extends ChangeNotifier {
     choices.remember(host.id, session.runtimeId, config);
   }
 
-  /// 开关自动放行。打开后电脑立即批准正在等的请求。
+  /// 开关自动批准。打开后电脑立即批准正在等的请求。
   Future<void> setUnattended(String sessionId, bool enabled) async {
     final next = await client.request<Session>(SetUnattended(sessionId: sessionId, enabled: enabled));
     sessions = [for (final session in sessions ?? const <Session>[]) session.id == sessionId ? next : session];
@@ -409,7 +409,7 @@ class Computer extends ChangeNotifier {
         }
         newTask.connected();
       }
-      // 从普通中转升级时，带附件的待确认消息也能重新核对。
+      // 从基础中继升级时，带附件的待确认消息也能重新核对。
       for (final conversation in _conversations.values) {
         if (switched && conversation.interrupted && conversation.uploads.supported) {
           unawaited(conversation.confirm());

@@ -343,10 +343,10 @@ void main() {
       await tester.runAsync(desk.host.close);
     });
     await tester.tapOn(find.byTooltip('设置'));
-    await tester.show(find.text('已连接 · 经 relay'));
+    await tester.show(find.text('已连接 · 经中继'));
     await tester.tapOn(find.text('书房的 Mac'));
-    await tester.show(find.text('relay：${relay.route.url}'));
-    expect(find.text('已连接 · 经 relay'), findsOneWidget);
+    await tester.show(find.text('中继：${relay.route.url}'));
+    expect(find.text('已连接 · 经中继'), findsOneWidget);
     expect(find.textContaining('rt-'), findsNothing);
 
     relay.upstream = null;
@@ -385,7 +385,7 @@ void main() {
     expect(own.clients, connections);
   });
 
-  testWidgets('普通中转显示文字范围，完整中转仍可访问工具图片', (tester) async {
+  testWidgets('基础中继显示文字范围，完整中继仍可访问工具图片', (tester) async {
     final desk = await start(tester)
       ..relayTier = RelayTier.ordinary;
     final relay = (await tester.runAsync(FakeRelay.start))!..upstream = desk.host.address;
@@ -393,13 +393,13 @@ void main() {
     desk.invite = desk.host.link(addresses: []) + relay.query;
     final computers = await launch(tester, [desk]);
     await tester.tapOn(find.byTooltip('设置'));
-    await tester.show(find.textContaining('普通中转，限文字和工具摘要'));
+    await tester.show(find.textContaining('基础中继，限文字和工具摘要'));
     final computer = computers.all.single;
     expect(computer.conversation('s').images.supported, isFalse);
     expect(desk.commands.whereType<ListPlugins>(), isEmpty);
     desk.relayTier = RelayTier.full;
     await tester.runAsync(relay.drop);
-    await tester.show(find.text('已连接 · 完整中转'));
+    await tester.show(find.text('已连接 · 完整中继'));
     expect(computer.conversation('s').images.supported, isTrue);
   });
 
@@ -462,7 +462,7 @@ void main() {
     await tester.show(find.text('写周报'));
     expect(inPicker('全部'), findsOneWidget);
     expect(hidden, findsNothing);
-    final buttons = [picker, find.byTooltip('搜索'), find.byTooltip('用量统计'), find.byTooltip('设置')];
+    final buttons = [picker, find.byTooltip('搜索'), find.byTooltip('用量'), find.byTooltip('设置')];
     for (final button in buttons) {
       expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
       expect(tester.getSize(button).width, greaterThanOrEqualTo(44));
@@ -487,10 +487,10 @@ void main() {
     expect(find.byType(SessionListPage), findsNothing);
     await tester.tapOn(find.byTooltip('设置'));
     expect(find.byType(SettingsPage), findsOneWidget);
-    expect(find.text('用量统计'), findsNothing);
+    expect(find.text('用量'), findsNothing);
     await tester.tapOn(find.byTooltip('返回'));
     expect(find.byType(SettingsPage), findsNothing);
-    await tester.tapOn(find.byTooltip('用量统计'));
+    await tester.tapOn(find.byTooltip('用量'));
     expect(find.byType(UsagePage), findsOneWidget);
     // 网页里自己有返回。
     await tester.waitFor(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
@@ -571,7 +571,7 @@ void main() {
     expect(find.text('写到一半'), findsNothing);
     await tester.tapOn(find.byTooltip('返回'));
 
-    await tester.tapOn(find.byTooltip('用量统计'));
+    await tester.tapOn(find.byTooltip('用量'));
     await tester.waitFor(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
     web
       ..send({'type': 'loaded'})
@@ -650,7 +650,7 @@ void main() {
     await pick(tester, long);
     await tester.show(hidden);
     var left = tester.getRect(picker).right;
-    for (final label in ['搜索', '用量统计', '设置']) {
+    for (final label in ['搜索', '用量', '设置']) {
       final button = tester.getRect(find.byTooltip(label));
       expect(button.left, greaterThanOrEqualTo(left));
       expect(button.width, greaterThanOrEqualTo(44));

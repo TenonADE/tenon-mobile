@@ -374,7 +374,7 @@ void main() {
       expect((await Vault().hosts()).single.relay, isNull);
     });
 
-    test('经 relay 连上后收到新的直连地址，立即试并切过去', () async {
+    test('经中继连上后收到新的直连地址，立即试并切过去', () async {
       relay.upstream = host.address;
       answerHello(
         routes: HostRoutes(addresses: [host.address], relay: relay.route),

@@ -424,7 +424,7 @@ class DaemonClient {
     }
     final previousOrdinary = ordinary;
     _tier = next.welcome.relayTier;
-    // 普通中转的待审批内容要在新连接上重新核对，恢复完整连接时也补回省略的内容。
+    // 基础中继的待审批内容要在新连接上重新核对，恢复完整连接时也补回省略的内容。
     if (_everOpened && (previousOrdinary || ordinary)) {
       for (final subscription in _subscriptions) {
         subscription.needsSnapshot = true;

@@ -364,7 +364,7 @@ void main() {
       });
     });
 
-    test('从普通中转恢复直连后重新取首屏，不能沿用省略内容的游标', () {
+    test('从基础中继恢复直连后重新取首屏，不能沿用省略内容的游标', () {
       run(() {
         final old = fallback(
           host: const Welcome(

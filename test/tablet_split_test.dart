@@ -159,7 +159,7 @@ void main() {
     Rect hint() => tester.getRect(find.ancestor(of: find.text(_hint), matching: find.byType(Scaffold)));
     expect(hint().left, 320);
     var top = 0.0;
-    for (final label in ['新对话', '对话', '用量统计', '设置']) {
+    for (final label in ['新对话', '对话', '用量', '设置']) {
       final rect = tester.getRect(_entry(label));
       expect(rect.width, greaterThanOrEqualTo(44));
       expect(rect.height, greaterThanOrEqualTo(44));
@@ -168,7 +168,7 @@ void main() {
     }
     expect(top, greaterThan(760));
     expect(find.byTooltip('搜索'), findsOneWidget);
-    for (final label in ['新对话', '用量统计', '设置']) {
+    for (final label in ['新对话', '用量', '设置']) {
       expect(find.byTooltip(label), findsOneWidget);
     }
 
@@ -233,7 +233,7 @@ void main() {
     await tester.drag(find.byType(SessionsPage), const Offset(0, 2000));
     await tester.pump(const Duration(seconds: 1));
     await tester.tapOn(_inList('管家'));
-    await tester.tapOn(find.byTooltip('派出的任务'));
+    await tester.tapOn(find.byTooltip('委派的任务'));
     expect(tester.getRect(find.byType(DomoTasksPage)).left, 320);
     expect(find.descendant(of: _selected(tester), matching: find.text('管家')), findsOneWidget);
     await tester.tapOn(find.byTooltip('返回'));
@@ -294,7 +294,7 @@ void main() {
       fakeWeb();
       final (task, created) = await prepare(tester);
       await tester.tapOn(find.text('开始'));
-      await tester.tapOn(_entry('用量统计'));
+      await tester.tapOn(_entry('用量'));
       created.complete();
       await tester.waitFor(() => task.starting == null);
       await tester.pump(const Duration(seconds: 1));
@@ -332,7 +332,7 @@ void main() {
     expect(find.byType(AppearancePage), findsOneWidget);
     expect(find.byType(ComputerSettingsPage, skipOffstage: false), findsNothing);
 
-    await tester.tapOn(_entry('用量统计'));
+    await tester.tapOn(_entry('用量'));
     expect(tester.getRect(find.byType(UsagePage)), const Rect.fromLTRB(52, 0, 1180, 820));
     expect(find.byType(SettingsPage, skipOffstage: false), findsNothing);
     expect(find.byType(SessionsPage), findsNothing);
@@ -441,7 +441,7 @@ void main() {
       fakeWeb();
       final (desk, computer) = await open(tester);
       var at = 1;
-      for (final label in ['用量统计', '设置', '新对话']) {
+      for (final label in ['用量', '设置', '新对话']) {
         await tester.tapOn(_entry(label));
         expect(await finish(tester, desk, computer, ++at), isFalse, reason: label);
         await (label == '新对话' ? back(tester) : tester.tapOn(_entry('对话')));
@@ -557,7 +557,7 @@ void main() {
     await launch(tester, desk);
     final exits = countExits(tester);
     await tester.tapOn(_inList('管家'));
-    await tester.tapOn(find.byTooltip('派出的任务'));
+    await tester.tapOn(find.byTooltip('委派的任务'));
     await tester.longPress(_inList('管家'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -859,13 +859,13 @@ void main() {
       );
 
       // 去别处也算离开，回来已经挪走。
-      await tester.tapOn(_entry('用量统计'));
+      await tester.tapOn(_entry('用量'));
       await tester.tapOn(_entry('对话'));
       expect(_inChat('任务 b'), findsOneWidget);
       expect(_inList('待查看'), findsNothing);
     });
 
-    for (final (name, target) in [('换到别的对话', _inList('订机票')), ('去用量', _entry('用量统计'))]) {
+    for (final (name, target) in [('换到别的对话', _inList('订机票')), ('去用量', _entry('用量'))]) {
       testWidgets('看过到期提醒的对话，$name后清掉提醒', (tester) async {
         fakeWeb();
         final desk = await start(tester);
@@ -1029,7 +1029,7 @@ void main() {
     final web = fakeWeb();
     final desk = await start(tester);
     await launch(tester, desk);
-    await tester.tapOn(_entry('用量统计'));
+    await tester.tapOn(_entry('用量'));
     await tester.waitFor(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
     web.send({'type': 'loaded', 'inflate': false});
     expect(web.posts.singleWhere((post) => post['type'] == 'init')['closable'], isFalse);
@@ -1136,7 +1136,7 @@ void main() {
       await tester.tapOn(_entry('新对话'));
       check(Rail.width);
       await tester.tapOn(find.byTooltip('返回'));
-      await tester.tapOn(_entry('用量统计'));
+      await tester.tapOn(_entry('用量'));
       check(Rail.width);
       await tester.tapOn(_entry('设置'));
       // 外观的预览里有一小块。
@@ -1162,7 +1162,7 @@ void main() {
         ..sessions = [domo('agent', title: '管家')];
       await launch(tester, desk);
       await tester.tapOn(_inList('管家'));
-      await tester.tap(find.byTooltip('派出的任务'));
+      await tester.tap(find.byTooltip('委派的任务'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byType(WallPaper), findsNWidgets(2));

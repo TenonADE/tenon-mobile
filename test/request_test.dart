@@ -265,7 +265,7 @@ void main() {
         '总是允许',
         '拒绝',
       ]);
-      expect(find.text('选“总是允许”后不再询问：以「git push」开头的命令、访问 example.com、访问文件夹 /data。\n对这个项目的所有对话有效。'), findsOneWidget);
+      expect(find.text('选“总是允许”后不再询问：以“git push”开头的命令、访问 example.com、访问文件夹 /data。\n对这个项目的所有对话有效。'), findsOneWidget);
       expect(find.text('在 书房的 Mac 上执行'), findsOneWidget);
     });
 
@@ -523,7 +523,7 @@ void main() {
       });
     }
 
-    testWidgets('普通中转省略了审批材料时不能允许，恢复完整材料后才能允许', (tester) async {
+    testWidgets('基础中继省略了审批材料时不能允许，恢复完整材料后才能允许', (tester) async {
       final omitted = ApprovalItem.fromJson({...approval('a').toJson(), 'detailsOmitted': true});
       await open(tester, [full, omitted]);
       expectAllowed(tester, false);
@@ -1092,8 +1092,8 @@ void main() {
 
   testWidgets('派活授权写明派给谁和权限', (tester) async {
     await open(tester, [_delegation()]);
-    expect(find.text('交给 Pi'), findsOneWidget);
-    expect(find.text('当前对话为「自动」。派出 Pi 任务需要「完全访问」。'), findsOneWidget);
+    expect(find.text('委派给 Pi'), findsOneWidget);
+    expect(find.text('当前对话为“自动”。委派 Pi 任务需要“完全访问”。'), findsOneWidget);
     expect(find.text('跑完整测试\n再汇总结果'), findsOneWidget);
     await tap(tester, '拒绝');
     final command = sent<DecideDelegation>().single.command as DecideDelegation;
@@ -1104,7 +1104,7 @@ void main() {
     await open(tester, [
       _delegation(partner: {'id': 'p', 'name': '代码审查'}),
     ]);
-    expect(find.text('交给搭档“代码审查” · Pi'), findsOneWidget);
+    expect(find.text('委派给搭档“代码审查” · Pi'), findsOneWidget);
   });
 
   testWidgets('派活授权的内容被截短时只能拒绝，收到完整内容后才能授权', (tester) async {

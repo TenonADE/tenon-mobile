@@ -92,7 +92,7 @@ void main() {
 
     Future<(HostHello, Link)> dialRelay() => dial(const [], handshake, relay: relay.route);
 
-    test('经 relay 握手后收发消息，不带直连地址', () async {
+    test('经中继握手后收发消息，不带直连地址', () async {
       final host = await FakeHost.start();
       addTearDown(host.close);
       relay.upstream = host.address;

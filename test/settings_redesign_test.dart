@@ -95,7 +95,7 @@ void main() {
       }
     });
 
-    test('sortRuntimes 排序：可用 → 探测中/未登录/失败 → 未安装', () {
+    test('sortRuntimes 排序：可用 → 检测中/未登录/失败 → 未安装', () {
       final list = [
         _makeRuntime('pi', status: 'not-installed'),
         _makeRuntime('grok', status: 'failed', discoveryError: 'boom'),
@@ -176,7 +176,7 @@ void main() {
       await tester.tapOn(find.byTooltip('设置'));
       expect(find.text('此设备'), findsOneWidget);
       expect(find.text('外观'), findsOneWidget);
-      expect(find.text('用量统计'), findsNothing);
+      expect(find.text('用量'), findsNothing);
       expect(find.text('版本'), findsOneWidget);
       expect(find.text('1.2.3 (4)'), findsOneWidget);
       expect(find.text('电脑'), findsOneWidget);
@@ -515,7 +515,7 @@ void main() {
       // 返回检查被动上报和不支持的说明。
       await tester.tapOn(find.byTooltip('返回'));
       await tester.tapOn(find.text('Codex'));
-      await tester.show(find.text('额度在对话调用时被动上报，不支持手动刷新。'));
+      await tester.show(find.text('额度随对话自动更新，不支持手动刷新。'));
       expect(find.text('此 Agent 不支持检查更新。'), findsOneWidget);
 
       await tester.tapOn(find.byTooltip('返回'));
@@ -549,14 +549,14 @@ void main() {
       await tester.tapOn(find.text('Cursor'));
       expect(find.descendant(of: find.byType(HarnessMark), matching: find.byType(CustomPaint)), findsOneWidget);
       await tester.show(find.textContaining('https://cursor.com/cli'));
-      await tester.tapOn(find.text('重新探测'));
+      await tester.tapOn(find.text('重新检测'));
       await tester.show(find.textContaining('cursor-agent login'));
-      await tester.tapOn(find.text('重新探测'));
+      await tester.tapOn(find.text('重新检测'));
       await tester.show(find.text('每月'));
       expect(find.text('已用 75%'), findsOneWidget);
     });
 
-    testWidgets('详情页展示未安装/未登录/失败提示，点重新探测调用 RefreshRuntime 并实时更新', (tester) async {
+    testWidgets('详情页展示未安装/未登录/失败提示，点重新检测调用 RefreshRuntime 并实时更新', (tester) async {
       final desk = await startDesk(tester);
       desk.runtimes = [
         _makeRuntime('claude', status: 'not-logged-in'),
@@ -580,12 +580,12 @@ void main() {
       await tester.tapOn(find.byTooltip('设置'));
       await tester.tapOn(find.text('书房的 Mac'));
 
-      // 未登录 -> 详情页提示并点重新探测变为可用。
+      // 未登录 -> 详情页提示并点重新检测变为可用。
       await tester.tapOn(find.text('Claude'));
       await tester.show(find.textContaining('尚未登录或登录已失效'));
-      final redetectButton = find.ancestor(of: find.text('重新探测'), matching: find.byType(TextButton));
+      final redetectButton = find.ancestor(of: find.text('重新检测'), matching: find.byType(TextButton));
       expect(tester.getSize(redetectButton).height, greaterThanOrEqualTo(44));
-      await tester.tapOn(find.text('重新探测'));
+      await tester.tapOn(find.text('重新检测'));
       await tester.waitFor(() => redetected == 1);
       await tester.show(find.text('可用'));
       expect(find.text('claude/default · v2.0.0'), findsOneWidget);

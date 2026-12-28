@@ -96,9 +96,9 @@ void main() {
     const channel = MethodChannel('dev.fluttercommunity.plus/connectivity');
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (_) async => networks);
     addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
-    await t.tapOn(find.text('外出连接'));
-    await t.tapOn(find.text('测试外出连接'));
-    await t.show(find.textContaining('目前还无法确认外出后能否连通'));
+    await t.tapOn(find.text('跨网连接'));
+    await t.tapOn(find.text('测试跨网连接'));
+    await t.show(find.textContaining('目前还无法确认换到其他网络后能否连通'));
     await t.tapOn(find.text('设置 Tailscale'));
     expect(find.text('在手机或平板安装'), findsOneWidget);
     await t.ensureVisible(find.text('验证 Tailscale'));
@@ -112,7 +112,7 @@ void main() {
     await t.tapOn(find.text('我已换网，重新测试'));
     await t.show(find.textContaining('已在其他网络通过 Tailscale 连上电脑'));
     networks = ['mobile'];
-    await t.tapOn(find.text('测试外出连接'));
+    await t.tapOn(find.text('测试跨网连接'));
     await t.show(find.textContaining('已在其他网络通过 Tailscale 连上电脑'));
     // 两条都可用且 Tailscale 教程仍展开时，切网返回也只复测刚选的中继。
     await t.ensureVisible(find.text('高级连接选项'));
