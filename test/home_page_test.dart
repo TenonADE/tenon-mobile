@@ -612,15 +612,18 @@ void main() {
     expect(inPicker('客厅的 Mac'), findsOneWidget);
     expect(find.text('写周报'), findsNothing);
 
-    final again = (await tester.runAsync(Computers.load))!;
-    expect(again.picked!.host.name, '客厅的 Mac');
-    again.dispose();
-
+    // 等这台连好再断开。
+    await tester.show(find.text('订机票'));
     other.cut();
     await tester.show(find.textContaining('和 客厅的 Mac 的连接断开了'));
     expect(inPicker('客厅的 Mac'), findsOneWidget);
     expect(find.text('订机票'), findsOneWidget);
     expect(find.text('写周报'), findsNothing);
+
+    // 放在断线之后：重新加载会多出一条连接，cut 断开的是最近一条。
+    final again = (await tester.runAsync(Computers.load))!;
+    expect(again.picked!.host.name, '客厅的 Mac');
+    again.dispose();
 
     await tester.runAsync(() => computers.remove(computers.picked!));
     await tester.pump();
