@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
@@ -287,6 +288,77 @@ void main() {
     expect(sent<SendTurn>(desk).single.text, '@代码审查');
     expect(refs(sent<SendTurn>(desk).single.partners), [review]);
     expect(computer.newTask.text.partners, isEmpty);
+  });
+
+  testWidgets('外接键盘按 ⌘ 或 Ctrl 加 Enter 发送一次，长按不重复，单独按 Enter 交给系统换行', (tester) async {
+    final (desk, computers) = await open(tester);
+    desk.answer = (request) => request.command is SendTurn
+        ? Response(requestId: request.requestId, result: turn('n', ExecutionStatus.completed))
+        : null;
+    final draft = computers.all.single.conversation('s').draft;
+    // 空内容不发送，也不换行。
+    await tester.showKeyboard(input);
+    expect(await tester.pressEnter(modifier: LogicalKeyboardKey.metaLeft), isTrue);
+    await type(tester, '  ');
+    expect(await tester.pressEnter(modifier: LogicalKeyboardKey.controlLeft), isTrue);
+    await type(tester, '第一句');
+    expect(await tester.pressEnter(), isFalse);
+    expect(sent<SendTurn>(desk), isEmpty);
+
+    for (final (index, key) in [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.controlLeft].indexed) {
+      await type(tester, '第 $index 句');
+      expect(await tester.pressEnter(modifier: key, repeats: 3), isTrue);
+      await tester.waitFor(() => draft.text.isEmpty);
+      expect(sent<SendTurn>(desk).map((turn) => turn.text), [for (var i = 0; i <= index; i++) '第 $i 句']);
+    }
+
+    // 按住不放时又写了字，也不跟着发出。
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await type(tester, '第三句');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.waitFor(() => draft.text.isEmpty);
+    await type(tester, '还没写完');
+    expect(await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter), isTrue);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump(const Duration(seconds: 1));
+    expect(sent<SendTurn>(desk), hasLength(3));
+    expect(draft.text, '还没写完');
+  });
+
+  testWidgets('拼音没选定、列着搭档、断线时按 ⌘Enter 都不发送', (tester) async {
+    final (desk, computers) = await open(tester, partners: two);
+    await tester.showKeyboard(input);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '改 wan',
+        selection: TextSelection.collapsed(offset: 5),
+        composing: TextRange(start: 2, end: 5),
+      ),
+    );
+    await tester.pump();
+    expect(await tester.pressEnter(modifier: LogicalKeyboardKey.metaLeft), isTrue);
+
+    await type(tester, '@审查');
+    expect(row('代码审查'), findsOneWidget);
+    expect(await tester.pressEnter(modifier: LogicalKeyboardKey.metaLeft), isTrue);
+    expect(row('代码审查'), findsOneWidget);
+
+    await type(tester, '改完了');
+    desk.cut();
+    await tester.waitFor(() => computers.all.single.status != ConnectionStatus.open);
+    expect(await tester.pressEnter(modifier: LogicalKeyboardKey.metaLeft), isTrue);
+    expect(sent<SendTurn>(desk), isEmpty);
+    expect(text(tester), '改完了');
+  });
+
+  testWidgets('正在回复时按 ⌘Enter 插话', (tester) async {
+    final (desk, _) = await open(tester, running: true);
+    await type(tester, '先看测试');
+    await tester.pressEnter(modifier: LogicalKeyboardKey.metaLeft);
+    await tester.waitFor(() => sent<SteerTurn>(desk).isNotEmpty);
+    expect(sent<SteerTurn>(desk).single.text, '先看测试');
+    expect(sent<SendTurn>(desk), isEmpty);
   });
 
   testWidgets('用户消息里 @ 的搭档和正文区分开，没 @ 的同样写法不算', (tester) async {

@@ -128,7 +128,9 @@ class _SessionPageState extends State<SessionPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppShell.splitOf(context) ? Colors.transparent : null,
     body: Wall(
+      shown: !AppShell.splitOf(context),
       child: Builder(
         builder: (context) {
           final header = MediaQuery.paddingOf(context).top + 6 + _Header.heightOf(context);
@@ -483,11 +485,15 @@ class _Composer extends StatelessWidget {
     final Conversation(:running, :stopping, :sending, :timeline, :draft) = conversation;
     // 不支持插话时先写着，这一轮结束后再发。
     final wait = running && !steers;
+    // 运行中没写字时只需要停止。
+    bool shown() => !running || sending || draft.text.isNotEmpty;
+    VoidCallback? send() => shown() && online && !wait && conversation.canSend ? onSend : null;
     return MentionField(
       computer,
       draft,
       // 等结果时不能改，否则分不清哪些已经发出。
       enabled: !sending,
+      onSend: send,
       // 输入框和按钮都嵌在托盘里。
       builder: (focus, button) => CardBox(
         radius: TenonRadius.xl,
@@ -545,13 +551,12 @@ class _Composer extends StatelessWidget {
                 onPressed: online && !stopping ? conversation.stop : null,
                 child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 20, filled: true),
               ),
-            // 运行中没写字时只需要停止。
-            if (!running || sending || draft.text.isNotEmpty)
+            if (shown())
               _RoundAction(
                 label: running && steers ? strings.steer : strings.send,
                 color: colors.accent,
                 iconColor: colors.accentText,
-                onPressed: online && !wait && conversation.canSend ? onSend : null,
+                onPressed: send(),
                 // 断线时没在发送，连上后才核对。
                 child: sending && online ? const Spinner() : const LineIcon(LineIcons.arrowUp, size: 20),
               ),

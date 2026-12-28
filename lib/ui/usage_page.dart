@@ -11,7 +11,6 @@ import '../state/usage_hosts.dart';
 import '../state/vault.dart';
 import 'app_shell.dart';
 import 'section.dart';
-import 'theme.dart';
 import 'usage_surface_native.dart' if (dart.library.js_interop) 'usage_surface_web.dart';
 import 'usage_theme.dart';
 
@@ -71,7 +70,7 @@ class _UsagePageState extends State<UsagePage> {
       final html = await rootBundle.loadString('assets/usage.html');
       _settings.addAll(await _vault.usage());
       if (!mounted || _error) return;
-      final view = await _surface.build(html, context.colors.app);
+      final view = await _surface.build(html);
       if (mounted && !_error) setState(() => _view = view);
     } on Exception {
       _failed();

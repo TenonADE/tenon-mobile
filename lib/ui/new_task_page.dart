@@ -8,6 +8,7 @@ import '../state/computers.dart';
 import '../state/new_task.dart';
 import '../state/tasks.dart';
 import 'app_shell.dart';
+import 'card.dart';
 import 'choose.dart';
 import 'connection_notice.dart';
 import 'mention_field.dart';
@@ -107,6 +108,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
             final starting = _task.starting != null;
             final online = _computer.status == ConnectionStatus.open && !_computer.outdated;
             final ready = online && !starting && project != null && runtime != null && text.text.trim().isNotEmpty;
+            final start = ready
+                ? () => _enter(_task.start(group: widget.group != null && _joins ? widget.group : null))
+                : null;
             return Column(
               children: [
                 PageBar(strings.newTask),
@@ -134,8 +138,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
                               // 等结果时不能改，否则分不清发出的是哪一版。
                               enabled: !starting,
                               below: true,
-                              builder: (focus, button) => DecoratedBox(
-                                decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.lg),
+                              onSend: () => start,
+                              builder: (focus, button) => PageCard(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
@@ -149,8 +153,6 @@ class _NewTaskPageState extends State<NewTaskPage> {
                                       decoration: InputDecoration(
                                         hintText: strings.newTaskHint,
                                         hintStyle: TextStyle(color: colors.textTertiary),
-                                        filled: true,
-                                        fillColor: colors.raised,
                                         border: const OutlineInputBorder(
                                           borderRadius: TenonRadius.lg,
                                           borderSide: BorderSide.none,
@@ -185,9 +187,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
                   child: FilledButton(
-                    onPressed: ready
-                        ? () => _enter(_task.start(group: widget.group != null && _joins ? widget.group : null))
-                        : null,
+                    onPressed: start,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(44),
                       disabledBackgroundColor: colors.raised,

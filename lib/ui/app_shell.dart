@@ -252,11 +252,7 @@ class AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final listed = part == ShellPart.chats && widget.computers.view.sidebar;
-    final left = !_split
-        ? 0.0
-        : listed || part == ShellPart.settings
-        ? AppShell.side
-        : Rail.width;
+    final left = _left;
     return _Scope(
       shell: this,
       covered: !ModalRoute.isCurrentOf(context)!,
@@ -269,31 +265,35 @@ class AppShellState extends State<AppShell> {
           // 分栏时最底层的对话不能退，返回直接退出 App。
           enabled: !(_split && part == ShellPart.chats && _routes.isNotEmpty && _atBottom(_routes.last)),
           onPopWithResult: (_) => _back(),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_split)
-                SizedBox(
-                  width: left,
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeRight: true,
-                    child: _left(context, listed: listed),
+          child: Wall(
+            shown: _split,
+            side: left,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_split)
+                  SizedBox(
+                    width: left,
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeRight: true,
+                      child: _side(context, listed: listed),
+                    ),
+                  ),
+                Expanded(
+                  key: _paneKey,
+                  // 里面的页面按自己这一栏的宽度排版。
+                  child: MediaQuery(
+                    data: _split
+                        ? media
+                              .removePadding(removeLeft: true)
+                              .copyWith(size: Size(media.size.width - left, media.size.height))
+                        : media,
+                    child: Theme(data: _split ? _paneTheme(context) : Theme.of(context), child: _pages),
                   ),
                 ),
-              Expanded(
-                key: _paneKey,
-                // 里面的页面按自己这一栏的宽度排版。
-                child: MediaQuery(
-                  data: _split
-                      ? media
-                            .removePadding(removeLeft: true)
-                            .copyWith(size: Size(media.size.width - left, media.size.height))
-                      : media,
-                  child: _pages,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -302,11 +302,31 @@ class AppShellState extends State<AppShell> {
 
   static const _paneKey = ValueKey('pane');
 
-  Widget _left(BuildContext context, {required bool listed}) {
+  /// 左栏现在的宽度，单列时是 0。
+  double get _left => !_split
+      ? 0
+      : part == ShellPart.settings || part == ShellPart.chats && widget.computers.view.sidebar
+      ? AppShell.side
+      : Rail.width;
+
+  /// 右栏的页面没有自己的底色，透出外壳的背景。
+  ThemeData _paneTheme(BuildContext context) => Theme.of(context).copyWith(
+    scaffoldBackgroundColor: context.colors.underText,
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: const _PaneTransitions(
+          PredictiveBackPageTransitionsBuilder(fallbackColor: Colors.transparent),
+        ),
+        TargetPlatform.iOS: _PaneTransitions(const PageTransitionsTheme().builders[TargetPlatform.iOS]!),
+      },
+    ),
+  );
+
+  Widget _side(BuildContext context, {required bool listed}) {
     const width = AppShell.side - Rail.width;
     final line = BorderSide(color: context.colors['wall.line']);
-    return Wall(
-      bare: true,
+    return ColoredBox(
+      color: context.colors.underText,
       child: Container(
         foregroundDecoration: BoxDecoration(border: Border(right: line)),
         child: Material(
@@ -342,6 +362,54 @@ class AppShellState extends State<AppShell> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 右栏里切换页面的动画，和系统的一样。各页透明，移动时要带上自己那一块背景，才不和下面那页叠在一起。
+class _PaneTransitions extends PageTransitionsBuilder {
+  const _PaneTransitions(this._system);
+
+  final PageTransitionsBuilder _system;
+
+  @override
+  Duration get transitionDuration => _system.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _system.reverseTransitionDuration;
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition => _system.delegatedTransition;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final Size(:width, :height) = MediaQuery.sizeOf(context);
+    final side = AppShell.of(context)._left;
+    return _system.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      Stack(
+        fit: StackFit.passthrough,
+        children: [
+          if (animation.value < 1)
+            Positioned(
+              top: 0,
+              right: 0,
+              width: side + width,
+              height: height,
+              child: WallPaper(side: side),
+            ),
+          child,
+        ],
       ),
     );
   }
@@ -467,16 +535,17 @@ class _Blank extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: Wall(
-      child: Align(
-        alignment: const Alignment(0, -0.5),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Text(
-            Strings.of(context).splitHint,
-            textAlign: TextAlign.center,
-            style: context.sizes.page(context.colors.textPrimary),
-          ),
+    backgroundColor: Colors.transparent,
+    body: Align(
+      alignment: const Alignment(0, -0.5),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+        decoration: BoxDecoration(borderRadius: TenonRadius.xl, color: context.colors.underText),
+        child: Text(
+          Strings.of(context).splitHint,
+          textAlign: TextAlign.center,
+          style: context.sizes.page(context.colors.textPrimary),
         ),
       ),
     ),

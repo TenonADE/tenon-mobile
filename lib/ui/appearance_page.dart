@@ -8,6 +8,7 @@ import '../state/picture.dart';
 import '../state/tasks.dart';
 import '../state/view_settings.dart';
 import 'action_sheet.dart';
+import 'card.dart';
 import 'color_sheet.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
@@ -321,8 +322,7 @@ class _Preview extends StatelessWidget {
     final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      child: ClipRRect(
-        borderRadius: TenonRadius.lg,
+      child: PageCard(
         child: Wall(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),

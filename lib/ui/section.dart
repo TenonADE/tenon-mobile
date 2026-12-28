@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import 'app_shell.dart';
+import 'card.dart';
 import 'line_icon.dart';
 import 'round_button.dart';
 import 'theme.dart';
@@ -101,10 +102,7 @@ class Section extends StatelessWidget {
                 ],
               ),
             ),
-          Material(
-            color: colors.raised,
-            borderRadius: TenonRadius.lg,
-            clipBehavior: Clip.antiAlias,
+          PageCard(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: SpaceTokens.space4),
               child: Column(

@@ -106,6 +106,9 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get field => this['surface.field'];
   Color get code => this['surface.code'];
   Color get glass => this['surface.glass'];
+
+  /// 直接在背景上的文字下面垫的底，只有图片背景才要。
+  Color get underText => image == null ? Colors.transparent : glass;
   Color get hover => this['surface.hover'];
 
   /// 卡片和弹层里的选中底，半透明的中性色。

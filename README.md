@@ -26,7 +26,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/appearance.dart` | 这台手机上的外观：深浅、浓淡、字号、工具图标、主题、强调色和背景 |
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
 | `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
-| `lib/ui/mention_field.dart` | 输入框的 @ 按钮和搭档列表 |
+| `lib/ui/mention_field.dart` | 输入框的 @ 按钮和搭档列表，以及外接键盘的 ⌘+Enter、Ctrl+Enter 发送 |
 | `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览、重试与全屏缩放 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
 | `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版不保存 |
@@ -35,7 +35,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/new_task.dart` | 在一台电脑上新建对话：第一条消息、默认选择、创建和断线后的核对 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
-| `lib/ui/app_shell.dart` | 首页外面的一层，里面有自己的 `Navigator`。首页打开的对话、新建和设置各页都用 `AppShell.open` 或 `SessionPage.open`；确认框在外层，盖住时对话不算看过。平板横屏的分栏也在这里：同一个 `Navigator` 装右栏，首页、搜索、已归档和设置首页移到左栏，旋转时各页不重建 |
+| `lib/ui/app_shell.dart` | 首页外面的一层，里面有自己的 `Navigator`。首页打开的对话、新建和设置各页都用 `AppShell.open` 或 `SessionPage.open`；确认框在外层，盖住时对话不算看过。平板横屏的分栏也在这里：同一个 `Navigator` 装右栏，首页、搜索、已归档和设置首页移到左栏，旋转时各页不重建。分栏时整个窗口的背景由它画，右栏各页透明，滑动时才带上自己那一块 |
 | `lib/ui/rail.dart` | 分栏时最左边的图标栏 |
 | `lib/ui/home_page.dart` | 首页：顶上的选电脑、搜索、用量和设置，以及新建按钮。分栏时在左栏，只留选电脑和搜索 |
 | `lib/ui/sessions_page.dart` | 侧栏的内容：标题、视图切换和对话列表 |
@@ -55,9 +55,9 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/session_page.dart` | 会话页：悬浮的顶栏、消息流、输入栏 |
 | `lib/ui/plan_steps.dart` | Agent 的计划：顶栏里的一行进度、点开的弹层，和消息流里的步骤 |
 | `lib/ui/fork_mark.dart` | 分叉出来的对话开头的说明 |
-| `lib/ui/wall.dart` | 首页和会话页的背景：渐变和压印、纯色或图片。首页没有压印，图片上垫一层半透明底 |
+| `lib/ui/wall.dart` | 首页、会话页和分栏时整个窗口的背景：渐变和压印、纯色或图片。首页和分栏时的左栏没有压印，图片上垫一层半透明底 |
 | `lib/ui/joint.dart` | 把压印素材画成一张可平铺的图 |
-| `lib/ui/card.dart` | 背景上的卡片共用的底、细边和阴影 |
+| `lib/ui/card.dart` | 背景上的卡片共用的底、细边和阴影。整页里的卡片用 `PageCard`，单列时在灰底上没有细边 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，话题的提议和交回在 `topic_rows.dart`，派出的任务在 `delegation_brief.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |

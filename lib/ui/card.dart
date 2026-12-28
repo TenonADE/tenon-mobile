@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'app_shell.dart';
 import 'theme.dart';
 
 /// 背景上的一张卡片：会话页的顶栏、提示、输入区和悬浮的小字。回复用 `ReplyCard`。
@@ -35,6 +36,28 @@ class CardBox extends StatelessWidget {
       child: Padding(padding: padding, child: child),
     ),
   );
+}
+
+/// 整页里的一张卡片。单列时在灰底上，没有边和阴影。分栏时在背景上，和其他卡片一样。
+class PageCard extends StatelessWidget {
+  const PageCard({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final split = AppShell.splitOf(context);
+    return CustomPaint(
+      painter: split ? CardPainter(colors, radius: TenonRadius.lg) : null,
+      child: Material(
+        color: split ? Colors.transparent : colors.raised,
+        borderRadius: TenonRadius.lg,
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      ),
+    );
+  }
 }
 
 /// 背景上的卡片共用的画法：阴影、1 像素的外边、底色和顶部内侧的亮线，规则见 `../design/SPEC.md` 的“圆角、间距和阴影”。
