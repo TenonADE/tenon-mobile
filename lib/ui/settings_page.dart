@@ -19,6 +19,7 @@ import 'theme.dart';
 import 'tokens.gen.dart';
 
 /// 设置首页（第 1 级）：分为“此设备”与“电脑”两块，点进单台电脑查看连接信息与 Agent。
+/// 平板横屏时放在侧栏的位置，点开的在右边。
 class SettingsPage extends StatefulWidget {
   const SettingsPage(this.computers, {super.key});
 
@@ -34,67 +35,71 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ListenableBuilder(
-          listenable: widget.computers,
-          builder: (context, _) => ListView(
-            padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + SpaceTokens.space24),
-            children: [
-              PageBar(strings.settings),
-              Section(
-                divided: true,
-                title: strings.thisDevice,
-                children: [
-                  SettingRow(
-                    strings.appearance,
-                    icon: LineIcons.palette,
-                    onTap: () =>
-                        AppShell.open(context, AppearancePage(widget.computers.appearance, widget.computers.view)),
+    final opened = AppShell.settingOf(context);
+    final list = SafeArea(
+      bottom: false,
+      child: ListenableBuilder(
+        listenable: widget.computers,
+        builder: (context, _) => ListView(
+          padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + SpaceTokens.space24),
+          children: [
+            PageBar(strings.settings),
+            Section(
+              divided: true,
+              title: strings.thisDevice,
+              children: [
+                SettingRow(
+                  strings.appearance,
+                  icon: LineIcons.palette,
+                  selected: opened is AppearancePage,
+                  onTap: () =>
+                      AppShell.open(context, AppearancePage(widget.computers.appearance, widget.computers.view)),
+                ),
+                FutureBuilder(
+                  future: _package,
+                  builder: (_, snapshot) => SettingRow(
+                    strings.appVersion,
+                    icon: LineIcons.info,
+                    value: switch (snapshot.data) {
+                      null => null,
+                      final package => '${package.version} (${package.buildNumber})',
+                    },
                   ),
-                  FutureBuilder(
-                    future: _package,
-                    builder: (_, snapshot) => SettingRow(
-                      strings.appVersion,
-                      icon: LineIcons.info,
-                      value: switch (snapshot.data) {
-                        null => null,
-                        final package => '${package.version} (${package.buildNumber})',
-                      },
-                    ),
+                ),
+              ],
+            ),
+            Section(
+              divided: true,
+              title: strings.computers,
+              children: [
+                for (final computer in widget.computers.all)
+                  _ComputerSummaryRow(
+                    computer,
+                    selected: opened is ComputerSettingsPage && opened.computer == computer,
+                    onTap: () => AppShell.open(context, ComputerSettingsPage(widget.computers, computer)),
                   ),
-                ],
-              ),
-              Section(
-                divided: true,
-                title: strings.computers,
-                children: [
-                  for (final computer in widget.computers.all)
-                    _ComputerSummaryRow(
-                      computer,
-                      onTap: () => AppShell.open(context, ComputerSettingsPage(widget.computers, computer)),
-                    ),
-                  SettingRow(
-                    strings.addComputer,
-                    icon: LineIcons.plus,
-                    onTap: () => AppShell.open(context, PairPage(widget.computers)),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                SettingRow(
+                  strings.addComputer,
+                  icon: LineIcons.plus,
+                  selected: opened is PairPage,
+                  onTap: () => AppShell.open(context, PairPage(widget.computers)),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
+    return AppShell.splitOf(context) ? list : Scaffold(body: list);
   }
 }
 
 /// 首页“电脑”分组里的一行：图标、名称、状态圆点与连接简述，点击进入单台电脑页。
 class _ComputerSummaryRow extends StatelessWidget {
-  const _ComputerSummaryRow(this.computer, {required this.onTap});
+  const _ComputerSummaryRow(this.computer, {required this.selected, required this.onTap});
 
   final Computer computer;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
@@ -107,7 +112,8 @@ class _ComputerSummaryRow extends StatelessWidget {
     final detail = context.sizes.meta(colors.textTertiary);
     return InkWell(
       onTap: onTap,
-      child: ConstrainedBox(
+      child: Container(
+        color: selected ? colors.selected : null,
         constraints: BoxConstraints(minHeight: max(44, context.sizes.rowTall)),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),

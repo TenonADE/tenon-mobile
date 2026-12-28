@@ -7,6 +7,7 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/new_task.dart';
 import '../state/tasks.dart';
+import 'app_shell.dart';
 import 'choose.dart';
 import 'connection_notice.dart';
 import 'mention_field.dart';
@@ -41,6 +42,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
         all.first;
   }();
 
+  /// 建好了，还没进入。
+  Session? _created;
+
   NewTask get _task => _computer.newTask;
 
   /// 选的项目和 [NewTaskPage.group] 的成员不在一起时不能加入。
@@ -58,12 +62,25 @@ class _NewTaskPageState extends State<NewTaskPage> {
     if (_task.starting case final starting?) _enter(starting);
   }
 
-  /// 建好后进入会话。用户已经离开就不打扰。
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context)! && _created != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _show());
+    }
+  }
+
+  /// 建好后进入会话。用户已经离开就不打扰，分栏时去了用量或设置就等回来再进。
   Future<void> _enter(Future<Session?> starting) async {
-    final computer = _computer;
-    final session = await starting;
-    if (session == null || !mounted) return;
-    SessionPage.open(context, computer, session, replace: true);
+    _created = await starting;
+    if (mounted && ModalRoute.of(context)!.isCurrent) _show();
+  }
+
+  void _show() {
+    final created = _created;
+    if (created == null || !mounted) return;
+    // 从外壳打开，右栏只留新的对话。
+    SessionPage.open(AppShell.of(context).context, _computer, created);
   }
 
   /// 写好的话带到新选的电脑，那边已经写了别的就各留各的。

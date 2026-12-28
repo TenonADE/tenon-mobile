@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
+import 'app_shell.dart';
 import 'line_icon.dart';
 import 'round_button.dart';
 import 'theme.dart';
@@ -33,12 +34,15 @@ class PageBar extends StatelessWidget {
     child: Row(
       spacing: 8,
       children: [
-        RoundButton(
-          LineIcons.caretLeft,
-          label: Strings.of(context).back,
-          raised: true,
-          onPressed: () => Navigator.maybePop(context),
-        ),
+        if (AppShell.backOf(context))
+          RoundButton(
+            LineIcons.caretLeft,
+            label: Strings.of(context).back,
+            raised: true,
+            onPressed: () => Navigator.maybePop(context),
+          )
+        else
+          const SizedBox.square(dimension: 44),
         Expanded(
           child: Text(
             title,
@@ -124,14 +128,15 @@ class Section extends StatelessWidget {
   }
 }
 
-/// 设置里能点开的一行，[value] 是当前的取值。
+/// 设置里能点开的一行，[value] 是当前的取值。分栏时右边正显示它就是 [selected]。
 class SettingRow extends StatelessWidget {
-  const SettingRow(this.label, {super.key, this.icon, this.value, this.onTap, this.expanded});
+  const SettingRow(this.label, {super.key, this.icon, this.value, this.onTap, this.expanded, this.selected = false});
 
   final String label;
   final LineIconData? icon;
   final String? value;
   final bool? expanded;
+  final bool selected;
 
   /// 为 null 时只显示取值。
   final VoidCallback? onTap;
@@ -141,7 +146,8 @@ class SettingRow extends StatelessWidget {
     final colors = context.colors;
     return InkWell(
       onTap: onTap,
-      child: ConstrainedBox(
+      child: Container(
+        color: selected ? colors.selected : null,
         constraints: BoxConstraints(minHeight: max(44, context.sizes.row)),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
@@ -150,7 +156,12 @@ class SettingRow extends StatelessWidget {
             children: [
               if (icon case final icon?) LineIcon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
               Expanded(child: Text(label, style: context.sizes.ui(colors.textPrimary))),
-              if (value case final value?) Text(value, style: context.sizes.meta(colors.textTertiary)),
+              if (value case final value?)
+                // 左栏窄，字号放大后折行，不挤掉名称。
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+                  child: Text(value, style: context.sizes.meta(colors.textTertiary)),
+                ),
               if (onTap != null)
                 LineIcon(
                   expanded == true ? LineIcons.caretDown : LineIcons.caretRight,

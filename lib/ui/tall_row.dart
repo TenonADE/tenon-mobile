@@ -34,6 +34,7 @@ class TallRow extends StatelessWidget {
     this.toggle,
     this.toggleLabel,
     this.dim = false,
+    this.selected = false,
     this.onTap,
     this.onLongPress,
   });
@@ -59,6 +60,7 @@ class TallRow extends StatelessWidget {
   final String? toggleLabel;
   final bool open;
   final bool dim;
+  final bool selected;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -77,6 +79,7 @@ class TallRow extends StatelessWidget {
       toggleLabel: toggleLabel,
       padding: const EdgeInsets.symmetric(vertical: 8),
       dim: dim,
+      selected: selected,
       onTap: onTap,
       onLongPress: onLongPress,
       child: Row(

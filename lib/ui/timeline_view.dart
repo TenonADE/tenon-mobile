@@ -79,10 +79,55 @@ class TimelineViewState extends State<TimelineView> {
   late List<bool> _starts;
   final _footers = <int, ({String id, Entry? reply})>{};
 
+  double? _width;
+
+  /// 改宽度前在画面顶端的那一行。顶端落在这一行里时记 [part]，是它高度的几分之几，否则记它离顶端多远。
+  ({String id, double top, double part})? _held;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final width = MediaQuery.sizeOf(context).width;
+    if (_width case final old? when old != width) {
+      _hold();
+      SchedulerBinding.instance.addPostFrameCallback((_) => _restore());
+    }
+    _width = width;
+  }
+
   @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// 旋转和收起侧栏后文字重新折行，从分界线算的距离不再准。先把分界线移到画面顶端的那一行。
+  /// 停在底部时照常跟随。
+  void _hold() {
+    if (_splitId == null || _held != null) return;
+    for (final (index, row) in _rows.indexed) {
+      final bounds = row.entries.isEmpty ? null : _boundsOf(index);
+      if (bounds == null || bounds.bottom <= widget.inset) continue;
+      _held = (id: row.id, top: bounds.top, part: (widget.inset - bounds.top) / bounds.height);
+      _splitId = row.id;
+      _upper = GlobalKey();
+      _lower = UniqueKey();
+      _scroll.position.correctPixels(_scroll.position.viewportDimension - bounds.top);
+      return;
+    }
+  }
+
+  /// 按新的宽度排版后放回原处。被别的页盖着时还没有排版，等露出来再放。
+  void _restore() {
+    final held = _held;
+    if (held == null || !mounted || (context.findRenderObject()! as RenderBox).size.width != _width) return;
+    _held = null;
+    final index = _rows.indexWhere((row) => row.id == held.id);
+    final bounds = index < 0 ? null : _boundsOf(index);
+    if (bounds == null) return;
+    final top = held.part > 0 ? widget.inset - held.part * bounds.height : held.top;
+    final ScrollPosition(:pixels, :minScrollExtent, :maxScrollExtent) = _scroll.position;
+    _scroll.jumpTo((pixels + bounds.top - top).clamp(minScrollExtent, maxScrollExtent));
   }
 
   /// 停在末尾，最新的内容都在画面里。自动滚动时分界线滚完才移动，所以只看位置。
@@ -168,6 +213,10 @@ class TimelineViewState extends State<TimelineView> {
   bool _onScroll(Notification notification) {
     // 排版途中不能重建，排版结束后还会收到 ScrollMetricsNotification。
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) return false;
+    if (_held != null && notification is ScrollMetricsNotification && notification.depth == 0) {
+      _restore();
+      return false;
+    }
     if (notification case ScrollUpdateNotification(depth: 0) || ScrollMetricsNotification(depth: 0)) _loadNearTop();
     if (widget.asked != null) {
       SchedulerBinding.instance

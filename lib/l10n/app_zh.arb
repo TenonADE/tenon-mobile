@@ -64,6 +64,8 @@
   "untitledTask": "未命名对话",
   "noTasks": "还没有对话",
   "noTasksHint": "点右下角的按钮新建。在电脑上开始的对话也会显示在这里。",
+  "noTasksHintSplit": "点左上角的按钮新建。在电脑上开始的对话也会显示在这里。",
+  "splitHint": "选一个对话，或者新建一个",
   "newTask": "新对话",
   "newTaskHint": "想让 Agent 做什么？",
   "newTaskStart": "开始",

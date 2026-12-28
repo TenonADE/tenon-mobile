@@ -27,6 +27,7 @@ class ListRow extends StatelessWidget {
     this.toggleLabel,
     this.wires = const [],
     this.dim = false,
+    this.selected = false,
     this.onTap,
     this.onLongPress,
   });
@@ -56,6 +57,9 @@ class ListRow extends StatelessWidget {
 
   /// 所在电脑离线。
   final bool dim;
+
+  /// 分栏时右栏正显示它。
+  final bool selected;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -116,6 +120,7 @@ class ListRow extends StatelessWidget {
       toggleLabel: toggleLabel,
       wires: wires,
       dim: dim,
+      selected: selected,
       onTap: onTap,
       onLongPress: onLongPress,
       child: line,
@@ -137,6 +142,7 @@ class RowFrame extends StatelessWidget {
     this.toggleLabel,
     this.wires = const [],
     this.dim = false,
+    this.selected = false,
     this.onTap,
     this.onLongPress,
   });
@@ -158,6 +164,7 @@ class RowFrame extends StatelessWidget {
 
   final List<RowWire> wires;
   final bool dim;
+  final bool selected;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -216,7 +223,12 @@ class RowFrame extends StatelessWidget {
     } else if (open != null) {
       row = Semantics(expanded: open, child: row);
     }
-    return dim ? Opacity(opacity: 0.5, child: row) : row;
+    if (dim) row = Opacity(opacity: 0.5, child: row);
+    if (!selected) return row;
+    return Semantics(
+      selected: true,
+      child: ColoredBox(color: colors['wall.selected'], child: row),
+    );
   }
 }
 

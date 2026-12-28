@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
+import 'app_shell.dart';
 import 'away_page.dart';
 import 'line_icon.dart';
 import 'round_button.dart';
@@ -99,7 +100,7 @@ class _PairPageState extends State<PairPage> {
                 Row(
                   spacing: 12,
                   children: [
-                    if (Navigator.canPop(context))
+                    if (Navigator.canPop(context) && AppShell.backOf(context))
                       RoundButton(
                         LineIcons.caretLeft,
                         label: strings.back,
