@@ -423,8 +423,10 @@ class DaemonClient {
     _stable?.cancel();
     if (next.transport == Transport.relay) {
       final rtc = _dialers[Transport.webrtc]!;
-      if (rtc.dialing == null && !rtc.waiting && next.welcome.features?.directChannel == true) {
-        _retryLater(Transport.webrtc);
+      if (next.welcome.features?.directChannel == true) {
+        // 后台有打洞在试，旧版辅助直连不再重复试。
+        cancelAssist();
+        if (rtc.dialing == null && !rtc.waiting) _retryLater(Transport.webrtc);
       }
     }
     if (next.transport == Transport.webrtc) {
