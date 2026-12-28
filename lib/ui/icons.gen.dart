@@ -22,6 +22,7 @@ final class LineIconData {
 
 abstract final class LineIcons {
   static const alarm = LineIconData('M4.5 13A7.5 7.5 0 1 0 19.5 13A7.5 7.5 0 1 0 4.5 13ZM12 9v4l2.5 2M5.2 3.6 2.9 5.9M18.8 3.6l2.3 2.3', '', 'M4.5 13A7.5 7.5 0 1 0 19.5 13A7.5 7.5 0 1 0 4.5 13Z');
+  static const alarmSlash = LineIconData('M10 5.8A7.5 7.5 0 0 1 19.2 15M15.4 19.7A7.5 7.5 0 0 1 5.3 9.6M5.2 3.6 2.9 5.9M18.8 3.6l2.3 2.3M6.5 6.5 20 20', '', '');
   static const archive = LineIconData('M4.6 4H19.4A1.6 1.6 0 0 1 21 5.6V7.1A1.6 1.6 0 0 1 19.4 8.7H4.6A1.6 1.6 0 0 1 3 7.1V5.6A1.6 1.6 0 0 1 4.6 4ZM4.8 11.8V17a3 3 0 0 0 3 3h8.4a3 3 0 0 0 3-3v-5.2M10 13.2h4', '', 'M4.8 8.7h14.4V17a3 3 0 0 1-3 3H7.8a3 3 0 0 1-3-3z');
   static const arrowBendDownRight = LineIconData('M5 4v6a5 5 0 0 0 5 5h9M14.5 10.5 19 15l-4.5 4.5', '', '');
   static const arrowElbowDownRight = LineIconData('M5 4v8a3 3 0 0 0 3 3h11M14.5 10.5 19 15l-4.5 4.5', '', '');
@@ -64,6 +65,7 @@ abstract final class LineIcons {
   static const clockCounterClockwise = LineIconData('M4.5 12a7.8 7.8 0 1 0 2.5-5.7L4.5 8.6M4.5 4v4.6h4.6M12 8v4.3l3 1.8', '', '');
   static const clock = LineIconData('M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12ZM12 7.2V12l3.2 2', '', 'M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12Z');
   static const cloud = LineIconData('M7.5 19a4.5 4.5 0 0 1-.6-9A5.8 5.8 0 0 1 18 11.1 4 4 0 0 1 17.3 19z', '', 'M7.5 19a4.5 4.5 0 0 1-.6-9A5.8 5.8 0 0 1 18 11.1 4 4 0 0 1 17.3 19z');
+  static const cloudSlash = LineIconData('M5.9 10.2A4.5 4.5 0 0 0 7.5 19h7.3M10.8 6.5A5.8 5.8 0 0 1 18 11.1a4 4 0 0 1 2.8 5.5M4 4l16 16', '', '');
   static const code = LineIconData('M8 7.5 3.5 12 8 16.5M16 7.5l4.5 4.5-4.5 4.5M13.6 5l-3.2 14', '', '');
   static const copy = LineIconData('M11.9 8.5H17.1A3.4 3.4 0 0 1 20.5 11.9V17.1A3.4 3.4 0 0 1 17.1 20.5H11.9A3.4 3.4 0 0 1 8.5 17.1V11.9A3.4 3.4 0 0 1 11.9 8.5ZM15.5 5.2A2.7 2.7 0 0 0 13 3.5H6.9a3.4 3.4 0 0 0-3.4 3.4V13a2.7 2.7 0 0 0 1.7 2.5', '', 'M11.9 8.5H17.1A3.4 3.4 0 0 1 20.5 11.9V17.1A3.4 3.4 0 0 1 17.1 20.5H11.9A3.4 3.4 0 0 1 8.5 17.1V11.9A3.4 3.4 0 0 1 11.9 8.5Z');
   static const cube = LineIconData('M12 3.3l7.2 4.1v9.2L12 20.7l-7.2-4.1V7.4zM4.9 7.5l7.1 4 7.1-4M12 11.5v9', '', 'M12 3.3l7.2 4.1v9.2L12 20.7l-7.2-4.1V7.4z');

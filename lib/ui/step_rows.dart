@@ -493,12 +493,7 @@ class _Running extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     if (!RequestScope.of(context).live) {
-      return LineIcon(
-        LineIcons.clockCounterClockwise,
-        size: 14,
-        color: colors.textTertiary,
-        semanticLabel: strings.workingStale,
-      );
+      return LineIcon(LineIcons.cloudSlash, size: 14, color: colors.textTertiary, semanticLabel: strings.workingStale);
     }
     if (_statusOf(step) == ItemStatus.pending) {
       return Text(strings.itemStatus('pending'), style: context.sizes.meta(colors.textTertiary));

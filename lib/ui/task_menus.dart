@@ -62,7 +62,7 @@ class TaskMenus {
         if (movable && computer.organizable) SheetItem(_strings.pin, icon: LineIcons.pushPin, items: _pinItems(task)),
         if (snoozable(task, nested: nested)) ...[
           if (task.snoozed)
-            SheetItem(_strings.snoozeCancel, icon: LineIcons.alarm, onTap: () => _snooze([task], null))
+            SheetItem(_strings.snoozeCancel, icon: LineIcons.alarmSlash, onTap: () => _snooze([task], null))
           else
             SheetItem(_strings.snooze, icon: LineIcons.alarm, items: _snoozeItems([task])),
           if (task.groupable)

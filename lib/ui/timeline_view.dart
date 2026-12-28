@@ -518,9 +518,7 @@ class _Older extends StatelessWidget {
             spacing: 8,
             children: [
               if (!done && !failed)
-                online
-                    ? const Spinner()
-                    : LineIcon(LineIcons.clockCounterClockwise, size: 14, color: colors.textTertiary),
+                online ? const Spinner() : LineIcon(LineIcons.cloudSlash, size: 14, color: colors.textTertiary),
               Flexible(
                 child: Text(
                   done

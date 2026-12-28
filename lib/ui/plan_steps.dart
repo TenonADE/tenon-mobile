@@ -65,7 +65,7 @@ class _StepIcon extends StatelessWidget {
     final colors = context.colors;
     if (stale && status == ItemStatus.running) {
       return LineIcon(
-        LineIcons.clockCounterClockwise,
+        LineIcons.cloudSlash,
         size: size,
         color: colors.textTertiary,
         semanticLabel: strings.workingStale,

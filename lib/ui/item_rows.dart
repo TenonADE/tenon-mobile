@@ -664,7 +664,7 @@ class TurnStatus extends StatelessWidget {
     final strings = Strings.of(context);
     final live = RequestScope.of(context).live;
     if (timeline.activeTurnId != null) {
-      if (!live) return InfoLine(LineIcons.clockCounterClockwise, strings.workingStale);
+      if (!live) return InfoLine(LineIcons.cloudSlash, strings.workingStale);
       final start = timeline.activeSince;
       final cost = turnCost(context, timeline, timeline.activeTurnId!);
       final line = Row(
@@ -703,7 +703,7 @@ class TurnStatus extends StatelessWidget {
         if (timeline.background)
           live
               ? InfoLine(LineIcons.hourglassMedium, strings.background)
-              : InfoLine(LineIcons.clockCounterClockwise, strings.backgroundStale),
+              : InfoLine(LineIcons.cloudSlash, strings.backgroundStale),
       ],
     );
   }

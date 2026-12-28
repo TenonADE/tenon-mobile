@@ -339,10 +339,7 @@ class StatusMark extends StatelessWidget {
         strings.background,
         LineIcon(LineIcons.hourglassMedium, size: 16, color: colors.background),
       ),
-      TaskStatus.stale => (
-        strings.workingStale,
-        LineIcon(LineIcons.clockCounterClockwise, size: 16, color: colors.textTertiary),
-      ),
+      TaskStatus.stale => (strings.workingStale, LineIcon(LineIcons.cloudSlash, size: 16, color: colors.textTertiary)),
       TaskStatus.unread || TaskStatus.idle => (strings.statusUnread, Dot(colors.unread)),
     };
     return Semantics(
