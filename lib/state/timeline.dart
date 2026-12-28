@@ -157,6 +157,21 @@ class Timeline {
     final startedAt => [startedAt, for (final approval in _approvals(step)) ?approval.endedAt].reduce(max),
   };
 
+  /// 连续几步从第一步开始到最后一步结束的用时，不算等用户批准的时间。缺少起止时间时为 null。
+  int? elapsedOf(List<SessionItem> steps) {
+    final (start, end) = (steps.first.startedAt, steps.last.endedAt);
+    if (start == null || end == null) return null;
+    var waited = 0;
+    // 同时等几个批准时只算一次。
+    var until = start;
+    for (final step in steps) {
+      final from = max(step.startedAt ?? until, until);
+      final to = startOf(step) ?? from;
+      if (to > from) waited += (until = to) - from;
+    }
+    return steps.map((step) => step.endedAt ?? end).reduce(max) - start - waited;
+  }
+
   /// 手里最早的一条前面还有内容时，不知道它是不是第一条，先不认，翻到上一页就知道。
   /// 不能比较 `Turn.text`，快照里它总是空的。
   bool _opensTurn(UserMessageItem item) =>
@@ -386,14 +401,25 @@ class Timeline {
     _ => true,
   };
 
+  /// 提问已经有自己的卡片，对应的工具不再占一步。MCP 工具执行中途提问时仍要显示工具本身。
+  static bool _asksOnly(SessionItem item) =>
+      item is ToolItem &&
+      item.kind == ToolKind.other &&
+      item.content.isEmpty &&
+      switch (item.rawInput) {
+        null || {'questions': _} => true,
+        _ => false,
+      };
+
   List<TimelineRow> _group() {
+    final asked = {for (final question in _items.whereType<QuestionItem>()) question.parentItemId};
     final rows = <TimelineRow>[];
     List<Entry>? group;
     for (final entry in _entries.values) {
       final item = entry.value;
       final raised = _raised(item);
       if (raised || _pageStarts.contains(item.id)) group = null;
-      if (raised || !_visible(item)) continue;
+      if (raised || !_visible(item) || asked.contains(item.id) && _asksOnly(item)) continue;
       final kind = _groupKind(item);
       if (group != null && group.first.value.turnId == item.turnId && _groupKind(group.first.value) == kind) {
         group.add(entry);

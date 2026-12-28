@@ -426,8 +426,14 @@ class TimelineViewState extends State<TimelineView> {
     final first = _starts[index];
     if (_inCard(row)) {
       final last = _starts.elementAtOrNull(index + 1) ?? true;
-      // 步骤的一行有 44 高，自带上下留白。
-      final gap = entry?.value is ToolItem || entry?.value is ReasoningItem ? 0.0 : 6.0;
+      // 步骤和回答过的提问一行有 44 高，自带上下留白。
+      final gap = switch (entry?.value) {
+        ToolItem() ||
+        ReasoningItem() ||
+        QuestionItem(status: RequestStatus.answered) ||
+        QuestionBatchItem(status: QuestionBatchItemStatus.answered) => 0.0,
+        _ => 6.0,
+      };
       child = ReplyCard(
         first: first,
         last: last,

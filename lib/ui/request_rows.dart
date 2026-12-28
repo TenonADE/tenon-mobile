@@ -26,6 +26,7 @@ class RequestScope extends InheritedWidget {
     required this.live,
     required this.where,
     required this.nameOf,
+    this.directory,
     required super.child,
   });
 
@@ -41,10 +42,14 @@ class RequestScope extends InheritedWidget {
   /// 按公钥查电脑的名称，查不到时为 null。
   final String? Function(String peerId) nameOf;
 
+  /// 会话的工作目录，不知道时为 null。
+  final String? directory;
+
   static RequestScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<RequestScope>()!;
 
   @override
-  bool updateShouldNotify(RequestScope old) => online != old.online || live != old.live || where != old.where;
+  bool updateShouldNotify(RequestScope old) =>
+      online != old.online || live != old.live || where != old.where || directory != old.directory;
 }
 
 /// 在别的设备上作答时，返回那台设备的名称。没有设备 ID 且名称相同的是这台手机。
@@ -148,10 +153,10 @@ class ApprovalCard extends StatelessWidget {
         // 有的 Agent 已经把输入写进了说明。
         !item.prompt.contains(jsonEncode(input));
     return [
-      if (tool?.command case final command?) CodeBox(command, full: true),
-      for (final path in paths) CodeBox(path, full: true),
+      if (tool?.command case final command?) CodeBox(command),
+      for (final path in paths) CodeBox(path),
       for (final diff in diffs) DiffView(diff, full: true),
-      if (showInput) CodeBox(const JsonEncoder.withIndent('  ').convert(input), full: true),
+      if (showInput) CodeBox(const JsonEncoder.withIndent('  ').convert(input)),
     ];
   }
 

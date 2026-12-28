@@ -170,6 +170,14 @@ class AppearancePage extends StatelessWidget {
           onChanged: (step) => appearance.step = step,
         ),
       ),
+      _Field(
+        strings.toolIcons,
+        child: Segments(
+          {for (final tone in ToolTone.values) tone: strings.toolIconsOption(tone.name)},
+          selected: appearance.toolTone,
+          onChanged: (tone) => appearance.toolTone = tone,
+        ),
+      ),
     ];
   }
 
@@ -336,6 +344,7 @@ class _Preview extends StatelessWidget {
                         Row(
                           spacing: 9,
                           children: [
+                            const ToolChip(ToolKind.edit),
                             Text(
                               strings.stepKind('edit'),
                               style: context.sizes.meta(colors.textBody, weight: FontWeight.w600),
@@ -350,7 +359,6 @@ class _Preview extends StatelessWidget {
                             ),
                             Text('+42', style: context.sizes.code(colors.success)),
                             Text('−6', style: context.sizes.code(colors.error)),
-                            const ToolChip(ToolKind.edit),
                           ],
                         ),
                         Text(strings.previewReply, style: context.sizes.body(colors.textBody)),

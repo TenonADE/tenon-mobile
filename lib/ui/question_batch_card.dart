@@ -168,59 +168,56 @@ class _Settled extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final QuestionBatchItem(:questions, :results) = item;
-    final answered = results?.where(isAnswered).length ?? 0;
-    final skipped = questions.length - answered;
     final label = context.sizes.meta(colors.textSecondary);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        Row(
-          spacing: 8,
-          children: [
-            Icon(
-              results == null ? PhosphorIcons.skipForward : PhosphorIcons.check,
-              size: 15,
-              color: colors.textTertiary,
-            ),
-            Expanded(
-              child: Text(
-                results == null
-                    ? strings.batchSkipped(skipped)
-                    : skipped > 0
-                    ? strings.batchPartial(answered, skipped)
-                    : strings.questionAnswered,
-                style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500),
+    if (results == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Row(
+            spacing: 8,
+            children: [
+              Icon(PhosphorIcons.skipForward, size: 15, color: colors.textTertiary),
+              Expanded(
+                child: Text(
+                  strings.batchSkipped(questions.length),
+                  style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500),
+                ),
               ),
+            ],
+          ),
+          for (final BatchQuestion(:question) in questions)
+            Padding(
+              padding: const EdgeInsets.only(left: 23),
+              child: Text(question, style: label),
             ),
-          ],
-        ),
-        for (final (index, BatchQuestion(:question, :title, :options)) in questions.indexed)
-          Padding(
-            padding: const EdgeInsets.only(left: 23),
-            child: results == null
-                ? Text(question, style: label)
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: label),
-                      _answer(context, options, results[index]),
-                    ],
-                  ),
+        ],
+      );
+    }
+    final answers = [
+      for (final (index, BatchResult(:option, :text)) in results.indexed)
+        option == null ? text : questions[index].options[option].label,
+    ];
+    final answered = answers.nonNulls.length;
+    return AnsweredRow(
+      item.id,
+      title: answered < questions.length
+          ? strings.batchPartial(answered, questions.length - answered)
+          : strings.questionAnswered,
+      answer: answers.nonNulls.join(' · '),
+      children: [
+        for (final (index, BatchQuestion(:question)) in questions.indexed)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(question, style: label),
+              Text(
+                answers[index] ?? strings.batchSkip,
+                style: context.sizes.ui(answers[index] == null ? colors.textTertiary : colors.textPrimary),
+              ),
+            ],
           ),
       ],
-    );
-  }
-
-  static Text _answer(BuildContext context, List<BatchOption> options, BatchResult result) {
-    final colors = context.colors;
-    final answer = switch (result.option) {
-      null => result.text,
-      final option => options[option].label,
-    };
-    return Text(
-      answer ?? Strings.of(context).batchSkip,
-      style: context.sizes.ui(answer == null ? colors.textTertiary : colors.textPrimary),
     );
   }
 }

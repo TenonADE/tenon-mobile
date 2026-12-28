@@ -109,6 +109,18 @@ class ItemRow extends StatelessWidget {
 
 String firstLine(String text) => text.trim().split('\n').first;
 
+Future<void> copyText(BuildContext context, String text) async {
+  final strings = Strings.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  var message = strings.copied;
+  try {
+    await Clipboard.setData(ClipboardData(text: text));
+  } on PlatformException {
+    message = strings.copyFailed;
+  }
+  if (context.mounted) messenger.showSnackBar(SnackBar(content: Text(message)));
+}
+
 /// 次要条目的一行说明，下面可选一段弱化的正文。
 class InfoLine extends StatelessWidget {
   const InfoLine(this.icon, this.text, {super.key, this.detail, this.color, this.maxLines = 2});
@@ -526,18 +538,6 @@ class MessageWithFooter extends StatelessWidget {
   final Duration? elapsed;
   final String? cost;
 
-  Future<void> _copy(BuildContext context) async {
-    final strings = Strings.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    var message = strings.copied;
-    try {
-      await Clipboard.setData(ClipboardData(text: text!));
-    } on PlatformException {
-      message = strings.copyFailed;
-    }
-    if (context.mounted) messenger.showSnackBar(SnackBar(content: Text(message)));
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -592,7 +592,7 @@ class MessageWithFooter extends StatelessWidget {
               tooltip: MaterialLocalizations.of(context).copyButtonLabel,
               padding: EdgeInsets.only(top: overlap),
               icon: Icon(PhosphorIcons.copy, size: 16, color: colors.textSecondary),
-              onPressed: () => _copy(context),
+              onPressed: () => copyText(context, text!),
             ),
           ),
       ],

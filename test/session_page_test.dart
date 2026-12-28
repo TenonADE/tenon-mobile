@@ -291,9 +291,7 @@ void main() {
             ),
           ),
         );
-        await tester.show(find.text('回答了 1 题，跳过 1 题'));
-        expect(find.text('JSON'), findsOneWidget);
-        expect(find.text('跳过'), findsOneWidget);
+        await tester.show(find.text('回答了 1 题，跳过 1 题：JSON'));
       });
     }
   });
@@ -1250,14 +1248,14 @@ void main() {
       '用户的话', '回复正文', '出了问题', '一条说明', '第一步', //
       '较早的内容已压缩', '正在压缩较早的内容', '较早的内容没有压缩成功', '已取消压缩较早的内容',
       '换了 Agent，对话从这里继续', '已交给另一个对话接着做', '较早的对话已整理', '插件 · 轮次开始前 · 已完成', '缓存',
-      '用内存', '跑测试', '已失效 · 要运行命令吗？', '甲', '回答不显示在记录里',
+      '用内存', '跑测试', '已失效 · 要运行命令吗？', '已回答：甲', '已回答：回答不显示在记录里',
     ]) {
       expect(find.text(text, findRichText: true), findsWidgets, reason: text);
     }
     expect(find.textContaining('不该出现'), findsNothing);
     await tester.tap(find.text('编辑了 1 个文件'));
     await tester.pump();
-    await tester.tap(find.text('b.dart'));
+    await tester.tap(find.text('编辑 b.dart'));
     await tester.pump();
     expect(find.textContaining('+ 新', findRichText: true), findsWidgets);
   });
