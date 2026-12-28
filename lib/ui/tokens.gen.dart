@@ -55,6 +55,7 @@ abstract final class LightTokens {
   static const statusWaiting = Color(0xff984200);
   static const statusWaitingDot = Color(0xfff0862a);
   static const statusCaution = Color(0xff8c6500);
+  static const statusNormal = Color(0xff2062a4);
   static const statusRunning = Color(0xff2f7ff0);
   static const statusBackground = Color(0xff8069dc);
   static const statusError = Color(0xffb82c26);
@@ -124,6 +125,7 @@ abstract final class DarkTokens {
   static const statusWaiting = Color(0xffffa04d);
   static const statusWaitingDot = Color(0xffff9438);
   static const statusCaution = Color(0xffe5b83b);
+  static const statusNormal = Color(0xff93c2f7);
   static const statusRunning = Color(0xff5b9dff);
   static const statusBackground = Color(0xffa897f5);
   static const statusError = Color(0xffff8d85);

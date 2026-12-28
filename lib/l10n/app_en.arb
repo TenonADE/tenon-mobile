@@ -475,6 +475,7 @@
   "themeName": "{name, select, mint{Mint} amber{Amber} lilac{Lilac} rose{Rose} plain{Plain} other{Sky}}",
   "customize": "Customize",
   "accent": "Accent color",
+  "accentNote": "Used for buttons, links, selection marks, and inline code.",
   "accentOption": "{accent, select, theme{Match theme} blue{Blue} purple{Purple} green{Green} amber{Amber} rose{Rose} other{Custom color}}",
   "colorHue": "Hue",
   "colorSaturation": "Saturation",

@@ -1409,6 +1409,7 @@
   },
   "customize": "自定义",
   "accent": "强调色",
+  "accentNote": "用于按钮、链接、选中标记和行内代码。",
   "accentOption": "{accent, select, theme{跟随主题} blue{蓝} purple{紫} green{绿} amber{琥珀} rose{玫红} other{自选颜色}}",
   "@accentOption": {
     "placeholders": {

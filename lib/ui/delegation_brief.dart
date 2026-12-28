@@ -146,7 +146,6 @@ class DelegationBrief extends StatelessWidget {
 
 /// 派出的任务的状态颜色，橙色表示要用户处理或核对。
 Color? delegationColor(TenonColors colors, DelegationState state) => switch (state) {
-  DelegationState.running || DelegationState.reported => colors.link,
   DelegationState.awaitingInput || DelegationState.unknown => colors.waiting,
   DelegationState.completed => colors.success,
   DelegationState.failed => colors.error,

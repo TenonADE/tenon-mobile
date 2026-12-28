@@ -142,7 +142,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     final (status, color) = switch (task.needBelow ?? task.status) {
       TaskStatus.waiting => ('waiting', colors.waiting),
       TaskStatus.failed => ('error', colors.error),
-      TaskStatus.running => ('running', colors.link),
+      TaskStatus.running => ('running', null),
       TaskStatus.background => ('background', null),
       TaskStatus.stale => ('stale', null),
       TaskStatus.unread || TaskStatus.idle => switch (computer.activityOf(session.id)?.status) {

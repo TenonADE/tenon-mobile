@@ -86,8 +86,8 @@ void main() {
         appearance.tone = tone;
         final colors = TenonColors.of(appearance, mode);
         expect(colors.caution, expectedCaution);
-        expect(quotaColor(colors, 0.0), colors.link);
-        expect(quotaColor(colors, 0.7), colors.link);
+        expect(quotaColor(colors, 0.0), colors.normal);
+        expect(quotaColor(colors, 0.7), colors.normal);
         expect(quotaColor(colors, 0.71), colors.caution);
         expect(quotaColor(colors, 0.95), colors.caution);
         expect(quotaColor(colors, 0.96), colors.error);

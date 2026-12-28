@@ -204,6 +204,7 @@ class AppearancePage extends StatelessWidget {
     return [
       _Field(
         strings.accent,
+        note: strings.accentNote,
         child: Wrap(
           children: [
             _Swatch(
@@ -454,7 +455,7 @@ class _ThemeTile extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: selected
-                  ? context.sizes.meta(colors.link, weight: FontWeight.w600)
+                  ? context.sizes.meta(colors.textPrimary, weight: FontWeight.w600)
                   : context.sizes.meta(colors.textSecondary),
             ),
           ],

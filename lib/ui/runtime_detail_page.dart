@@ -177,7 +177,7 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
     final notInstalled = status == RuntimeDiscoveryStatus.notInstalled;
     final (pillBg, pillFg) = switch (status) {
       RuntimeDiscoveryStatus.ready => (colors.successSurface, colors.success),
-      RuntimeDiscoveryStatus.discovering => (colors.tint, colors.link),
+      RuntimeDiscoveryStatus.discovering => (colors.field, colors.textSecondary),
       RuntimeDiscoveryStatus.notLoggedIn => (colors.waitingSurface, colors.waiting),
       RuntimeDiscoveryStatus.failed => (colors.errorSurface, colors.error),
       RuntimeDiscoveryStatus.notInstalled => (colors.field, colors.textTertiary),
@@ -507,10 +507,10 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
                       horizontal: SpaceTokens.space8,
                       vertical: SpaceTokens.space4 / 2,
                     ),
-                    decoration: BoxDecoration(color: colors.tint, borderRadius: TenonRadius.full),
+                    decoration: BoxDecoration(color: colors.field, borderRadius: TenonRadius.full),
                     child: Text(
                       strings.runtimeDefaultBadge,
-                      style: context.sizes.micro(colors.link, weight: FontWeight.w600),
+                      style: context.sizes.micro(colors.textSecondary, weight: FontWeight.w600),
                     ),
                   ),
               ],

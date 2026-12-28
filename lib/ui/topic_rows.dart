@@ -26,7 +26,6 @@ class TopicResult extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final colors = context.colors;
     final SessionScope(:computer, :session) = SessionScope.of(context);
     final TopicResultItem(:id, :topicSessionId, :mainSessionId, :revision, :conclusion, :openIssues) = item;
     final inTopic = session.id == topicSessionId;
@@ -59,7 +58,7 @@ class TopicResult extends StatelessWidget {
                     ? TextSpan(text: strings.topicDelivered)
                     : TextSpan(
                         text: strings.topicUndelivered,
-                        style: TextStyle(color: colors.link, fontWeight: FontWeight.w600),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
             ],
             onTap: other == null ? null : () => SessionPage.open(context, other.computer, other.session),
@@ -158,7 +157,7 @@ class TopicProposal extends StatelessWidget {
         if (topicSessionId != null && firstMessageStatus == null)
           TextSpan(
             text: strings.topicStarted,
-            style: TextStyle(color: context.colors.link, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
         TextSpan(text: strings.topicToDecide(toDecide)),
       ],
