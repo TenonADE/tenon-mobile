@@ -9,6 +9,7 @@ import 'vault.dart';
 class ViewSettings extends ChangeNotifier {
   ViewSettings._(this._vault, Map<String, Object?> saved)
     : _activity = saved['activity'] == true,
+      _computer = saved['computer'] as String?,
       _range = RecentRange.values.asNameMap()[saved['range']] ?? RecentRange.today,
       _folded = {...?(saved['folded'] as List?)?.cast<String>()};
 
@@ -16,6 +17,7 @@ class ViewSettings extends ChangeNotifier {
 
   final Vault _vault;
   bool _activity;
+  String? _computer;
   RecentRange _range;
   final Set<String> _folded;
 
@@ -23,6 +25,13 @@ class ViewSettings extends ChangeNotifier {
   bool get activity => _activity;
   set activity(bool value) {
     _activity = value;
+    _save();
+  }
+
+  /// 只显示这台电脑的 ID，为 null 时显示全部，见 `Computers.shown`。
+  String? get computer => _computer;
+  set computer(String? value) {
+    _computer = value;
     _save();
   }
 
@@ -44,6 +53,7 @@ class ViewSettings extends ChangeNotifier {
     unawaited(
       _vault.saveView({
         'activity': _activity,
+        'computer': ?_computer,
         'range': _range.name,
         'folded': [..._folded],
       }),

@@ -410,6 +410,41 @@ void main() {
     expect(all.leaving([folder('r')]), isEmpty);
   });
 
+  test('只显示一台时，派出和分组仍按全部电脑算，只列出那一台上的', () async {
+    desk
+      ..coordinator = 'lead'
+      ..projects = [_project('app', group: 'w'), _project('tmp')]
+      ..sessions = [domo('agent', title: '管家'), session('a', projectId: 'app', more: _group('g'))];
+    other
+      ..projects = [_project('server', group: 'w'), _project('solo', group: 'only')]
+      ..sessions = [
+        session('b', projectId: 'server', more: _group('g')),
+        session('sent', projectId: 'server', more: _from('agent')),
+      ];
+    await connect([desk, other]);
+    final [first, second] = computers.all;
+    computers.view.computer = first.host.id;
+    final all = computers.tasks();
+    expect(ids(all.listed), unorderedEquals(['agent', 'a']));
+    expect(all.spread, isEmpty);
+    final group = all.on(first).groups.single;
+    expect([for (final folder in group.folders) folder.project!.id], ['app']);
+    expect(ids(group.all), ['a']);
+    // 解散时另一台上的成员也要退出。
+    expect(ids(all.leaving(all.foldersIn('w'))), unorderedEquals(['a', 'b']));
+    expect(all.projectGroups.keys, containsAll(['w', 'only']));
+
+    computers.view.computer = second.host.id;
+    final rest = computers.tasks();
+    expect(rest.agents, isEmpty);
+    // 派出它的 Domo 没显示，也不当成自己开的对话。
+    expect(ids(rest.others), ['b']);
+    expect(rest.needsOn(first), 0);
+    desk.push(activity('agent', waiting: 1));
+    await until(() => computers.tasks().needsOn(first) == 1);
+    expect(needsYou(computers.tasks()), isEmpty);
+  });
+
   test('跨电脑分组名字不同时取最后改的，改正其余电脑，改名和解散发给每一台', () async {
     desk
       ..projects = [_project('p', group: 'w', groupName: '新项目组', updatedAt: 2)]

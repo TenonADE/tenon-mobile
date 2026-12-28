@@ -1,65 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
-import '../state/computers.dart';
 import '../state/needs_you.dart';
 import '../state/tasks.dart';
 import 'app_shell.dart';
-import 'connection_notice.dart';
-import 'glass.dart';
 import 'needs_you_sheet.dart';
-import 'section.dart';
 import 'session_page.dart';
 import 'tall_row.dart';
 import 'task_menus.dart';
 import 'task_row.dart';
 import 'theme.dart';
 
-/// 所有电脑上等用户处理的对话，点开在弹层里处理。出错还没看过的直接进会话。
-///
-/// 不列 Domo 自己的，它们标在“对话”页它自己那一行。
-class NeedsYouPage extends StatelessWidget {
-  const NeedsYouPage(this.computers, this.entries, {super.key});
-
-  final Computers computers;
-  final List<NeedsYou> entries;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = Strings.of(context);
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: EdgeFade(
-          bottom: (24, 84),
-          child: ListView(
-            padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24),
-            children: [
-              Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: PageTitle(strings.needsYou)),
-              for (final computer in computers.all)
-                if (!computer.healthy)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    child: ConnectionNotice(computer, list: true),
-                  ),
-              if (entries.isEmpty)
-                EmptyHint(
-                  strings.nothingNeedsYou,
-                  strings.nothingNeedsYouHint,
-                  loading: computers.all.any((computer) => computer.loading),
-                )
-              else
-                Section(children: [for (final entry in entries) _Entry(entry)]),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Entry extends StatelessWidget {
-  const _Entry(this.entry);
+/// 等用户处理的一个对话，点开在弹层里处理。出错还没看过的直接进会话。
+class NeedsYouRow extends StatelessWidget {
+  const NeedsYouRow(this.entry, {super.key});
 
   final NeedsYou entry;
 
@@ -88,9 +42,9 @@ class _Entry extends StatelessWidget {
     final source = sources.firstOrNull ?? task;
     final count = sources.fold(0, (sum, item) => sum + item.waitingCount);
     return TallRow(
-      x: 14,
+      x: 16,
       medium: true,
-      avatar: TaskFace.of(task, size: context.sizes.avatarMedium, behind: colors.raised),
+      avatar: TaskFace.of(task, size: context.sizes.avatarMedium),
       name: title,
       beside: switch (task) {
         Task(behind: _?) => dispatchedBy(strings, task),

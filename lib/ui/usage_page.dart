@@ -18,7 +18,7 @@ import 'usage_theme.dart';
 bool usageVisible(bool current, AppLifecycleState? state) =>
     current && (state == AppLifecycleState.resumed || state == AppLifecycleState.inactive);
 
-/// 设置里的二级页，手机、分屏和平板按 WebView 实际宽度布局。
+/// 用量，手机、分屏和平板按 WebView 实际宽度布局。
 class UsagePage extends StatefulWidget {
   const UsagePage(this.computers, {super.key});
 
@@ -126,7 +126,7 @@ class _UsagePageState extends State<UsagePage> {
 
   void _sync() {
     _hosts?.sync([
-      for (final c in widget.computers.all)
+      for (final c in widget.computers.shown)
         (id: c.host.id, name: c.host.name, online: c.status == ConnectionStatus.open, panels: c.client.panels),
     ]);
   }

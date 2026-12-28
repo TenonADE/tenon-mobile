@@ -155,7 +155,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     return TallRow(
       x: 14,
       medium: true,
-      avatar: TaskFace.of(task, size: context.sizes.avatarMedium, behind: colors.raised),
+      avatar: TaskFace.of(task, size: context.sizes.avatarMedium),
       name: titleOf(strings, task),
       time: clock(task.latest, tasks.now),
       below: status == null

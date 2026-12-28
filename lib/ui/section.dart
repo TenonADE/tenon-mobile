@@ -8,7 +8,7 @@ import 'round_button.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 底部页签里各页的大标题。
+/// 首页和配对页的大标题。
 class PageTitle extends StatelessWidget {
   const PageTitle(this.text, {super.key});
 

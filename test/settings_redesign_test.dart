@@ -9,7 +9,6 @@ import 'package:tenon_mobile/state/vault.dart';
 import 'package:tenon_mobile/ui/computer_settings_page.dart';
 import 'package:tenon_mobile/ui/connection_notice.dart';
 import 'package:tenon_mobile/ui/harness_mark.dart';
-import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/quota_bar.dart';
 import 'package:tenon_mobile/ui/runtime_detail_page.dart';
 import 'package:tenon_mobile/ui/runtime_info.dart';
@@ -158,9 +157,7 @@ void main() {
       return computers;
     }
 
-    Finder settingsTab() => find.descendant(of: find.byType(TabDock), matching: find.text('设置'));
-
-    testWidgets('首页两段式分组与 3 级导航（首页 → 电脑页 → Agent 详情）', (tester) async {
+    testWidgets('设置两段式分组与 3 级导航（设置 → 电脑页 → Agent 详情）', (tester) async {
       final desk = await startDesk(tester);
       desk.runtimes = [
         _makeRuntime(
@@ -176,10 +173,10 @@ void main() {
       final computers = await launch(tester, [desk]);
       await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
-      await tester.tapOn(settingsTab());
+      await tester.tapOn(find.byTooltip('设置'));
       expect(find.text('此设备'), findsOneWidget);
       expect(find.text('外观'), findsOneWidget);
-      expect(find.text('用量统计'), findsOneWidget);
+      expect(find.text('用量统计'), findsNothing);
       expect(find.text('版本'), findsOneWidget);
       expect(find.text('1.2.3 (4)'), findsOneWidget);
       expect(find.text('电脑'), findsOneWidget);
@@ -277,7 +274,7 @@ void main() {
       final computers = await launch(tester, [desk]);
       await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
-      await tester.tapOn(settingsTab());
+      await tester.tapOn(find.byTooltip('设置'));
       await tester.tapOn(find.text('书房的 Mac'));
       await tester.show(find.text('Claude · low'));
 
@@ -319,7 +316,7 @@ void main() {
       final computers = await launch(tester, [desk]);
       await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
-      await tester.tapOn(settingsTab());
+      await tester.tapOn(find.byTooltip('设置'));
       await tester.tapOn(find.text('书房的 Mac'));
       await tester.show(find.text('Claude'));
 
@@ -446,7 +443,7 @@ void main() {
       final computers = await launch(tester, [desk]);
       await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
-      await tester.tapOn(settingsTab());
+      await tester.tapOn(find.byTooltip('设置'));
       await tester.tapOn(find.text('书房的 Mac'));
       await tester.tapOn(find.text('Claude'));
 
@@ -519,7 +516,7 @@ void main() {
       };
       final computers = await launch(tester, [desk]);
       await tester.waitFor(() => computers.all.single.runtimes.isNotEmpty);
-      await tester.tapOn(settingsTab());
+      await tester.tapOn(find.byTooltip('设置'));
       await tester.tapOn(find.text('书房的 Mac'));
       await tester.tapOn(find.text('Cursor'));
       expect(find.descendant(of: find.byType(HarnessMark), matching: find.byType(CustomPaint)), findsOneWidget);
@@ -552,7 +549,7 @@ void main() {
       final computers = await launch(tester, [desk]);
       await tester.waitFor(() => computers.all.single.runtimes.length == desk.runtimes.length);
 
-      await tester.tapOn(settingsTab());
+      await tester.tapOn(find.byTooltip('设置'));
       await tester.tapOn(find.text('书房的 Mac'));
 
       // 未登录 -> 详情页提示并点重新探测变为可用。

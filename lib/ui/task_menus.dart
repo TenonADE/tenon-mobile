@@ -189,7 +189,7 @@ class TaskMenus {
   }
 
   void projectGroup(Computers computers, ProjectGroup group) {
-    final ProjectGroup(:id, :name, :folders) = group;
+    final ProjectGroup(:id, :name) = group;
     Future<void> update(String? name) => computers.updateGroup(UpdateGroupList.projects, id, name);
     showActionSheet(context, name, [
       SheetItem(
@@ -203,7 +203,7 @@ class TaskMenus {
         divided: true,
         onTap: () => _leaveThen(
           // 离线的电脑收不到解散，留着自己的成员。
-          tasks.leaving(folders.where((folder) => folder.computer.organizable)),
+          tasks.leaving(tasks.foldersIn(id).where((folder) => folder.computer.organizable)),
           _strings.dissolveTitle(name),
           _strings.dissolve,
           () => [update(null)],

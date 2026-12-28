@@ -7,7 +7,7 @@ import '../l10n/strings.dart';
 import '../state/conversation.dart';
 import '../state/timeline.dart';
 import 'fork_mark.dart';
-import 'glass.dart';
+import 'edge_fade.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'reply_card.dart';

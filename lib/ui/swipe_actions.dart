@@ -7,21 +7,11 @@ typedef SwipeAction = ({LineIconData icon, String label, bool primary, VoidCallb
 
 /// 向左滑出按钮的一行。[opened] 记着整个列表里滑开的那一行，同一时间只有一行。
 class SwipeActions extends StatefulWidget {
-  const SwipeActions({
-    required this.id,
-    required this.opened,
-    required this.actions,
-    required this.color,
-    required this.child,
-    super.key,
-  });
+  const SwipeActions({required this.id, required this.opened, required this.actions, required this.child, super.key});
 
   final String id;
   final ValueNotifier<String?> opened;
   final List<SwipeAction> actions;
-
-  /// 所在的底色，盖住后面的按钮。
-  final Color color;
   final Widget child;
 
   @override
@@ -84,10 +74,18 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
                   top: 0,
                   bottom: 0,
                   right: 0,
-                  width: _width,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [for (final action in widget.actions) Expanded(child: _button(colors, action))],
+                  // 行没有底色，按钮只露出已经滑开的部分。
+                  width: _width * _slide.value,
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.centerRight,
+                      minWidth: _width,
+                      maxWidth: _width,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [for (final action in widget.actions) Expanded(child: _button(colors, action))],
+                      ),
+                    ),
                   ),
                 ),
               Transform.translate(
@@ -101,7 +99,7 @@ class _SwipeActionsState extends State<SwipeActions> with SingleTickerProviderSt
             ],
           ),
         ),
-        child: Material(color: widget.color, child: widget.child),
+        child: Material(type: MaterialType.transparency, child: widget.child),
       ),
     );
   }

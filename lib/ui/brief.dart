@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
-import 'glass.dart';
+import 'edge_fade.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
 import 'theme.dart';

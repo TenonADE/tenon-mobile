@@ -44,6 +44,8 @@ dev_dependencies:
     sdk: flutter
   # 测试里代替真实的浏览器，版本跟随 url_launcher。
   url_launcher_platform_interface: any
+  # 测试里代替系统的 WebView，版本跟随 webview_flutter。
+  webview_flutter_platform_interface: any
 
 flutter:
   generate: true

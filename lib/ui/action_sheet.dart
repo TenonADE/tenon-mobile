@@ -8,6 +8,8 @@ class SheetItem {
   const SheetItem(
     this.label, {
     this.icon,
+    this.leading,
+    this.trailing,
     this.note,
     this.checked = false,
     this.divided = false,
@@ -18,6 +20,10 @@ class SheetItem {
 
   final String label;
   final LineIconData? icon;
+
+  /// 代替 [icon] 的图标，和跟在名字后面的内容。
+  final Widget? leading;
+  final Widget? trailing;
 
   /// 写在行尾的补充，例如提醒时间。
   final String? note;
@@ -97,6 +103,7 @@ class _ActionSheetState extends State<_ActionSheet> {
                 child: Row(
                   spacing: 14,
                   children: [
+                    ?item.leading,
                     if (item.icon case final icon?)
                       LineIcon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
                     Expanded(
@@ -107,6 +114,7 @@ class _ActionSheetState extends State<_ActionSheet> {
                         children: [
                           Text(item.label, style: context.sizes.ui(colors.textPrimary)),
                           if (item.note case final note?) Text(note, style: small),
+                          ?item.trailing,
                         ],
                       ),
                     ),

@@ -28,7 +28,6 @@ void main() {
         id: id,
         mood: mood,
         size: 36,
-        behind: TenonColors.light.app,
         image: image,
       );
   Finder layer(String name) => find.byWidgetPredicate((widget) {
@@ -180,7 +179,7 @@ void main() {
     expect(at(tester, 'body'), rest);
   });
 
-  testWidgets('滚出屏幕、切到别的页签和进后台时停下，回来接着动', (tester) async {
+  testWidgets('滚出屏幕、被别的页盖住和进后台时停下，回来接着动', (tester) async {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
     Widget page({required bool shown}) => host(

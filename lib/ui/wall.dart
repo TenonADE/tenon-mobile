@@ -6,11 +6,14 @@ import 'card.dart';
 import 'joint.dart';
 import 'theme.dart';
 
-/// 会话页的背景：渐变加很淡的榫卯压印，或纯色、用户的图片。写法见 `../design/SPEC.md` 的“主题”。
+/// 首页和会话页的背景：渐变加很淡的榫卯压印，或纯色、用户的图片。写法见 `../design/SPEC.md` 的“主题”。
 class Wall extends StatelessWidget {
-  const Wall({required this.child, super.key});
+  const Wall({required this.child, super.key, this.bare = false});
 
   final Widget child;
+
+  /// 整页文字直接在背景上，不铺压印，图片上垫一层半透明底。
+  final bool bare;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +27,7 @@ class Wall extends StatelessWidget {
           // 单独一层，上面滚动时不重画。
           Positioned.fill(
             child: RepaintBoundary(
-              child: switch (colors.joint) {
+              child: switch (bare ? null : colors.joint) {
                 null => paint(),
                 final joint => FutureBuilder(
                   future: jointTile(joint, MediaQuery.devicePixelRatioOf(context)),
@@ -45,7 +48,7 @@ class Wall extends StatelessWidget {
       ),
       child: ColoredBox(
         color: (light ? Colors.white : Colors.black).withValues(alpha: colors.veil),
-        child: child,
+        child: bare ? ColoredBox(color: colors.glass, child: child) : child,
       ),
     );
   }

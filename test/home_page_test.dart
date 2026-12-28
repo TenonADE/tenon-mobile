@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,15 +9,22 @@ import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
-import 'package:tenon_mobile/ui/needs_you_page.dart';
+import 'package:tenon_mobile/ui/needs_you_row.dart';
+import 'package:tenon_mobile/ui/section.dart';
+import 'package:tenon_mobile/ui/session_list_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_mobile/ui/sessions_page.dart';
+import 'package:tenon_mobile/ui/settings_page.dart';
 import 'package:tenon_mobile/ui/task_row.dart';
 import 'package:tenon_mobile/ui/theme.dart';
+import 'package:tenon_mobile/ui/usage_page.dart';
+import 'package:tenon_mobile/ui/wall.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 import 'fake_desk.dart';
 import 'fake_relay.dart';
+import 'fake_webview.dart';
 
 void main() {
   /// 启动 App，测试结束时关闭。
@@ -38,10 +47,7 @@ void main() {
     return FakeDesk.start(name: name);
   }))!;
 
-  Finder tab(String label) => find.descendant(of: find.byType(TabDock), matching: find.text(label));
-  Finder badge(String count) => find.descendant(of: find.byType(TabDock), matching: find.text(count));
-
-  testWidgets('角标是所有电脑上等用户处理的对话数，一个对话有几件也只算一个，从“需要你”直接处理子 Agent 的事，也能进它的会话', (tester) async {
+  testWidgets('“需要你”是所有电脑上等用户处理的对话数，一个对话有几件也只算一个，从那里直接处理子 Agent 的事，也能进它的会话', (tester) async {
     final desk = await start(tester);
     final other = await start(tester, name: '客厅的 Mac');
     desk
@@ -63,19 +69,19 @@ void main() {
       ..activities = [activity('b', waiting: 1)];
     await launch(tester, [desk, other]);
 
-    await tester.show(badge('2'));
-    await tester.tapOn(tab('需要你'));
-    expect(tester.widget<NeedsYouPage>(find.byType(NeedsYouPage)).entries, hasLength(2));
+    await tester.tapOn(find.text('按状态'));
+    await tester.show(find.text('需要你 2'));
+    expect(find.byType(NeedsYouRow), findsNWidgets(2));
     expect(find.text('2 件需要你'), findsOneWidget);
     expect(find.text('客厅的 Mac'), findsOneWidget);
-    expect(find.text('写周报'), findsOneWidget);
+    expect(need('写周报'), findsOneWidget);
 
-    await tester.tapOn(find.text('查资料'));
+    await tester.tapOn(need('查资料'));
     await tester.show(find.text('本次允许'));
     expect(find.byTooltip('返回'), findsNothing);
     await tester.tapOn(find.text('打开对话'));
     await tester.show(find.text('本次允许'));
-    expect(find.byType(TabDock), findsNothing);
+    expect(find.byType(HomePage), findsNothing);
     expect(find.byType(TextField), findsNothing);
 
     // 从待办直达时，底部返回到上级，再退一次应回到待办，不再打开子 Agent。
@@ -84,15 +90,15 @@ void main() {
     await tester.show(find.byType(TextField));
     expect(find.text('查资料'), findsOneWidget);
     await tester.tapOn(find.byTooltip('返回'));
-    await tester.show(badge('1'));
-    expect(find.text('查资料'), findsNothing);
+    await tester.show(find.text('需要你 1'));
+    expect(need('查资料'), findsNothing);
 
     other.push(activity('b'));
-    await tester.show(find.text('暂时没有要你处理的事'));
-    expect(tester.widget<TabDock>(find.byType(TabDock)).tabs.map((tab) => tab.badge), everyElement(0));
+    await tester.waitFor(() => find.byType(NeedsYouRow).evaluate().isEmpty);
+    expect(find.textContaining('需要你'), findsNothing);
   });
 
-  testWidgets('切换页签和进出会话后，滚动位置不变', (tester) async {
+  testWidgets('进出设置和会话后，滚动位置不变', (tester) async {
     final desk = await start(tester);
     desk.sessions = [for (var i = 0; i < 40; i++) session('a$i', title: '任务 $i', updatedAt: 1000 - i)];
     await launch(tester, [desk]);
@@ -105,9 +111,9 @@ void main() {
     final before = offset();
     expect(before, greaterThan(500));
 
-    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.byTooltip('设置'));
     expect(find.text('1.2.3 (4)'), findsOneWidget);
-    await tester.tapOn(tab('对话'));
+    await tester.tapOn(find.byTooltip('返回'));
     expect(offset(), before);
     await tester.tapOn(find.text('任务 20'));
     await tester.tapOn(find.byTooltip('返回'));
@@ -169,7 +175,7 @@ void main() {
     await swipeBack();
     expect(find.byType(SessionPage), findsNothing);
 
-    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.byTooltip('设置'));
     await tester.tapOn(find.text('书房的 Mac'));
     await tester.scrollUntilVisible(find.text('移除此电脑'), 200, scrollable: find.byType(Scrollable).last);
     for (final leave in [back, swipeBack]) {
@@ -180,12 +186,16 @@ void main() {
       expect(find.text('移除此电脑'), findsOneWidget);
     }
     await back();
-    expect(exits, 0);
+    expect(find.byType(SettingsPage), findsOneWidget);
+    await back();
+    expect(find.byType(SettingsPage), findsNothing);
+    expect(find.byType(HomePage), findsOneWidget);
+    expect((exits, handles), (0, false));
     await back();
     expect(exits, 1);
   });
 
-  testWidgets('首页用 GlobalKey 换到另一个位置，上面盖着别的页也一样，滚动位置、页签和展开的内容不变', (tester) async {
+  testWidgets('首页用 GlobalKey 换到另一个位置，上面盖着别的页也一样，滚动位置和展开的内容不变', (tester) async {
     final desk = await start(tester);
     desk.sessions = [for (var i = 0; i < 40; i++) session('a$i', title: '任务 $i', updatedAt: 1000 - i)];
     final computers = await launch(tester, [desk]);
@@ -234,24 +244,20 @@ void main() {
         )
         .position
         .pixels;
-    int? shown() => tester.widget<IndexedStack>(find.byType(IndexedStack, skipOffstage: false)).index;
     final before = offset();
     expect(before, greaterThan(500));
-    await tester.tapOn(tab('设置'));
 
     unawaited(navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Text('上面的一页'))));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    final state = tester.state(find.byType(HomePage, skipOffstage: false));
+    final state = tester.state(find.byType(SessionsPage, skipOffstage: false));
     for (final value in [true, false, true]) {
       aside.value = value;
       await tester.pump();
-      expect(tester.state(find.byType(HomePage, skipOffstage: false)), same(state));
-      expect((shown(), offset()), (2, before));
+      expect(tester.state(find.byType(SessionsPage, skipOffstage: false)), same(state));
+      expect(offset(), before);
       expect(find.text('上面的一页'), findsOneWidget);
     }
-    await tester.tapOn(tab('对话'));
-    expect((shown(), offset()), (0, before));
     expect(find.text('再显示 35 个', skipOffstage: false), findsNothing);
   });
 
@@ -266,9 +272,7 @@ void main() {
     expect(find.text('1m'), findsOneWidget);
     expect(find.byType(StatusMark), findsNothing);
     expect(find.textContaining('版本太旧'), findsOneWidget);
-    await tester.tapOn(tab('需要你'));
-    expect(find.textContaining('版本太旧'), findsOneWidget);
-    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.byTooltip('设置'));
     expect(find.textContaining('版本太旧'), findsOneWidget);
   });
 
@@ -299,7 +303,7 @@ void main() {
     await tester.show(mark('未读'));
     expect(mark('进行中'), findsNothing);
 
-    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.byTooltip('设置'));
     await tester.show(find.text('连接断开了，正在重连…'));
     expect(find.text('已连接 · 直连'), findsOneWidget);
     await tester.tapOn(find.text('书房的 Mac'));
@@ -338,7 +342,7 @@ void main() {
       computers.dispose();
       await tester.runAsync(desk.host.close);
     });
-    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.byTooltip('设置'));
     await tester.show(find.text('已连接 · 经 relay'));
     await tester.tapOn(find.text('书房的 Mac'));
     await tester.show(find.text('relay：${relay.route.url}'));
@@ -349,7 +353,7 @@ void main() {
     await tester.runAsync(relay.drop);
     await tester.show(find.textContaining('这台电脑不在线'));
     await tester.tapOn(find.byTooltip('返回'));
-    await tester.tapOn(tab('对话'));
+    await tester.tapOn(find.byTooltip('返回'));
     await tester.show(find.textContaining('这台电脑不在线'));
   });
 
@@ -388,7 +392,7 @@ void main() {
     addTearDown(relay.close);
     desk.invite = desk.host.link(addresses: []) + relay.query;
     final computers = await launch(tester, [desk]);
-    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.byTooltip('设置'));
     await tester.show(find.textContaining('普通中转，限文字和工具摘要'));
     final computer = computers.all.single;
     expect(computer.conversation('s').images.supported, isFalse);
@@ -407,7 +411,7 @@ void main() {
     final computers = await launch(tester, [desk, other]);
     await tester.show(find.text('写周报'));
 
-    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.byTooltip('设置'));
     await tester.tapOn(find.text('书房的 Mac'));
     await tester.tapOn(find.text('移除此电脑'));
     expect(find.textContaining('未发送草稿会被清除'), findsOneWidget);
@@ -418,11 +422,11 @@ void main() {
     await tester.tapOn(find.text('移除此电脑'));
     await tester.tapOn(find.text('移除'));
     expect(computers.all.single.host.name, '客厅的 Mac');
-    await tester.tapOn(tab('对话'));
+    await tester.tapOn(find.byTooltip('返回'));
     expect(find.text('写周报'), findsOneWidget);
     expect(find.text('查资料'), findsNothing);
 
-    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.byTooltip('设置'));
     await tester.tapOn(find.text('添加电脑'));
     expect(find.text('添加电脑'), findsOneWidget);
     await tester.tapOn(find.byTooltip('返回'));
@@ -430,6 +434,272 @@ void main() {
     await tester.tapOn(find.text('移除此电脑'));
     await tester.tapOn(find.text('移除'));
     expect(find.text('添加电脑'), findsOneWidget);
-    expect(find.byType(TabDock), findsNothing);
+    expect(find.byType(HomePage), findsNothing);
+  });
+
+  FakeWebView fakeWeb() {
+    // 读过的网页会缓存在上一个测试的时钟里，下一个测试等不到。
+    addTearDown(() => rootBundle.evict('assets/usage.html'));
+    final web = FakeWebView();
+    WebViewPlatform.instance = web;
+    return web;
+  }
+
+  final picker = mark('显示哪台电脑');
+  Finder inPicker(String text) => find.descendant(of: picker, matching: find.text(text));
+  Finder inSheet(String text) => find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
+  final hidden = mark('没显示的电脑上有事需要你');
+  Future<void> pick(WidgetTester tester, String name) async {
+    await tester.tapOn(picker);
+    await tester.tapOn(inSheet(name));
+  }
+
+  testWidgets('顶上左边是选电脑，默认“全部”，只有一台时也能点开；右边是搜索、用量和设置，都能打开并返回', (tester) async {
+    final web = fakeWeb();
+    final desk = await start(tester);
+    desk.sessions = [session('a', title: '写周报')];
+    await launch(tester, [desk]);
+    await tester.show(find.text('写周报'));
+    expect(inPicker('全部'), findsOneWidget);
+    expect(hidden, findsNothing);
+    final buttons = [picker, find.byTooltip('搜索'), find.byTooltip('用量统计'), find.byTooltip('设置')];
+    for (final button in buttons) {
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+      expect(tester.getSize(button).width, greaterThanOrEqualTo(44));
+    }
+    final lefts = [for (final button in buttons) tester.getTopLeft(button).dx];
+    expect(lefts, [...lefts]..sort());
+    expect(tester.getBottomLeft(picker).dy, lessThanOrEqualTo(tester.getTopLeft(find.text('按项目')).dy));
+
+    await tester.tapOn(picker);
+    expect(inSheet('全部'), findsOneWidget);
+    expect(inSheet('已连接 · 直连'), findsOneWidget);
+    await tester.tapOn(inSheet('书房的 Mac'));
+    expect(inPicker('书房的 Mac'), findsOneWidget);
+    // 看的是一共添加了几台。
+    expect(find.text('项目'), findsOneWidget);
+    await pick(tester, '全部');
+    expect(inPicker('全部'), findsOneWidget);
+
+    await tester.tapOn(find.byTooltip('搜索'));
+    expect(find.byType(SessionListPage), findsOneWidget);
+    await tester.tapOn(find.byTooltip('返回'));
+    expect(find.byType(SessionListPage), findsNothing);
+    await tester.tapOn(find.byTooltip('设置'));
+    expect(find.byType(SettingsPage), findsOneWidget);
+    expect(find.text('用量统计'), findsNothing);
+    await tester.tapOn(find.byTooltip('返回'));
+    expect(find.byType(SettingsPage), findsNothing);
+    await tester.tapOn(find.byTooltip('用量统计'));
+    expect(find.byType(UsagePage), findsOneWidget);
+    // 网页里自己有返回。
+    await tester.waitFor(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    web.send({'type': 'close'});
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(UsagePage), findsNothing);
+    expect(find.text('写周报'), findsOneWidget);
+  });
+
+  testWidgets('选一台后，对话、需要你、搜索、已归档、新建和用量只剩那一台，设置里仍是全部', (tester) async {
+    final web = fakeWeb();
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    desk
+      ..sessions = [
+        session('a', title: '写周报'),
+        session('x', title: '旧方案', more: {'archived': true}),
+      ]
+      ..activities = [activity('a', waiting: 1)];
+    other
+      ..sessions = [
+        session('b', title: '订机票'),
+        session('y', title: '旧报价', more: {'archived': true}),
+      ]
+      ..activities = [activity('b', waiting: 1)];
+    final computers = await launch(tester, [desk, other]);
+    computers.all.first.newTask.text.text = '写到一半';
+    await tester.show(find.text('2 件需要你'));
+    expect(hidden, findsNothing);
+
+    await pick(tester, '客厅的 Mac');
+    expect(find.text('订机票'), findsOneWidget);
+    expect(find.text('写周报'), findsNothing);
+    expect(find.text('书房的 Mac'), findsNothing);
+    // 电脑那一行仍写名字，不写“项目”。
+    expect(find.text('客厅的 Mac'), findsNWidgets(2));
+    expect(find.text('项目'), findsNothing);
+    await tester.tapOn(find.text('1 件需要你'));
+    expect(find.byType(NeedsYouRow), findsOneWidget);
+    expect(need('订机票'), findsOneWidget);
+    await tester.tapOn(find.text('按状态'));
+    expect(find.text('需要你 1'), findsOneWidget);
+    expect(find.text('写周报'), findsNothing);
+
+    // 没显示的照常连接，它的待办标在胶囊和菜单里那一台后面。
+    expect(computers.all.every((computer) => computer.live), isTrue);
+    expect(hidden, findsOneWidget);
+    await tester.tapOn(picker);
+    final waits = find.descendant(of: find.byType(BottomSheet), matching: find.text('1 件需要你'));
+    expect(waits, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.ancestor(of: waits, matching: find.byType(InkWell)).first,
+        matching: find.text('书房的 Mac'),
+      ),
+      findsOneWidget,
+    );
+    desk.push(activity('a'));
+    await tester.waitFor(() => waits.evaluate().isEmpty);
+    await tester.tapOn(inSheet('客厅的 Mac'));
+    expect(hidden, findsNothing);
+    desk.push(activity('a', waiting: 1));
+    await tester.show(hidden);
+
+    await tester.tapOn(find.byTooltip('搜索'));
+    expect(find.text('订机票'), findsOneWidget);
+    expect(find.text('写周报'), findsNothing);
+    await tester.tapOn(find.byTooltip('返回'));
+
+    await tester.tapOn(find.text('已归档'));
+    await tester.show(find.text('旧报价'));
+    expect(find.text('旧方案'), findsNothing);
+    await tester.tapOn(find.byTooltip('返回'));
+
+    await tester.tapOn(find.byTooltip('新对话'));
+    expect(find.text('客厅的 Mac'), findsOneWidget);
+    expect(find.text('写到一半'), findsNothing);
+    await tester.tapOn(find.byTooltip('返回'));
+
+    await tester.tapOn(find.byTooltip('用量统计'));
+    await tester.waitFor(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    web
+      ..send({'type': 'loaded'})
+      ..send({'type': 'ready'});
+    await tester.pump();
+    final hosts = web.posts.lastWhere((post) => post['type'] == 'hosts')['hosts']! as List;
+    expect([for (final host in hosts) (host as Map)['name']], ['客厅的 Mac']);
+    web.send({'type': 'close'});
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.tapOn(find.byTooltip('设置'));
+    expect(find.text('书房的 Mac'), findsOneWidget);
+    expect(find.text('客厅的 Mac'), findsOneWidget);
+    await tester.tapOn(find.byTooltip('返回'));
+
+    // 回到“全部”，写到一半的还在。
+    await pick(tester, '全部');
+    expect(find.text('写周报'), findsOneWidget);
+    await tester.tapOn(find.byTooltip('新对话'));
+    expect(find.text('写到一半'), findsOneWidget);
+    expect(find.text('书房的 Mac'), findsOneWidget);
+  });
+
+  testWidgets('选中的电脑重启后还在，离线时仍选中并提示，已打开的对话不受切换影响，移除后回到“全部”', (tester) async {
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    desk.sessions = [session('a', title: '写周报')];
+    other.sessions = [session('b', title: '订机票')];
+    final computers = await launch(tester, [desk, other]);
+    await tester.show(find.text('写周报'));
+    await tester.tapOn(find.text('写周报'));
+    computers.view.computer = computers.all.last.host.id;
+    await tester.pump();
+    expect(find.byType(SessionPage), findsOneWidget);
+    expect(find.text('写周报'), findsOneWidget);
+    await tester.tapOn(find.byTooltip('返回'));
+    expect(inPicker('客厅的 Mac'), findsOneWidget);
+    expect(find.text('写周报'), findsNothing);
+
+    final again = (await tester.runAsync(Computers.load))!;
+    expect(again.picked!.host.name, '客厅的 Mac');
+    again.dispose();
+
+    other.cut();
+    await tester.show(find.textContaining('和 客厅的 Mac 的连接断开了'));
+    expect(inPicker('客厅的 Mac'), findsOneWidget);
+    expect(find.text('订机票'), findsOneWidget);
+    expect(find.text('写周报'), findsNothing);
+
+    await tester.runAsync(() => computers.remove(computers.picked!));
+    await tester.pump();
+    expect(inPicker('全部'), findsOneWidget);
+    expect(find.text('写周报'), findsOneWidget);
+    final saved = (await tester.runAsync(Computers.load))!;
+    expect(saved.view.computer, isNull);
+    saved.dispose();
+  });
+
+  testWidgets('320 宽加两倍字号、电脑名很长时，先省略电脑名，三个图标完整显示', (tester) async {
+    const long = '放在书房里的那台名字特别特别长的工作站';
+    final desk = await start(tester, name: long);
+    final other = await start(tester, name: '客厅的 Mac');
+    desk.sessions = [session('a', title: '写周报')];
+    other
+      ..sessions = [session('b', title: '订机票')]
+      ..activities = [activity('b', waiting: 1)];
+    await launch(tester, [desk, other]);
+    tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pump();
+    await pick(tester, long);
+    await tester.show(hidden);
+    var left = tester.getRect(picker).right;
+    for (final label in ['搜索', '用量统计', '设置']) {
+      final button = tester.getRect(find.byTooltip(label));
+      expect(button.left, greaterThanOrEqualTo(left));
+      expect(button.width, greaterThanOrEqualTo(44));
+      expect(button.height, greaterThanOrEqualTo(44));
+      left = button.right;
+    }
+    expect(left, lessThanOrEqualTo(320));
+    expect(tester.renderObject<RenderParagraph>(inPicker(long)).didExceedMaxLines, isTrue);
+    // 溢出会作为异常让测试失败。
+    await tester.tapOn(picker);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('首页两种视图都在同一层背景上：没有压印，图片上垫一层半透明底，胶囊和分隔线用背景上的那一组', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [domo('agent', title: '管家'), session('a', title: '写周报')];
+    final folder = Directory.systemTemp.createTempSync('tenon-home');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (_) async => folder.path,
+    );
+    final computers = await launch(tester, [desk]);
+    await tester.show(find.text('写周报'));
+    TenonColors colors() => tester.element(find.text('管家')).colors;
+    Iterable<WallPainter> walls() =>
+        tester.widgetList<CustomPaint>(find.byType(CustomPaint)).map((paint) => paint.painter).whereType();
+    for (final view in ['按项目', '按状态']) {
+      await tester.tapOn(find.text(view));
+      expect(colors().joint, isNotNull);
+      expect(walls().single.joint, isNull);
+      expect(find.byType(Section), findsNothing);
+      expect(
+        tester.widgetList<Divider>(find.byType(Divider)).map((line) => line.color),
+        everyElement(colors()['wall.line']),
+      );
+      final capsule = tester.widget<Container>(find.descendant(of: picker, matching: find.byType(Container)));
+      expect((capsule.decoration! as BoxDecoration).color, colors()['wall.field']);
+    }
+
+    await tester.runAsync(() => computers.appearance.useImage(pixel));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(walls(), isEmpty);
+    expect(
+      find.ancestor(
+        of: find.text('管家'),
+        matching: find.byWidgetPredicate((widget) => widget is ColoredBox && widget.color == colors().glass),
+      ),
+      findsOneWidget,
+    );
   });
 }
