@@ -177,7 +177,7 @@ class _Settled extends StatelessWidget {
           Row(
             spacing: 8,
             children: [
-              LineIcon(LineIcons.skipForward, size: 15, color: colors.textTertiary),
+              LineIcon(LineIcons.skipForward, size: 17, color: colors.textTertiary),
               Expanded(
                 child: Text(
                   strings.batchSkipped(questions.length),

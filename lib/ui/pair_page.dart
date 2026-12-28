@@ -182,7 +182,7 @@ class _PairPageState extends State<PairPage> {
                           children: [
                             Padding(
                               padding: const EdgeInsets.only(top: 3),
-                              child: LineIcon(LineIcons.check, size: 15, color: colors.link),
+                              child: LineIcon(LineIcons.check, size: 17, color: colors.link),
                             ),
                             Expanded(child: Text(grant, style: body)),
                           ],

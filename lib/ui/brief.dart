@@ -82,7 +82,7 @@ class BriefHead extends StatelessWidget {
                   ],
                 ),
               ),
-              if (onTap != null) LineIcon(LineIcons.caretRight, size: 14, color: colors.textTertiary),
+              if (onTap != null) LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
             ],
           ),
         ),

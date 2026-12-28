@@ -545,7 +545,7 @@ class _Composer extends StatelessWidget {
               color: colors.textPrimary,
               iconColor: colors.raised,
               onPressed: online && !stopping ? conversation.stop : null,
-              child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 18, filled: true),
+              child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 20, filled: true),
             ),
           // 运行中没写字时只需要停止。
           if (!running || sending || draft.text.isNotEmpty)

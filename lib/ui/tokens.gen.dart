@@ -243,10 +243,10 @@ abstract final class SizeTokens {
   static const rowMedium = <double>[54.0, 58.0, 64.0];
   static const avatar = <double>[44.0, 46.0, 52.0];
   static const avatarMedium = <double>[38.0, 40.0, 44.0];
-  static const icon = <double>[18.0, 18.0, 20.0];
-  static const iconToolbar = <double>[20.0, 20.0, 22.0];
-  static const iconNav = <double>[22.0, 22.0, 24.0];
-  static const indent = <double>[28.0, 28.0, 31.0];
+  static const icon = <double>[20.0, 20.0, 22.0];
+  static const iconToolbar = <double>[22.0, 22.0, 24.0];
+  static const iconNav = <double>[24.0, 24.0, 26.0];
+  static const indent = <double>[30.0, 30.0, 33.0];
   static const button = <double>[42.0, 44.0, 48.0];
   static const stepRow = <double>[28.0, 30.0, 34.0];
 }

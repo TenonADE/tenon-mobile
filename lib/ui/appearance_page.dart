@@ -506,7 +506,7 @@ class _Swatch extends StatelessWidget {
                       border: Border.all(color: color ?? context.colors.link, width: 2, strokeAlign: 3),
                     )
                   : null,
-              child: icon == null ? null : LineIcon(icon!, size: 16, color: Colors.white),
+              child: icon == null ? null : LineIcon(icon!, size: 18, color: Colors.white),
             ),
           ),
         ),

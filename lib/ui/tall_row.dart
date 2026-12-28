@@ -118,7 +118,7 @@ class TallRow extends StatelessWidget {
                                   link: arrow,
                                   child: LineIcon(
                                     open ? LineIcons.caretDown : LineIcons.caretRight,
-                                    size: 14,
+                                    size: 16,
                                     color: colors.textTertiary,
                                   ),
                                 ),

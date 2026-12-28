@@ -326,7 +326,7 @@ class _Picker extends StatelessWidget {
                   style: context.sizes.ui(onTap == null ? colors.textTertiary : colors.textBody),
                 ),
               ),
-              LineIcon(LineIcons.caretDown, size: 14, color: colors.textTertiary),
+              LineIcon(LineIcons.caretDown, size: 16, color: colors.textTertiary),
             ],
           ),
         ),

@@ -334,7 +334,7 @@ class TimelineViewState extends State<TimelineView> {
                       ),
                       icon: LineIcon(
                         _askedSide == AxisDirection.up ? LineIcons.caretUp : LineIcons.caretDown,
-                        size: 16,
+                        size: 18,
                       ),
                       label: Text(
                         strings.batchWaiting(asked.questions.length),
@@ -518,7 +518,7 @@ class _Older extends StatelessWidget {
             spacing: 8,
             children: [
               if (!done && !failed)
-                online ? const Spinner() : LineIcon(LineIcons.cloudSlash, size: 14, color: colors.textTertiary),
+                online ? const Spinner() : LineIcon(LineIcons.cloudSlash, size: 16, color: colors.textTertiary),
               Flexible(
                 child: Text(
                   done

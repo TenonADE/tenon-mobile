@@ -160,7 +160,7 @@ class _PlanLine extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          LineIcon(LineIcons.caretDown, size: 14, color: context.colors.textTertiary),
+          LineIcon(LineIcons.caretDown, size: 16, color: context.colors.textTertiary),
         ],
       ),
     );

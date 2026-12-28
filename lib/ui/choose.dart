@@ -292,7 +292,7 @@ class ChoiceField extends StatelessWidget {
                 ],
               ),
             ),
-            LineIcon(LineIcons.caretRight, size: 14, color: colors.textTertiary),
+            LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
           ],
         ),
       ),

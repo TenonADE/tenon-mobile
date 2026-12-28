@@ -80,7 +80,7 @@ class ListRow extends StatelessWidget {
               if (open == false && arrow && toggle == null)
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
-                  child: LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
+                  child: LineIcon(LineIcons.caretRight, size: 18, color: colors.textTertiary),
                 ),
             ],
           ),
@@ -185,8 +185,8 @@ class RowFrame extends StatelessWidget {
           row,
           Positioned(
             // 箭头在上一层图标的位置，第一层没有就靠边。点到自己的图标也算，箭头本身太窄。
-            left: max(0, x - 33),
-            width: max(44, context.sizes.icon + min(x, 33)),
+            left: max(0, x - context.sizes.indent - 5),
+            width: max(44, context.sizes.icon + min(x, context.sizes.indent + 5)),
             top: 0,
             bottom: arrowHeight == null ? 0 : null,
             height: arrowHeight,
@@ -203,7 +203,7 @@ class RowFrame extends StatelessWidget {
                     padding: EdgeInsets.only(left: (x - 27).clamp(0, 6)),
                     child: LineIcon(
                       open! ? LineIcons.caretDown : LineIcons.caretRight,
-                      size: 16,
+                      size: 18,
                       color: colors.textTertiary,
                     ),
                   ),
@@ -315,8 +315,8 @@ class RowMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 18,
-    child: LineIcon(icon, size: 14, semanticLabel: label, color: context.colors.textTertiary, filled: filled),
+    width: 20,
+    child: LineIcon(icon, size: 16, semanticLabel: label, color: context.colors.textTertiary, filled: filled),
   );
 }
 
@@ -332,14 +332,14 @@ class StatusMark extends StatelessWidget {
     final colors = context.colors;
     final (label, mark) = switch (status) {
       TaskStatus.waiting => (strings.statusWaiting, Dot(colors.waitingDot)),
-      TaskStatus.failed => (strings.statusFailed, LineIcon(LineIcons.warningCircle, size: 16, color: colors.error)),
+      TaskStatus.failed => (strings.statusFailed, LineIcon(LineIcons.warningCircle, size: 18, color: colors.error)),
       TaskStatus.running => (strings.statusRunning, const _Hop()),
       // 不动，和正在回复的跳动点区分开。
       TaskStatus.background => (
         strings.background,
-        LineIcon(LineIcons.hourglassMedium, size: 16, color: colors.background),
+        LineIcon(LineIcons.hourglassMedium, size: 18, color: colors.background),
       ),
-      TaskStatus.stale => (strings.workingStale, LineIcon(LineIcons.cloudSlash, size: 16, color: colors.textTertiary)),
+      TaskStatus.stale => (strings.workingStale, LineIcon(LineIcons.cloudSlash, size: 18, color: colors.textTertiary)),
       TaskStatus.unread || TaskStatus.idle => (strings.statusUnread, Dot(colors.unread)),
     };
     return Semantics(

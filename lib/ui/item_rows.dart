@@ -139,8 +139,8 @@ class InfoLine extends StatelessWidget {
       spacing: 8,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: LineIcon(icon, size: 15, color: color ?? colors.textTertiary),
+          padding: const EdgeInsets.only(top: 1),
+          child: LineIcon(icon, size: 17, color: color ?? colors.textTertiary),
         ),
         Expanded(
           child: Column(
@@ -199,7 +199,7 @@ class _Subagents extends StatelessWidget {
                     child: Row(
                       spacing: 8,
                       children: [
-                        LineIcon(LineIcons.robot, size: 18, color: context.colors.link),
+                        LineIcon(LineIcons.robot, size: 20, color: context.colors.link),
                         Expanded(
                           child: Text(
                             strings.childrenCompleted(children.length),
@@ -209,7 +209,7 @@ class _Subagents extends StatelessWidget {
                         if (!waiting)
                           LineIcon(
                             open ? LineIcons.caretDown : LineIcons.caretRight,
-                            size: 14,
+                            size: 16,
                             color: context.colors.textTertiary,
                           ),
                       ],
@@ -319,11 +319,11 @@ class _Subagent extends StatelessWidget {
                   if (done)
                     LineIcon(
                       LineIcons.check,
-                      size: 16,
+                      size: 18,
                       color: context.colors.success,
                       semanticLabel: strings.itemStatus(status.value),
                     ),
-                  if (child != null) LineIcon(LineIcons.caretRight, size: 14, color: context.colors.textTertiary),
+                  if (child != null) LineIcon(LineIcons.caretRight, size: 16, color: context.colors.textTertiary),
                 ],
               ),
             ),
@@ -401,7 +401,7 @@ class _Incoming extends StatelessWidget {
               spacing: 8,
               children: [
                 Expanded(child: InfoLine(icon, source)),
-                if (onTap != null) LineIcon(LineIcons.caretRight, size: 14, color: context.colors.textTertiary),
+                if (onTap != null) LineIcon(LineIcons.caretRight, size: 16, color: context.colors.textTertiary),
               ],
             ),
             if (body) LongText('${item.id}/text', item.text),
@@ -592,7 +592,7 @@ class MessageWithFooter extends StatelessWidget {
             child: IconButton(
               tooltip: MaterialLocalizations.of(context).copyButtonLabel,
               padding: EdgeInsets.only(top: overlap),
-              icon: LineIcon(LineIcons.copy, size: 16, color: colors.textSecondary),
+              icon: LineIcon(LineIcons.copy, size: 18, color: colors.textSecondary),
               onPressed: () => copyText(context, text!),
             ),
           ),
@@ -638,7 +638,7 @@ class _ErrorCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
-          LineIcon(LineIcons.warningCircle, size: 17, color: colors.error),
+          LineIcon(LineIcons.warningCircle, size: 19, color: colors.error),
           Expanded(child: Text(message, style: context.sizes.ui(colors.textPrimary))),
         ],
       ),

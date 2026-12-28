@@ -110,7 +110,7 @@ class _ActionSheetState extends State<_ActionSheet> {
                         ],
                       ),
                     ),
-                    if (item.items != null) LineIcon(LineIcons.caretRight, size: 14, color: colors.textTertiary),
+                    if (item.items != null) LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
                     if (item.checked) LineIcon(LineIcons.check, size: context.sizes.icon, color: colors.link),
                   ],
                 ),

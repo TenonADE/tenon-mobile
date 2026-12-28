@@ -518,7 +518,7 @@ class _SessionsPageState extends State<SessionsPage> {
     return [
       ListRow(
         x: x,
-        icon: LineIcon(open ? LineIcons.caretDown : LineIcons.caretRight, size: 16, color: colors.textTertiary),
+        icon: LineIcon(open ? LineIcons.caretDown : LineIcons.caretRight, size: 18, color: colors.textTertiary),
         title: name,
         style: context.sizes.ui(colors.textTertiary, weight: FontWeight.w500),
         after: Padding(

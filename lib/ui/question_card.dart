@@ -278,7 +278,7 @@ class AnsweredRow extends StatelessWidget {
       children: [
         FoldRow(
           id: view == null ? null : foldId,
-          leading: SizedBox(width: 20, child: LineIcon(LineIcons.checkCircle, size: 16, color: colors.success)),
+          leading: SizedBox(width: 22, child: LineIcon(LineIcons.checkCircle, size: 18, color: colors.success)),
           title: Text(
             answer.isEmpty ? title : Strings.of(context).questionAnswer(title, answer.replaceAll('\n', ' · ')),
             maxLines: open ? null : 1,
@@ -288,7 +288,7 @@ class AnsweredRow extends StatelessWidget {
         ),
         if (open)
           Padding(
-            padding: const EdgeInsets.only(left: 29, bottom: 8),
+            padding: const EdgeInsets.only(left: 31, bottom: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: children),
           ),
       ],
