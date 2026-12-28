@@ -220,6 +220,12 @@ class Computer extends ChangeNotifier {
   /// 这台电脑能提供活动摘要。旧版不能，要升级才能看到任务状态。
   bool get reportsActivity => client.supports((features) => features.sessionActivity);
 
+  /// 电脑的 daemon 版本，握手后拿到，断线期间保留上次的值。
+  String? get daemonVersion => client.daemonVersion;
+
+  /// 这台电脑在线且支持导出最近 24 小时日志。
+  bool get canExportLogs => status == ConnectionStatus.open && client.supports((features) => features.logExport);
+
   /// 连上了，但版本太旧，手机打不开它的任务。
   bool get outdated => status == ConnectionStatus.open && !client.supports((features) => features.snapshotPaging);
 

@@ -7,10 +7,12 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import '../state/feedback.dart';
 import 'app_shell.dart';
 import 'appearance_page.dart';
 import 'computer_settings_page.dart';
 import 'connection_notice.dart';
+import 'feedback_page.dart';
 import 'line_icon.dart';
 import 'pair_page.dart';
 import 'place_icon.dart';
@@ -54,6 +56,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   selected: opened is AppearancePage,
                   onTap: () =>
                       AppShell.open(context, AppearancePage(widget.computers.appearance, widget.computers.view)),
+                ),
+                SettingRow(
+                  strings.feedback,
+                  // 没有专用反馈图标，复用现有的对话气泡图标。
+                  icon: LineIcons.chatText,
+                  selected: opened is FeedbackPage,
+                  onTap: () => AppShell.open(
+                    context,
+                    FeedbackPage(widget.computers, initial: const FeedbackSeed(page: 'settings')),
+                  ),
                 ),
                 FutureBuilder(
                   future: _package,

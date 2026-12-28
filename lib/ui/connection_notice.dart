@@ -5,6 +5,8 @@ import '../connection/daemon_client.dart';
 import '../connection/dial.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
+import 'app_shell.dart';
+import 'feedback_page.dart';
 import 'theme.dart';
 
 Color connectionColor(TenonColors colors, ConnectionStatus status) => switch (status) {
@@ -74,12 +76,24 @@ class Dot extends StatelessWidget {
 
 /// 一台电脑出了什么问题，说明怎么办。只在没连上、读取失败或版本太旧时显示。
 class ConnectionNotice extends StatelessWidget {
-  const ConnectionNotice(this.computer, {super.key, this.list = false});
+  const ConnectionNotice(this.computer, {super.key, this.list = false, this.page});
 
   final Computer computer;
 
   /// 用在对话列表上面，断线时写明列表是上次同步的。
   final bool list;
+
+  /// 所在页面标识，供点击“反馈”时自动带入上下文。
+  final String? page;
+
+  /// 只有连接失败或读取失败时返回错误码，首次正常连接中、普通重连或仅提示升级时为 null。
+  String? get _errorCode => switch (computer.status) {
+    ConnectionStatus.open when computer.error != null => 'load_failed',
+    ConnectionStatus.open => null,
+    ConnectionStatus.connecting || ConnectionStatus.reconnecting => computer.client.failure?.name,
+    ConnectionStatus.untrusted => 'untrusted',
+    ConnectionStatus.incompatible => 'incompatible',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -97,8 +111,10 @@ class ConnectionNotice extends StatelessWidget {
       ConnectionStatus.incompatible => strings.incompatible(name),
     };
     final stale = list && !computer.live && computer.sessions != null;
+    final errorCode = _errorCode;
+    final canFeedback = errorCode != null && AppShell.maybeOf(context) != null;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: EdgeInsets.fromLTRB(12, 10, canFeedback ? 4 : 12, 10),
       decoration: BoxDecoration(
         color: switch (status) {
           ConnectionStatus.open when error == null => colors.waitingSurface,
@@ -117,6 +133,16 @@ class ConnectionNotice extends StatelessWidget {
               style: context.sizes.meta(colors.textSecondary),
             ),
           ),
+          if (canFeedback)
+            TextButton(
+              onPressed: () => FeedbackPage.open(context, computer: computer, page: page, errorCode: errorCode),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(strings.feedback, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
+            ),
         ],
       ),
     );

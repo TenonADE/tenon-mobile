@@ -210,7 +210,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
         if (_computer.outdated)
           _Notice(strings.pagingUpgrade(_computer.host.name), colors.waitingSurface)
         else if (!_computer.usable)
-          CardBox(child: ConnectionNotice(_computer)),
+          CardBox(child: ConnectionNotice(_computer, page: 'new_chat')),
         if (_task.uncheckable)
           _Notice(strings.newTaskUnchecked, colors.waitingSurface, onTap: _task.stopWaiting)
         else if (interrupted)

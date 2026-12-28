@@ -13,6 +13,7 @@ import 'card.dart';
 import 'composer.dart';
 import 'connection_notice.dart';
 import 'domo_tasks_page.dart';
+import 'feedback_page.dart';
 import 'harness_mark.dart';
 import 'home_page.dart';
 import 'line_icon.dart';
@@ -198,8 +199,17 @@ class _SessionPageState extends State<SessionPage> {
     child: Column(
       spacing: 6,
       children: [
-        if (widget.computer.status != ConnectionStatus.open) CardBox(child: ConnectionNotice(widget.computer)),
-        if (_conversation.interrupted || _conversation.failure != null) CardBox(child: SendNotice(_conversation)),
+        if (widget.computer.status != ConnectionStatus.open)
+          CardBox(child: ConnectionNotice(widget.computer, page: 'chat')),
+        if (_conversation.interrupted || _conversation.failure != null)
+          CardBox(
+            child: SendNotice(
+              _conversation,
+              computer: widget.computer,
+              harness: widget.computer._harness(widget.session),
+              page: 'chat',
+            ),
+          ),
         if (widget.computer._parent(widget.session) case final parent?)
           CardBox(
             child: Padding(
@@ -413,7 +423,9 @@ class SessionScope extends StatelessWidget {
 
   String? get harness => computer._harness(session);
 
-  static SessionScope of(BuildContext context) => context.findAncestorWidgetOfExactType<SessionScope>()!;
+  static SessionScope? maybeOf(BuildContext context) => context.findAncestorWidgetOfExactType<SessionScope>();
+
+  static SessionScope of(BuildContext context) => maybeOf(context)!;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -474,40 +486,79 @@ class _Message extends StatelessWidget {
 
 /// 发送的结果还不确定，或者没有成功。
 class SendNotice extends StatelessWidget {
-  const SendNotice(this.conversation, {super.key});
+  const SendNotice(this.conversation, {super.key, this.computer, this.harness, this.page});
 
   final Conversation conversation;
+  final Computer? computer;
+  final String? harness;
+  final String? page;
+
+  static String? _errorCode(ActionFailure? failure) {
+    if (failure == null) return null;
+    if (failure.unconfirmed) return 'send_unconfirmed';
+    return switch (failure.error) {
+      CommandError(:final code) => code,
+      UnsupportedCapability(:final capability) => capability.value,
+      null => null,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
     final Conversation(:interrupted, :failure) = conversation;
+    final errorCode = interrupted ? null : _errorCode(failure);
+    final canFeedback = errorCode != null && AppShell.maybeOf(context) != null;
     return Semantics(
       liveRegion: true,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: EdgeInsets.fromLTRB(12, 8, canFeedback ? 4 : 12, 8),
         decoration: BoxDecoration(
           color: interrupted ? colors.waitingSurface : colors.errorSurface,
           borderRadius: TenonRadius.md,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          spacing: 8,
           children: [
-            Text(
-              conversation.uncheckable
-                  ? strings.sendUnchecked
-                  : interrupted
-                  ? strings.sendInterrupted
-                  : _describe(strings, failure!),
-              style: context.sizes.meta(colors.textPrimary),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    conversation.uncheckable
+                        ? strings.sendUnchecked
+                        : interrupted
+                        ? strings.sendInterrupted
+                        : _describe(strings, failure!),
+                    style: context.sizes.meta(colors.textPrimary),
+                  ),
+                  if (conversation.uncheckable)
+                    TextButton(
+                      onPressed: conversation.stopWaiting,
+                      style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
+                      child: Text(strings.stopWaiting),
+                    ),
+                ],
+              ),
             ),
-            if (conversation.uncheckable)
+            if (canFeedback)
               TextButton(
-                onPressed: conversation.stopWaiting,
-                style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
-                child: Text(strings.stopWaiting),
+                onPressed: () => FeedbackPage.open(
+                  context,
+                  computer: computer,
+                  page: page ?? 'chat',
+                  errorCode: errorCode,
+                  harness: harness,
+                ),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(strings.feedback, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
               ),
           ],
         ),

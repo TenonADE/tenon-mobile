@@ -141,6 +141,9 @@ class Connection {
     if (command is ReadSessionImage && !_supports((features) => features.sessionImages)) {
       throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'sessionImages'));
     }
+    if (command is ReadLogs && !_supports((features) => features.logExport)) {
+      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'logExport'));
+    }
     if (command case GetSnapshot(limit: _?) when !_supports((features) => features.snapshotPaging)) {
       throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'snapshotPaging'));
     }

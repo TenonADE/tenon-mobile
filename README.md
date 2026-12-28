@@ -14,6 +14,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/connection/connection.dart` | 一条连接：`Hello`/`Welcome`、请求与响应匹配、心跳 |
 | `lib/connection/daemon_client.dart` | 一台电脑的业务连接：各条途径的拨号和重试、换到更优的途径、会话订阅 |
 | `lib/connection/identity.dart` | 这台手机的长期身份 |
+| `lib/connection/feedback_api.dart` | 向反馈服务单向提交文字与流式上传附件 |
 | `lib/state/vault.dart` | 身份、已配对电脑、草稿、看过的结果、显示设置和外观的保存 |
 | `lib/state/message_input.dart` | 写消息的输入框内容：文字和其中 @ 的搭档 |
 | `lib/state/drafts.dart` | 各台电脑上没发出的草稿，改动后自动写到磁盘 |
@@ -24,6 +25,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/seen.dart` | 在这台手机上看过的结果 |
 | `lib/state/view_settings.dart` | 首页的视图、选中的电脑、最近范围和收起的内容，以及分栏时侧栏是否收起 |
 | `lib/state/appearance.dart` | 这台手机上的外观：深浅、浓淡、字号、工具图标、主题、强调色和背景 |
+| `lib/state/feedback.dart` | 反馈页的内存草稿、附件校验、电脑日志读取和提交流程；平台信息与日志尾部解压在 `feedback_platform.dart` |
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
 | `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
 | `lib/ui/mention_field.dart` | 输入框的 @ 搭档列表，以及外接键盘的 ⌘+Enter、Ctrl+Enter 发送 |
@@ -65,6 +67,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，话题的提议和交回在 `topic_rows.dart`，委派的任务在 `delegation_brief.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
 | `lib/ui/appearance_page.dart` | 设置 → 外观。取色在 `color_sheet.dart`，主题文件的校验和导出在 `theme_file.dart` |
+| `lib/ui/feedback_page.dart` | 设置 → 反馈，也可从对话错误提示和连接失败提示带上错误码打开 |
 | `lib/ui/theme.dart` | 主题：按外观设置算出颜色、字号和尺寸，接到 Flutter。组件用 `context.colors` 和 `context.sizes` 取，不写数值 |
 | `lib/ui/line_icon.dart` | 界面里的线条图标 `LineIcon(LineIcons.xxx)`，用法和 `Icon` 相同，选中传 `selected`。图形在生成的 `icons.gen.dart` |
 | `lib/ui/place_icon.dart` | 电脑和项目的彩色图标和表情，以及选择界面用的分组和名称。图片和清单在 `assets/objects/` |
@@ -321,6 +324,14 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - `lib/ui/usage_page.dart` 负责页面生命周期和主题。手机用 WebView，Web 验证版用无同源权限的 iframe。仅加载应用内置的 `assets/usage.html`，不执行配对电脑提供的代码。
 - `lib/connection/plugin_panels.dart` 和 `lib/state/usage_hosts.dart` 通过协商好的插件通道读取每台电脑的内置用量插件。每次换连接都重新打开，处理完一条数据再补一条额度。离线、未启用和旧版电脑逐台标明原因，未计入汇总。
 - 页面使用与桌面相同的去重和计价逻辑，按手机本地时间汇总。只有手动更新价格才访问 models.dev。仅在本机保存显示选项和手动下载的公开价格，不保存请求记录。
+
+## 反馈
+
+从“设置 → 此设备 → 反馈”打开，对话内的错误提示和连接失败提示旁也提供轻量入口，自动带上错误码、所在页面和 Agent。单向提交到 `https://feedback.tenon.fans`（可用 `--dart-define=TENON_FEEDBACK_URL=...` 覆盖），提交后仅显示“已收到”，不提供回复或历史列表。
+
+- 仅描述必填，可附加最多 8 个图片（PNG/JPEG/WebP，单张 10 MB）、录屏（MP4/MOV/WebM，单个 50 MB，超限时提示剪短）和电脑日志，支持选填联系方式，自动附带版本、系统和连接方式（默认收起，点开可看全部）。大录屏流式上传，不整份读进内存。
+- “附带电脑日志”默认勾选，经已有连接发 `ReadLogs`（`logExport`）取目标电脑最近 24 小时的 gzip 日志原样上传，多台电脑时可切换来源，离线或版本较旧时说明取不到且不影响提交；预览日志在后台 isolate 限量解压最后一段。
+- 客户端生成 UUID v4 作为提交 ID，先发文字再逐个传附件，重试沿用同一 ID 去重；文字已收到但附件未传完时如实提示，可续传或直接结束。未提交草稿仅保留在内存里，不落盘。
 
 ## 外观
 

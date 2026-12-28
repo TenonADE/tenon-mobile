@@ -161,7 +161,7 @@ class _SheetState extends State<_Sheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        if (computer.status != ConnectionStatus.open) ConnectionNotice(computer),
+        if (computer.status != ConnectionStatus.open) ConnectionNotice(computer, page: 'needs_you'),
         for (final MapEntry(key: task, value: chat) in widget.chats.entries)
           if (_exists(task)) ...[
             if (task.isSubagent)
@@ -213,7 +213,8 @@ class _SheetState extends State<_Sheet> {
         if (timeline.openBatch != null) ...[
           if (unsent.isNotEmpty && !batchLocked)
             Text(strings.draftGoesAlong(unsent), style: context.sizes.meta(context.colors.textSecondary)),
-          if (interrupted || failure != null) SendNotice(chat),
+          if (interrupted || failure != null)
+            SendNotice(chat, computer: task.computer, harness: task.harness, page: 'needs_you'),
         ],
       ],
     );
