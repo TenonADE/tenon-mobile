@@ -565,6 +565,7 @@ void main() {
     await tester.waitFor(() => !computers.all.last.healthy);
     await open(tester, computers.all.first);
     await tester.enterText(find.byType(TextField), '写周报');
+    computers.all[0].newTask.unattended = true;
     await tester.tapOn(find.text('书房的 Mac'));
     expect(find.text('连接断开了，正在重连…'), findsOneWidget);
     await tester.tap(find.text('公司的 Mac'));
@@ -572,5 +573,8 @@ void main() {
     await tester.tapOn(find.text('客厅的 Mac'));
     expect(computers.all[1].newTask.text.text, '写周报');
     expect(computers.all[0].newTask.text.text, isEmpty);
+    // 自动批准跟着这句话走，不留在原来的电脑上。
+    expect(computers.all[1].newTask.unattended, isTrue);
+    expect(computers.all[0].newTask.unattended, isFalse);
   });
 }
