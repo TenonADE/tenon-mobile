@@ -109,6 +109,31 @@ void main() {
     expect(sent<SendTurn>(desk).last.config, isNull);
   });
 
+  testWidgets('正在回复时说明改动下一轮才生效，插话后仍留着', (tester) async {
+    final (desk, computers) = await open(tester, running: true);
+    // 正在回复时一直有动画，不能等它停。
+    Future<void> close() async {
+      await tester.tapAt(const Offset(10, 60));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await tester.tapOn(find.text('SMALL'));
+    expect(find.text('这一轮结束后才生效'), findsOneWidget);
+    await close();
+    await tester.tapOn(find.text('自动'));
+    expect(find.textContaining('这一轮结束后才生效'), findsOneWidget);
+    await tester.tapOn(find.text('编辑前询问'));
+    await close();
+    await tester.enterText(input, '先别动');
+    await tester.pump();
+    await tester.tapOn(find.byTooltip('插话'));
+    await tester.waitFor(() => sent<SteerTurn>(desk).isNotEmpty);
+    await tester.waitFor(() => !computers.all.single.conversation('s').sending);
+    await tester.pump();
+    expect(find.text('编辑前询问'), findsOneWidget);
+  });
+
   testWidgets('没发出去时改过的权限留着，话题里改的不影响新对话', (tester) async {
     final more = {'topicOf': 'main'};
     final (desk, computers) = await open(tester, more: more);

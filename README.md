@@ -302,8 +302,9 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 对话的输入区（`composer.dart`）的规则见 `../docs/decisions.md` 的“手机端”：
 
-- 改过的模型和权限先记在 `Conversation`，随下一条 `SendTurn` 带出，电脑收下后以会话自己的配置为准。`SteerTurn` 不能带配置，留到下一轮。自动放行单独发 `SetUnattended`。
+- 改过的模型和权限先记在 `Conversation`，随下一条 `SendTurn` 带出，电脑收下后以会话自己的配置为准。`SteerTurn` 不能带配置，留到下一轮，正在回复时选择页写明“这一轮结束后才生效”。自动放行单独发 `SetUnattended`。
 - 附件 ID 用 UUID，按 512 KB 分段用 `UploadAttachment` 上传，断线后从电脑确认的位置接着传。太大的或模型不认的照片（例如 HEIC）先改成 JPEG 或 PNG，其余原样传。
+- 带附件的消息发送途中断线，又只连上普通中转时核对不了：保留原请求，换到能传附件的途径后自动核对，用户也可以不等，内容留在输入框里。
 - 普通中转不能传附件，也不能新开自动放行。没有协商到 `attachments` 的旧版电脑，点照片或文件时提示升级。
 - 没发出的附件只在内存里，App 重启后不保留。
 

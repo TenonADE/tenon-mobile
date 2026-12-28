@@ -456,7 +456,7 @@ class _ModelButton extends StatelessWidget {
             listenable: Listenable.merge([conversation, computer]),
             onChanged: (config) => conversation.configure(session, config),
             options: true,
-            note: strings.permissionNext,
+            note: conversation.running ? strings.permissionNextTurn : strings.permissionNext,
           ),
           child: Container(
             height: 44,
@@ -608,7 +608,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
             child: Text(
-              '${strings.permission} · ${strings.permissionNext}',
+              '${strings.permission} · ${conversation.running ? strings.permissionNextTurn : strings.permissionNext}',
               style: context.sizes.meta(colors.textTertiary, weight: FontWeight.w600),
             ),
           ),

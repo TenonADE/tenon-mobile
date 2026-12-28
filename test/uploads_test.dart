@@ -89,6 +89,30 @@ void main() {
   });
   tearDown(() => client.close());
 
+  test('发送途中断线又只连上普通中转时不自动重发，不等了可以移除附件再发文字', () async {
+    final file = UploadFile('a.txt', Uint8List(1));
+    uploads.add(file);
+    await pumpEventQueue();
+    await finish();
+    conversation.draft.text = '看看';
+    unawaited(conversation.send());
+    await pumpEventQueue();
+    expect(sent<SendTurn>(), hasLength(1));
+
+    await reconnect(_ordinary);
+    expect(sent<SendTurn>(), isEmpty);
+    expect((conversation.uncheckable, conversation.sending), (true, true));
+    conversation.stopWaiting();
+    expect((conversation.uncheckable, conversation.sending), (false, false));
+    expect(conversation.failure!.unconfirmed, isTrue);
+    expect((conversation.draft.text, uploads.files.single), ('看看', file));
+
+    uploads.remove(file);
+    unawaited(conversation.send());
+    await pumpEventQueue();
+    expect(sent<SendTurn>().single.attachments, isNull);
+  });
+
   test('分段传原字节，全部收齐后按显示顺序只发附件，确认才清空', () async {
     final first = UploadFile('a.bin', Uint8List(_chunk + 2)..last = 42);
     final second = UploadFile('b.txt', Uint8List(1));

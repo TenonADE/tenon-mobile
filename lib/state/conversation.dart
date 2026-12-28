@@ -109,6 +109,19 @@ class Conversation extends ChangeNotifier {
   /// 发送途中断线，不知道电脑收到没有，连上后会核对。
   bool interrupted = false;
 
+  /// 连上了，但普通中转核对不了带附件的消息。
+  bool get uncheckable => interrupted && _client.transport != null && !uploads.supported;
+
+  /// 不再等核对，内容留着给用户改。
+  void stopWaiting() {
+    if (!uncheckable) return;
+    _outgoing = null;
+    interrupted = false;
+    failure = const ActionFailure(unconfirmed: true);
+    _unlockBatch();
+    notifyListeners();
+  }
+
   bool get running => timeline?.activeTurnId != null;
 
   bool get stopping => running && _stoppingTurnId == timeline!.activeTurnId;

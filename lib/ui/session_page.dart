@@ -496,9 +496,24 @@ class SendNotice extends StatelessWidget {
           color: interrupted ? colors.waitingSurface : colors.errorSurface,
           borderRadius: TenonRadius.md,
         ),
-        child: Text(
-          interrupted ? strings.sendInterrupted : _describe(strings, failure!),
-          style: context.sizes.meta(colors.textPrimary),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              conversation.uncheckable
+                  ? strings.sendUnchecked
+                  : interrupted
+                  ? strings.sendInterrupted
+                  : _describe(strings, failure!),
+              style: context.sizes.meta(colors.textPrimary),
+            ),
+            if (conversation.uncheckable)
+              TextButton(
+                onPressed: conversation.stopWaiting,
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
+                child: Text(strings.stopWaiting),
+              ),
+          ],
         ),
       ),
     );
