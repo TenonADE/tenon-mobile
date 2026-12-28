@@ -53,6 +53,7 @@ class Appearance extends ChangeNotifier {
         final int value => Color(value),
         _ => null,
       },
+      _relief = saved['relief'] != false,
       _veil = saved['veil'] as int? ?? 25 {
     final backdrop = Backdrop.values.asNameMap()[saved['backdrop']] ?? Backdrop.theme;
     _backdrop = backdrop == Backdrop.image && _image == null ? Backdrop.theme : backdrop;
@@ -78,6 +79,7 @@ class Appearance extends ChangeNotifier {
   ThemeFile? _imported;
   Color? _accent;
   late Backdrop _backdrop;
+  bool _relief;
   Uint8List? _image;
   int _veil;
 
@@ -138,6 +140,9 @@ class Appearance extends ChangeNotifier {
   Backdrop get backdrop => _backdrop;
   set backdrop(Backdrop value) => _save(() => _dropImage(value));
 
+  bool get relief => _relief;
+  set relief(bool value) => _save(() => _relief = value);
+
   /// 背景图片，只存在这台手机上。
   Uint8List? get image => _image;
 
@@ -195,6 +200,7 @@ class Appearance extends ChangeNotifier {
           },
         'accent': ?_accent?.toARGB32(),
         'backdrop': _backdrop.name,
+        'relief': _relief,
         'veil': _veil,
       }),
     );

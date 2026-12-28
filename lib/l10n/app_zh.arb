@@ -1422,6 +1422,7 @@
   "colorBrightness": "明度",
   "colorUse": "用这个颜色",
   "backdrop": "背景",
+  "backgroundRelief": "背景浮雕",
   "backdropOption": "{backdrop, select, plain{纯色} image{上传图片…} other{跟随主题}}",
   "@backdropOption": {
     "placeholders": {

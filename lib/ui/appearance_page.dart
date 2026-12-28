@@ -242,6 +242,13 @@ class AppearancePage extends StatelessWidget {
           onChanged: (backdrop) => backdrop == Backdrop.image ? _pickImage(context) : appearance.backdrop = backdrop,
         ),
       ),
+      if (appearance.backdrop == Backdrop.theme)
+        SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16),
+          title: Text(strings.backgroundRelief, style: context.sizes.ui(colors.textPrimary)),
+          value: appearance.relief,
+          onChanged: (value) => appearance.relief = value,
+        ),
       if (appearance.backdrop == Backdrop.image)
         _Field(
           strings.veil,

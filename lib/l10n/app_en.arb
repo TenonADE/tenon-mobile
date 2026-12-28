@@ -481,6 +481,7 @@
   "colorBrightness": "Brightness",
   "colorUse": "Use this color",
   "backdrop": "Background",
+  "backgroundRelief": "Background relief",
   "backdropOption": "{backdrop, select, plain{Plain} image{Upload image…} other{Match theme}}",
   "changeImage": "Change image…",
   "imageUnreadable": "Couldn't open this image. Try a PNG, JPEG, or WebP file.",

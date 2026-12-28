@@ -593,6 +593,7 @@ class _SessionsPageState extends State<SessionsPage> {
       row = TallRow(
         x: x,
         medium: true,
+        emphasized: unread || task.needsUser,
         avatar: TaskFace.of(task, size: sizes.avatarMedium),
         name: title,
         below: task.due

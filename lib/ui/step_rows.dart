@@ -575,8 +575,8 @@ class ToolChip extends StatelessWidget {
       ToolKind.fetch => (LineIcons.globe, ToolTokens.search),
       ToolKind.execute => (LineIcons.terminalWindow, ToolTokens.exec),
       ToolKind.think => (LineIcons.lightbulb, ToolTokens.think),
-      ToolKind.switchMode => (LineIcons.arrowsLeftRight, ToolTokens.think),
-      ToolKind.other => (LineIcons.wrench, ToolTokens.think),
+      ToolKind.switchMode => (LineIcons.arrowsLeftRight, ToolTokens.other),
+      ToolKind.other => (LineIcons.wrench, ToolTokens.other),
     };
     final colors = context.colors;
     final gray = colors.grayTools && !failed;
