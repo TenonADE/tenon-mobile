@@ -84,7 +84,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('输入框嵌在托盘里，只比输入框高 8，320 宽加最大字号放得下，按钮不小于 44', (tester) async {
+  testWidgets('输入框嵌在托盘里，320 宽加最大字号放得下，按钮不小于 44，没写字时是停止', (tester) async {
     final desk = await start(tester);
     tester.view.physicalSize = const Size(320 * 3, 844 * 3);
     tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -94,13 +94,16 @@ void main() {
       ..items['s'] = [agent('a', '在')];
     final computers = await tester.openChat([desk], find.text('在'));
     computers.appearance.step = TextStep.large;
+    expect(tester.getSize(find.byTooltip('停止')), const Size.square(44));
     await tester.enterText(find.byType(TextField), '继续');
     await tester.pump();
+    expect(find.byTooltip('停止'), findsNothing);
     final input = find.ancestor(of: find.byType(TextField), matching: find.byType(CardBox));
     final [inner, tray] = [for (final card in input.evaluate()) card.size!];
-    expect(tray.height - inner.height, 8);
+    // 上下各 4，加上一行权限和用量。
+    expect(tray.height - inner.height, 8 + 44);
     expect(inner.width, greaterThan(150));
-    for (final label in ['停止', '插话']) {
+    for (final label in ['添加', '插话']) {
       expect(tester.getSize(find.byTooltip(label)), const Size.square(44));
     }
     expect(tester.takeException(), isNull);
@@ -249,11 +252,12 @@ void main() {
       await tester.openChat([desk], find.text('等这一轮结束再发，可以先写'));
       await tester.enterText(find.byType(TextField), '再快点');
       await tester.pump();
-      expect(onSend(tester), isNull);
+      expect(find.byTooltip('停止'), findsOneWidget);
 
       await tester.waitFor(() => desk.credited.contains('s'));
       desk.emit(ended(2, 't'));
-      await tester.waitFor(() => onSend(tester) != null);
+      await tester.waitFor(() => find.byTooltip('停止').evaluate().isEmpty);
+      expect(onSend(tester), isNotNull);
       expect(find.text('再快点'), findsOneWidget);
       await tester.tapOn(find.byTooltip('发送'));
       await tester.waitFor(() => desk.commands.any((command) => command is SendTurn));
@@ -660,6 +664,9 @@ void main() {
       await tester.tapOn(find.text('Claude'));
       await tester.tapOn(find.textContaining('SMALL').first);
       await tester.tapOn(find.text('BIG'));
+      // 选完不收起，点上面空白处关掉。
+      await tester.tapAt(const Offset(10, 60));
+      await tester.pumpAndSettle();
       await tester.tapOn(find.text('开始').first);
       await tester.waitFor(() => opened(desk).isNotEmpty);
       expect(opened(desk).single.toJson(), {

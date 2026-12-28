@@ -331,7 +331,7 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
               child: Text(strings.runtimeNoWindows, style: context.sizes.meta(colors.textSecondary)),
             )
           else
-            for (final window in windows) _QuotaWindowRow(window),
+            for (final window in windows) QuotaWindowRow(window),
           if (!canRefresh)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space12),
@@ -571,58 +571,6 @@ class _ModelsState extends State<_Models> {
               ),
             ),
       ],
-    );
-  }
-}
-
-class _QuotaWindowRow extends StatelessWidget {
-  const _QuotaWindowRow(this.window);
-
-  final QuotaWindow window;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = Strings.of(context);
-    final colors = context.colors;
-    final ratio = window.usedRatio;
-    final remainingText = switch (window.remaining) {
-      null => null,
-      final amount => strings.quotaRemaining(formatQuotaAmount(amount, window.unit)),
-    };
-    final updatedTime = formatQuotaTime(strings, window.updatedAt);
-    final metaParts = [
-      if (ratio != null && remainingText != null) remainingText,
-      if (window.resetsAt case final resetsAt?) strings.quotaResetsAt(formatQuotaTime(strings, resetsAt)),
-      window.source == QuotaWindowSource.query
-          ? strings.quotaQueriedAt(updatedTime)
-          : strings.quotaReportedAt(updatedTime),
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: SpaceTokens.space8,
-        children: [
-          Row(
-            spacing: SpaceTokens.space8,
-            children: [
-              Expanded(
-                child: Text(window.label, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
-              ),
-              if (ratio != null)
-                Text(
-                  strings.quotaUsed((ratio * 100).round()),
-                  style: context.sizes.meta(quotaColor(colors, ratio), weight: FontWeight.w600),
-                )
-              else if (remainingText != null)
-                Text(remainingText, style: context.sizes.meta(colors.textSecondary)),
-            ],
-          ),
-          if (ratio != null) QuotaBar(ratio: ratio),
-          Text(metaParts.join(' · '), style: context.sizes.meta(colors.textTertiary)),
-        ],
-      ),
     );
   }
 }

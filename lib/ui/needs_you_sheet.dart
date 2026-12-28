@@ -189,7 +189,10 @@ class _SheetState extends State<_Sheet> {
   Widget _cards(BuildContext context, Task task, Conversation chat, Timeline timeline) {
     final strings = Strings.of(context);
     final Conversation(:draft, :batchLocked, :interrupted, :failure) = chat;
-    final unsent = draft.text.trim();
+    final unsent = [
+      if (draft.text.trim() case final text when text.isNotEmpty) text,
+      for (final file in chat.uploads.files) file.name,
+    ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,

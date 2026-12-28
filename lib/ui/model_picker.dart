@@ -4,7 +4,9 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/model_config.dart';
 import 'choose.dart';
+import 'harness_mark.dart';
 import 'line_icon.dart';
+import 'segments.dart';
 import 'theme.dart';
 
 /// 不设上限的一档，不在滑杆上，单独一个按钮。
@@ -12,6 +14,9 @@ const _endless = 'persistent';
 
 /// 模型多到要翻找时才给搜索框。
 const searchModelsFrom = 9;
+
+/// 取值不超过这么多时一排放下。
+const _segmentsTo = 4;
 
 /// 选模型的几行：模型、思考深度和其他选项。新建对话和搭档共用。
 ///
@@ -42,7 +47,7 @@ List<Widget> modelFields(
   ];
 }
 
-/// 模型的各个选项，行首的标签见 [modelLabels]。
+/// 模型的各个选项，都在原处改，不再弹一层。取值多的除外。行首的标签见 [modelLabels]。
 List<Widget> _optionFields(
   BuildContext context, {
   required (Runtime, SessionConfig)? Function() current,
@@ -52,35 +57,57 @@ List<Widget> _optionFields(
 }) {
   final strings = Strings.of(context);
   final (runtime, config) = current()!;
+  Widget field(ModelOptionDescriptor option) {
+    final label = optionLabel(strings, option);
+    final value = config.options?[option.id];
+    final set = onChanged == null ? null : (Object next) => onChanged(withOption(config, option.id, next));
+    return switch (option) {
+      SelectOptionDescriptor() when isEffort(option) => _EffortField(
+        option,
+        value as String?,
+        labels: labels,
+        onChanged: set,
+      ),
+      SelectOptionDescriptor(:final options, :final defaultValue) when options.length <= _segmentsTo => LabelRow(
+        label: label,
+        labels: labels,
+        child: Segments<Object?>(
+          {for (final choice in options) choice.id: choice.label},
+          selected: value ?? defaultValue,
+          onChanged: set == null ? null : (next) => set(next!),
+        ),
+      ),
+      SelectOptionDescriptor() => ChoiceField(
+        label: label,
+        labels: labels,
+        value: optionValue(strings, option, value),
+        onTap: onChanged == null
+            ? null
+            : () => choose(context, label, () {
+                final (_, config) = current()!;
+                return valueOptions(
+                  option,
+                  config.options?[option.id],
+                  onPick: (value) => onChanged(withOption(config, option.id, value)),
+                );
+              }, listenable: listenable),
+      ),
+      BooleanOptionDescriptor(:final defaultValue) => MergeSemantics(
+        child: LabelRow(
+          label: label,
+          labels: labels,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Switch(value: (value ?? defaultValue) == true, onChanged: set),
+          ),
+        ),
+      ),
+    };
+  }
+
   return [
     for (final option in findModel(runtime, config.modelId)?.optionDescriptors ?? const <ModelOptionDescriptor>[])
-      if (option is SelectOptionDescriptor && isEffort(option))
-        LabelRow(
-          label: optionLabel(strings, option),
-          labels: labels,
-          child: _EffortSlider(
-            option,
-            config.options?[option.id] as String?,
-            onChanged: onChanged == null ? null : (value) => onChanged(withOption(config, option.id, value)),
-          ),
-        )
-      else
-        ChoiceField(
-          label: optionLabel(strings, option),
-          labels: labels,
-          value: optionValue(strings, option, config.options?[option.id]),
-          onTap: onChanged == null
-              ? null
-              : () => choose(context, optionLabel(strings, option), () {
-                  final (_, config) = current()!;
-                  return valueOptions(
-                    strings,
-                    option,
-                    config.options?[option.id],
-                    onPick: (value) => onChanged(withOption(config, option.id, value)),
-                  );
-                }, listenable: listenable),
-        ),
+      field(option),
   ];
 }
 
@@ -91,37 +118,44 @@ List<String> modelLabels(Strings strings, Runtime? runtime, SessionConfig config
     optionLabel(strings, option),
 ];
 
-/// 从底部选模型。勾过常用的排在前面，其余收进“其他模型”。[options] 为 true 时下方还能调选中模型的选项。
+/// 从底部选模型。勾过常用的排在前面，其余收进“其他模型”。[options] 为 true 时选完不收起，下方
+/// 接着调它的选项。[note] 显示在标题右边。
 Future<void> chooseModel(
   BuildContext context, {
   required (Runtime, SessionConfig)? Function() current,
   required Listenable listenable,
   required ValueChanged<SessionConfig> onChanged,
   bool options = false,
+  String? note,
 }) => showModalBottomSheet(
   context: context,
   isScrollControlled: true,
+  constraints: const BoxConstraints(maxWidth: 640),
   builder: (context) => SafeArea(
     child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * (_short(context) ? 0.9 : 0.7)),
         child: ListenableBuilder(
           listenable: listenable,
-          builder: (context, _) => _ModelSheet(current, listenable, onChanged, options: options),
+          builder: (context, _) => _ModelSheet(current, listenable, onChanged, options: options, note: note),
         ),
       ),
     ),
   ),
 );
 
+/// 横屏手机、小屏或字号很大时，选项固定在下面会把模型挤没，改为跟着列表一起滚动。
+bool _short(BuildContext context) => MediaQuery.sizeOf(context).height < MediaQuery.textScalerOf(context).scale(600);
+
 class _ModelSheet extends StatefulWidget {
-  const _ModelSheet(this.current, this.listenable, this.onChanged, {required this.options});
+  const _ModelSheet(this.current, this.listenable, this.onChanged, {required this.options, required this.note});
 
   final (Runtime, SessionConfig)? Function() current;
   final Listenable listenable;
   final ValueChanged<SessionConfig> onChanged;
   final bool options;
+  final String? note;
 
   @override
   State<_ModelSheet> createState() => _ModelSheetState();
@@ -152,18 +186,57 @@ class _ModelSheetState extends State<_ModelSheet> {
     final others = needle.isEmpty ? [...matched.where((model) => !outside(model))] : const <RuntimeModel>[];
     Widget row(RuntimeModel model) => OptionRow((
       title: model.label,
-      detail: model.id == model.label ? null : model.id,
+      // 重名时才要靠 ID 区分。
+      detail: models.any((other) => other.id != model.id && other.label == model.label) ? model.id : null,
       selected: model.id == config.modelId,
       danger: false,
       onTap: () => widget.onChanged(withModel(runtime, config, model.id)),
-    ));
+    ), close: !widget.options);
+    final fields = widget.options && MediaQuery.viewInsetsOf(context).bottom == 0
+        ? _optionFields(
+            context,
+            current: widget.current,
+            labels: modelLabels(strings, runtime, config).skip(1).toList(),
+            listenable: widget.listenable,
+            onChanged: widget.onChanged,
+          )
+        : const <Widget>[];
+    final panel = [
+      if (fields.isNotEmpty) ...[
+        Divider(height: 1, thickness: 1, indent: 20, endIndent: 20, color: colors.borderSubtle),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: fields),
+        ),
+      ],
+    ];
+    final short = _short(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: Text(strings.model, style: context.sizes.meta(colors.textTertiary, weight: FontWeight.w600)),
+          child: Row(
+            spacing: 8,
+            children: [
+              HarnessMark(runtime.harness),
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    Text(
+                      capitalize(runtime.harness),
+                      style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                    ),
+                    if (widget.note case final note?) Text(note, style: context.sizes.meta(colors.textTertiary)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
         if (models.length >= searchModelsFrom) ModelSearch(onChanged: (value) => setState(() => _query = value)),
         Flexible(
@@ -206,17 +279,11 @@ class _ModelSheetState extends State<_ModelSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   child: Text(strings.noModelMatches, style: context.sizes.meta(colors.textSecondary)),
                 ),
+              if (short) ...panel,
             ],
           ),
         ),
-        if (widget.options)
-          ..._optionFields(
-            context,
-            current: widget.current,
-            labels: modelLabels(strings, runtime, config).skip(1).toList(),
-            listenable: widget.listenable,
-            onChanged: widget.onChanged,
-          ),
+        if (!short) ...panel,
       ],
     );
   }
@@ -251,12 +318,13 @@ class ModelSearch extends StatelessWidget {
   }
 }
 
-/// 思考深度：拖动或点按选一档。
-class _EffortSlider extends StatelessWidget {
-  const _EffortSlider(this.option, this.value, {required this.onChanged});
+/// 思考深度：标签和现在的一档在上，滑杆占满下一行，拖动或点按选一档。
+class _EffortField extends StatelessWidget {
+  const _EffortField(this.option, this.value, {required this.labels, required this.onChanged});
 
   final SelectOptionDescriptor option;
   final String? value;
+  final List<String> labels;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -270,51 +338,73 @@ class _EffortSlider extends StatelessWidget {
     final endless = value == _endless;
     final last = steps.length - 1;
     final at = endless ? last : steps.indexWhere((choice) => choice.id == value).clamp(0, last < 0 ? 0 : last);
+    final label = optionLabel(strings, option);
     final name = optionValue(strings, option, value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(name, style: context.sizes.ui(colors.textPrimary)),
-        Row(
-          spacing: 8,
-          children: [
-            if (last > 0)
-              Expanded(
-                child: SliderTheme(
-                  data: SliderThemeData(
-                    trackHeight: 6,
-                    activeTrackColor: colors.link,
-                    inactiveTrackColor: colors.field,
-                    thumbColor: colors.link,
-                    overlayColor: colors.hover,
-                    // 两端和文字对齐。
-                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
-                  ),
-                  child: Slider(
-                    max: last.toDouble(),
-                    divisions: last,
-                    value: at.toDouble(),
-                    onChanged: onChanged == null
-                        ? null
-                        : (next) {
-                            final id = steps[next.round()].id;
-                            if (id != value) onChanged!(id);
-                          },
-                    semanticFormatterCallback: (_) => '${optionLabel(strings, option)} $name',
+        LabelRow(
+          label: label,
+          labels: labels,
+          child: Text(name, style: context.sizes.ui(colors.textPrimary)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Row(
+            spacing: 12,
+            children: [
+              if (last > 0)
+                Expanded(
+                  child: Opacity(
+                    opacity: endless ? 0.5 : 1,
+                    child: SizedBox(
+                      height: 44,
+                      child: SliderTheme(
+                        data: SliderThemeData(
+                          padding: EdgeInsets.zero,
+                          trackHeight: 28,
+                          activeTrackColor: colors.accent,
+                          inactiveTrackColor: colors.field,
+                          activeTickMarkColor: colors.accentText.withValues(alpha: 0.6),
+                          inactiveTickMarkColor: colors.textTertiary,
+                          tickMarkShape: const RoundSliderTickMarkShape(tickMarkRadius: 2),
+                          thumbColor: Colors.white,
+                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 11, elevation: 1),
+                          overlayShape: SliderComponentShape.noOverlay,
+                        ),
+                        child: Slider(
+                          max: last.toDouble(),
+                          divisions: last,
+                          value: at.toDouble(),
+                          onChanged: onChanged == null
+                              ? null
+                              : (next) {
+                                  final id = steps[next.round()].id;
+                                  if (id != value) onChanged!(id);
+                                },
+                          semanticFormatterCallback: (_) => '$label $name',
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            if (option.options.any((choice) => choice.id == _endless))
-              IconButton(
-                tooltip: strings.optionEndless,
-                isSelected: endless,
-                style: IconButton.styleFrom(backgroundColor: endless ? colors.accent : colors.field),
-                onPressed: onChanged == null
-                    ? null
-                    : () => onChanged!(endless ? option.defaultValue ?? steps.lastOrNull?.id ?? _endless : _endless),
-                icon: Text('∞', style: context.sizes.body(endless ? colors.accentText : colors.textSecondary)),
-              ),
-          ],
+              if (option.options.any((choice) => choice.id == _endless))
+                IconButton(
+                  tooltip: strings.optionEndless,
+                  isSelected: endless,
+                  constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                  style: IconButton.styleFrom(backgroundColor: endless ? colors.accent : colors.field),
+                  onPressed: onChanged == null
+                      ? null
+                      : () => onChanged!(endless ? option.defaultValue ?? steps.lastOrNull?.id ?? _endless : _endless),
+                  icon: Text(
+                    '∞',
+                    textScaler: TextScaler.noScaling,
+                    style: context.sizes.body(endless ? colors.accentText : colors.textSecondary),
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );

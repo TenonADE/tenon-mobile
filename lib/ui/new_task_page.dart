@@ -140,7 +140,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
                               enabled: !starting,
                               below: true,
                               onSend: () => start,
-                              builder: (focus, button) => PageCard(
+                              builder: (focus, button, _) => PageCard(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
@@ -316,28 +316,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
   List<Option> _modeOptions(Strings strings) {
     final runtime = _task.runtime;
     if (runtime == null) return const [];
-    final plan = _task.config.planMode == true;
-    final picked = _task.config.permissionMode;
-    final RuntimeCapabilities(:permissionModes, :defaultPermissionMode, :planMode) = runtime.capabilities;
     return [
-      (
-        title: strings.permissionDefault,
-        detail: defaultPermissionMode == null
-            ? modeHint(strings, null)
-            : strings.permissionDefaultHint(modeName(strings, defaultPermissionMode)),
-        selected: !plan && picked == null,
-        danger: false,
-        onTap: () => _task.pickMode(null),
-      ),
-      ...modeOptions(strings, permissionModes, plan ? null : picked, onPick: _task.pickMode),
-      if (planMode)
-        (
-          title: strings.permissionMode(_plan),
-          detail: strings.permissionHint(_plan),
-          selected: plan,
-          danger: false,
-          onTap: _task.pickPlan,
-        ),
+      for (final (_, option) in permissionOptions(strings, runtime.capabilities, _task.config, onPick: _task.configure))
+        option,
     ];
   }
 

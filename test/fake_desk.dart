@@ -151,12 +151,17 @@ class FakeDesk {
   /// 各会话快照里的会话、Run 和轮次。
   final entities = <String, List<Entity>>{};
 
+  /// 各会话最近一次报告的用量。
+  final usage = <String, UsageUpdated>{};
+
   /// 为 false 时模拟没有活动摘要的旧版电脑。
   bool reportsActivity = true;
 
   /// 为 false 时模拟不能分页的旧版电脑。
   bool paging = true;
   bool sessionImages = true;
+  bool attachments = true;
+  final _received = <String, int>{};
   RelayTier? relayTier;
 
   /// 为 false 时模拟没有三种置顶、稍后提醒和分组的旧版电脑。
@@ -269,9 +274,25 @@ class FakeDesk {
       sessionId: sessionId,
       cursor: 1,
       entities: entities[sessionId] ?? const [],
+      usage: usage[sessionId],
       items: all.sublist(start),
       before: start == 0 ? null : all[start].toJson()['id']! as String,
       outsideItems: start == 0 ? null : all.take(start).where(isWaiting).toList(),
+    );
+  }
+
+  AttachmentUpload _upload(UploadAttachment chunk) {
+    final UploadAttachment(:attachmentId, :name, :size, :offset, :data) = chunk;
+    var received = _received[attachmentId] ?? 0;
+    if (offset == received) {
+      received += base64Decode(data).length;
+      _received[attachmentId] = received;
+    }
+    return AttachmentUpload(
+      received: received,
+      attachment: received == size
+          ? Attachment(id: attachmentId, name: name, size: size, mimeType: 'application/octet-stream')
+          : null,
     );
   }
 
@@ -295,6 +316,7 @@ class FakeDesk {
             sessionActivity: reportsActivity,
             snapshotPaging: paging,
             sessionImages: sessionImages && relayTier != RelayTier.ordinary,
+            attachments: attachments && relayTier != RelayTier.ordinary,
             heartbeat: heartbeat,
             topics: topics,
             partners: partners != null,
@@ -320,6 +342,7 @@ class FakeDesk {
       );
     }
     final result = switch (message.command) {
+      UploadAttachment chunk => _upload(chunk),
       ReadAvatar(:final sessionId) => avatars[sessionId]!,
       ReadProjectAvatar(:final projectId) => projectImages[projectId]!,
       ListProjects() => ListProjectsResult(projects: projects),

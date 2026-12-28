@@ -49,7 +49,15 @@ void main() {
 
   final two = [partner('review', '代码审查', description: '只读审查改动'), partner('test', '跑测试')];
   final input = find.byType(TextField);
-  final button = find.byTooltip('@ 搭档');
+  final plus = find.byTooltip('添加');
+  final button = find.text('@ 搭档');
+
+  /// 从加号里选搭档。
+  Future<void> mention(WidgetTester tester) async {
+    await tester.tapOn(plus);
+    await tester.tapOn(button);
+  }
+
   Finder row(String name) => find.widgetWithText(PartnerRow, name);
   String text(WidgetTester tester) => tester.widget<TextField>(input).controller!.text;
   Iterable<C> sent<C extends Command>(FakeDesk desk) => desk.commands.whereType<C>();
@@ -79,7 +87,7 @@ void main() {
         ? Response(requestId: request.requestId, result: turn('n', ExecutionStatus.running))
         : null;
     await type(tester, '改完让');
-    await tester.tapOn(button);
+    await mention(tester);
     expect(find.byType(PartnerRow), findsNWidgets(2));
     expect(find.text('只读审查改动'), findsOneWidget);
     expect(find.text('BIG'), findsNWidgets(2));
@@ -88,7 +96,7 @@ void main() {
     expect(text(tester), '改完让 @代码审查 ');
 
     // 再选一次也只带一个。
-    await tester.tapOn(button);
+    await mention(tester);
     await tester.tapOn(row('代码审查'));
     await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
@@ -142,9 +150,9 @@ void main() {
 
   testWidgets('正文里的 @名字 删掉就不再带，自己打的名字不算', (tester) async {
     final (desk, _) = await open(tester, partners: two);
-    await tester.tapOn(button);
+    await mention(tester);
     await tester.tapOn(row('代码审查'));
-    await tester.tapOn(button);
+    await mention(tester);
     await tester.tapOn(row('跑测试'));
     expect(text(tester), '@代码审查 @跑测试 ');
     await type(tester, '@跑测试 跑一遍');
@@ -159,7 +167,7 @@ void main() {
   testWidgets('名字开头相同的两个搭档，删掉短的只留长的', (tester) async {
     final (desk, _) = await open(tester, partners: [partner('a', '审查'), partner('b', '审查二号')]);
     for (final name in ['审查二号', '审查']) {
-      await tester.tapOn(button);
+      await mention(tester);
       await tester.tapOn(find.descendant(of: find.byType(PartnerRow), matching: find.text(name)));
     }
     await type(tester, '@审查二号 看看');
@@ -173,7 +181,7 @@ void main() {
   testWidgets('这一轮不能派活时保留输入和 @，提示结束后再发，再发仍带着', (tester) async {
     final (desk, _) = await open(tester, partners: two, running: true);
     refuse<SteerTurn>(desk, const CommandError(code: 'TurnBusy', message: 'This turn cannot delegate'));
-    await tester.tapOn(button);
+    await mention(tester);
     await tester.tapOn(row('代码审查'));
     await tester.tapOn(find.byTooltip('插话'));
     await tester.show(find.text('没有发出去：这一轮结束后再发'));
@@ -203,7 +211,7 @@ void main() {
     testWidgets('电脑不接受时保留输入：$notice', (tester) async {
       final (desk, _) = await open(tester, partners: two);
       refuse<SendTurn>(desk, error);
-      await tester.tapOn(button);
+      await mention(tester);
       await tester.tapOn(row('代码审查'));
       await tester.tapOn(find.byTooltip('发送'));
       await tester.show(find.text(notice));
@@ -212,9 +220,13 @@ void main() {
   }
 
   for (final (reason, partners) in [('电脑不支持', null), ('电脑上没有搭档', const <Partner>[])]) {
-    testWidgets('$reason时没有按钮，键入 @ 也不列出', (tester) async {
+    testWidgets('$reason时加号里没有搭档，键入 @ 也不列出', (tester) async {
       final (_, computers) = await open(tester, partners: partners);
+      await tester.tapOn(plus);
+      expect(find.text('照片'), findsOneWidget);
       expect(button, findsNothing);
+      await tester.tapAt(const Offset(10, 60));
+      await tester.pumpAndSettle();
       await type(tester, '@');
       expect(find.byType(PartnerRow), findsNothing);
       expect(computers.all.single.partners, partners);
@@ -224,7 +236,7 @@ void main() {
   testWidgets('只读会话没有输入框和按钮', (tester) async {
     await open(tester, partners: two, more: {'readOnly': true});
     expect(input, findsNothing);
-    expect(button, findsNothing);
+    expect(plus, findsNothing);
   });
 
   testWidgets('由其他电脑的 Agent 运行的对话也能用', (tester) async {
@@ -235,13 +247,13 @@ void main() {
         'remote': {'peerId': 'other', 'projectId': 'p'},
       },
     );
-    await tester.tapOn(button);
+    await mention(tester);
     expect(find.byType(PartnerRow), findsNWidgets(2));
   });
 
   testWidgets('重启后草稿里的 @ 还在', (tester) async {
     final (_, computers) = await open(tester, partners: two);
-    await tester.tapOn(button);
+    await mention(tester);
     await tester.tapOn(row('代码审查'));
     expect(await tester.savedDrafts(), {
       's': {
@@ -281,7 +293,7 @@ void main() {
     await tester.waitFor(() => computer.sessions != null && computer.partners != null);
     await tester.tapOn(find.byTooltip('新对话'));
     await tester.waitFor(() => computer.newTask.runtimes != null);
-    await tester.tapOn(button);
+    await tester.tapOn(find.byTooltip('@ 搭档'));
     await tester.tapOn(row('代码审查'));
     await tester.tapOn(find.text('开始'));
     await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);

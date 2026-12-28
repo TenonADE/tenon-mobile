@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/state/model_config.dart';
 import 'package:tenon_mobile/state/new_task.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -60,7 +61,7 @@ void main() {
     final task = await open(tester, computer);
     await tester.show(find.text('Codex'));
     expect(find.text('BIG'), findsOneWidget);
-    expect(find.text('完全放手'), findsOneWidget);
+    expect(find.text('完全访问'), findsOneWidget);
     expect(find.text('电脑'), findsNothing);
 
     // 没用过的 Agent 从它的默认模型开始。
@@ -246,7 +247,7 @@ void main() {
         }
       }
       final lefts = {
-        for (final value in ['Claude', 'DEEP', 'Edit files freely']) tester.getTopLeft(find.text(value)).dx,
+        for (final value in ['Claude', 'DEEP', 'Accept edits']) tester.getTopLeft(find.text(value)).dx,
       };
       expect(lefts, hasLength(1));
     }
@@ -267,8 +268,7 @@ void main() {
     expect(tester.widget<Slider>(find.byType(Slider)).max, 2);
     await tester.tapOn(find.byType(Slider));
     expect(find.text('High'), findsOneWidget);
-    await tester.tapOn(find.text('快速模式'));
-    await tester.tapOn(find.text('开启'));
+    await tester.tapOn(find.byType(Switch));
     expect(task.config.toJson(), {
       'modelId': 'deep',
       'options': {'effort': 'high', 'fast': true},
@@ -370,21 +370,21 @@ void main() {
     desk.runtimes = [runtime('claude', planMode: true), runtime('codex')];
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
-    task.pickMode(PermissionMode.auto);
+    task.configure(withMode(task.config, PermissionMode.auto));
     await tester.pump();
-    await tester.tapOn(find.text('让 Agent 自己判断'));
-    await tester.tapOn(find.text('只看不改'));
+    await tester.tapOn(find.text('自动'));
+    await tester.tapOn(find.text('仅计划'));
     expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'auto', 'planMode': true});
     expect(find.text('先给方案，你同意后再动手'), findsOneWidget);
-    await tester.tapOn(find.text('只看不改'));
-    await tester.tapOn(find.text('每一步都问我'));
+    await tester.tapOn(find.text('仅计划'));
+    await tester.tapOn(find.text('编辑前询问'));
     expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'approval-required'});
 
     task.pickRuntime('codex');
     await tester.pump();
-    await tester.tapOn(find.text('改文件不用问'));
-    expect(find.text('完全放手'), findsOneWidget);
-    expect(find.text('只看不改'), findsNothing);
+    await tester.tapOn(find.text('接受编辑'));
+    expect(find.text('完全访问'), findsOneWidget);
+    expect(find.text('仅计划'), findsNothing);
   });
 
   testWidgets('不知道默认权限时写明沿用电脑上的设置', (tester) async {

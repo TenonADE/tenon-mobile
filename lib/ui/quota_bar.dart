@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
 
+import '../l10n/strings.dart';
+import 'runtime_info.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
@@ -40,6 +43,66 @@ class QuotaBar extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 额度的时段，如“5 小时”“7 天”。没写时长时用“额度”。
+String quotaSpan(Strings strings, QuotaWindow window) => switch (window.durationMinutes) {
+  null => strings.runtimeQuota,
+  final minutes when minutes % 1440 == 0 => strings.quotaDays(minutes ~/ 1440),
+  final minutes => strings.quotaHours((minutes / 60).round()),
+};
+
+/// 一段额度的用量、恢复时间和查询时间。
+class QuotaWindowRow extends StatelessWidget {
+  const QuotaWindowRow(this.window, {super.key});
+
+  final QuotaWindow window;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final ratio = window.usedRatio;
+    final remainingText = switch (window.remaining) {
+      null => null,
+      final amount => strings.quotaRemaining(formatQuotaAmount(amount, window.unit)),
+    };
+    final updatedTime = formatQuotaTime(strings, window.updatedAt);
+    final metaParts = [
+      if (ratio != null && remainingText != null) remainingText,
+      if (window.resetsAt case final resetsAt?) strings.quotaResetsAt(formatQuotaTime(strings, resetsAt)),
+      window.source == QuotaWindowSource.query
+          ? strings.quotaQueriedAt(updatedTime)
+          : strings.quotaReportedAt(updatedTime),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: SpaceTokens.space8,
+        children: [
+          Row(
+            spacing: SpaceTokens.space8,
+            children: [
+              Expanded(
+                child: Text(window.label, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
+              ),
+              if (ratio != null)
+                Text(
+                  strings.quotaUsed((ratio * 100).round()),
+                  style: context.sizes.meta(quotaColor(colors, ratio), weight: FontWeight.w600),
+                )
+              else if (remainingText != null)
+                Text(remainingText, style: context.sizes.meta(colors.textSecondary)),
+            ],
+          ),
+          if (ratio != null) QuotaBar(ratio: ratio),
+          Text(metaParts.join(' · '), style: context.sizes.meta(colors.textTertiary)),
+        ],
       ),
     );
   }

@@ -10,19 +10,17 @@ import '../state/computer.dart';
 import '../state/conversation.dart';
 import 'app_shell.dart';
 import 'card.dart';
+import 'composer.dart';
 import 'connection_notice.dart';
 import 'domo_tasks_page.dart';
 import 'harness_mark.dart';
 import 'home_page.dart';
-import 'item_rows.dart';
 import 'line_icon.dart';
-import 'mention_field.dart';
 import 'plan_steps.dart';
 import 'request_rows.dart';
 import 'tall_row.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
-import 'tokens.gen.dart';
 import 'wall.dart';
 
 /// 一个任务的对话。
@@ -127,39 +125,45 @@ class _SessionPageState extends State<SessionPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppShell.splitOf(context) ? Colors.transparent : null,
-    body: Wall(
-      shown: !AppShell.splitOf(context),
-      child: Builder(
-        builder: (context) {
-          final header = MediaQuery.paddingOf(context).top + 6 + _Header.heightOf(context);
-          return Stack(
-            children: [
-              Column(
-                children: [
-                  Expanded(child: _content(header + 4)),
-                  ListenableBuilder(
-                    listenable: Listenable.merge([_conversation, _conversation.batch, ...widget.computer.all()]),
-                    builder: (context, _) => _bottom(context),
-                  ),
-                ],
-              ),
-              Positioned(
-                top: MediaQuery.paddingOf(context).top + 6,
-                left: 10,
-                right: 10,
-                child: ListenableBuilder(
-                  listenable: _changes,
-                  builder: (_, _) => _Header(widget.computer, widget.session, _conversation, title: widget.title),
+  Widget build(BuildContext context) {
+    // 平板接外接键盘时底部只有一条快捷栏，不算打开键盘。
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final typing = keyboard > 100;
+    final cramped = MediaQuery.sizeOf(context).height - keyboard < 240;
+    return Scaffold(
+      backgroundColor: AppShell.splitOf(context) ? Colors.transparent : null,
+      body: Wall(
+        shown: !AppShell.splitOf(context),
+        child: Builder(
+          builder: (context) {
+            final header = MediaQuery.paddingOf(context).top + 6 + _Header.heightOf(context);
+            return Stack(
+              children: [
+                Column(
+                  children: [
+                    Expanded(child: _content(header + 4)),
+                    ListenableBuilder(
+                      listenable: Listenable.merge([_conversation, _conversation.batch, ...widget.computer.all()]),
+                      builder: (context, _) => _bottom(context, typing: typing, cramped: cramped),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          );
-        },
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 6,
+                  left: 10,
+                  right: 10,
+                  child: ListenableBuilder(
+                    listenable: _changes,
+                    builder: (_, _) => _Header(widget.computer, widget.session, _conversation, title: widget.title),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _content(double inset) => SessionScope(
     widget.computer,
@@ -188,7 +192,7 @@ class _SessionPageState extends State<SessionPage> {
   );
 
   /// 输入栏，上面可以有连接或发送出的问题。
-  Widget _bottom(BuildContext context) => Padding(
+  Widget _bottom(BuildContext context, {required bool typing, required bool cramped}) => Padding(
     // 键盘收起时底部是系统的横条，可以贴近一些。
     padding: EdgeInsets.fromLTRB(10, 0, 10, max(8, MediaQuery.paddingOf(context).bottom - 4)),
     child: Column(
@@ -222,11 +226,14 @@ class _SessionPageState extends State<SessionPage> {
             ),
           )
         else if (!widget.session.readOnly)
-          _Composer(
+          Composer(
             widget.computer,
             _conversation,
+            session: widget.computer._latest(widget.session),
+            runtime: widget.computer._runtime(widget.session),
             online: widget.computer._usable,
-            steers: widget.computer._steers(widget.session),
+            typing: typing,
+            cramped: cramped,
             onSend: () {
               _timeline.currentState?.follow();
               _conversation.send();
@@ -388,11 +395,11 @@ extension on Computer {
   bool _isAgent(Session session) =>
       coordinates(session) || (sessions?.any((item) => item.topicOf == session.id) ?? false);
 
-  /// Agent 能不能插话。镜像对话的 Agent 在另一台电脑上。还没读到它的能力时先当作能。
-  bool _steers(Session session) {
+  /// 对话用的 Agent。镜像对话的 Agent 在另一台电脑上。
+  Runtime? _runtime(Session session) {
     final Session(:remote, :runtimeId) = _latest(session);
     final host = remote == null ? this : peer(remote.peerId);
-    return host?.runtimes.where((item) => item.id == runtimeId).firstOrNull?.capabilities.steer ?? true;
+    return host?.runtimeById(runtimeId);
   }
 
   Project? _projectOf(Session session) =>
@@ -469,140 +476,6 @@ class _Message extends StatelessWidget {
   );
 }
 
-class _Composer extends StatelessWidget {
-  const _Composer(this.computer, this.conversation, {required this.online, required this.steers, required this.onSend});
-
-  final Computer computer;
-  final Conversation conversation;
-  final bool online;
-  final bool steers;
-  final VoidCallback onSend;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = Strings.of(context);
-    final colors = context.colors;
-    final Conversation(:running, :stopping, :sending, :timeline, :draft) = conversation;
-    // 不支持插话时先写着，这一轮结束后再发。
-    final wait = running && !steers;
-    // 运行中没写字时只需要停止。
-    bool shown() => !running || sending || draft.text.isNotEmpty;
-    VoidCallback? send() => shown() && online && !wait && conversation.canSend ? onSend : null;
-    return MentionField(
-      computer,
-      draft,
-      // 等结果时不能改，否则分不清哪些已经发出。
-      enabled: !sending,
-      onSend: send,
-      // 输入框和按钮都嵌在托盘里。
-      builder: (focus, button) => CardBox(
-        radius: TenonRadius.xl,
-        padding: const EdgeInsets.all(SpaceTokens.space4),
-        color: colors.image == null ? colors['surface.tray'] : colors.glass,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: 4,
-          children: [
-            Expanded(
-              child: CardBox(
-                lift: false,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 44),
-                        child: TextField(
-                          controller: draft,
-                          focusNode: focus,
-                          readOnly: sending,
-                          minLines: 1,
-                          maxLines: 5,
-                          style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
-                          decoration: InputDecoration(
-                            hintText: !online
-                                ? strings.inputHintOffline
-                                : timeline?.openBatch != null
-                                ? strings.inputHintBatch
-                                : wait
-                                ? strings.inputHintWait
-                                : running
-                                ? strings.inputHintRunning
-                                : strings.inputHint,
-                            hintStyle: TextStyle(color: colors.textTertiary),
-                            hintMaxLines: 1,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            border: InputBorder.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                    ?button,
-                  ],
-                ),
-              ),
-            ),
-            if (running)
-              _RoundAction(
-                label: strings.stop,
-                color: colors.textPrimary,
-                iconColor: colors.raised,
-                onPressed: online && !stopping ? conversation.stop : null,
-                child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 20, filled: true),
-              ),
-            if (shown())
-              _RoundAction(
-                label: running && steers ? strings.steer : strings.send,
-                color: colors.accent,
-                iconColor: colors.accentText,
-                onPressed: send(),
-                // 断线时没在发送，连上后才核对。
-                child: sending && online ? const Spinner() : const LineIcon(LineIcons.arrowUp, size: 20),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 输入栏旁边的圆按钮，不能点时是卡片底色。
-class _RoundAction extends StatelessWidget {
-  const _RoundAction({
-    required this.label,
-    required this.color,
-    required this.iconColor,
-    required this.onPressed,
-    required this.child,
-  });
-
-  final String label;
-  final Color color;
-  final Color iconColor;
-  final VoidCallback? onPressed;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: context.colors.shadow1),
-    child: IconButton(
-      onPressed: onPressed,
-      tooltip: label,
-      style: IconButton.styleFrom(
-        fixedSize: const Size.square(44),
-        padding: EdgeInsets.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        backgroundColor: color,
-        foregroundColor: iconColor,
-        disabledBackgroundColor: context.colors.raised,
-        disabledForegroundColor: context.colors.textTertiary,
-      ),
-      icon: child,
-    ),
-  );
-}
-
 /// 发送的结果还不确定，或者没有成功。
 class SendNotice extends StatelessWidget {
   const SendNotice(this.conversation, {super.key});
@@ -623,9 +496,24 @@ class SendNotice extends StatelessWidget {
           color: interrupted ? colors.waitingSurface : colors.errorSurface,
           borderRadius: TenonRadius.md,
         ),
-        child: Text(
-          interrupted ? strings.sendInterrupted : _describe(strings, failure!),
-          style: context.sizes.meta(colors.textPrimary),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              conversation.uncheckable
+                  ? strings.sendUnchecked
+                  : interrupted
+                  ? strings.sendInterrupted
+                  : _describe(strings, failure!),
+              style: context.sizes.meta(colors.textPrimary),
+            ),
+            if (conversation.uncheckable)
+              TextButton(
+                onPressed: conversation.stopWaiting,
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
+                child: Text(strings.stopWaiting),
+              ),
+          ],
         ),
       ),
     );
@@ -642,6 +530,7 @@ class SendNotice extends StatelessWidget {
       CommandError(code: 'TurnBusy' || 'SessionBusy') => strings.reasonBusy,
       CommandError(code: 'TurnNotActive') => strings.reasonTurnEnded,
       CommandError(code: 'FrameTooLarge') => strings.reasonTooLong,
+      CommandError(code: 'AttachmentNotFound') => strings.reasonAttachmentGone,
       CommandError(code: 'NotPending') => strings.reasonBatchTaken,
       CommandError(code: 'PeerUnsupported') => strings.batchUpgrade,
       UnsupportedCapability(capability: Capability.steer) => strings.reasonNoSteer,

@@ -46,11 +46,13 @@ Future<void> choose(
   ),
 );
 
-/// 选择列表里的一行，点了就收起列表。
+/// 选择列表里的一行，点了就收起列表。[close] 为 false 时不收起。
 class OptionRow extends StatelessWidget {
-  const OptionRow(this.option, {super.key});
+  const OptionRow(this.option, {super.key, this.icon, this.close = true});
 
   final Option option;
+  final LineIconData? icon;
+  final bool close;
 
   @override
   Widget build(BuildContext context) {
@@ -63,14 +65,17 @@ class OptionRow extends StatelessWidget {
         onTap: onTap == null
             ? null
             : () {
-                Navigator.pop(context);
+                if (close) Navigator.pop(context);
                 onTap();
               },
-        child: Padding(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 46),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
           child: Row(
             spacing: 12,
             children: [
+              if (icon case final icon?)
+                LineIcon(icon, size: context.sizes.iconToolbar, color: danger ? colors.error : colors.textSecondary),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,25 +155,16 @@ String optionValue(Strings strings, ModelOptionDescriptor option, Object? value)
 };
 
 /// 一个模型选项的各个取值。
-List<Option> valueOptions(
-  Strings strings,
-  ModelOptionDescriptor option,
-  Object? value, {
-  required void Function(Object value) onPick,
-}) {
-  Option row(String title, Object next, {required bool selected}) =>
-      (title: title, detail: null, selected: selected, danger: false, onTap: () => onPick(next));
-  return switch (option) {
-    SelectOptionDescriptor(:final options, :final defaultValue) => [
-      for (final choice in options)
-        row(_choiceName(option, choice), choice.id, selected: choice.id == (value ?? defaultValue)),
-    ],
-    BooleanOptionDescriptor(:final defaultValue) => [
-      for (final on in [true, false])
-        row(on ? strings.optionOn : strings.optionOff, on, selected: on == (value ?? defaultValue ?? false)),
-    ],
-  };
-}
+List<Option> valueOptions(SelectOptionDescriptor option, Object? value, {required ValueChanged<String> onPick}) => [
+  for (final choice in option.options)
+    (
+      title: choice.label,
+      detail: null,
+      selected: choice.id == (value ?? option.defaultValue),
+      danger: false,
+      onTap: () => onPick(choice.id),
+    ),
+];
 
 /// Agent 支持的各档权限。
 List<Option> modeOptions(
@@ -186,6 +182,67 @@ List<Option> modeOptions(
       onTap: () => onPick(mode),
     ),
 ];
+
+/// 可以选的各档权限和图标，包括跟随默认和计划模式。完全访问排在最后。
+List<(LineIconData, Option)> permissionOptions(
+  Strings strings,
+  RuntimeCapabilities capabilities,
+  SessionConfig config, {
+  required ValueChanged<SessionConfig> onPick,
+}) {
+  final RuntimeCapabilities(:permissionModes, :defaultPermissionMode, :planMode) = capabilities;
+  final plan = config.planMode == true;
+  (LineIconData, Option) row(PermissionMode mode) => (
+    modeIcon(mode),
+    modeOptions(
+      strings,
+      [mode],
+      plan ? null : config.permissionMode,
+      onPick: (mode) => onPick(withMode(config, mode)),
+    ).single,
+  );
+  bool late(PermissionMode mode) => mode == PermissionMode.auto || mode == PermissionMode.fullAccess;
+  return [
+    if (permissionModes.isNotEmpty || planMode)
+      (
+        modeIcon(null),
+        (
+          title: strings.permissionDefault,
+          detail: defaultPermissionMode == null
+              ? modeHint(strings, null)
+              : strings.permissionDefaultHint(modeName(strings, defaultPermissionMode)),
+          selected: !plan && config.permissionMode == null,
+          danger: false,
+          onTap: () => onPick(withMode(config, null)),
+        ),
+      ),
+    for (final mode in permissionModes)
+      if (!late(mode)) row(mode),
+    if (planMode)
+      (
+        modeIcon(null, plan: true),
+        (
+          title: strings.permissionMode('plan'),
+          detail: strings.permissionHint('plan'),
+          selected: plan,
+          danger: false,
+          onTap: () => onPick(withPlan(config)),
+        ),
+      ),
+    for (final mode in permissionModes)
+      if (late(mode)) row(mode),
+  ];
+}
+
+LineIconData modeIcon(PermissionMode? mode, {bool plan = false}) => plan
+    ? LineIcons.eye
+    : switch (mode) {
+        null => LineIcons.slidersHorizontal,
+        PermissionMode.approvalRequired => LineIcons.shield,
+        PermissionMode.autoAcceptEdits => LineIcons.pencilSimple,
+        PermissionMode.auto => LineIcons.shieldCheck,
+        PermissionMode.fullAccess => LineIcons.shieldWarning,
+      };
 
 String modeName(Strings strings, PermissionMode? mode) => strings.permissionMode(_modeKey(mode));
 
