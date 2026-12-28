@@ -27,6 +27,14 @@ class Drafts {
     });
   }
 
+  Draft? of(String hostId, String id) => _all[hostId]?[id];
+
+  /// 撤销归档时放回去。
+  void restore(String hostId, String id, Draft draft) {
+    (_all[hostId] ??= {})[id] = draft;
+    _changed();
+  }
+
   /// 只保留 [keep] 认可的会话。
   void prune(String hostId, bool Function(String id) keep) {
     final drafts = _all[hostId];

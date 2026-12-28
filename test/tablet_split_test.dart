@@ -64,6 +64,8 @@ String _plain(Element element) => switch (element.widget) {
   final other => throw StateError('$other'),
 };
 
+final _input = find.descendant(of: find.byType(SessionPage), matching: find.byType(TextField));
+
 /// 左栏里标成正在看的行。
 Finder _selected(WidgetTester tester, {Type in_ = SessionsPage}) => find.descendant(
   of: find.byType(in_),
@@ -861,26 +863,29 @@ void main() {
       expect(_inList('待查看'), findsNothing);
     });
 
-    testWidgets('看过到期提醒的对话，换到别的对话后清掉提醒', (tester) async {
-      final desk = await start(tester);
-      desk
-        ..sessions = [
-          session('a', title: '写周报', more: {'snoozedUntil': 1}),
-          session('b', title: '订机票', updatedAt: DateTime.now().millisecondsSinceEpoch),
-        ]
-        ..items['a'] = [agent('m', '写好了', status: ItemStatus.completed)];
-      await launch(tester, desk);
-      await tester.tapOn(find.text('按状态'));
-      expect(place(tester, '写周报'), '待查看');
-      await tester.tapOn(_inList('写周报'));
-      await tester.show(find.text('写好了'));
-      expect(desk.commands.whereType<UpdateSession>(), isEmpty);
-      expect(place(tester, '写周报'), '待查看');
-      await tester.tapOn(_inList('订机票'));
-      await tester.waitFor(() => desk.commands.whereType<UpdateSession>().isNotEmpty);
-      final json = desk.commands.whereType<UpdateSession>().single.toJson()..remove('type');
-      expect(json, {'sessionId': 'a', 'snoozedUntil': null});
-    });
+    for (final (name, target) in [('换到别的对话', _inList('订机票')), ('去用量', _entry('用量统计'))]) {
+      testWidgets('看过到期提醒的对话，$name后清掉提醒', (tester) async {
+        fakeWeb();
+        final desk = await start(tester);
+        desk
+          ..sessions = [
+            session('a', title: '写周报', more: {'snoozedUntil': 1}),
+            session('b', title: '订机票', updatedAt: DateTime.now().millisecondsSinceEpoch),
+          ]
+          ..items['a'] = [agent('m', '写好了', status: ItemStatus.completed)];
+        await launch(tester, desk);
+        await tester.tapOn(find.text('按状态'));
+        expect(place(tester, '写周报'), '待查看');
+        await tester.tapOn(_inList('写周报'));
+        await tester.show(find.text('写好了'));
+        expect(desk.commands.whereType<UpdateSession>(), isEmpty);
+        expect(place(tester, '写周报'), '待查看');
+        await tester.tapOn(target);
+        await tester.waitFor(() => desk.commands.whereType<UpdateSession>().isNotEmpty);
+        final json = desk.commands.whereType<UpdateSession>().single.toJson()..remove('type');
+        expect(json, {'sessionId': 'a', 'snoozedUntil': null});
+      });
+    }
   });
 
   group('归档', () {
@@ -958,6 +963,36 @@ void main() {
       await tester.tapOn(find.text('撤销'));
       await tester.show(_inList('写周报'));
       expect(tester.state(find.byType(SessionPage)), same(chat));
+    });
+
+    testWidgets('撤销归档后，没发出去的话还在', (tester) async {
+      await prepare(tester);
+      await tester.tapOn(_inList('写周报'));
+      await tester.enterText(_input, '还没写完');
+      await tester.tapOn(_inList('订机票'));
+      await archive(tester, '写周报');
+      await tester.tapOn(find.text('撤销'));
+      await tester.show(_inList('写周报'));
+      await tester.tapOn(_inList('写周报'));
+      expect(_inChat('还没写完'), findsOneWidget);
+    });
+
+    testWidgets('归档时派到其他项目的对话一起归档，正看着它的右栏也回到空白', (tester) async {
+      final (desk, computer) = await prepare(tester);
+      final below = session(
+        'far',
+        title: '查资料',
+        more: {
+          'projectId': 'other',
+          'delegatedFrom': {'sessionId': 'a', 'delegationId': 'd'},
+        },
+      );
+      desk.changeSessions([...desk.sessions, below]);
+      await tester.waitFor(() => computer.sessions!.any((session) => session.id == 'far'));
+      await tester.pump();
+      await tester.tapOn(_inList('查资料'));
+      await archive(tester, '写周报');
+      expect(find.text(_hint), findsOneWidget);
     });
 
     testWidgets('新建盖着时归档下面的对话，返回是空白', (tester) async {

@@ -126,9 +126,19 @@ class AppShellState extends State<AppShell> {
     return own == null ? null : (computer, own.id);
   }
 
-  void _onRoutes() => setState(() {
-    if (_viewed?.$2 != reviewing) reviewing = null;
-  });
+  (Computer, String)? _last;
+
+  void _onRoutes() {
+    final viewed = _viewed;
+    // 分栏时换成别的对话，或去了新建、用量、设置，都算离开。
+    if (_last case (final computer, final id) when _split && viewed != _last) {
+      if (computer.conversation(id).timeline != null) computer.leave(id);
+    }
+    _last = viewed;
+    setState(() {
+      if (viewed?.$2 != reviewing) reviewing = null;
+    });
+  }
 
   /// 正在看的对话跑完，用户看到了结果。
   void reviewed(String id) {

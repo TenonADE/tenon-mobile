@@ -54,9 +54,9 @@ class SessionPage extends StatefulWidget {
     }
     final whole = shell.replaces(context);
     final route = ShellRoute(SessionPage(computer, session, title: title), instant: whole && shell.split);
-    // 返回或被别的页面换掉都算离开，盖在下面不算。没看到内容的不算看过。
+    // 单列时返回或被别的页面换掉都算离开，盖在下面不算。分栏时由外壳判断。没看到内容的不算看过。
     route.popped.then((_) {
-      if (computer.conversation(session.id).timeline != null) computer.leave(session.id);
+      if (!shell.split && computer.conversation(session.id).timeline != null) computer.leave(session.id);
     });
     if (whole) {
       navigator.pushAndRemoveUntil(route, (route) => route is ShellRoute && route.page is HomePage);

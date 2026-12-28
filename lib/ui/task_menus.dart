@@ -259,9 +259,14 @@ class TaskMenus {
   Future<Map<Task, String?>> _archive(List<Task> tasks, {bool stop = false}) async {
     final running = <Task, String?>{};
     final done = <Task>[];
-    // 归档后不再记得看过哪些，撤销时要补上。
+    // 归档后不再记得看过哪些，草稿也会删掉，撤销时要补上。
+    final family = {...tasks.expand(_family)};
+    final drafts = [
+      for (final task in family)
+        if (task.computer.draftOf(task.session.id) case final draft?) (task.computer, task.session.id, draft),
+    ];
     final seen = [
-      for (final task in tasks.expand(_family))
+      for (final task in family)
         if (!task.computer.unseen(task.session.id)) (task.computer, task.computer.activityOf(task.session.id)),
     ];
     Future<void> send(Task task) async {
@@ -297,6 +302,11 @@ class TaskMenus {
             final restored = await _apply([
               for (final task in done) _update(task, UpdateSession(sessionId: task.session.id, archived: false)),
             ]);
+            if (restored) {
+              for (final (computer, id, draft) in drafts) {
+                computer.restoreDraft(id, draft);
+              }
+            }
             if (restored && viewed != null && shell.mounted) shell.reopen(viewed);
           },
         ),
@@ -305,8 +315,11 @@ class TaskMenus {
     return running;
   }
 
-  /// 一起归档的：它自己和全部下级。
-  static Iterable<Task> _family(Task task) => [task, ...task.children.expand(_family)];
+  /// 一起归档的：它自己和全部下级，包括派到同一台电脑其他项目里的。
+  static Iterable<Task> _family(Task task) => [
+    task,
+    ...{...task.children, ...task.dispatched.where((below) => below.computer == task.computer)}.expand(_family),
+  ];
 
   List<SheetItem> _pinItems(Task task) {
     final scope = task.pin?.scope;
