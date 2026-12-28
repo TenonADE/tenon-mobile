@@ -8,6 +8,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
+import 'app_shell.dart';
 import 'card.dart';
 import 'connection_notice.dart';
 import 'domo_tasks_page.dart';
@@ -43,12 +44,16 @@ class SessionPage extends StatefulWidget {
   /// 回到已有的对话页，保留滚动和展开位置。从待办直达子 Agent 时，返回用父页替换详情。
   static void open(BuildContext context, Computer computer, Session session, {String? title, bool replace = false}) {
     final below = _opened(computer, session.id);
-    final navigator = Navigator.of(context);
+    final navigator = AppShell.of(context);
     if (below != null) {
       final target = ModalRoute.of(below.context);
       return navigator.popUntil((route) => route == target);
     }
-    final route = MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: title));
+    final route = ShellRoute(builder: (_) => SessionPage(computer, session, title: title));
+    // 返回或被别的页面换掉都算离开，盖在下面不算。没看到内容的不算看过。
+    route.popped.then((_) {
+      if (computer.conversation(session.id).timeline != null) computer.leave(session.id);
+    });
     if (replace) {
       navigator.pushReplacement(route);
     } else {
@@ -82,8 +87,10 @@ class _SessionPageState extends State<SessionPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // 盖在上面的页面关掉后再看一次。
-    if (ModalRoute.of(context)!.isCurrent) _checkSeen();
+    if (_onTop) _checkSeen();
   }
+
+  bool get _onTop => ModalRoute.of(context)!.isCurrent && !AppShell.coveredOf(context);
 
   @override
   void dispose() {
@@ -101,7 +108,7 @@ class _SessionPageState extends State<SessionPage> {
 
   /// App 在前台、这一页在最上面、内容正好到摘要说的这一步，而且停在末尾，才算看过这个结果。
   void _markSeen() {
-    if (!mounted || !ModalRoute.of(context)!.isCurrent) return;
+    if (!mounted || !_onTop) return;
     final appState = WidgetsBinding.instance.lifecycleState;
     if (appState != null && appState != AppLifecycleState.resumed) return;
     final activity = widget.computer.activityOf(widget.session.id);
@@ -110,40 +117,34 @@ class _SessionPageState extends State<SessionPage> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    // 没看到内容的不算看过。
-    onPopInvokedWithResult: (popped, _) {
-      if (popped && _conversation.timeline != null) widget.computer.leave(widget.session.id);
-    },
-    child: Scaffold(
-      body: Wall(
-        child: Builder(
-          builder: (context) {
-            final header = MediaQuery.paddingOf(context).top + 6 + _Header.heightOf(context);
-            return Stack(
-              children: [
-                Column(
-                  children: [
-                    Expanded(child: _content(header + 4)),
-                    ListenableBuilder(
-                      listenable: Listenable.merge([_conversation, _conversation.batch, ...widget.computer.all()]),
-                      builder: (context, _) => _bottom(context),
-                    ),
-                  ],
-                ),
-                Positioned(
-                  top: MediaQuery.paddingOf(context).top + 6,
-                  left: 10,
-                  right: 10,
-                  child: ListenableBuilder(
-                    listenable: _changes,
-                    builder: (_, _) => _Header(widget.computer, widget.session, _conversation, title: widget.title),
+  Widget build(BuildContext context) => Scaffold(
+    body: Wall(
+      child: Builder(
+        builder: (context) {
+          final header = MediaQuery.paddingOf(context).top + 6 + _Header.heightOf(context);
+          return Stack(
+            children: [
+              Column(
+                children: [
+                  Expanded(child: _content(header + 4)),
+                  ListenableBuilder(
+                    listenable: Listenable.merge([_conversation, _conversation.batch, ...widget.computer.all()]),
+                    builder: (context, _) => _bottom(context),
                   ),
+                ],
+              ),
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 6,
+                left: 10,
+                right: 10,
+                child: ListenableBuilder(
+                  listenable: _changes,
+                  builder: (_, _) => _Header(widget.computer, widget.session, _conversation, title: widget.title),
                 ),
-              ],
-            );
-          },
-        ),
+              ),
+            ],
+          );
+        },
       ),
     ),
   );

@@ -35,6 +35,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/new_task.dart` | 在一台电脑上新建对话：第一条消息、默认选择、创建和断线后的核对 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
+| `lib/ui/app_shell.dart` | 首页外面的一层，里面有自己的 `Navigator`。首页打开的对话、新建和设置各页都用 `AppShell.open` 或 `SessionPage.open`；确认框在外层，盖住时对话不算看过 |
 | `lib/ui/home_page.dart` | 悬浮的底栏、三个页签和角标。三页在 `sessions_page.dart`、`needs_you_page.dart`、`settings_page.dart` |
 | `lib/ui/new_task_page.dart` | 新建对话页：第一条消息，选电脑、项目、Agent、模型及其选项、权限和计划模式 |
 | `lib/ui/partner_page.dart` | 新建和编辑搭档，从电脑页的“搭档”一组进入 |

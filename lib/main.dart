@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n/strings.dart';
 import 'state/computers.dart';
-import 'ui/home_page.dart';
+import 'ui/app_shell.dart';
 import 'ui/pair_page.dart';
 import 'ui/theme.dart';
 
@@ -72,7 +72,7 @@ class _TenonAppState extends State<TenonApp> {
       ),
       child: ListenableBuilder(
         listenable: widget.computers,
-        builder: (_, _) => widget.computers.all.isEmpty ? PairPage(widget.computers) : HomePage(widget.computers),
+        builder: (_, _) => widget.computers.all.isEmpty ? PairPage(widget.computers) : AppShell(widget.computers),
       ),
     );
   }

@@ -63,7 +63,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     final computer = _computer;
     final session = await starting;
     if (session == null || !mounted) return;
-    await Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session)));
+    SessionPage.open(context, computer, session, replace: true);
   }
 
   /// 写好的话带到新选的电脑，那边已经写了别的就各留各的。

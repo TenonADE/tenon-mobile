@@ -9,6 +9,7 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/tasks.dart';
 import 'action_sheet.dart';
+import 'app_shell.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'project_sheet.dart';
@@ -116,15 +117,13 @@ class TaskMenus {
           SheetItem(
             _strings.groupNewTask,
             icon: LineIcons.plus,
-            onTap: () => Navigator.push(
+            onTap: () => AppShell.open(
               context,
-              MaterialPageRoute<void>(
-                builder: (_) => NewTaskPage(
-                  computers,
-                  computer: first.computer,
-                  projectId: first.project?.id,
-                  group: Group(id: id, name: name),
-                ),
+              NewTaskPage(
+                computers,
+                computer: first.computer,
+                projectId: first.project?.id,
+                group: Group(id: id, name: name),
               ),
             ),
           ),

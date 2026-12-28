@@ -883,6 +883,48 @@ void main() {
     expect(updates(desk).single, {'sessionId': 'a', 'snoozedUntil': null});
   });
 
+  testWidgets('到期的对话被别的对话盖住时不算离开，返回或被换掉时各清除一次提醒', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..sessions = [
+        for (final (id, title) in [('a', '写周报'), ('b', '订机票')]) session(id, title: title, more: {'snoozedUntil': 1}),
+        session('c', title: '查资料'),
+      ]
+      ..items['a'] = [agent('m', '[去看](tenon://session/c)')]
+      ..items['b'] = [agent('n', '订好了')]
+      ..items['c'] = [agent('o', '查到了')];
+    final computer = (await launch(tester, [desk])).all.first;
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
+
+    await tester.tapOn(find.text('写周报'));
+    await tester.tapOn(find.text('去看'));
+    await tester.show(find.text('查到了'));
+    await settle();
+    expect(updates(desk), isEmpty);
+    await tester.tapOn(find.byTooltip('返回'));
+    await tester.tapOn(find.byTooltip('返回'));
+    await settle();
+    expect(updates(desk), [
+      {'sessionId': 'a', 'snoozedUntil': null},
+    ]);
+
+    await tester.tapOn(find.text('订机票'));
+    await tester.show(find.text('订好了'));
+    SessionPage.open(tester.element(find.text('订好了')), computer, computer.sessions!.last, replace: true);
+    await settle();
+    await tester.show(find.text('查到了'));
+    await tester.tapOn(find.byTooltip('返回'));
+    await settle();
+    expect(updates(desk).skip(1), [
+      {'sessionId': 'b', 'snoozedUntil': null},
+    ]);
+  });
+
   testWidgets('已归档在单独一页，能搜索、打开和恢复；搜索页按标题找', (tester) async {
     final desk = await start(tester);
     desk.sessions = [

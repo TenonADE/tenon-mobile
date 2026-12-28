@@ -4,6 +4,7 @@ import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/needs_you.dart';
 import '../state/tasks.dart';
+import 'app_shell.dart';
 import 'connection_notice.dart';
 import 'glass.dart';
 import 'needs_you_sheet.dart';
@@ -65,18 +66,15 @@ class _Entry extends StatelessWidget {
   /// 只在弹层打开期间订阅会话。
   Future<void> _handle(BuildContext context, String title) async {
     // 处理完后这一行就没了，不能再用它的 context。
-    final navigator = Navigator.of(context);
+    final navigator = AppShell.of(context);
     final Task(:computer, :session) = entry.task;
     if (entry.failed) {
-      await navigator.push(MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: title)));
-      return;
+      return SessionPage.open(context, computer, session, title: title);
     }
     final strings = Strings.of(context);
     final target = await showNeedsYouSheet(context, entry.task, entry.sources, title: title);
     if (target != null && navigator.mounted) {
-      await navigator.push(
-        MaterialPageRoute<void>(builder: (_) => SessionPage(computer, target.session, title: titleOf(strings, target))),
-      );
+      SessionPage.open(navigator.context, computer, target.session, title: titleOf(strings, target));
     }
   }
 
