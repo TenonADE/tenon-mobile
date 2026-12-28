@@ -54,9 +54,9 @@ class SessionPage extends StatefulWidget {
     }
     final whole = shell.replaces(context);
     final route = ShellRoute(SessionPage(computer, session, title: title), instant: whole && shell.split);
-    // 返回或被别的页面换掉都算离开，盖在下面不算。没看到内容的不算看过。
+    // 单列时返回或被别的页面换掉都算离开，盖在下面不算。分栏时由外壳判断。没看到内容的不算看过。
     route.popped.then((_) {
-      if (computer.conversation(session.id).timeline != null) computer.leave(session.id);
+      if (!shell.split && computer.conversation(session.id).timeline != null) computer.leave(session.id);
     });
     if (whole) {
       navigator.pushAndRemoveUntil(route, (route) => route is ShellRoute && route.page is HomePage);
@@ -119,7 +119,11 @@ class _SessionPageState extends State<SessionPage> {
     if (appState != null && appState != AppLifecycleState.resumed) return;
     final activity = widget.computer.activityOf(widget.session.id);
     if (activity == null || !(_conversation.timeline?.matches(activity) ?? false)) return;
-    if (_timeline.currentState?.atEnd ?? false) widget.computer.markSeen(activity);
+    if (!(_timeline.currentState?.atEnd ?? false)) return;
+    if (activity.status == ExecutionStatus.completed && widget.computer.unseen(activity.sessionId)) {
+      AppShell.of(context).reviewed(activity.sessionId);
+    }
+    widget.computer.markSeen(activity);
   }
 
   @override

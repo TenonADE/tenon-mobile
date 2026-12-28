@@ -236,6 +236,12 @@ class FakeDesk {
     send(const ListChanged(list: ListChangedList.sessions));
   }
 
+  /// 归档或恢复一个会话。
+  void archive(String id, bool archived) => changeSessions([
+    for (final session in sessions)
+      session.id == id ? Session.fromJson({...session.toJson(), 'archived': archived}) : session,
+  ]);
+
   /// 断网，重连的请求一直没有回音。返回恢复的函数。
   void Function() cut() {
     host.onMessage = (_, _) {};

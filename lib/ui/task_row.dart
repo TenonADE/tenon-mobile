@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import '../state/tasks.dart';
+import 'app_shell.dart';
 import 'connection_notice.dart';
 import 'line_icon.dart';
 import 'theme.dart';
+import 'tokens.gen.dart';
 
 /// 任务页里的一行。电脑、项目、分组、对话和末尾各项都用它，[x] 是图标左缘。
 ///
@@ -128,6 +130,22 @@ class ListRow extends StatelessWidget {
   }
 }
 
+/// 一行的点击和按压底色。分栏时左栏里和选中底一样是圆角，两边留空，其他地方通栏。
+class RowInk extends InkWell {
+  const RowInk({required this.side, super.key, super.onTap, super.onLongPress, super.child})
+    : super(borderRadius: side ? TenonRadius.md : null);
+
+  /// 在左栏里，见 [AppShell.sideOf]。
+  final bool side;
+
+  /// 底色离整行边缘的距离，点击范围仍是整行。
+  static const inset = EdgeInsets.fromLTRB(SpaceTokens.space4, 0, SpaceTokens.space4, 1);
+
+  @override
+  RectCallback? getRectCallback(RenderBox referenceBox) =>
+      side ? () => inset.deflateRect(Offset.zero & referenceBox.size) : null;
+}
+
 /// 一行的外框：左缘、点击、展开箭头、连线和离线时变淡。
 class RowFrame extends StatelessWidget {
   const RowFrame({
@@ -171,7 +189,8 @@ class RowFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    Widget row = InkWell(
+    Widget row = RowInk(
+      side: AppShell.sideOf(context),
       onTap: onTap,
       onLongPress: onLongPress,
       child: CustomPaint(
@@ -227,7 +246,20 @@ class RowFrame extends StatelessWidget {
     if (!selected) return row;
     return Semantics(
       selected: true,
-      child: ColoredBox(color: colors['wall.selected'], child: row),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Padding(
+              padding: RowInk.inset,
+              // 画在按压底色下面。
+              child: Ink(
+                decoration: BoxDecoration(color: colors['wall.selected'], borderRadius: TenonRadius.md),
+              ),
+            ),
+          ),
+          row,
+        ],
+      ),
     );
   }
 }

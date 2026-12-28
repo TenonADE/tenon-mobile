@@ -13,6 +13,7 @@ import '../connection/identity.dart';
 import '../connection/webrtc.dart';
 import 'conversation.dart';
 import 'drafts.dart';
+import 'message_input.dart';
 import 'new_task.dart';
 import 'seen.dart';
 import 'vault.dart';
@@ -310,6 +311,14 @@ class Computer extends ChangeNotifier {
   /// 会话页的状态。离开页面后仍保留，没发出去的内容不会丢。
   Conversation conversation(String sessionId) =>
       _conversations[sessionId] ??= Conversation(client, sessionId, draft: _drafts.controller(host.id, sessionId));
+
+  Draft? draftOf(String sessionId) => _drafts.of(host.id, sessionId);
+
+  /// 归档后又撤销，没发出去的话放回输入框。
+  void restoreDraft(String sessionId, Draft draft) {
+    _drafts.restore(host.id, sessionId, draft);
+    if (!(_conversations[sessionId]?.inUse ?? false)) _conversations.remove(sessionId);
+  }
 
   @override
   void dispose() {

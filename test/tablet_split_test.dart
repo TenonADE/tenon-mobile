@@ -9,6 +9,7 @@ import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/new_task.dart';
+import 'package:tenon_mobile/ui/app_shell.dart';
 import 'package:tenon_mobile/ui/appearance_page.dart';
 import 'package:tenon_mobile/ui/computer_settings_page.dart';
 import 'package:tenon_mobile/ui/domo_tasks_page.dart';
@@ -21,6 +22,8 @@ import 'package:tenon_mobile/ui/session_list_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_mobile/ui/sessions_page.dart';
 import 'package:tenon_mobile/ui/settings_page.dart';
+import 'package:tenon_mobile/ui/tall_row.dart';
+import 'package:tenon_mobile/ui/task_row.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
 import 'package:tenon_mobile/ui/usage_page.dart';
@@ -61,14 +64,13 @@ String _plain(Element element) => switch (element.widget) {
   final other => throw StateError('$other'),
 };
 
-/// 列表里标成正在看的行。
-Finder _selected(WidgetTester tester) {
-  final color = tester.element(find.byType(SessionsPage)).colors['wall.selected'];
-  return find.descendant(
-    of: find.byType(SessionsPage),
-    matching: find.byWidgetPredicate((widget) => widget is ColoredBox && widget.color == color),
-  );
-}
+final _input = find.descendant(of: find.byType(SessionPage), matching: find.byType(TextField));
+
+/// 左栏里标成正在看的行。
+Finder _selected(WidgetTester tester, {Type in_ = SessionsPage}) => find.descendant(
+  of: find.byType(in_),
+  matching: find.byWidgetPredicate((widget) => widget is RowFrame && widget.selected),
+);
 
 void main() {
   Future<FakeDesk> start(WidgetTester tester) async => (await tester.runAsync(() {
@@ -92,6 +94,8 @@ void main() {
   }
 
   FakeWebView fakeWeb() {
+    // 读过的网页会缓存在上一个测试的时钟里，下一个测试等不到。
+    addTearDown(() => rootBundle.evict('assets/usage.html'));
     final web = FakeWebView();
     WebViewPlatform.instance = web;
     return web;
@@ -575,18 +579,462 @@ void main() {
     expect(exits, hasLength(1));
   });
 
-  testWidgets('右栏还没有对话时，搜索能返回空白页，打开的结果能返回搜索', (tester) async {
+  testWidgets('选中底和按压底色都是圆角，两边各留 4，一行、两行和缩进的行宽度相同', (tester) async {
     final desk = await start(tester);
-    desk.sessions = [session('s', title: '写周报')];
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家'),
+        session('a', title: '写周报', updatedAt: DateTime.now().millisecondsSinceEpoch),
+        session(
+          'b',
+          title: '查数据',
+          updatedAt: 8,
+          more: {
+            'delegatedFrom': {'sessionId': 'a', 'turnId': 't', 'delegationId': 'd'},
+          },
+        ),
+      ];
     await launch(tester, desk);
-    await tester.tapOn(find.byTooltip('搜索'));
-    expect(tester.getRect(find.byType(SessionListPage)).left, 320);
-    await tester.tapOn(find.descendant(of: find.byType(SessionListPage), matching: find.text('写周报')));
-    expect(_inChat('写周报'), findsOneWidget);
+    await tester.tapOn(mark('“写周报”的子对话'));
+    void check(String title) {
+      final row = _selected(tester);
+      expect(find.descendant(of: row, matching: find.text(title)), findsOneWidget);
+      final shape = find.descendant(of: row, matching: find.byType(Ink));
+      final decoration = tester.widget<Ink>(shape).decoration! as BoxDecoration;
+      expect(decoration.color, tester.element(shape).colors['wall.selected']);
+      expect(decoration.borderRadius, TenonRadius.md);
+      // Ink 自己不占位置，量它外面留好空的框。
+      final (outer, inner) = (tester.getRect(row), tester.getRect(shape));
+      expect((inner.left, inner.right), (Rail.width + 4, AppShell.side - 4));
+      expect((inner.top, inner.bottom), (outer.top, outer.bottom - 1));
+      final ink = tester.widget<RowInk>(find.descendant(of: row, matching: find.byType(RowInk)));
+      expect(ink.borderRadius, TenonRadius.md);
+      final box = tester.renderObject<RenderBox>(find.byWidget(ink));
+      expect(ink.getRectCallback(box)!().shift(box.localToGlobal(Offset.zero)), inner);
+    }
+
+    for (final title in ['写周报', '查数据', '管家']) {
+      await tester.tapOn(_inList(title));
+      check(title);
+    }
+    await tester.tapOn(find.text('按状态'));
+    await tester.tapOn(_inList('写周报'));
+    check('写周报');
+
+    // 单列仍是通栏。
+    await tester.resize(_portrait);
     await tester.tapOn(find.byTooltip('返回'));
-    expect(find.byType(SessionListPage), findsOneWidget);
-    await tester.tapOn(find.byTooltip('返回'));
-    expect(find.text(_hint), findsOneWidget);
+    expect(_selected(tester), findsNothing);
+    final ink = tester.widget<RowInk>(find.ancestor(of: _inList('写周报'), matching: find.byType(RowInk)));
+    expect((ink.side, ink.borderRadius), (false, null));
+  });
+
+  group('左栏的搜索和已归档', () {
+    Finder inPage(String text) => find.descendant(of: find.byType(SessionListPage), matching: find.text(text));
+    final field = find.descendant(of: find.byType(SessionListPage), matching: find.byType(TextField));
+    String words(WidgetTester tester) => tester.widget<TextField>(field).controller!.text;
+
+    Future<(FakeDesk, double)> scrolled(WidgetTester tester) async {
+      final desk = await start(tester);
+      desk.sessions = [
+        for (var i = 0; i < 40; i++) session('a$i', title: '任务 $i', updatedAt: 1000 - i),
+        session('x', title: '旧方案', more: {'archived': true}),
+        session('y', title: '旧报价', more: {'archived': true}),
+      ];
+      await launch(tester, desk);
+      await tester.tapOn(find.text('再显示 35 个'));
+      await tester.drag(_inList('任务 5'), const Offset(0, -700));
+      await tester.pump(const Duration(seconds: 1));
+      return (desk, tester.offsetIn(SessionsPage));
+    }
+
+    testWidgets('就地搜索，右栏不动，接着点下一条；清空或关闭后列表的位置不变', (tester) async {
+      final (_, before) = await scrolled(tester);
+      await tester.tapOn(_inList('任务 20'));
+      final chat = tester.state(find.byType(SessionPage));
+      await tester.tapOn(find.byTooltip('搜索'));
+      expect(tester.getRect(find.byType(SessionListPage)), const Rect.fromLTRB(52, 0, 320, 820));
+      expect(find.byType(SessionsPage), findsNothing);
+      expect(tester.state(find.byType(SessionPage)), same(chat));
+      expect(
+        tester
+            .widget<EditableText>(find.descendant(of: field, matching: find.byType(EditableText)))
+            .focusNode
+            .hasPrimaryFocus,
+        isTrue,
+      );
+
+      await tester.enterText(field, '任务 1');
+      await tester.pump();
+      for (final title in ['任务 11', '任务 12']) {
+        await tester.tapOn(inPage(title));
+        expect(_inChat(title), findsOneWidget);
+        expect(find.byType(SessionPage, skipOffstage: false), findsOneWidget);
+        expect(words(tester), '任务 1');
+        expect(inPage('任务 13'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: _selected(tester, in_: SessionListPage),
+            matching: find.text(title),
+          ),
+          findsOneWidget,
+        );
+      }
+      await tester.tapOn(find.byTooltip('清空'));
+      expect(find.byType(SessionListPage), findsNothing);
+      expect(tester.offsetIn(SessionsPage), before);
+      expect(_inChat('任务 12'), findsOneWidget);
+
+      await tester.tapOn(find.byTooltip('搜索'));
+      expect(words(tester), isEmpty);
+      await tester.tapOn(find.byTooltip('返回'));
+      expect(find.byType(SessionListPage), findsNothing);
+      expect(tester.offsetIn(SessionsPage), before);
+      expect(_inChat('任务 12'), findsOneWidget);
+    });
+
+    testWidgets('删掉没选定的拼音不关闭搜索', (tester) async {
+      await scrolled(tester);
+      await tester.tapOn(find.byTooltip('搜索'));
+      await tester.showKeyboard(field);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'zh',
+          selection: TextSelection.collapsed(offset: 2),
+          composing: TextRange(start: 0, end: 2),
+        ),
+      );
+      await tester.pump();
+      tester.testTextInput.updateEditingValue(TextEditingValue.empty);
+      await tester.pump();
+      expect(find.byType(SessionListPage), findsOneWidget);
+      await tester.enterText(field, '周报');
+      await tester.enterText(field, '');
+      await tester.pump();
+      expect(find.byType(SessionListPage), findsNothing);
+    });
+
+    testWidgets('已归档在左栏打开，点一条在右栏看，返回回到列表原位；系统的返回也先关它', (tester) async {
+      final (_, before) = await scrolled(tester);
+      final exits = countExits(tester);
+      await tester.drag(find.byType(SessionsPage), const Offset(0, -3000));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      final end = tester.offsetIn(SessionsPage);
+      expect(end, greaterThan(before));
+      await tester.tapOn(find.text('已归档'));
+      expect(tester.getRect(find.byType(SessionListPage)).right, 320);
+      await tester.tapOn(inPage('旧方案'));
+      expect(_inChat('旧方案'), findsOneWidget);
+      await tester.tapOn(inPage('旧报价'));
+      expect(_inChat('旧报价'), findsOneWidget);
+      await tester.tapOn(find.byTooltip('返回'));
+      expect(find.byType(SessionListPage), findsNothing);
+      expect(tester.offsetIn(SessionsPage), end);
+      expect(_inChat('旧报价'), findsOneWidget);
+
+      await tester.tapOn(find.text('已归档'));
+      await back(tester);
+      expect(find.byType(SessionListPage), findsNothing);
+      expect(exits, isEmpty);
+      await back(tester);
+      expect(exits, hasLength(1));
+    });
+
+    testWidgets('旋转时搜索的词、结果的位置和右栏的对话都在，单列时从对话返回到搜索，再返回到列表', (tester) async {
+      final (_, before) = await scrolled(tester);
+      await tester.tapOn(find.byTooltip('搜索'));
+      await tester.enterText(field, '任务');
+      await tester.pump();
+      await tester.drag(inPage('任务 5'), const Offset(0, -300));
+      await tester.pump(const Duration(seconds: 1));
+      double results() => tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.descendant(of: find.byType(SessionListPage), matching: find.byType(ListView)),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position
+          .pixels;
+      final at = results();
+      expect(at, greaterThan(100));
+
+      // 右栏空着，单列时整页是搜索。
+      await tester.resize(_portrait);
+      expect(tester.getSize(find.byType(SessionListPage)), _portrait);
+      expect((words(tester), results()), ('任务', at));
+      await tester.tapOn(inPage('任务 8'));
+      expect(_inChat('任务 8'), findsOneWidget);
+      await tester.resize(_landscape);
+      expect(tester.getRect(find.byType(SessionListPage)).right, 320);
+      expect((words(tester), results()), ('任务', at));
+      expect(_inChat('任务 8'), findsOneWidget);
+      expect(find.descendant(of: find.byType(SessionPage), matching: find.byTooltip('返回')), findsNothing);
+
+      await tester.resize(_portrait);
+      expect(_inChat('任务 8'), findsOneWidget);
+      await back(tester);
+      expect((words(tester), results()), ('任务', at));
+      await back(tester);
+      expect(find.byType(SessionListPage), findsNothing);
+      expect(tester.offsetIn(SessionsPage), before);
+
+      // 单列时打开的搜索，转成横屏后移到左栏。
+      await tester.tapOn(find.byTooltip('搜索'));
+      await tester.enterText(field, '任务 3');
+      await tester.pump();
+      await tester.tapOn(inPage('任务 30'));
+      await tester.resize(_landscape);
+      expect(tester.getRect(find.byType(SessionListPage)).right, 320);
+      expect(words(tester), '任务 3');
+      expect(_inChat('任务 30'), findsOneWidget);
+      await tester.tapOn(find.byTooltip('返回'));
+      expect(find.byType(SessionListPage, skipOffstage: false), findsNothing);
+      expect(_inChat('任务 30'), findsOneWidget);
+    });
+
+    testWidgets('盖住列表时，需要你的件数标在“对话”上', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..sessions = [session('a', title: '写周报')]
+        ..activities = [activity('a', waiting: 1)];
+      await launch(tester, desk);
+      final badge = find.descendant(of: find.byType(Rail), matching: find.text('1'));
+      expect(badge, findsNothing);
+      await tester.tapOn(find.byTooltip('搜索'));
+      expect(badge, findsOneWidget);
+    });
+  });
+
+  group('待查看和提醒', () {
+    /// 对话在列表里排在哪个分区标题下面。
+    String place(WidgetTester tester, String title) {
+      final y = tester.getTopLeft(_inList(title)).dy;
+      return [
+        for (final name in ['待查看', '运行中 1', '今天'])
+          if (_inList(name).evaluate().isNotEmpty && tester.getTopLeft(_inList(name)).dy < y) name,
+      ].last;
+    }
+
+    testWidgets('点开“待查看”的一条，看过后仍在原分区，切到别的对话或离开才挪走', (tester) async {
+      fakeWeb();
+      final desk = await start(tester);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      desk.sessions = [
+        for (final (index, id) in ['a', 'b', 'c'].indexed) session(id, title: '任务 $id', updatedAt: now - index),
+      ];
+      final computer = (await launch(tester, desk)).all.single;
+      await tester.tapOn(find.text('按状态'));
+      for (final id in ['a', 'b']) {
+        desk
+          ..items[id] = [agent('m', '做完了', status: ItemStatus.completed)]
+          ..entities[id] = [session(id, title: '任务 $id', updatedAt: now), turn('t$id', ExecutionStatus.completed)]
+          ..push(activity(id, status: ExecutionStatus.completed, updatedAt: now));
+      }
+      await tester.waitFor(() => _inList('待查看').evaluate().isNotEmpty && computer.unseen('b'));
+      await tester.pump();
+      expect(
+        [
+          for (final id in ['a', 'b', 'c']) place(tester, '任务 $id'),
+        ],
+        ['待查看', '待查看', '今天'],
+      );
+
+      await tester.tapOn(_inList('任务 a'));
+      await tester.waitFor(() => !computer.unseen('a'));
+      await tester.pump();
+      expect(place(tester, '任务 a'), '待查看');
+      await tester.tapOn(_inList('任务 b'));
+      await tester.waitFor(() => !computer.unseen('b'));
+      await tester.pump();
+      expect(
+        [
+          for (final id in ['a', 'b']) place(tester, '任务 $id'),
+        ],
+        ['今天', '待查看'],
+      );
+
+      // 去别处也算离开，回来已经挪走。
+      await tester.tapOn(_entry('用量统计'));
+      await tester.tapOn(_entry('对话'));
+      expect(_inChat('任务 b'), findsOneWidget);
+      expect(_inList('待查看'), findsNothing);
+    });
+
+    for (final (name, target) in [('换到别的对话', _inList('订机票')), ('去用量', _entry('用量统计'))]) {
+      testWidgets('看过到期提醒的对话，$name后清掉提醒', (tester) async {
+        fakeWeb();
+        final desk = await start(tester);
+        desk
+          ..sessions = [
+            session('a', title: '写周报', more: {'snoozedUntil': 1}),
+            session('b', title: '订机票', updatedAt: DateTime.now().millisecondsSinceEpoch),
+          ]
+          ..items['a'] = [agent('m', '写好了', status: ItemStatus.completed)];
+        await launch(tester, desk);
+        await tester.tapOn(find.text('按状态'));
+        expect(place(tester, '写周报'), '待查看');
+        await tester.tapOn(_inList('写周报'));
+        await tester.show(find.text('写好了'));
+        expect(desk.commands.whereType<UpdateSession>(), isEmpty);
+        expect(place(tester, '写周报'), '待查看');
+        await tester.tapOn(target);
+        await tester.waitFor(() => desk.commands.whereType<UpdateSession>().isNotEmpty);
+        final json = desk.commands.whereType<UpdateSession>().single.toJson()..remove('type');
+        expect(json, {'sessionId': 'a', 'snoozedUntil': null});
+      });
+    }
+  });
+
+  group('归档', () {
+    Future<(FakeDesk, Computer)> prepare(WidgetTester tester) async {
+      final desk = await start(tester);
+      desk
+        ..sessions = [
+          for (final (id, title) in [('a', '写周报'), ('b', '订机票')]) session(id, title: title),
+          session('child', title: '核对', parent: 'a'),
+        ]
+        ..items['a'] = [
+          const SubagentItem(
+            id: 'one',
+            turnId: 't',
+            status: ItemStatus.running,
+            task: '核对侧边栏',
+            childSessionId: 'child',
+          ),
+        ]
+        ..items['child'] = [agent('r', '没有溢出', status: ItemStatus.completed)]
+        ..answer = (request) {
+          if (request.command case UpdateSession(:final sessionId, :final archived?)) {
+            desk.archive(sessionId, archived);
+            return Response(
+              requestId: request.requestId,
+              result: desk.sessions.firstWhere((session) => session.id == sessionId),
+            );
+          }
+          return null;
+        };
+      return (desk, (await launch(tester, desk)).all.single);
+    }
+
+    Future<void> archive(WidgetTester tester, String title) async {
+      await tester.longPress(_inList(title));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tapOn(find.descendant(of: find.byType(BottomSheet), matching: find.text('归档')));
+      await tester.waitFor(() => _inList(title).evaluate().isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('归档正看着的，右栏回到空白，撤销后回到列表并重新打开；提示会自己消失', (tester) async {
+      final (desk, computer) = await prepare(tester);
+      desk.push(activity('a', status: ExecutionStatus.completed, updatedAt: 5));
+      await tester.waitFor(() => computer.unseen('a'));
+      computer.markSeen(computer.activityOf('a'));
+      await tester.tapOn(_inList('写周报'));
+      // 看着它的子 Agent 时也算。
+      await tester.tapOn(find.textContaining('核对侧边栏'));
+      await tester.show(find.text('没有溢出'));
+      await archive(tester, '写周报');
+      expect(find.text(_hint), findsOneWidget);
+      expect(find.byType(SessionPage, skipOffstage: false), findsNothing);
+
+      await tester.tapOn(find.text('撤销'));
+      await tester.show(_inList('写周报'));
+      await tester.show(_inChat('写周报'));
+      expect(find.byTooltip('返回'), findsNothing);
+      expect(computer.unseen('a'), isFalse);
+
+      await archive(tester, '写周报');
+      expect(find.text('撤销'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('撤销'), findsNothing);
+    });
+
+    testWidgets('归档别的对话，右栏不动，撤销后也不动', (tester) async {
+      await prepare(tester);
+      await tester.tapOn(_inList('订机票'));
+      final chat = tester.state(find.byType(SessionPage));
+      await archive(tester, '写周报');
+      expect(tester.state(find.byType(SessionPage)), same(chat));
+      await tester.tapOn(find.text('撤销'));
+      await tester.show(_inList('写周报'));
+      expect(tester.state(find.byType(SessionPage)), same(chat));
+    });
+
+    testWidgets('撤销归档后，没发出去的话还在', (tester) async {
+      await prepare(tester);
+      await tester.tapOn(_inList('写周报'));
+      await tester.enterText(_input, '还没写完');
+      await tester.tapOn(_inList('订机票'));
+      await archive(tester, '写周报');
+      await tester.tapOn(find.text('撤销'));
+      await tester.show(_inList('写周报'));
+      await tester.tapOn(_inList('写周报'));
+      expect(_inChat('还没写完'), findsOneWidget);
+    });
+
+    testWidgets('归档时派到其他项目的对话一起归档，正看着它的右栏也回到空白', (tester) async {
+      final (desk, computer) = await prepare(tester);
+      final below = session(
+        'far',
+        title: '查资料',
+        more: {
+          'projectId': 'other',
+          'delegatedFrom': {'sessionId': 'a', 'delegationId': 'd'},
+        },
+      );
+      desk.changeSessions([...desk.sessions, below]);
+      await tester.waitFor(() => computer.sessions!.any((session) => session.id == 'far'));
+      await tester.pump();
+      await tester.tapOn(_inList('查资料'));
+      await archive(tester, '写周报');
+      expect(find.text(_hint), findsOneWidget);
+    });
+
+    testWidgets('新建盖着时归档下面的对话，返回是空白', (tester) async {
+      await prepare(tester);
+      await tester.tapOn(_inList('写周报'));
+      await tester.tapOn(_entry('新对话'));
+      await archive(tester, '写周报');
+      expect(find.byType(NewTaskPage), findsOneWidget);
+      await back(tester);
+      expect(find.text(_hint), findsOneWidget);
+    });
+
+    testWidgets('在别处归档，列表里没有了，右栏仍留着', (tester) async {
+      final (desk, _) = await prepare(tester);
+      await tester.tapOn(_inList('写周报'));
+      final chat = tester.state(find.byType(SessionPage));
+      desk.archive('a', true);
+      await tester.waitFor(() => _inList('写周报').evaluate().isEmpty);
+      expect(tester.state(find.byType(SessionPage)), same(chat));
+      expect(_inChat('写周报'), findsOneWidget);
+    });
+
+    testWidgets('单列时归档没有撤销', (tester) async {
+      await prepare(tester);
+      await tester.resize(_portrait);
+      await archive(tester, '写周报');
+      expect(find.text('撤销'), findsNothing);
+    });
+  });
+
+  testWidgets('用量页最外层的返回只在单列时有，旋转后跟着变', (tester) async {
+    final web = fakeWeb();
+    final desk = await start(tester);
+    await launch(tester, desk);
+    await tester.tapOn(_entry('用量统计'));
+    await tester.waitFor(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    web.send({'type': 'loaded', 'inflate': false});
+    expect(web.posts.singleWhere((post) => post['type'] == 'init')['closable'], isFalse);
+    await tester.resize(_portrait);
+    expect(web.posts.lastWhere((post) => post['type'] == 'closable')['closable'], isTrue);
+    await tester.resize(_landscape);
+    expect(web.posts.lastWhere((post) => post['type'] == 'closable')['closable'], isFalse);
   });
 
   testWidgets('看大图占整个窗口，这时来的回复不算看过', (tester) async {
@@ -651,6 +1099,7 @@ void main() {
         domo('agent', title: '名字很长很长很长很长的管家'),
         session('a', title: '标题很长很长很长很长的对话', pinned: true),
         session('b', title: '另一个标题很长很长很长的对话'),
+        session('x', title: '归档的标题也很长很长很长', more: {'archived': true}),
       ]
       ..activities = [
         activity('agent', waiting: 1, text: '要不要发布这个版本'),
@@ -666,6 +1115,16 @@ void main() {
     await tester.tapOn(find.text('按状态'));
     await tester.drag(find.byType(SessionsPage), const Offset(0, -300));
     await tester.pump(const Duration(seconds: 1));
+    // 搜索和已归档。
+    await tester.tapOn(find.byTooltip('搜索'));
+    await tester.enterText(find.byType(TextField), '标题很长');
+    await tester.pump();
+    expect(find.descendant(of: find.byType(SessionListPage), matching: find.byType(TallRow)), findsNWidgets(2));
+    await tester.tapOn(find.byTooltip('返回'));
+    await tester.drag(find.byType(SessionsPage), const Offset(0, -3000));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapOn(find.text('已归档'));
+    await tester.show(find.text('恢复'));
     await tester.tapOn(_entry('对话'));
     await tester.tapOn(_entry('设置'));
     expect(tester.takeException(), isNull);

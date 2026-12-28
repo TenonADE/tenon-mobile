@@ -1062,6 +1062,7 @@
     }
   },
   "search": "搜索",
+  "clear": "清空",
   "allComputers": "全部",
   "computersToShow": "显示哪台电脑",
   "hiddenNeeds": "没显示的电脑上有事需要你",
@@ -1102,6 +1103,7 @@
   "usageLoadFailed": "无法打开用量统计",
   "appearance": "外观",
   "archivedTasks": "已归档",
+  "undo": "撤销",
   "searchTasksHint": "搜索标题、项目或电脑",
   "searchArchivedHint": "搜索已归档",
   "nothingFound": "没有找到，换个词试试",

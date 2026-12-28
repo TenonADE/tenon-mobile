@@ -21,9 +21,12 @@ class PageTitle extends StatelessWidget {
 
 /// 从别的页面进来的页面的顶栏：返回、居中的标题和右上角的操作。
 class PageBar extends StatelessWidget {
-  const PageBar(this.title, {super.key, this.trailing});
+  const PageBar(this.title, {super.key, this.onBack, this.trailing});
 
   final String title;
+
+  /// 不在 [Navigator] 里的页面自己关掉。
+  final VoidCallback? onBack;
 
   /// 右上角的操作。
   final Widget? trailing;
@@ -34,12 +37,12 @@ class PageBar extends StatelessWidget {
     child: Row(
       spacing: 8,
       children: [
-        if (AppShell.backOf(context))
+        if (onBack != null || AppShell.backOf(context))
           RoundButton(
             LineIcons.caretLeft,
             label: Strings.of(context).back,
             raised: true,
-            onPressed: () => Navigator.maybePop(context),
+            onPressed: onBack ?? () => Navigator.maybePop(context),
           )
         else
           const SizedBox.square(dimension: 44),

@@ -9,6 +9,7 @@ import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/usage_hosts.dart';
 import '../state/vault.dart';
+import 'app_shell.dart';
 import 'section.dart';
 import 'theme.dart';
 import 'usage_surface_native.dart' if (dart.library.js_interop) 'usage_surface_web.dart';
@@ -59,6 +60,7 @@ class _UsagePageState extends State<UsagePage> {
       unawaited(_load());
     } else if (_loaded) {
       _surface.post({'type': 'environment', 'environment': usageEnvironment(context)});
+      _surface.post({'type': 'closable', 'closable': AppShell.backOf(context)});
       _visibility();
     }
   }
@@ -99,6 +101,7 @@ class _UsagePageState extends State<UsagePage> {
           'type': 'init',
           'environment': usageEnvironment(context),
           'active': _active,
+          'closable': AppShell.backOf(context),
           'state': ?_settings['state'],
           'pricing': ?_settings['pricing'],
         });

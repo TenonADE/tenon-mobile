@@ -241,21 +241,7 @@ class TaskMenus {
 
   /// 后台命令还在跑的由电脑拒绝，用户确认停掉后再归档，其余的不等。
   Future<void> archive(List<Task> tasks) async {
-    // 要停的对话，和后台命令所在的那个，可能是它的下级。
-    final running = <Task, String?>{};
-    Future<void> send(Task task) async {
-      try {
-        await _update(task, UpdateSession(sessionId: task.session.id, archived: true));
-      } on RequestFailed catch (error) {
-        if (error.error case CommandError(code: 'BackgroundRunning', :final sessionId)) {
-          running[task] = sessionId;
-        } else {
-          rethrow;
-        }
-      }
-    }
-
-    await _apply([for (final task in tasks) send(task)], busy: _strings.archiveBusy);
+    final running = await _archive(tasks);
     if (running.isEmpty || !context.mounted) return;
     final body = [
       _strings.archiveStopBody,
@@ -266,11 +252,74 @@ class TaskMenus {
         }),
     ].join('\n');
     if (!await _confirm(_strings.archiveStopTitle, body, _strings.archiveStop, danger: true)) return;
-    await _apply([
-      for (final task in running.keys)
-        _update(task, UpdateSession(sessionId: task.session.id, archived: true, stopBackground: true)),
-    ], busy: _strings.archiveBusy);
+    await _archive([...running.keys], stop: true);
   }
+
+  /// 返回要先停掉后台命令的对话，和命令所在的那个，可能是它的下级。[stop] 是用户已经同意停掉。
+  Future<Map<Task, String?>> _archive(List<Task> tasks, {bool stop = false}) async {
+    final running = <Task, String?>{};
+    final done = <Task>[];
+    // 归档后不再记得看过哪些，草稿也会删掉，撤销时要补上。
+    final family = {...tasks.expand(_family)};
+    final drafts = [
+      for (final task in family)
+        if (task.computer.draftOf(task.session.id) case final draft?) (task.computer, task.session.id, draft),
+    ];
+    final seen = [
+      for (final task in family)
+        if (!task.computer.unseen(task.session.id)) (task.computer, task.computer.activityOf(task.session.id)),
+    ];
+    Future<void> send(Task task) async {
+      try {
+        await _update(
+          task,
+          UpdateSession(sessionId: task.session.id, archived: true, stopBackground: stop ? true : null),
+        );
+        done.add(task);
+      } on RequestFailed catch (error) {
+        if (error.error case CommandError(code: 'BackgroundRunning', :final sessionId) when !stop) {
+          running[task] = sessionId;
+        } else {
+          rethrow;
+        }
+      }
+    }
+
+    await _apply([for (final task in tasks) send(task)], busy: _strings.archiveBusy);
+    if (done.isEmpty || !context.mounted || !AppShell.splitOf(context)) return running;
+    final shell = AppShell.of(context);
+    final viewed = shell.archived({for (final task in done.expand(_family)) task.session.id});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(_strings.archivedTasks),
+        persist: false,
+        action: SnackBarAction(
+          label: _strings.undo,
+          onPressed: () async {
+            for (final (computer, activity) in seen) {
+              computer.markSeen(activity);
+            }
+            final restored = await _apply([
+              for (final task in done) _update(task, UpdateSession(sessionId: task.session.id, archived: false)),
+            ]);
+            if (restored) {
+              for (final (computer, id, draft) in drafts) {
+                computer.restoreDraft(id, draft);
+              }
+            }
+            if (restored && viewed != null && shell.mounted) shell.reopen(viewed);
+          },
+        ),
+      ),
+    );
+    return running;
+  }
+
+  /// 一起归档的：它自己和全部下级，包括派到同一台电脑其他项目里的。
+  static Iterable<Task> _family(Task task) => [
+    task,
+    ...{...task.children, ...task.dispatched.where((below) => below.computer == task.computer)}.expand(_family),
+  ];
 
   List<SheetItem> _pinItems(Task task) {
     final scope = task.pin?.scope;

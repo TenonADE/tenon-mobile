@@ -443,21 +443,22 @@ class Tasks {
 
   /// 状态视图的分区。每个对话单独归类，不看分组。
   ///
-  /// 原生子 Agent 归所属对话。委派需要处理时，父对话留在原来的分区。
-  Map<TaskPlace, List<Task>> byActivity(RecentRange range) {
+  /// 原生子 Agent 归所属对话。委派需要处理时，父对话留在原来的分区。[reviewing] 是跑完后刚看过、还没离开的，
+  /// 仍算待查看。
+  Map<TaskPlace, List<Task>> byActivity(RecentRange range, {String? reviewing}) {
     final since = range.since(now).millisecondsSinceEpoch;
     final places = <TaskPlace, List<Task>>{};
     for (final task in others) {
-      (places[_placeOf(task, since)] ??= []).add(task);
+      (places[_placeOf(task, since, reviewing)] ??= []).add(task);
     }
     return places;
   }
 
-  static TaskPlace _placeOf(Task task, int since) {
+  static TaskPlace _placeOf(Task task, int since, String? reviewing) {
     if (task.needsUser) return TaskPlace.needsYou;
     if (task.due) return TaskPlace.review;
     if (task.running) return TaskPlace.running;
-    if (task.status == TaskStatus.unread) return TaskPlace.review;
+    if (task.status == TaskStatus.unread || task.session.id == reviewing) return TaskPlace.review;
     return task.latest >= since ? TaskPlace.recent : TaskPlace.earlier;
   }
 
