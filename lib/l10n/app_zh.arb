@@ -61,8 +61,6 @@
   "splitHint": "选一个对话，或者新建一个",
   "newTask": "新对话",
   "newTaskHint": "想让 Agent 做什么？",
-  "newTaskStart": "开始",
-  "newTaskStarting": "正在开始…",
   "newTaskFailed": "新建失败：{reason}",
   "@newTaskFailed": {
     "placeholders": {
@@ -72,6 +70,8 @@
     }
   },
   "newTaskInterrupted": "新建时断线了。连上后会先核对，不会建出两个对话。",
+  "newTaskUnchecked": "新建时断线了，还不确定建好没有。现在走基础中继，核对不了开着自动批准的新对话，换到直连或完整中继后会自动核对。点这里不等了，继续编辑。",
+  "newTaskUnconfirmed": "不确定建好没有，内容还留着。请先看看对话列表，再决定要不要重发。",
   "computer": "电脑",
   "projects": "项目",
   "project": "项目",
@@ -79,7 +79,18 @@
   "model": "模型",
   "permission": "权限",
   "notChosen": "还没有可选的",
-  "noProjectsHint": "这台电脑上还没有项目，请先在电脑上添加。",
+  "noProjectsHint": "这台电脑上还没有项目。可以选“无项目”，或先在电脑上添加。",
+  "chooseProject": "选择项目",
+  "noProjectHint": "在单独的空文件夹里聊，不碰你的项目",
+  "changeAssistant": "换 Agent",
+  "greeting": "{time, select, night{夜深了，慢慢来} morning{早上好，先做哪件？} afternoon{下午好，接着做点什么？} other{晚上好，还有什么要收尾？}}",
+  "@greeting": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "loadingAssistants": "正在读取…",
   "assistantsFailed": "没能读取这台电脑上的 Agent：{reason}",
   "@assistantsFailed": {

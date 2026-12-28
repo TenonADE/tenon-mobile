@@ -226,12 +226,11 @@ class _SessionPageState extends State<SessionPage> {
             ),
           )
         else if (!widget.session.readOnly)
-          Composer(
+          ChatComposer(
             widget.computer,
             _conversation,
             session: widget.computer._latest(widget.session),
             runtime: widget.computer._runtime(widget.session),
-            online: widget.computer._usable,
             typing: typing,
             cramped: cramped,
             onSend: () {
@@ -368,9 +367,6 @@ class _Header extends StatelessWidget {
 }
 
 extension on Computer {
-  /// 已连上，而且版本够新，取得到会话内容。
-  bool get _usable => status == ConnectionStatus.open && !outdated;
-
   /// 标题可能在打开后才生成，取列表里最新的。
   Session _latest(Session session) => sessions?.where((item) => item.id == session.id).firstOrNull ?? session;
 
@@ -424,14 +420,14 @@ class SessionScope extends StatelessWidget {
     listenable: Listenable.merge([computer, conversation]),
     builder: (context, child) => RequestScope(
       conversation: conversation,
-      online: computer._usable,
+      online: computer.usable,
       live: conversation.live,
       where: _where(Strings.of(context)),
       nameOf: computer.nameOf,
       directory: _directory(),
       child: computer.outdated
           ? _Message(Strings.of(context).pagingUpgrade(computer.host.name))
-          : !computer._usable && conversation.timeline == null
+          : !computer.usable && conversation.timeline == null
           ? _Message(Strings.of(context).openOffline)
           : child!,
     ),

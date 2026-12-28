@@ -119,7 +119,7 @@ List<String> modelLabels(Strings strings, Runtime? runtime, SessionConfig config
 ];
 
 /// 从底部选模型。勾过常用的排在前面，其余收进“其他模型”。[options] 为 true 时选完不收起，下方
-/// 接着调它的选项。[note] 显示在标题右边。
+/// 接着调它的选项。[note] 显示在标题右边。给了 [onAgent] 时点标题换 Agent。
 Future<void> chooseModel(
   BuildContext context, {
   required (Runtime, SessionConfig)? Function() current,
@@ -127,6 +127,7 @@ Future<void> chooseModel(
   required ValueChanged<SessionConfig> onChanged,
   bool options = false,
   String? note,
+  VoidCallback? onAgent,
 }) => showModalBottomSheet(
   context: context,
   isScrollControlled: true,
@@ -138,7 +139,8 @@ Future<void> chooseModel(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * (_short(context) ? 0.9 : 0.7)),
         child: ListenableBuilder(
           listenable: listenable,
-          builder: (context, _) => _ModelSheet(current, listenable, onChanged, options: options, note: note),
+          builder: (context, _) =>
+              _ModelSheet(current, listenable, onChanged, options: options, note: note, onAgent: onAgent),
         ),
       ),
     ),
@@ -149,13 +151,21 @@ Future<void> chooseModel(
 bool _short(BuildContext context) => MediaQuery.sizeOf(context).height < MediaQuery.textScalerOf(context).scale(600);
 
 class _ModelSheet extends StatefulWidget {
-  const _ModelSheet(this.current, this.listenable, this.onChanged, {required this.options, required this.note});
+  const _ModelSheet(
+    this.current,
+    this.listenable,
+    this.onChanged, {
+    required this.options,
+    required this.note,
+    required this.onAgent,
+  });
 
   final (Runtime, SessionConfig)? Function() current;
   final Listenable listenable;
   final ValueChanged<SessionConfig> onChanged;
   final bool options;
   final String? note;
+  final VoidCallback? onAgent;
 
   @override
   State<_ModelSheet> createState() => _ModelSheetState();
@@ -215,27 +225,34 @@ class _ModelSheetState extends State<_ModelSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: Row(
-            spacing: 8,
-            children: [
-              HarnessMark(runtime.harness),
-              Expanded(
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    Text(
-                      capitalize(runtime.harness),
-                      style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+        Semantics(
+          button: widget.onAgent != null,
+          child: InkWell(
+            onTap: widget.onAgent,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  HarnessMark(runtime.harness),
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          capitalize(runtime.harness),
+                          style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                        ),
+                        if (widget.note case final note?) Text(note, style: context.sizes.meta(colors.textTertiary)),
+                        if (widget.onAgent != null) Text(strings.changeAssistant, style: context.sizes.ui(colors.link)),
+                      ],
                     ),
-                    if (widget.note case final note?) Text(note, style: context.sizes.meta(colors.textTertiary)),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
         if (models.length >= searchModelsFrom) ModelSearch(onChanged: (value) => setState(() => _query = value)),

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -5,30 +7,34 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import '../state/conversation.dart';
 import '../state/new_task.dart';
 import '../state/tasks.dart';
+import '../state/uploads.dart';
 import 'app_shell.dart';
 import 'card.dart';
 import 'choose.dart';
+import 'composer.dart';
 import 'connection_notice.dart';
-import 'mention_field.dart';
-import 'model_picker.dart';
-import 'section.dart';
+import 'line_icon.dart';
+import 'place_icon.dart';
+import 'round_button.dart';
 import 'session_page.dart';
 import 'theme.dart';
+import 'wall.dart';
 
-/// 新建任务：写第一条消息，选在哪里、由谁、怎么做。
+/// 新对话，和电脑首页同一套结构：中间是问候，底部是对话里的那个输入区，下沿多了电脑和项目。
 class NewTaskPage extends StatefulWidget {
   const NewTaskPage(this.computers, {super.key, this.computer, this.projectId, this.group});
 
   final Computers computers;
 
-  /// 先选好的电脑和它上面的项目。
+  /// 先选好的电脑。
   final Computer? computer;
-  final String? projectId;
 
-  /// 建好后加入的对话分组。
+  /// 建好后加入的对话分组，和它的成员所在的项目，“无项目”时为 null。
   final Group? group;
+  final String? projectId;
 
   @override
   State<NewTaskPage> createState() => _NewTaskPageState();
@@ -39,15 +45,24 @@ class _NewTaskPageState extends State<NewTaskPage> {
   late Computer _computer = () {
     final all = widget.computers.shown;
     return widget.computer ??
-        all.where((item) => item.newTask.text.text.isNotEmpty).firstOrNull ??
+        all.where((item) => item.newTask.written).firstOrNull ??
         all.where((item) => item.status == ConnectionStatus.open).firstOrNull ??
         all.first;
   }();
+
+  final _time = switch (DateTime.now().hour) {
+    < 5 => 'night',
+    < 12 => 'morning',
+    < 18 => 'afternoon',
+    _ => 'evening',
+  };
 
   /// 建好了，还没进入。
   Session? _created;
 
   NewTask get _task => _computer.newTask;
+
+  Listenable get _changes => Listenable.merge([widget.computers, _task]);
 
   /// 选的项目和 [NewTaskPage.group] 的成员不在一起时不能加入。
   bool get _joins {
@@ -59,7 +74,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
   void initState() {
     super.initState();
     _task.load();
-    if (widget.projectId case final id?) _task.pickProject(id);
+    if (widget.group != null) _task.pickProject(widget.projectId);
     // 上次离开时还没建完。
     if (_task.starting case final starting?) _enter(starting);
   }
@@ -85,228 +100,209 @@ class _NewTaskPageState extends State<NewTaskPage> {
     SessionPage.open(AppShell.of(context).context, _computer, created);
   }
 
-  /// 写好的话带到新选的电脑，那边已经写了别的就各留各的。
+  void _start() => _enter(_task.start(group: widget.group != null && _joins ? widget.group : null));
+
+  /// 写好的内容带到新选的电脑，照片和文件重新传。那边已经写了别的就各留各的。
   void _move(Computer next) {
-    final text = _task.text;
-    if (next.newTask.text.text.isEmpty) {
-      next.newTask.text.text = text.text;
-      next.newTask.unattended = _task.unattended;
-      _task.unattended = false;
-      text.clear();
+    if (next == _computer) return;
+    final from = _task;
+    final to = next.newTask;
+    if (!to.written) {
+      to.text.text = from.text.text;
+      for (final UploadFile(:name, :bytes) in from.uploads.files) {
+        to.uploads.add(UploadFile(name, bytes));
+      }
+      to.unattended = from.unattended;
+      if (from.scratch) to.pickProject(null);
+      from.unattended = false;
+      from.text.clear();
+      from.uploads.clear();
     }
     setState(() => _computer = next);
-    next.newTask.load();
+    to.load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = Strings.of(context);
-    final colors = context.colors;
+    final split = AppShell.splitOf(context);
+    final screen = MediaQuery.of(context);
+    final keyboard = screen.viewInsets.bottom;
+    final height = screen.size.height - keyboard;
+    final cramped = height < 240;
+    // 小屏或字号很大时，键盘打开后收起下沿，把地方留给正文和提示。
+    final tight = keyboard > 100 && height < screen.textScaler.scale(360);
     return Scaffold(
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: Listenable.merge([widget.computers, _task, _task.text]),
-          builder: (context, _) {
-            final NewTask(:text, :failure, :interrupted, :projects, :project, :runtime) = _task;
-            final starting = _task.starting != null;
-            final online = _computer.status == ConnectionStatus.open && !_computer.outdated;
-            final ready = online && !starting && project != null && runtime != null && text.text.trim().isNotEmpty;
-            final start = ready
-                ? () => _enter(_task.start(group: widget.group != null && _joins ? widget.group : null))
-                : null;
-            return Column(
+      body: Wall(
+        shown: !split,
+        child: ColoredBox(
+          // 分栏时外壳已经垫了一层。
+          color: split ? Colors.transparent : context.colors.underText,
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                PageBar(strings.newTask),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(top: 4, bottom: 12),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 8,
-                          children: [
-                            if (_computer.outdated)
-                              _Notice(strings.pagingUpgrade(_computer.host.name), colors.waitingSurface)
-                            else if (!online)
-                              ConnectionNotice(_computer),
-                            if (interrupted)
-                              _Notice(strings.newTaskInterrupted, colors.waitingSurface)
-                            else if (failure != null)
-                              _Notice(strings.newTaskFailed(_describe(strings, failure)), colors.errorSurface),
-                            MentionField(
-                              _computer,
-                              text,
-                              // 等结果时不能改，否则分不清发出的是哪一版。
-                              enabled: !starting,
-                              below: true,
-                              onSend: () => start,
-                              builder: (focus, button, _) => PageCard(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    TextField(
-                                      controller: text,
-                                      focusNode: focus,
-                                      readOnly: starting,
-                                      minLines: 4,
-                                      maxLines: 10,
-                                      style: context.sizes.body(starting ? colors.textTertiary : colors.textPrimary),
-                                      decoration: InputDecoration(
-                                        hintText: strings.newTaskHint,
-                                        hintStyle: TextStyle(color: colors.textTertiary),
-                                        border: const OutlineInputBorder(
-                                          borderRadius: TenonRadius.lg,
-                                          borderSide: BorderSide.none,
-                                        ),
-                                      ),
-                                    ),
-                                    ?button,
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if (widget.group case Group(:final name) when _computer.organizable)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
-                                child: Text(
-                                  _joins ? strings.groupJoins(name) : strings.groupJoinsNot(name),
-                                  style: context.sizes.meta(colors.textSecondary),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Section(divided: true, children: _fields(strings, enabled: !starting)),
-                      if (_computer.status == ConnectionStatus.open && _computer.sessions != null && projects.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 28),
-                          child: Text(strings.noProjectsHint, style: context.sizes.meta(colors.textSecondary)),
-                        ),
-                    ],
-                  ),
-                ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                  child: FilledButton(
-                    onPressed: start,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
-                      disabledBackgroundColor: colors.raised,
-                    ),
-                    child: Text(starting ? strings.newTaskStarting : strings.newTaskStart),
-                  ),
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                  child: AppShell.backOf(context)
+                      ? RoundButton(
+                          LineIcons.caretLeft,
+                          label: Strings.of(context).back,
+                          raised: true,
+                          onPressed: () => Navigator.maybePop(context),
+                        )
+                      : const SizedBox.square(dimension: 44),
                 ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _fields(Strings strings, {required bool enabled}) {
-    final NewTask(:checking, :loadError, :project, :runtime, :config) = _task;
-    final plan = config.planMode == true;
-    final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
-    final labels = [
-      strings.computer,
-      strings.project,
-      strings.assistant,
-      ...modelLabels(strings, runtime, config),
-      strings.permission,
-    ];
-    Widget field(
-      String label,
-      String value,
-      List<Option> Function(Strings) options, {
-      String? detail,
-      bool danger = false,
-      VoidCallback? onOpen,
-    }) => ChoiceField(
-      label: label,
-      labels: labels,
-      value: value,
-      detail: detail,
-      danger: danger,
-      onTap: enabled
-          ? () {
-              onOpen?.call();
-              // 内容随连接和 Agent 状态更新。
-              choose(context, label, () => options(strings), listenable: Listenable.merge([widget.computers, _task]));
-            }
-          : null,
-    );
-    return [
-      if (widget.computers.all.length > 1) field(strings.computer, _computer.host.name, _computerOptions),
-      field(strings.project, project?.name ?? strings.notChosen, _projectOptions),
-      field(
-        strings.assistant,
-        runtime != null
-            ? capitalize(runtime.harness)
-            : checking
-            ? strings.loadingAssistants
-            : strings.notChosen,
-        _runtimeOptions,
-        detail: loadError != null
-            ? strings.assistantsFailed('$loadError')
-            : runtime == null && !checking
-            ? strings.noUsableAssistant
-            : null,
-        // 可能刚在电脑上装好或登录。
-        onOpen: () => _task.load(recheck: true),
-      ),
-      if (runtime != null) ...[
-        ...modelFields(
-          context,
-          current: () => switch (_task.runtime) {
-            null => null,
-            final runtime => (runtime, _task.config),
-          },
-          labels: labels,
-          listenable: Listenable.merge([widget.computers, _task]),
-          onChanged: enabled ? _task.configure : null,
-        ),
-        if (runtime.capabilities case RuntimeCapabilities(:final permissionModes, :final planMode)
-            when permissionModes.isNotEmpty || planMode)
-          field(
-            strings.permission,
-            plan ? strings.permissionMode(_plan) : modeName(strings, mode),
-            _modeOptions,
-            detail: plan ? strings.permissionHint(_plan) : modeHint(strings, mode),
-            danger: !plan && mode == PermissionMode.fullAccess,
-          ),
-        // 英文名较长，不进标签列，免得大字号时挤掉别的行。
-        MergeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-            child: Row(
-              spacing: 12,
-              children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 2,
-                    children: [
-                      Text(strings.unattended, style: context.sizes.ui(context.colors.textPrimary)),
-                      Text(
-                        _task.ordinary ? strings.unattendedOrdinary : strings.unattendedNewHint,
-                        style: context.sizes.meta(context.colors.textSecondary),
+                  child: ListenableBuilder(
+                    listenable: _changes,
+                    builder: (context, _) => LayoutBuilder(
+                      builder: (context, box) => Column(
+                        children: [
+                          Expanded(child: _greeting(context)),
+                          // 小屏加大字号时放不下，滚动着看，先露出按钮。
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxHeight: box.maxHeight),
+                            child: SingleChildScrollView(
+                              reverse: true,
+                              // 上边留出卡片的阴影，键盘收起时底部是系统的横条，可以贴近一些。
+                              padding: EdgeInsets.fromLTRB(10, 12, 10, max(8, screen.padding.bottom - 4)),
+                              child: _bottom(context, cramped: cramped, tight: tight),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                Switch(
-                  value: _task.unattended,
-                  onChanged: enabled && !_task.ordinary ? (value) => _task.unattended = value : null,
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// 只占剩下的地方，放不下时缩小，不和输入区争。
+  Widget _greeting(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    child: Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Semantics(
+          header: true,
+          child: Text(Strings.of(context).greeting(_time), style: context.sizes.page(context.colors.textPrimary)),
+        ),
+      ),
+    ),
+  );
+
+  Widget _bottom(BuildContext context, {required bool cramped, required bool tight}) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final NewTask(:text, :uploads, :failure, :interrupted, :loadError, :runtime, :checking) = _task;
+    final starting = _task.starting != null;
+    final choices = _NewChoices(_task, _changes);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        if (_computer.outdated)
+          _Notice(strings.pagingUpgrade(_computer.host.name), colors.waitingSurface)
+        else if (!_computer.usable)
+          CardBox(child: ConnectionNotice(_computer)),
+        if (_task.uncheckable)
+          _Notice(strings.newTaskUnchecked, colors.waitingSurface, onTap: _task.stopWaiting)
+        else if (interrupted)
+          _Notice(strings.newTaskInterrupted, colors.waitingSurface)
+        else if (failure is ActionFailure)
+          _Notice(strings.newTaskUnconfirmed, colors.errorSurface)
+        else if (failure != null)
+          _Notice(strings.newTaskFailed(_describe(strings, failure)), colors.errorSurface),
+        if (loadError != null)
+          _Notice(strings.assistantsFailed('$loadError'), colors.errorSurface)
+        else if (runtime == null && !checking)
+          _Notice(strings.noUsableAssistant, colors.waitingSurface, onTap: _chooseAgent),
+        if (_computer.usable && _computer.sessions != null && _task.projects.isEmpty && !_task.scratch)
+          _Notice(strings.noProjectsHint, colors.waitingSurface),
+        if (widget.group case Group(:final name) when _computer.organizable)
+          _Notice(_joins ? strings.groupJoins(name) : strings.groupJoinsNot(name), Colors.transparent),
+        Composer(
+          _computer,
+          choices,
+          draft: text,
+          uploads: uploads,
+          hint: _computer.usable ? strings.newTaskHint : strings.inputHintOffline,
+          sending: starting,
+          cramped: cramped,
+          onSend: () => _task.ready ? _start : null,
+          onAgent: _chooseAgent,
+          noAgent: checking ? strings.loadingAssistants : strings.notChosen,
+          locked: starting,
+          rim: tight
+              ? null
+              : Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  // 一行放不下时，电脑和项目换到下一行，名称尽量写全。
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    children: [
+                      if (runtime != null) PermissionButton(choices, enabled: !starting),
+                      _place(strings, enabled: !starting),
+                    ],
+                  ),
+                ),
+        ),
       ],
-    ];
+    );
+  }
+
+  /// 在哪台电脑的哪个项目里聊。只有一台电脑时不写。
+  Widget _place(Strings strings, {required bool enabled}) {
+    final size = context.sizes.icon;
+    final project = _task.project;
+    void open(String title, List<Option> Function(Strings) options) =>
+        choose(context, title, () => options(strings), listenable: _changes);
+    return Wrap(
+      children: [
+        if (widget.computers.all.length > 1)
+          _PlaceButton(
+            strings.computer,
+            _computer.host.name,
+            icon: PlaceIcon.computer(_computer, size: size),
+            onTap: enabled ? () => open(strings.computer, _computerOptions) : null,
+          ),
+        _PlaceButton(
+          strings.project,
+          _task.scratch ? strings.noProject : project?.name ?? strings.chooseProject,
+          icon: _task.scratch
+              ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
+              : PlaceIcon(project?.icon, fallback: 'folder', size: size),
+          onTap: enabled ? () => open(strings.project, _projectOptions) : null,
+        ),
+      ],
+    );
+  }
+
+  void _chooseAgent() {
+    final strings = Strings.of(context);
+    // 可能刚在电脑上装好或登录。
+    _task.load(recheck: true);
+    choose(
+      context,
+      strings.assistant,
+      () => [
+        for (final runtime in _task.runtimes ?? const <Runtime>[])
+          runtimeOption(
+            strings,
+            runtime,
+            selected: runtime.id == _task.runtime?.id,
+            onTap: () => _task.pickRuntime(runtime.id),
+          ),
+      ],
+      listenable: _changes,
+    );
   }
 
   List<Option> _computerOptions(Strings strings) => [
@@ -324,36 +320,21 @@ class _NewTaskPageState extends State<NewTaskPage> {
               },
         selected: computer == _computer,
         danger: false,
-        onTap: computer.status == ConnectionStatus.open && !computer.outdated ? () => _move(computer) : null,
+        onTap: computer.usable ? () => _move(computer) : null,
       ),
   ];
 
   List<Option> _projectOptions(Strings strings) => [
+    (
+      title: strings.noProject,
+      detail: strings.noProjectHint,
+      selected: _task.scratch,
+      danger: false,
+      onTap: () => _task.pickProject(null),
+    ),
     for (final Project(:id, :name, :path) in _task.projects)
       (title: name, detail: path, selected: id == _task.project?.id, danger: false, onTap: () => _task.pickProject(id)),
   ];
-
-  List<Option> _runtimeOptions(Strings strings) => [
-    for (final runtime in _task.runtimes ?? const <Runtime>[])
-      runtimeOption(
-        strings,
-        runtime,
-        selected: runtime.id == _task.runtime?.id,
-        onTap: () => _task.pickRuntime(runtime.id),
-      ),
-  ];
-
-  List<Option> _modeOptions(Strings strings) {
-    final runtime = _task.runtime;
-    if (runtime == null) return const [];
-    return [
-      for (final (_, option) in permissionOptions(strings, runtime.capabilities, _task.config, onPick: _task.configure))
-        option,
-    ];
-  }
-
-  /// 计划模式在权限文案里的名字。
-  static const _plan = 'plan';
 
   static String _describe(Strings strings, Object failure) => switch (failure) {
     RequestFailed(error: CommandError(code: 'RuntimeNotInstalled')) => strings.assistantNotInstalled,
@@ -362,19 +343,100 @@ class _NewTaskPageState extends State<NewTaskPage> {
   };
 }
 
+/// 新对话的选择都在创建时带上，不用说明什么时候生效。
+class _NewChoices extends ComposerChoices {
+  const _NewChoices(this.task, this.changes);
+
+  final NewTask task;
+
+  @override
+  final Listenable changes;
+
+  @override
+  Runtime? get runtime => task.runtime;
+
+  @override
+  SessionConfig get config => task.config;
+
+  @override
+  void configure(SessionConfig config) => task.configure(config);
+
+  @override
+  bool get unattended => task.unattended;
+
+  @override
+  bool get ordinary => task.ordinary;
+
+  @override
+  String unattendedHint(Strings strings) => strings.unattendedNewHint;
+
+  @override
+  Future<void> Function(bool enabled) get onUnattended =>
+      (enabled) async => task.unattended = enabled;
+}
+
+/// 输入区下沿的电脑或项目，点开换。
+class _PlaceButton extends StatelessWidget {
+  const _PlaceButton(this.label, this.value, {required this.icon, required this.onTap});
+
+  final String label;
+  final String value;
+  final Widget icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        borderRadius: TenonRadius.md,
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 5,
+            children: [
+              icon,
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.sizes.ui(colors.textSecondary),
+                ),
+              ),
+              LineIcon(LineIcons.caretDown, size: 14, color: colors.textTertiary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Notice extends StatelessWidget {
-  const _Notice(this.text, this.color);
+  const _Notice(this.text, this.color, {this.onTap});
 
   final String text;
   final Color color;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(color: color, borderRadius: TenonRadius.md),
-      child: Text(text, style: context.sizes.meta(context.colors.textPrimary)),
+    child: CardBox(
+      child: InkWell(
+        onTap: onTap,
+        child: Ink(
+          color: color,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Text(text, style: context.sizes.meta(context.colors.textPrimary)),
+        ),
+      ),
     ),
   );
 }

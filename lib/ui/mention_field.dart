@@ -4,19 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
-import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/message_input.dart';
-import 'line_icon.dart';
 import 'partner_row.dart';
 import 'theme.dart';
 
 /// 消息里 `@搭档` 的样式。
 TextStyle mentionStyle(Color color) => TextStyle(color: color, fontWeight: FontWeight.w600);
 
-/// 能 `@搭档` 的输入框，[builder] 画输入框本身。写到 `@` 时在旁边列出 [computer] 上名字相符的搭档。
+/// 能 `@搭档` 的输入框，[builder] 画输入框本身。写到 `@` 时在上面列出 [computer] 上名字相符的搭档。
 ///
-/// 传给 [builder] 的依次是焦点、@ 按钮和它做的事。电脑上没有搭档时后两个为 null，键入 `@` 也不列出。
+/// 传给 [builder] 的是焦点和菜单里“@ 搭档”做的事。电脑上没有搭档时后一个为 null，键入 `@` 也不列出。
 class MentionField extends StatefulWidget {
   const MentionField(
     this.computer,
@@ -25,7 +23,6 @@ class MentionField extends StatefulWidget {
     required this.enabled,
     required this.onSend,
     required this.builder,
-    this.below = false,
   });
 
   final Computer computer;
@@ -35,9 +32,7 @@ class MentionField extends StatefulWidget {
   /// 发送按钮现在做的事，不能发送时返回 null。外接键盘按 ⌘ 或 Ctrl 加 Enter 时用。
   final VoidCallback? Function() onSend;
 
-  /// 列表放在输入框下面，否则在上面。
-  final bool below;
-  final Widget Function(FocusNode focus, Widget? button, VoidCallback? mention) builder;
+  final Widget Function(FocusNode focus, VoidCallback? mention) builder;
 
   @override
   State<MentionField> createState() => _MentionFieldState();
@@ -128,23 +123,7 @@ class _MentionFieldState extends State<MentionField> {
             bindings: {
               if (lookup != null) const SingleActivator(LogicalKeyboardKey.escape): () => _dismiss(lookup.start),
             },
-            child: widget.builder(
-              _focus,
-              none
-                  ? null
-                  : IconButton(
-                      onPressed: widget.enabled ? mention : null,
-                      tooltip: Strings.of(context).mentionPartner,
-                      style: IconButton.styleFrom(
-                        fixedSize: const Size.square(44),
-                        padding: EdgeInsets.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        foregroundColor: context.colors.textSecondary,
-                      ),
-                      icon: LineIcon(LineIcons.at, size: context.sizes.iconToolbar),
-                    ),
-              none ? null : mention,
-            ),
+            child: widget.builder(_focus, none ? null : mention),
           ),
         );
       },
@@ -156,16 +135,13 @@ class _MentionFieldState extends State<MentionField> {
     final colors = context.colors;
     final screen = MediaQuery.of(context);
     final field = MatrixUtils.transformRect(info.childPaintTransform, Offset.zero & info.childSize);
-    final room = widget.below
-        ? info.overlaySize.height - max(screen.viewInsets.bottom, screen.padding.bottom) - field.bottom
-        : field.top - screen.padding.top;
+    final room = field.top - screen.padding.top;
     return Stack(
       children: [
         Positioned(
           left: field.left,
           width: field.width,
-          top: widget.below ? field.bottom + gap : null,
-          bottom: widget.below ? null : info.overlaySize.height - field.top + gap,
+          bottom: info.overlaySize.height - field.top + gap,
           // 点列表不算点在输入框外面，键盘不收起。
           child: TextFieldTapRegion(
             child: Container(
