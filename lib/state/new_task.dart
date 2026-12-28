@@ -5,6 +5,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import 'computer.dart';
+import 'conversation.dart';
 import 'message_input.dart';
 import 'model_config.dart';
 import 'uploads.dart';
@@ -38,8 +39,16 @@ class NewTask extends ChangeNotifier {
   /// 正在创建，完成时给出会话，没建成时为 null。
   Future<Session?>? starting;
 
+  /// 正在创建的对话开着自动批准，基础中继不收，也就核对不了。
+  bool _unattendedSent = false;
+
+  /// 连上了，但走的是基础中继，核对不了开着自动批准的新对话。
+  bool get uncheckable => interrupted && _unattendedSent && _computer.client.transport != null && ordinary;
+
   bool _loaded = false;
-  Completer<void>? _reconnected;
+
+  /// 等着核对。完成时为 false 表示不等了。
+  Completer<bool>? _recheck;
 
   String? _projectId;
 
@@ -175,8 +184,22 @@ class NewTask extends ChangeNotifier {
   /// 电脑重新连上后调用。
   void connected() {
     if (_loaded) unawaited(load());
-    _reconnected?.complete();
-    _reconnected = null;
+    confirm();
+  }
+
+  /// 重新连上或换了途径后，核对断线时正在创建的对话。
+  void confirm() {
+    if (!uncheckable) _resolve(true);
+  }
+
+  /// 不再等核对，内容留着给用户改。
+  void stopWaiting() {
+    if (uncheckable) _resolve(false);
+  }
+
+  void _resolve(bool check) {
+    _recheck?.complete(check);
+    _recheck = null;
   }
 
   /// 建好会话并发出第一条消息。没建成时内容留在这里，建成后就算没发出去也在会话的输入框里。
@@ -201,6 +224,7 @@ class NewTask extends ChangeNotifier {
     // 断线后用同一个请求 ID 核对，电脑不会建两次。
     final requestId = newRequestId();
     failure = null;
+    _unattendedSent = command.unattended == true;
     Session? session;
     while (session == null) {
       try {
@@ -208,9 +232,14 @@ class NewTask extends ChangeNotifier {
       } on Disconnected {
         interrupted = true;
         notifyListeners();
-        await (_reconnected = Completer()).future;
+        final check = await (_recheck = Completer()).future;
         interrupted = false;
+        if (!check) {
+          failure = const ActionFailure(unconfirmed: true);
+          starting = null;
+        }
         notifyListeners();
+        if (!check) return null;
       } on Exception catch (error) {
         failure = error;
         starting = null;

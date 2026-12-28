@@ -557,6 +557,46 @@ void main() {
     await tester.show(find.byType(SessionPage));
   });
 
+  for (final waits in [true, false]) {
+    testWidgets('开着自动批准新建时断线，基础中继核对不了，${waits ? '换回完整连接后再核对，只建一次' : '可以不等，内容留着'}', (tester) async {
+      final desk = await start(tester);
+      final ids = <String>[];
+      desk
+        ..runtimes = [runtime('claude')]
+        ..answer = (request) {
+          if (request.command is! CreateSession) return null;
+          ids.add(request.requestId);
+          if (ids.length > 1) return Response(requestId: request.requestId, result: session('new'));
+          desk.relayTier = RelayTier.ordinary;
+          Future.microtask(desk.host.sockets.last.close);
+          return const Pong();
+        };
+      final computers = await launch(tester, [desk]);
+      final task = await open(tester, computers.all.single);
+      task.unattended = true;
+      await tester.enterText(find.byType(TextField), '写周报');
+      await tester.pump();
+      await tester.tapOn(find.byTooltip('发送'));
+      final notice = find.textContaining('核对不了开着自动批准的新对话');
+      await tester.show(notice);
+      expect(ids, hasLength(1));
+      if (waits) {
+        desk.relayTier = null;
+        await tester.runAsync(desk.host.sockets.last.close);
+        await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
+        expect(ids, hasLength(2));
+        expect(ids.toSet(), hasLength(1));
+        await tester.show(find.byType(SessionPage));
+      } else {
+        await tester.tapOn(notice);
+        await tester.show(find.textContaining('不确定建好没有，内容还留着'));
+        expect(task.starting, isNull);
+        expect(find.text('写周报'), findsOneWidget);
+        expect(ids, hasLength(1));
+      }
+    });
+  }
+
   testWidgets('没建成时留在新建页，文字还在，并说明原因', (tester) async {
     final desk = await start(tester);
     desk.answer = (request) => request.command is CreateSession

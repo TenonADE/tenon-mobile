@@ -411,6 +411,8 @@ class Computer extends ChangeNotifier {
           conversation.confirm();
         }
         newTask.connected();
+      } else {
+        newTask.confirm();
       }
       unawaited(newTask.uploads.resume());
       // 从基础中继升级时，带附件的待确认消息也能重新核对。
