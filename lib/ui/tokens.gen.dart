@@ -161,8 +161,9 @@ abstract final class ToolTokens {
   static const read = Color(0xff3c9ce8);
   static const search = Color(0xff8774e1);
   static const edit = Color(0xfff0922b);
-  static const exec = Color(0xff5f6b7a);
-  static const think = Color(0xff9a9fa7);
+  static const exec = Color(0xff1f9d8a);
+  static const think = Color(0xffb5860f);
+  static const other = Color(0xffc75f9b);
   static const fail = Color(0xffe5534b);
 }
 

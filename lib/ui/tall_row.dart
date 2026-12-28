@@ -27,6 +27,7 @@ class TallRow extends StatelessWidget {
     required this.below,
     super.key,
     this.medium = false,
+    this.emphasized = true,
     this.beside,
     this.time,
     this.end = const [],
@@ -43,6 +44,7 @@ class TallRow extends StatelessWidget {
   final double x;
   final Widget avatar;
   final bool medium;
+  final bool emphasized;
   final String name;
 
   /// 跟在名字后面的小字，放不下时另起一行。
@@ -113,7 +115,7 @@ class TallRow extends StatelessWidget {
                                   name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                                  style: sizes.ui(colors.textPrimary, weight: emphasized ? FontWeight.w600 : null),
                                 ),
                               ),
                               if (arrow != null)

@@ -5,6 +5,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import '../state/tasks.dart';
 import 'app_shell.dart';
 import 'line_icon.dart';
 import 'section.dart';
@@ -209,6 +210,7 @@ class _SessionListPageState extends State<SessionListPage> {
           branch: task.branch,
           harness: task.harness,
           isAgent: task.isAgent,
+          attention: task.needsUser || task.status == TaskStatus.unread,
           at: task.latest,
           onRestore: null,
         ),
@@ -231,6 +233,7 @@ class _SessionListPageState extends State<SessionListPage> {
             branch: computer.branchOf(item.session),
             harness: computer.harnesses[item.session.runtimeId],
             isAgent: computer.coordinates(item.session),
+            attention: false,
             at: item.session.updatedAt ?? item.session.createdAt ?? 0,
             onRestore: computer.manageable ? () => _restore(computer, item) : null,
           ),
@@ -245,6 +248,7 @@ typedef _Item = ({
   String? branch,
   String? harness,
   bool isAgent,
+  bool attention,
   int at,
   VoidCallback? onRestore,
 });
@@ -257,7 +261,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final (:title, :computer, :session, :project, :branch, :harness, :isAgent, :at, :onRestore) = item;
+    final (:title, :computer, :session, :project, :branch, :harness, :isAgent, :attention, :at, :onRestore) = item;
     final row = TallRow(
       x: 16,
       avatar: TaskFace(
@@ -269,6 +273,7 @@ class _Row extends StatelessWidget {
         size: context.sizes.avatar,
       ),
       name: title,
+      emphasized: isAgent || attention,
       time: clock(at, DateTime.now()),
       below: isAgent
           ? Text(computer.host.name)
