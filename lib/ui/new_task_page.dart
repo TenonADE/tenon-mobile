@@ -90,6 +90,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
     final text = _task.text;
     if (next.newTask.text.text.isEmpty) {
       next.newTask.text.text = text.text;
+      next.newTask.unattended = _task.unattended;
+      _task.unattended = false;
       text.clear();
     }
     setState(() => _computer = next);
