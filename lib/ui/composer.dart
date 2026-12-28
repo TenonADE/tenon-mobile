@@ -9,6 +9,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
+import '../state/message_input.dart';
 import '../state/model_config.dart';
 import '../state/timeline.dart';
 import '../state/uploads.dart';
@@ -25,55 +26,90 @@ import 'runtime_info.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 对话底部的输入区：正文、加号、模型和发送嵌在托盘里，权限和用量在托盘下沿。
-///
-/// 键盘打开时收起下沿，给对话多留一行。
+/// 输入区里可以改的几项，已有对话和新对话各实现一份。选择页开着时，[changes] 通知后按最新的显示。
+abstract class ComposerChoices {
+  const ComposerChoices();
+
+  Listenable get changes;
+
+  /// 还没读到、没有能用的，或在没配对的电脑上时为 null。
+  Runtime? get runtime;
+  SessionConfig get config;
+  void configure(SessionConfig config);
+
+  /// 改动什么时候生效，写在选择页的标题旁边。
+  String? note(Strings strings) => null;
+
+  bool get unattended;
+
+  /// 走基础中继，看不全要批准的内容，自动批准只能关。
+  bool get ordinary;
+  String unattendedHint(Strings strings);
+
+  /// 开关自动批准，现在不能改时为 null。
+  Future<void> Function(bool enabled)? get onUnattended;
+}
+
+/// 输入区：正文、加号、模型和发送嵌在托盘里，托盘下沿放 [rim]。
 class Composer extends StatelessWidget {
   const Composer(
     this.computer,
-    this.conversation, {
+    this.choices, {
     super.key,
-    required this.session,
-    required this.runtime,
-    required this.online,
-    required this.typing,
+    required this.draft,
+    required this.uploads,
+    required this.hint,
+    required this.sending,
     required this.cramped,
     required this.onSend,
+    this.sendLabel,
+    this.stop,
+    this.onAgent,
+    this.noAgent = '',
+    this.locked = false,
+    this.rim,
   });
 
   final Computer computer;
-  final Conversation conversation;
+  final ComposerChoices choices;
+  final MessageInput draft;
+  final Uploads uploads;
+  final String hint;
 
-  /// 列表里最新的。
-  final Session session;
-
-  /// 对话用的 Agent，还没读到或在没配对的电脑上时为 null。
-  final Runtime? runtime;
-  final bool online;
-
-  /// 键盘开着。
-  final bool typing;
+  /// 在等结果，不能改内容，否则分不清哪些已经发出。
+  final bool sending;
 
   /// 横屏手机打开键盘后剩下的高度很少，照片和文件并进按钮那一行，正文少显示几行。
   final bool cramped;
-  final VoidCallback onSend;
+
+  /// 发送按钮现在做的事，不能发送时返回 null。
+  final VoidCallback? Function() onSend;
+  final String? sendLabel;
+
+  /// 现在要代替发送的停止按钮。
+  final Widget? Function()? stop;
+
+  /// 换 Agent。已有的对话不能换。
+  final VoidCallback? onAgent;
+
+  /// 没有能用的 Agent 时，换 Agent 的按钮上写什么。
+  final String noAgent;
+
+  /// 模型现在不能改。
+  final bool locked;
+  final Widget? rim;
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final Conversation(:running, :stopping, :sending, :timeline, :draft, :uploads) = conversation;
-    // 不支持插话时先写着，这一轮结束后再发。没读到能力时先当作能。
-    final steers = runtime?.capabilities.steer ?? true;
-    final wait = running && !steers;
-    VoidCallback? send() => online && !wait && conversation.canSend ? onSend : null;
+    final online = computer.usable;
     return MentionField(
       computer,
       draft,
-      // 等结果时不能改，否则分不清哪些已经发出。
       enabled: !sending,
-      onSend: send,
-      builder: (focus, _, mention) => CardBox(
+      onSend: onSend,
+      builder: (focus, mention) => CardBox(
         radius: TenonRadius.xl,
         padding: const EdgeInsets.all(SpaceTokens.space4),
         color: colors.image == null ? colors['surface.tray'] : colors.glass,
@@ -91,7 +127,7 @@ class Composer extends StatelessWidget {
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            conversation.ordinary ? strings.attachOrdinary : strings.attachUpgrade,
+                            uploads.ordinary ? strings.attachOrdinary : strings.attachUpgrade,
                             style: context.sizes.meta(colors.textSecondary),
                           ),
                         ),
@@ -107,15 +143,7 @@ class Composer extends StatelessWidget {
                       maxLines: cramped ? 2 : 5,
                       style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
                       decoration: InputDecoration(
-                        hintText: !online
-                            ? strings.inputHintOffline
-                            : timeline?.openBatch != null
-                            ? strings.inputHintBatch
-                            : wait
-                            ? strings.inputHintWait
-                            : running
-                            ? strings.inputHintRunning
-                            : strings.inputHint,
+                        hintText: hint,
                         hintStyle: TextStyle(color: colors.textTertiary),
                         hintMaxLines: 1,
                         isDense: true,
@@ -128,62 +156,165 @@ class Composer extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
                     child: Row(
                       children: [
-                        _AddButton(conversation, mention: mention, enabled: online && !sending),
+                        _AddButton(uploads, mention: mention, enabled: online && !sending),
                         if (cramped && uploads.files.isNotEmpty)
                           Expanded(child: _Files(uploads, enabled: !sending, small: true)),
                         Expanded(
                           child: Align(
                             alignment: Alignment.centerRight,
-                            child: runtime == null ? null : _ModelButton(conversation, session, runtime!, computer),
+                            child: choices.runtime == null && onAgent == null
+                                ? null
+                                : _ModelButton(choices, onAgent: onAgent, noAgent: noAgent, enabled: !locked),
                           ),
                         ),
-                        // 没写字时是停止，写了字是发送。现在发不出去时也留着停止。
-                        if (running && !sending && (wait || draft.text.isEmpty && uploads.files.isEmpty))
-                          _RoundAction(
-                            label: strings.stop,
-                            color: colors.textPrimary,
-                            iconColor: colors.raised,
-                            onPressed: online && !stopping ? conversation.stop : null,
-                            child: stopping && online
-                                ? const Spinner()
-                                : const LineIcon(LineIcons.stop, size: 20, filled: true),
-                          )
-                        else
-                          _RoundAction(
-                            label: running ? strings.steer : strings.send,
-                            color: colors.accent,
-                            iconColor: colors.accentText,
-                            onPressed: send(),
-                            // 断线时没在发送，连上后才核对。
-                            child: sending && online ? const Spinner() : const LineIcon(LineIcons.arrowUp, size: 20),
-                          ),
+                        stop?.call() ??
+                            _RoundAction(
+                              label: sendLabel ?? strings.send,
+                              color: colors.accent,
+                              iconColor: colors.accentText,
+                              onPressed: onSend(),
+                              // 断线时没在发送，连上后才核对。
+                              child: sending && online ? const Spinner() : const LineIcon(LineIcons.arrowUp, size: 20),
+                            ),
                       ],
                     ),
                   ),
                 ],
               ),
             ),
-            if (!typing)
-              LayoutBuilder(
-                builder: (context, constraints) => Row(
-                  children: [
-                    const SizedBox(width: 4),
-                    // 放不下时用量先省去文字，权限的名称要看得到。
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: constraints.maxWidth - 4 - _UsageButton.minWidth),
-                      child: _PermissionButton(computer, conversation, session: session, runtime: runtime),
-                    ),
-                    Expanded(
-                      child: Align(alignment: Alignment.centerRight, child: _UsageButton(timeline?.context, runtime)),
-                    ),
-                  ],
-                ),
-              ),
+            ?rim,
           ],
         ),
       ),
     );
   }
+}
+
+/// 已有对话的输入区，下沿是权限和用量。
+///
+/// 键盘打开时收起下沿，给对话多留一行。
+class ChatComposer extends StatelessWidget {
+  const ChatComposer(
+    this.computer,
+    this.conversation, {
+    super.key,
+    required this.session,
+    required this.runtime,
+    required this.typing,
+    required this.cramped,
+    required this.onSend,
+  });
+
+  final Computer computer;
+  final Conversation conversation;
+
+  /// 列表里最新的。
+  final Session session;
+
+  /// 对话用的 Agent，还没读到或在没配对的电脑上时为 null。
+  final Runtime? runtime;
+
+  /// 键盘开着。
+  final bool typing;
+  final bool cramped;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final Conversation(:running, :stopping, :sending, :timeline, :draft, :uploads) = conversation;
+    final online = computer.usable;
+    // 不支持插话时先写着，这一轮结束后再发。没读到能力时先当作能。
+    final steers = runtime?.capabilities.steer ?? true;
+    final wait = running && !steers;
+    final choices = _ChatChoices(computer, conversation, session, runtime);
+    return Composer(
+      computer,
+      choices,
+      draft: draft,
+      uploads: uploads,
+      hint: !online
+          ? strings.inputHintOffline
+          : timeline?.openBatch != null
+          ? strings.inputHintBatch
+          : wait
+          ? strings.inputHintWait
+          : running
+          ? strings.inputHintRunning
+          : strings.inputHint,
+      sending: sending,
+      cramped: cramped,
+      onSend: () => online && !wait && conversation.canSend ? onSend : null,
+      sendLabel: running ? strings.steer : null,
+      // 没写字时是停止，写了字是发送。现在发不出去时也留着停止。
+      stop: () => running && !sending && (wait || draft.text.isEmpty && uploads.files.isEmpty)
+          ? _RoundAction(
+              label: strings.stop,
+              color: colors.textPrimary,
+              iconColor: colors.raised,
+              onPressed: online && !stopping ? conversation.stop : null,
+              child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 20, filled: true),
+            )
+          : null,
+      rim: typing
+          ? null
+          : LayoutBuilder(
+              builder: (context, constraints) => Row(
+                children: [
+                  const SizedBox(width: 4),
+                  // 放不下时用量先省去文字，权限的名称要看得到。
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: constraints.maxWidth - 4 - _UsageButton.minWidth),
+                    child: PermissionButton(choices),
+                  ),
+                  Expanded(
+                    child: Align(alignment: Alignment.centerRight, child: _UsageButton(timeline?.context, runtime)),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+/// 已有对话的模型和权限随下一条消息生效，自动批准马上生效。
+class _ChatChoices extends ComposerChoices {
+  const _ChatChoices(this.computer, this.conversation, this.session, this.runtime);
+
+  final Computer computer;
+  final Conversation conversation;
+  final Session session;
+
+  @override
+  final Runtime? runtime;
+
+  Session get _latest => computer.sessions?.where((item) => item.id == session.id).firstOrNull ?? session;
+
+  @override
+  Listenable get changes => Listenable.merge([conversation, computer]);
+
+  @override
+  SessionConfig get config => conversation.configOf(_latest);
+
+  @override
+  void configure(SessionConfig config) => conversation.configure(_latest, config);
+
+  @override
+  String note(Strings strings) => conversation.running ? strings.permissionNextTurn : strings.permissionNext;
+
+  @override
+  bool get unattended => _latest.unattended == true;
+
+  @override
+  bool get ordinary => computer.client.ordinary;
+
+  @override
+  String unattendedHint(Strings strings) => strings.unattendedHint;
+
+  @override
+  Future<void> Function(bool enabled)? get onUnattended =>
+      computer.status == ConnectionStatus.open ? (enabled) => computer.setUnattended(session.id, enabled) : null;
 }
 
 /// 停止和发送的圆按钮，不能点时是卡片底色。
@@ -224,9 +355,9 @@ class _RoundAction extends StatelessWidget {
 
 /// 加号：照片、文件和搭档。
 class _AddButton extends StatelessWidget {
-  const _AddButton(this.conversation, {required this.mention, required this.enabled});
+  const _AddButton(this.uploads, {required this.mention, required this.enabled});
 
-  final Conversation conversation;
+  final Uploads uploads;
   final VoidCallback? mention;
   final bool enabled;
 
@@ -234,9 +365,8 @@ class _AddButton extends StatelessWidget {
     final strings = Strings.of(context);
     final messenger = ScaffoldMessenger.of(context);
     void warn(Iterable<String> problems) => messenger.showSnackBar(SnackBar(content: Text(problems.join('\n'))));
-    final uploads = conversation.uploads;
     // 旧版电脑和基础中继都收不了，先说明，不让用户白选。
-    if (!uploads.supported) return warn([conversation.ordinary ? strings.attachOrdinary : strings.attachUpgrade]);
+    if (!uploads.supported) return warn([uploads.ordinary ? strings.attachOrdinary : strings.attachUpgrade]);
     final problems = <String>{};
     try {
       for (final picked in await FilePicker.pickFiles(type: type)) {
@@ -414,27 +544,40 @@ class _Files extends StatelessWidget {
   }
 }
 
-/// 现在的模型和思考深度，点开换。放不下时先省去箭头，再省去深度。
+/// 现在的模型和思考深度，点开换。放不下时先省去箭头，再省去深度。没有能用的 Agent 时点开是 [onAgent]。
 class _ModelButton extends StatelessWidget {
-  const _ModelButton(this.conversation, this.session, this.runtime, this.computer);
+  const _ModelButton(this.choices, {required this.onAgent, required this.noAgent, required this.enabled});
 
-  final Conversation conversation;
-  final Session session;
-  final Runtime runtime;
-  final Computer computer;
+  final ComposerChoices choices;
+  final VoidCallback? onAgent;
+  final String noAgent;
+  final bool enabled;
 
   static const _gap = 5.0;
   static const _padding = 5.0;
   static const _arrow = 14.0;
 
+  void _choose(BuildContext context) => chooseModel(
+    context,
+    current: () => switch (choices.runtime) {
+      null => null,
+      final runtime => (runtime, completeConfig(runtime, choices.config)),
+    },
+    listenable: choices.changes,
+    onChanged: choices.configure,
+    options: true,
+    note: choices.note(Strings.of(context)),
+    onAgent: onAgent,
+  );
+
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final config = conversation.configOf(session);
-    final model = findModel(runtime, config.modelId ?? runtime.defaultModelId);
+    final ComposerChoices(:runtime, :config) = choices;
+    final model = findModel(runtime, config.modelId ?? runtime?.defaultModelId);
     final option = model?.optionDescriptors.where(isEffort).firstOrNull;
-    final name = model?.label ?? config.modelId ?? strings.defaultModel;
+    final name = runtime == null ? noAgent : model?.label ?? config.modelId ?? strings.defaultModel;
     final effort = option == null ? null : optionValue(strings, option, config.options?[option.id]);
     final style = context.sizes.ui(colors.textPrimary);
     return LayoutBuilder(
@@ -450,14 +593,11 @@ class _ModelButton extends StatelessWidget {
         painter.dispose();
         return InkWell(
           borderRadius: TenonRadius.md,
-          onTap: () => chooseModel(
-            context,
-            current: () => (runtime, completeConfig(runtime, conversation.configOf(session))),
-            listenable: Listenable.merge([conversation, computer]),
-            onChanged: (config) => conversation.configure(session, config),
-            options: true,
-            note: conversation.running ? strings.permissionNextTurn : strings.permissionNext,
-          ),
+          onTap: !enabled
+              ? null
+              : runtime == null
+              ? onAgent
+              : () => _choose(context),
           child: Container(
             height: 44,
             padding: const EdgeInsets.symmetric(horizontal: _padding),
@@ -465,7 +605,7 @@ class _ModelButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: _gap,
               children: [
-                HarnessMark(runtime.harness),
+                HarnessMark(runtime?.harness),
                 Flexible(
                   child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
                 ),
@@ -481,19 +621,17 @@ class _ModelButton extends StatelessWidget {
 }
 
 /// 现在的权限。开着自动批准时后面多一个图标。
-class _PermissionButton extends StatelessWidget {
-  const _PermissionButton(this.computer, this.conversation, {required this.session, required this.runtime});
+class PermissionButton extends StatelessWidget {
+  const PermissionButton(this.choices, {super.key, this.enabled = true});
 
-  final Computer computer;
-  final Conversation conversation;
-  final Session session;
-  final Runtime? runtime;
+  final ComposerChoices choices;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final config = conversation.configOf(session);
+    final ComposerChoices(:runtime, :config) = choices;
     final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
     final plan = config.planMode == true;
     final full = !plan && mode == PermissionMode.fullAccess;
@@ -503,21 +641,16 @@ class _PermissionButton extends StatelessWidget {
       label: strings.permission,
       child: InkWell(
         borderRadius: TenonRadius.md,
-        onTap: () => showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          constraints: BoxConstraints(maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * 0.9),
-          builder: (_) => ListenableBuilder(
-            listenable: Listenable.merge([conversation, computer]),
-            builder: (_, _) => _PermissionSheet(
-              computer,
-              conversation,
-              session: computer.sessions?.where((item) => item.id == session.id).firstOrNull ?? session,
-              runtime: runtime,
-            ),
-          ),
-        ),
+        onTap: !enabled
+            ? null
+            : () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                useSafeArea: true,
+                constraints: BoxConstraints(maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * 0.9),
+                builder: (_) =>
+                    ListenableBuilder(listenable: choices.changes, builder: (_, _) => _PermissionSheet(choices)),
+              ),
         child: Container(
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -538,7 +671,7 @@ class _PermissionButton extends StatelessWidget {
                   style: context.sizes.ui(color),
                 ),
               ),
-              if (session.unattended == true)
+              if (choices.unattended)
                 LineIcon(
                   LineIcons.shieldChecks,
                   size: context.sizes.icon,
@@ -556,12 +689,9 @@ class _PermissionButton extends StatelessWidget {
 
 /// 选权限，最下面是自动批准。
 class _PermissionSheet extends StatefulWidget {
-  const _PermissionSheet(this.computer, this.conversation, {required this.session, required this.runtime});
+  const _PermissionSheet(this.choices);
 
-  final Computer computer;
-  final Conversation conversation;
-  final Session session;
-  final Runtime? runtime;
+  final ComposerChoices choices;
 
   @override
   State<_PermissionSheet> createState() => _PermissionSheetState();
@@ -571,14 +701,14 @@ class _PermissionSheetState extends State<_PermissionSheet> {
   bool _busy = false;
   String? _failure;
 
-  Future<void> _setUnattended(bool enabled) async {
+  Future<void> _setUnattended(Future<void> Function(bool enabled) change, bool enabled) async {
     setState(() {
       _busy = true;
       _failure = null;
     });
     String? failure;
     try {
-      await widget.computer.setUnattended(widget.session.id, enabled);
+      await change(enabled);
     } on Exception catch (error) {
       failure = '$error';
     }
@@ -593,12 +723,9 @@ class _PermissionSheetState extends State<_PermissionSheet> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final _PermissionSheet(:conversation, :session, :runtime) = widget;
-    final config = conversation.configOf(session);
-    final on = session.unattended == true;
-    // 基础中继看不全要批准的内容，只能关。
-    final locked = conversation.ordinary && !on;
-    final online = widget.computer.status == ConnectionStatus.open;
+    final choices = widget.choices;
+    final on = choices.unattended;
+    final locked = choices.ordinary && !on;
     final divider = Divider(height: 9, thickness: 1, indent: 20, endIndent: 20, color: colors.borderSubtle);
     return SafeArea(
       child: ListView(
@@ -608,16 +735,16 @@ class _PermissionSheetState extends State<_PermissionSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
             child: Text(
-              '${strings.permission} · ${conversation.running ? strings.permissionNextTurn : strings.permissionNext}',
+              [strings.permission, ?choices.note(strings)].join(' · '),
               style: context.sizes.meta(colors.textTertiary, weight: FontWeight.w600),
             ),
           ),
-          if (runtime case final runtime?)
+          if (choices.runtime case final runtime?)
             for (final (icon, option) in permissionOptions(
               strings,
               runtime.capabilities,
-              config,
-              onPick: (config) => conversation.configure(session, config),
+              choices.config,
+              onPick: choices.configure,
             ))
               OptionRow(option, icon: icon),
           divider,
@@ -635,7 +762,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
                       children: [
                         Text(strings.unattended, style: context.sizes.ui(colors.textPrimary)),
                         Text(
-                          locked ? strings.unattendedOrdinary : strings.unattendedHint,
+                          locked ? strings.unattendedOrdinary : choices.unattendedHint(strings),
                           style: context.sizes.meta(colors.textSecondary),
                         ),
                         if (_failure case final failure?)
@@ -646,7 +773,13 @@ class _PermissionSheetState extends State<_PermissionSheet> {
                       ],
                     ),
                   ),
-                  Switch(value: on, onChanged: locked || _busy || !online ? null : _setUnattended),
+                  Switch(
+                    value: on,
+                    onChanged: switch (choices.onUnattended) {
+                      final change? when !locked && !_busy => (enabled) => _setUnattended(change, enabled),
+                      _ => null,
+                    },
+                  ),
                 ],
               ),
             ),

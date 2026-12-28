@@ -223,6 +223,9 @@ class Computer extends ChangeNotifier {
   /// 连上了，但版本太旧，手机打不开它的任务。
   bool get outdated => status == ConnectionStatus.open && !client.supports((features) => features.snapshotPaging);
 
+  /// 已连上，而且版本够新，取得到会话内容。
+  bool get usable => status == ConnectionStatus.open && !outdated;
+
   /// 现在能改名和归档。
   bool get manageable => status == ConnectionStatus.open && client.supports((features) => features.sessionManagement);
 
@@ -409,6 +412,7 @@ class Computer extends ChangeNotifier {
         }
         newTask.connected();
       }
+      unawaited(newTask.uploads.resume());
       // 从基础中继升级时，带附件的待确认消息也能重新核对。
       for (final conversation in _conversations.values) {
         if (switched && conversation.interrupted && conversation.uploads.supported) {

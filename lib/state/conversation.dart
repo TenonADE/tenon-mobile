@@ -291,7 +291,7 @@ class Conversation extends ChangeNotifier {
     if (batch != null) _sentBatch = batch;
     final answers = batch?.answers;
     final partners = _partners;
-    final attachments = uploads.files.isEmpty ? null : [for (final file in uploads.files) file.id];
+    final attachments = _attachments;
     await _deliver(switch (timeline!.activeTurnId) {
       null => SendTurn(
         sessionId: sessionId,
@@ -312,16 +312,19 @@ class Conversation extends ChangeNotifier {
     });
   }
 
-  /// 会话刚建好，还没读到内容，直接作为第一轮发出。
-  Future<void> sendFirst(Draft first) {
+  /// 会话刚建好，还没读到内容，直接作为第一轮发出。[files] 已经传完。
+  Future<void> sendFirst(Draft first, List<UploadFile> files) {
     draft
       ..partners = first.partners
       ..text = first.text;
-    return _deliver(SendTurn(sessionId: sessionId, text: first.text, partners: _partners));
+    uploads.files.addAll(files);
+    return _deliver(SendTurn(sessionId: sessionId, text: first.text, partners: _partners, attachments: _attachments));
   }
 
   /// 协议里不能是空列表。
   List<PartnerRef>? get _partners => draft.partners.isEmpty ? null : draft.partners;
+
+  List<String>? get _attachments => uploads.files.isEmpty ? null : [for (final file in uploads.files) file.id];
 
   /// 重新连上后，用同一个请求 ID 再发一次来核对结果，电脑不会执行两次。没取完的一页也重取。
   Future<void> confirm() async {

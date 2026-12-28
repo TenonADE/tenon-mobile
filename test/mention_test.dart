@@ -293,9 +293,10 @@ void main() {
     await tester.waitFor(() => computer.sessions != null && computer.partners != null);
     await tester.tapOn(find.byTooltip('新对话'));
     await tester.waitFor(() => computer.newTask.runtimes != null);
-    await tester.tapOn(find.byTooltip('@ 搭档'));
+    await tester.tapOn(find.byTooltip('添加'));
+    await tester.tapOn(find.text('@ 搭档'));
     await tester.tapOn(row('代码审查'));
-    await tester.tapOn(find.text('开始'));
+    await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
     expect(sent<SendTurn>(desk).single.text, '@代码审查');
     expect(refs(sent<SendTurn>(desk).single.partners), [review]);

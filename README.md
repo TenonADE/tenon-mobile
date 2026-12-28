@@ -26,16 +26,16 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/appearance.dart` | 这台手机上的外观：深浅、浓淡、字号、工具图标、主题、强调色和背景 |
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
 | `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
-| `lib/ui/mention_field.dart` | 输入框的 @ 按钮和搭档列表，以及外接键盘的 ⌘+Enter、Ctrl+Enter 发送 |
+| `lib/ui/mention_field.dart` | 输入框的 @ 搭档列表，以及外接键盘的 ⌘+Enter、Ctrl+Enter 发送 |
 | `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览、重试与全屏缩放 |
 | `lib/state/uploads.dart` | 一个输入框里要带的照片和文件：分段上传、断线续传、重试和移除 |
-| `lib/ui/composer.dart` | 对话底部的输入区：附件、正文、加号、模型、发送和停止，以及下沿的权限和用量 |
+| `lib/ui/composer.dart` | 对话和新对话共用的输入区 `Composer`：附件、正文、加号、模型、发送；已有对话的 `ChatComposer` 另有停止，下沿是权限和用量 |
 | `lib/ui/model_picker.dart` | 选模型、思考深度和其他选项 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
 | `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版不保存 |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及往前翻页、发送、插话、停止和断线后的核对 |
-| `lib/state/new_task.dart` | 在一台电脑上新建对话：第一条消息、默认选择、创建和断线后的核对 |
+| `lib/state/new_task.dart` | 在一台电脑上新建对话：第一条消息、附件、默认选择、创建和断线后的核对 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
 | `lib/ui/app_shell.dart` | 首页外面的一层，里面有自己的 `Navigator`。首页打开的对话、新建和设置各页都用 `AppShell.open` 或 `SessionPage.open`；确认框在外层，盖住时对话不算看过。平板横屏的分栏也在这里：同一个 `Navigator` 装右栏，首页、搜索、已归档和设置首页移到左栏，旋转时各页不重建。分栏时整个窗口的背景由它画，右栏各页透明，滑动时才带上自己那一块 |
@@ -43,7 +43,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/home_page.dart` | 首页：顶上的选电脑、搜索、用量和设置，以及新建按钮。分栏时在左栏，只留选电脑和搜索 |
 | `lib/ui/sessions_page.dart` | 侧栏的内容：标题、视图切换和对话列表 |
 | `lib/ui/needs_you_row.dart` | “需要你”里的一行 |
-| `lib/ui/new_task_page.dart` | 新建对话页：第一条消息，选电脑、项目、Agent、模型及其选项、权限、计划模式和自动批准 |
+| `lib/ui/new_task_page.dart` | 新对话页，和电脑首页同一套结构：中间是问候，底部是 `Composer`，下沿是权限、电脑和项目 |
 | `lib/ui/partner_page.dart` | 新建和编辑搭档，从电脑页的“搭档”一组进入 |
 | `lib/ui/task_row.dart` | 按项目时的单行：缩进、箭头、连线和行尾状态，以及各种行共用的选中底和按压范围 |
 | `lib/ui/tall_row.dart` | 带头像的两行，有大小两档：Domo 和搜索结果用大的，状态视图、稍后提醒、更早、“需要你”和 Domo 委派的任务用小的 |
@@ -282,11 +282,13 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 新建对话的状态从 `computer.newTask` 取，离开页面后仍保留：
 
-- 没选过的项每次现推，不另外保存。项目取列表里的第一个，和桌面端一致。Agent、模型及其选项、权限和计划模式沿用这台手机上次发出的那套（`LastChoices`），规则见 `../docs/decisions.md` 的“选模型”。
+- 没选过的项每次现推，不另外保存。项目取列表里的第一个，和桌面端一致，也可以选“无项目”，这时 `CreateSession` 不带 `projectId`。Agent、模型及其选项、权限和计划模式沿用这台手机上次发出的那套（`LastChoices`），规则见 `../docs/decisions.md` 的“选模型”。
 - 创建时带上具体的模型和它的选项。权限没选过时省略，由 Agent 决定。
 - 从分组的菜单新建时，建好后用 `UpdateSession` 加入分组。没加成不影响对话。
-- Agent 列表在打开页面、点开 Agent 和重连时读取，还在检测的等它出结果。不能用的 Agent 列出原因，不能选，点开 Agent 时让电脑重新检测它们。
+- 在模型的选择页里点“换 Agent”。Agent 列表在打开页面、点开它和重连时读取，还在检测的等它出结果。不能用的 Agent 列出原因，不能选，点开 Agent 时让电脑重新检测它们。
 - 创建途中断线，连上后用同一个请求 ID 核对，不会建出两个。建好后第一条消息转到新会话的输入框，由 `Conversation.sendFirst()` 发出，没发出去也留在那里。
+- 照片和文件选好就传，`UploadAttachment` 不需要会话，建好后随第一条消息带上。换电脑时在新的那台重新传。
+- 提示都固定在输入区上面，不随内容滚动。小屏或字号很大时，打开键盘后收起输入区的下沿。
 - 模型和思考深度用 `model_picker.dart` 选，搭档和话题提议也用它。换模型时保留新模型也有的选项和取值，其余用新模型的默认值。
 - 协商到 `favoriteModels` 时，常用模型排在前面，其余收进“其他模型”，在 Agent 详情页勾选。
 - 计划模式和各档权限列在一起，和桌面端一致。选它时原来的权限留着，同意方案后由电脑恢复。Agent 不支持时不显示。
@@ -296,8 +298,8 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 每次连上和换途径时用 `ListPartners` 读取，之后的 `PartnersUpdated` 整体替换 `Computer.partners`。电脑离线或没有 `partners` 时，电脑页不显示这一组。
 - 模型和思考深度必须写进配置。新建时填好这台手机上次用的模型和深度，没记过就用默认值。Agent 暂时不能用时读不到模型，保留原来的配置。
 - 没存成时留在编辑页，内容不清空，新建的再存仍用同一个 ID。
-- 输入框里点 @ 或键入 `@` 列出这台电脑上的搭档，规则见 `../docs/decisions.md` 的“`@` 弹层收起”，由 `mentionAt()` 判断。手机上还不能 `@会话`。对话里 @ 在加号菜单里，新建页是单独的按钮；没有搭档时都不显示。对话由其他电脑的 Agent 运行时也能用。
-- 选中的搭档记在 `MessageInput.partners`，正文里的 `@名字` 删掉就去掉，和文字一起存草稿、一起随 `SendTurn` 或 `SteerTurn` 发出。新建对话时换电脑只带走文字，搭档是原来那台电脑上的。
+- 输入框里点 @ 或键入 `@` 列出这台电脑上的搭档，规则见 `../docs/decisions.md` 的“`@` 弹层收起”，由 `mentionAt()` 判断。手机上还不能 `@会话`。@ 在加号菜单里，没有搭档时不显示。对话由其他电脑的 Agent 运行时也能用。
+- 选中的搭档记在 `MessageInput.partners`，正文里的 `@名字` 删掉就去掉，和文字一起存草稿、一起随 `SendTurn` 或 `SteerTurn` 发出。新建对话时换电脑带走文字和附件，搭档是原来那台电脑上的，不带。
 - 这一轮没有派活的工具时电脑返回 `TurnBusy`，搭档已删除时返回 `NotFound`，都没有送达，输入和 @ 留着，由用户再发。
 
 对话的输入区（`composer.dart`）的规则见 `../docs/decisions.md` 的“手机端”：

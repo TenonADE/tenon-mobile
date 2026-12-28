@@ -44,8 +44,10 @@ class Uploads extends ChangeNotifier {
   final files = <UploadFile>[];
   UploadFile? _running;
 
+  bool get ordinary => _client.ordinary;
+
   /// 现在能传。基础中继和旧版电脑不能。
-  bool get supported => !_client.ordinary && _client.supports((features) => features.attachments);
+  bool get supported => !ordinary && _client.supports((features) => features.attachments);
 
   // 断线时客户端仍记得上次协商的能力。
   bool get _connected => _client.transport != null && supported;

@@ -269,9 +269,7 @@ void main() {
       await tester.tapOn(_entry('新对话'));
       expect(tester.getRect(find.byType(NewTaskPage)).left, 320);
       await tester.enterText(find.byType(TextField), '做一件事');
-      await tester.waitFor(
-        () => tester.widget<FilledButton>(find.widgetWithText(FilledButton, '开始')).onPressed != null,
-      );
+      await tester.waitFor(() => computers.all.single.newTask.ready);
       return (computers.all.single.newTask, created);
     }
 
@@ -281,7 +279,7 @@ void main() {
       expect(_inChat('写周报'), findsOneWidget);
       await tester.tapOn(_entry('新对话'));
       expect(find.text('做一件事'), findsOneWidget);
-      await tester.tapOn(find.text('开始'));
+      await tester.tapOn(find.byTooltip('发送'));
       created.complete();
       await tester.show(_inChat('新的一件'));
       await tester.pump(const Duration(seconds: 1));
@@ -293,7 +291,7 @@ void main() {
     testWidgets('建好时正在看用量，不跳走，回来才进入', (tester) async {
       fakeWeb();
       final (task, created) = await prepare(tester);
-      await tester.tapOn(find.text('开始'));
+      await tester.tapOn(find.byTooltip('发送'));
       await tester.tapOn(_entry('用量'));
       created.complete();
       await tester.waitFor(() => task.starting == null);

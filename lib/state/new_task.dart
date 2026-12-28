@@ -7,6 +7,7 @@ import '../connection/daemon_client.dart';
 import 'computer.dart';
 import 'message_input.dart';
 import 'model_config.dart';
+import 'uploads.dart';
 
 /// 在一台电脑上新建任务：第一条消息、各项选择，以及创建途中断线后的核对。
 ///
@@ -18,6 +19,9 @@ class NewTask extends ChangeNotifier {
 
   /// 第一条消息。会话建好后转到会话的输入框，由会话发出。
   final MessageInput text;
+
+  /// 随第一条消息发出的照片和文件，选好就开始传。
+  late final uploads = Uploads(_computer.client)..addListener(notifyListeners);
 
   /// 为 null 表示还没读到。
   List<Runtime>? runtimes;
@@ -38,6 +42,10 @@ class NewTask extends ChangeNotifier {
   Completer<void>? _reconnected;
 
   String? _projectId;
+
+  /// 选了“无项目”，在电脑上单独的空文件夹里聊。
+  bool scratch = false;
+
   String? _runtimeId;
   SessionConfig? _config;
   bool _unattended = false;
@@ -47,7 +55,9 @@ class NewTask extends ChangeNotifier {
       if (project.kind != ProjectKind.scratch) project,
   ];
 
-  Project? get project => projects.where((item) => item.id == _projectId).firstOrNull ?? projects.firstOrNull;
+  /// 选了“无项目”，或电脑上没有项目时为 null。
+  Project? get project =>
+      scratch ? null : projects.where((item) => item.id == _projectId).firstOrNull ?? projects.firstOrNull;
 
   static bool usable(Runtime runtime) => (runtime.discoveryStatus ?? .ready) == .ready;
 
@@ -87,8 +97,22 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
-  void pickProject(String id) {
+  /// 写了话，或选了照片和文件。
+  bool get written => text.text.trim().isNotEmpty || uploads.files.isNotEmpty;
+
+  /// 都定下来了，可以创建。
+  bool get ready =>
+      _computer.usable &&
+      starting == null &&
+      (scratch || project != null) &&
+      runtime != null &&
+      written &&
+      uploads.ready;
+
+  /// [id] 为 null 时是“无项目”。
+  void pickProject(String? id) {
     _projectId = id;
+    scratch = id == null;
     notifyListeners();
   }
 
@@ -155,7 +179,7 @@ class NewTask extends ChangeNotifier {
     _reconnected = null;
   }
 
-  /// 建好会话并发出第一条消息。没建成时文字留在 [text]，建成后就算没发出去也在会话的输入框里。
+  /// 建好会话并发出第一条消息。没建成时内容留在这里，建成后就算没发出去也在会话的输入框里。
   ///
   /// [group] 是建好后加入的对话分组。
   Future<Session?> start({Group? group}) {
@@ -166,9 +190,10 @@ class NewTask extends ChangeNotifier {
 
   Future<Session?> _start(Group? group) async {
     final message = (text: text.text.trim(), partners: text.partners);
+    final files = [...uploads.files];
     final config = this.config;
     final command = CreateSession(
-      projectId: project!.id,
+      projectId: project?.id,
       runtimeId: runtime!.id,
       config: config.toJson().isEmpty ? null : config,
       unattended: unattended ? true : null,
@@ -196,7 +221,7 @@ class NewTask extends ChangeNotifier {
       }
     }
     _computer.choices.remember(_computer.host.id, command.runtimeId, config);
-    unawaited(_computer.conversation(session.id).sendFirst(message));
+    unawaited(_computer.conversation(session.id).sendFirst(message, files));
     if (group != null && _computer.organizable) {
       final join = UpdateSession(sessionId: session.id, group: Nullable(group));
       unawaited(
@@ -206,6 +231,7 @@ class NewTask extends ChangeNotifier {
       );
     }
     text.clear();
+    uploads.clear([for (final file in files) file.id]);
     starting = null;
     _unattended = false;
     _pick(null, null);

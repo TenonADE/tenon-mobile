@@ -1,3 +1,4 @@
+import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,11 +8,16 @@ import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/model_config.dart';
 import 'package:tenon_mobile/state/new_task.dart';
+import 'package:tenon_mobile/state/uploads.dart';
+import 'package:tenon_mobile/ui/connection_notice.dart';
+import 'package:tenon_mobile/ui/harness_mark.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
+import 'fake_picker.dart';
 import 'items.dart';
+import 'line_icons.dart';
 
 /// 上次在 [computer] 上用的 Agent 和配置。
 void remember(Computer computer, String runtimeId, [Map<String, Object?> config = const {}]) =>
@@ -44,6 +50,21 @@ void main() {
     return computer.newTask;
   }
 
+  final sheet = find.byType(BottomSheet);
+  Finder inSheet(String text) => find.descendant(of: sheet, matching: find.text(text));
+
+  /// 从模型按钮打开选择页，再点标题打开 Agent 列表。
+  Future<void> openAgents(WidgetTester tester, String model) async {
+    await tester.tapOn(find.text(model));
+    await tester.tapOn(find.text('换 Agent'));
+  }
+
+  /// 点选择页上面的空白处收起。
+  Future<void> dismiss(WidgetTester tester) async {
+    await tester.tapAt(const Offset(10, 60));
+    await tester.pumpAndSettle();
+  }
+
   Iterable<C> sent<C extends Command>(FakeDesk desk) => desk.commands.whereType<C>();
 
   testWidgets('发出消息才记住整套选择，下次新建自动填好，换 Agent 用它自己上次的', (tester) async {
@@ -59,10 +80,11 @@ void main() {
     final computer = computers.all.single;
     remember(computer, 'codex', {'modelId': 'big', 'permissionMode': 'full-access'});
     final task = await open(tester, computer);
-    await tester.show(find.text('Codex'));
-    expect(find.text('BIG'), findsOneWidget);
+    await tester.show(find.text('BIG'));
+    expect(tester.widget<HarnessMark>(find.byType(HarnessMark)).name, 'codex');
     expect(find.text('完全访问'), findsOneWidget);
-    expect(find.text('电脑'), findsNothing);
+    // 只有一台电脑时不写是哪台。
+    expect(find.text('书房的 Mac'), findsNothing);
 
     // 没用过的 Agent 从它的默认模型开始。
     task.pickRuntime('claude');
@@ -83,7 +105,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField), ' 写周报 ');
     await tester.pump();
-    await tester.tapOn(find.text('开始'));
+    await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty && find.byType(SessionPage).evaluate().isNotEmpty);
     expect(sent<CreateSession>(desk).single.toJson(), {
       'type': 'CreateSession',
@@ -117,11 +139,15 @@ void main() {
       };
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
+    await tester.tapOn(find.text('接受编辑'));
+    expect(find.text('Agent 请你批准时自动同意，提问仍等你回答。'), findsOneWidget);
     await tester.tapOn(find.byType(Switch));
     expect(task.unattended, isTrue);
+    await dismiss(tester);
+    expect(findLine(LineIcons.shieldChecks), findsOneWidget);
     await tester.enterText(find.byType(TextField), '写周报');
     await tester.pump();
-    await tester.tapOn(find.text('开始'));
+    await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
     expect(sent<CreateSession>(desk).single.unattended, isTrue);
     expect(task.unattended, isFalse);
@@ -134,11 +160,12 @@ void main() {
       ..runtimes = [runtime('claude')];
     final computers = await launch(tester, [desk]);
     await open(tester, computers.all.single);
-    await tester.show(find.byType(Switch));
+    await tester.tapOn(find.text('接受编辑'));
+    expect(find.text('现在走基础中继，看不到完整内容，不能打开。'), findsOneWidget);
     expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
   });
 
-  testWidgets('外接键盘按 ⌘ 或 Ctrl 加 Enter 和点“开始”一样，空内容和拼音没选定时不建，长按只建一次', (tester) async {
+  testWidgets('外接键盘按 ⌘ 或 Ctrl 加 Enter 和点发送一样，空内容和拼音没选定时不建，长按只建一次', (tester) async {
     for (final key in [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.controlLeft]) {
       final desk = await start(tester);
       desk.answer = (request) => switch (request.command) {
@@ -206,7 +233,7 @@ void main() {
     await tester.waitFor(() => computers.all.last.newTask.runtimes != null);
     await tester.enterText(find.byType(TextField), '订酒店');
     await tester.pump();
-    await tester.tapOn(find.text('开始'));
+    await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => sent<UpdateSession>(other).isNotEmpty);
     expect(sent<CreateSession>(other).single.projectId, 'p');
     expect(sent<UpdateSession>(other).single.toJson(), {
@@ -250,13 +277,13 @@ void main() {
     expect(find.textContaining('不会加入“出差”分组'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '买菜');
     await tester.pump();
-    await tester.tapOn(find.text('开始'));
+    await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
     expect(sent<CreateSession>(desk).single.projectId, 'q');
     expect(sent<UpdateSession>(desk), isEmpty);
   });
 
-  testWidgets('英文标签不在单词中间折行，各行的值左对齐，放大字体和粗体文字时也一样', (tester) async {
+  testWidgets('英文标签不在单词中间折行，放大字体和粗体文字时也一样', (tester) async {
     final desk = await start(tester);
     final computers = await launch(tester, [desk]);
     remember(computers.all.single, 'claude', {'modelId': 'deep'});
@@ -265,23 +292,20 @@ void main() {
     await tester.pump();
     await tester.tapOn(find.byTooltip('New chat'));
     await tester.waitFor(() => computers.all.single.newTask.runtimes != null);
+    await tester.tapOn(find.text('DEEP'));
 
     for (final (scale, bold) in [(1.0, false), (1.0, true), (1.5, false), (2.0, true)]) {
       tester.platformDispatcher
         ..textScaleFactorTestValue = scale
         ..accessibilityFeaturesTestValue = FakeAccessibilityFeatures(boldText: bold);
       await tester.pumpAndSettle();
-      for (final label in ['Project', 'Agent', 'Model', 'Thinking depth', 'Permission']) {
+      for (final label in ['Thinking depth', 'Fast mode']) {
         final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
         for (final word in RegExp(r'\w+').allMatches(label)) {
           final boxes = paragraph.getBoxesForSelection(TextSelection(baseOffset: word.start, extentOffset: word.end));
           expect(boxes.map((box) => box.top).toSet(), hasLength(1), reason: '$label $scale $bold');
         }
       }
-      final lefts = {
-        for (final value in ['Claude', 'DEEP', 'Accept edits']) tester.getTopLeft(find.text(value)).dx,
-      };
-      expect(lefts, hasLength(1));
     }
   });
 
@@ -294,21 +318,19 @@ void main() {
 
     await tester.tapOn(find.text('SMALL'));
     expect(find.textContaining('默认（'), findsNothing);
-    await tester.tapOn(find.text('DEEP'));
+    await tester.tapOn(inSheet('DEEP'));
     // 这个模型没说默认的深度，也没有中间一档，从第一档开始。
-    expect(find.text('Low'), findsOneWidget);
+    expect(inSheet('Low'), findsOneWidget);
     expect(tester.widget<Slider>(find.byType(Slider)).max, 2);
     await tester.tapOn(find.byType(Slider));
-    expect(find.text('High'), findsOneWidget);
-    // 模型自己的开关在前，最后一个是自动批准。
-    await tester.tapOn(find.byType(Switch).first);
+    expect(inSheet('High'), findsOneWidget);
+    await tester.tapOn(find.byType(Switch));
     expect(task.config.toJson(), {
       'modelId': 'deep',
       'options': {'effort': 'high', 'fast': true},
     });
 
-    await tester.tapOn(find.text('DEEP'));
-    await tester.tapOn(find.text('WIDE'));
+    await tester.tapOn(inSheet('WIDE'));
     expect(find.text('快速模式'), findsNothing);
     expect(task.config.toJson(), {
       'modelId': 'wide',
@@ -346,7 +368,8 @@ void main() {
     ];
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
-    await tester.show(find.text('Medium'));
+    await tester.tapOn(find.text('LONG'));
+    expect(inSheet('Medium'), findsOneWidget);
     expect(tester.widget<Slider>(find.byType(Slider)).max, 1);
     await tester.tapOn(find.byTooltip('不设上限'));
     expect(task.config.options, {'effort': 'persistent'});
@@ -365,13 +388,11 @@ void main() {
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
     await tester.tapOn(find.text('SMALL'));
-    final sheet = find.byType(BottomSheet);
-    Finder row(String text) => find.descendant(of: sheet, matching: find.text(text));
-    expect(row('SMALL'), findsOneWidget);
-    expect(row('BIG'), findsOneWidget);
-    expect(row('DEEP'), findsNothing);
-    await tester.tapOn(row('其他模型（2）'));
-    await tester.tapOn(row('WIDE'));
+    expect(inSheet('SMALL'), findsOneWidget);
+    expect(inSheet('BIG'), findsOneWidget);
+    expect(inSheet('DEEP'), findsNothing);
+    await tester.tapOn(inSheet('其他模型（2）'));
+    await tester.tapOn(inSheet('WIDE'));
     expect(task.config.modelId, 'wide');
   });
 
@@ -408,8 +429,8 @@ void main() {
     await tester.tapOn(find.text('自动'));
     await tester.tapOn(find.text('仅计划'));
     expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'auto', 'planMode': true});
-    expect(find.text('先给方案，你同意后再动手'), findsOneWidget);
     await tester.tapOn(find.text('仅计划'));
+    expect(find.text('先给方案，你同意后再动手'), findsOneWidget);
     await tester.tapOn(find.text('编辑前询问'));
     expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'approval-required'});
 
@@ -425,6 +446,7 @@ void main() {
     desk.runtimes = [runtime('claude', defaultMode: null)];
     final computers = await launch(tester, [desk]);
     await open(tester, computers.all.single);
+    await tester.tapOn(find.text('跟随 Agent'));
     await tester.show(find.text('沿用你在电脑上给这个 Agent 设好的方式'));
   });
 
@@ -444,7 +466,7 @@ void main() {
       ),
       _ => null,
     };
-    await tester.tapOn(find.text('Pi'));
+    await openAgents(tester, 'SMALL');
     expect(find.text('电脑上没有安装这个 Agent'), findsOneWidget);
     expect(find.textContaining('没有登录或登录已失效'), findsOneWidget);
     await tester.tap(find.text('Claude'));
@@ -478,10 +500,10 @@ void main() {
     expect(find.text('正在读取…'), findsOneWidget);
     expect(sent<RefreshRuntime>(desk), hasLength(1));
     finish!();
-    await tester.show(find.text('Codex'));
+    await tester.show(find.text('SMALL'));
 
     desk.runtimes = [runtime('codex'), runtime('grok', status: 'not-logged-in')];
-    await tester.tapOn(find.text('Codex'));
+    await openAgents(tester, 'SMALL');
     await tester.waitFor(() => task.runtimes!.every(NewTask.usable));
     await tester.tapOn(find.text('Grok'));
     expect(task.runtime!.id, 'grok');
@@ -501,7 +523,7 @@ void main() {
     await open(tester, computers.all.single);
     await tester.enterText(find.byType(TextField), '写周报');
     await tester.pump();
-    await tester.tapOn(find.text('开始'));
+    await tester.tapOn(find.byTooltip('发送'));
     await tester.show(find.textContaining('没有发出去'));
     expect(find.text('写周报'), findsOneWidget);
     await tester.waitFor(() => computers.all.single.conversation('new').canSend);
@@ -527,7 +549,7 @@ void main() {
     final task = await open(tester, computers.all.single);
     await tester.enterText(find.byType(TextField), '写周报');
     await tester.pump();
-    await tester.tapOn(find.text('开始'));
+    await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
     expect(ids, hasLength(2));
     expect(ids.toSet(), hasLength(1));
@@ -547,7 +569,7 @@ void main() {
     await open(tester, computers.all.single);
     await tester.enterText(find.byType(TextField), '写周报');
     await tester.pump();
-    await tester.tapOn(find.text('开始'));
+    await tester.tapOn(find.byTooltip('发送'));
     await tester.show(find.textContaining('新建失败：没有登录'));
     expect(find.text('写周报'), findsOneWidget);
     expect(sent<SendTurn>(desk), isEmpty);
@@ -576,5 +598,137 @@ void main() {
     // 自动批准跟着这句话走，不留在原来的电脑上。
     expect(computers.all[1].newTask.unattended, isTrue);
     expect(computers.all[0].newTask.unattended, isFalse);
+  });
+
+  testWidgets('照片在建好对话前就传，随第一条消息发出；换电脑时跟着走，在那边重新传', (tester) async {
+    FilePickerPlatform.instance = FakePicker(pixel);
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    other.answer = (request) => switch (request.command) {
+      CreateSession() => Response(requestId: request.requestId, result: session('new')),
+      SendTurn() => Response(requestId: request.requestId, result: turn('t', ExecutionStatus.running)),
+      _ => null,
+    };
+    final computers = await launch(tester, [desk, other]);
+    final [from, to] = [for (final computer in computers.all) computer.newTask];
+    await open(tester, computers.all.first);
+    await tester.tapOn(find.byTooltip('添加'));
+    await tester.tapOn(find.text('照片'));
+    await tester.waitFor(() => from.uploads.files.isNotEmpty && from.uploads.ready);
+    expect(sent<UploadAttachment>(desk), isNotEmpty);
+    expect(sent<CreateSession>(desk), isEmpty);
+
+    await tester.tapOn(find.text('书房的 Mac'));
+    await tester.tapOn(inSheet('客厅的 Mac'));
+    expect(from.uploads.files, isEmpty);
+    await tester.waitFor(() => to.ready);
+    final id = to.uploads.files.single.id;
+    await tester.tapOn(find.byTooltip('发送'));
+    await tester.waitFor(() => sent<SendTurn>(other).isNotEmpty);
+    expect(sent<SendTurn>(other).single.text, '');
+    expect(sent<SendTurn>(other).single.attachments, [id]);
+    expect(to.uploads.files, isEmpty);
+    await tester.waitFor(() => computers.all.last.conversation('new').uploads.files.isEmpty);
+  });
+
+  testWidgets('建好但没发出去时，照片也留在会话的输入框', (tester) async {
+    final desk = await start(tester);
+    desk.answer = (request) => switch (request.command) {
+      CreateSession() => Response(requestId: request.requestId, result: session('new')),
+      SendTurn() => Error(
+        requestId: request.requestId,
+        error: const CommandError(code: 'InternalError', message: 'Request failed'),
+      ),
+      _ => null,
+    };
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    task.uploads.add(UploadFile('说明.md', pixel));
+    await tester.waitFor(() => task.ready);
+    await tester.pump();
+    await tester.tapOn(find.byTooltip('发送'));
+    await tester.show(find.textContaining('没有发出去'));
+    expect(find.text('说明.md'), findsOneWidget);
+    expect(task.uploads.files, isEmpty);
+  });
+
+  testWidgets('可以选“无项目”，电脑上没有项目时说明怎么办', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..projects = []
+      ..answer = (request) => switch (request.command) {
+        CreateSession() => Response(requestId: request.requestId, result: session('new')),
+        SendTurn() => Response(requestId: request.requestId, result: turn('t', ExecutionStatus.running)),
+        _ => null,
+      };
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    await tester.show(find.textContaining('还没有项目'));
+    await tester.enterText(find.byType(TextField), '聊聊');
+    await tester.pump();
+    expect(task.ready, isFalse);
+    await tester.tapOn(find.text('选择项目'));
+    await tester.tapOn(find.text('无项目'));
+    expect(find.textContaining('还没有项目'), findsNothing);
+    await tester.tapOn(find.byTooltip('发送'));
+    await tester.waitFor(() => sent<CreateSession>(desk).isNotEmpty);
+    expect(sent<CreateSession>(desk).single.projectId, isNull);
+  });
+
+  testWidgets('没有能用的 Agent 时写明，点开看原因', (tester) async {
+    final desk = await start(tester);
+    desk.runtimes = [runtime('claude', status: 'not-installed')];
+    final computers = await launch(tester, [desk]);
+    await open(tester, computers.all.single);
+    await tester.tapOn(find.text('这台电脑上没有能用的 Agent，点开看原因。'));
+    expect(find.text('电脑上没有安装这个 Agent'), findsOneWidget);
+  });
+
+  testWidgets('小屏、键盘、断线提示和英文大字号都不溢出，提示完整，按钮点得到', (tester) async {
+    final desk = await start(tester, name: 'A very long computer name in the study');
+    final other = await start(tester, name: '客厅的 Mac');
+    desk.projects = const [Project(id: 'p', deviceId: 'host', name: 'a-project-with-a-very-long-name', path: '/p')];
+    final computers = await launch(tester, [desk, other]);
+    final task = await open(tester, computers.all.first);
+    expect(find.byType(Slider), findsNothing);
+    await tester.enterText(find.byType(TextField), '一行\n两行\n三行\n四行\n五行\n六行');
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+
+    Future<void> check(Size size, {double keyboard = 0, double scale = 1, String language = 'zh'}) async {
+      final reason = '$size $keyboard $scale $language';
+      tester.view
+        ..physicalSize = size * 3
+        ..padding = const FakeViewPadding(top: 20 * 3)
+        ..viewInsets = FakeViewPadding(bottom: keyboard * 3);
+      tester.platformDispatcher
+        ..localesTestValue = [Locale(language)]
+        ..textScaleFactorTestValue = scale;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: reason);
+      final en = language == 'en';
+      for (final label in [en ? 'Back' : '返回', en ? 'Add' : '添加', en ? 'Send' : '发送']) {
+        final button = find.byTooltip(label);
+        expect(button.hitTestable(), findsOneWidget, reason: '$label $reason');
+        expect(tester.getRect(button).bottom, lessThanOrEqualTo(size.height - keyboard), reason: '$label $reason');
+      }
+    }
+
+    for (final keyboard in [0.0, 253.0]) {
+      for (final (scale, language) in [(1.0, 'zh'), (1.0, 'en'), (2.0, 'en')]) {
+        await check(const Size(320, 568), keyboard: keyboard, scale: scale, language: language);
+      }
+    }
+    await check(const Size(844, 390), keyboard: 200);
+    await check(const Size(320, 568));
+    expect(task.ready, isTrue);
+
+    // 断线提示整条都在返回按钮下面。
+    await tester.enterText(find.byType(TextField), '写周报');
+    desk.cut();
+    await tester.waitFor(() => find.byType(ConnectionNotice).evaluate().isNotEmpty);
+    await check(const Size(320, 568), keyboard: 253);
+    final notice = tester.getRect(find.byType(ConnectionNotice));
+    expect(notice.top, greaterThanOrEqualTo(tester.getRect(find.byTooltip('返回')).bottom));
+    expect(notice.bottom, lessThanOrEqualTo(tester.getRect(find.byType(TextField)).top));
   });
 }
