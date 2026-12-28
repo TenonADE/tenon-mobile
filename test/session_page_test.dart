@@ -1168,6 +1168,52 @@ void main() {
     });
   });
 
+  group('已读：对话被盖住', () {
+    final covers = <String, void Function(BuildContext)>{
+      '确认框': (context) => showDialog<void>(context: context, builder: (_) => const Text('盖着')),
+      '底部弹层': (context) => showModalBottomSheet<void>(context: context, builder: (_) => const Text('盖着')),
+      '整窗页面': (context) => Navigator.of(
+        context,
+        rootNavigator: true,
+      ).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('盖着')))),
+    };
+    for (final MapEntry(key: name, value: cover) in covers.entries) {
+      testWidgets('$name盖着时来的回复不算，关掉后停在末尾才算', (tester) async {
+        final desk = await start(tester);
+        desk.items['s'] = [for (var i = 0; i < 40; i++) agent('a$i', '第 $i 段')];
+        final computer = (await tester.openChat([desk], find.text('第 39 段'))).all.first;
+        await tester.waitFor(() => desk.credited.contains('s'));
+
+        /// 盖住后来一轮新回复，再关掉。
+        Future<void> replyUnder(int at) async {
+          cover(tester.element(find.byType(TimelineView)));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          desk.push(activity('s', status: ExecutionStatus.completed, updatedAt: at));
+          await tester.waitFor(() => computer.activityOf('s')?.updatedAt == at);
+          desk.emit(ended(at, 't$at', at: at));
+          await tester.waitFor(() => computer.conversation('s').timeline!.lastEnd?.turnId == 't$at');
+          await tester.pump(const Duration(seconds: 1));
+          expect(computer.unseen('s'), isTrue);
+          Navigator.pop(tester.element(find.text('盖着')));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(find.text('盖着'), findsNothing);
+        }
+
+        await replyUnder(2);
+        expect(computer.unseen('s'), isFalse);
+
+        await tester.drag(find.byType(TimelineView), const Offset(0, 300));
+        await tester.pump(const Duration(seconds: 1));
+        await replyUnder(3);
+        expect(computer.unseen('s'), isTrue);
+        await tester.tapOn(find.byTooltip('回到底部'));
+        expect(computer.unseen('s'), isFalse);
+      });
+    }
+  });
+
   testWidgets('发送途中断线时不再转圈，连上后用同一个请求核对', (tester) async {
     final desk = await start(tester);
     desk.items['s'] = [agent('a', '好')];

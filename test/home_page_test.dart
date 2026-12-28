@@ -1,10 +1,17 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/needs_you_page.dart';
+import 'package:tenon_mobile/ui/session_page.dart';
+import 'package:tenon_mobile/ui/sessions_page.dart';
 import 'package:tenon_mobile/ui/task_row.dart';
+import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
@@ -105,6 +112,147 @@ void main() {
     await tester.tapOn(find.text('任务 20'));
     await tester.tapOn(find.byTooltip('返回'));
     expect(offset(), before);
+  });
+
+  testWidgets('系统返回从对话回到首页，在首页退出 App；确认框开着时只关确认框，不退下面的页', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [session('s', title: '写周报')];
+    await launch(tester, [desk]);
+    // 前台时才会把能不能返回告诉系统。
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    var exits = 0;
+    bool? handles;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') exits++;
+      if (call.method == 'SystemNavigator.setFrameworkHandlesBack') handles = call.arguments as bool;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    Future<void> settle() async {
+      // 返回由外壳转给里面，晚一帧才开始退场。
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await settle();
+    }
+
+    /// Android 从屏幕边缘滑动返回。
+    Future<void> swipeBack() async {
+      Future<void> send(String method, [Object? arguments]) =>
+          tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+            SystemChannels.backGesture.name,
+            SystemChannels.backGesture.codec.encodeMethodCall(MethodCall(method, arguments)),
+            (_) {},
+          );
+      await send('startBackGesture', {
+        'touchOffset': [5.0, 300.0],
+        'progress': 0.0,
+        'swipeEdge': 0,
+      });
+      await send('commitBackGesture');
+      await settle();
+    }
+
+    await tester.tapOn(find.text('写周报'));
+    expect(find.byType(SessionPage), findsOneWidget);
+    expect(handles, isTrue);
+    await back();
+    expect(find.byType(SessionPage), findsNothing);
+    expect(find.byType(HomePage), findsOneWidget);
+    expect((exits, handles), (0, false));
+
+    await tester.tapOn(find.text('写周报'));
+    await swipeBack();
+    expect(find.byType(SessionPage), findsNothing);
+
+    await tester.tapOn(tab('设置'));
+    await tester.tapOn(find.text('书房的 Mac'));
+    await tester.scrollUntilVisible(find.text('移除此电脑'), 200, scrollable: find.byType(Scrollable).last);
+    for (final leave in [back, swipeBack]) {
+      await tester.tapOn(find.text('移除此电脑'));
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await leave();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('移除此电脑'), findsOneWidget);
+    }
+    await back();
+    expect(exits, 0);
+    await back();
+    expect(exits, 1);
+  });
+
+  testWidgets('首页用 GlobalKey 换到另一个位置，上面盖着别的页也一样，滚动位置、页签和展开的内容不变', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [for (var i = 0; i < 40; i++) session('a$i', title: '任务 $i', updatedAt: 1000 - i)];
+    final computers = await launch(tester, [desk]);
+    await tester.show(find.text('任务 0'));
+
+    final aside = ValueNotifier(false);
+    addTearDown(aside.dispose);
+    final home = HomePage(computers, key: GlobalKey());
+    final navigator = GlobalKey<NavigatorState>();
+    Widget slot({required bool left}) => ValueListenableBuilder(
+      valueListenable: aside,
+      builder: (_, value, _) => value == left ? home : const SizedBox(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: tenonTheme(computers.appearance, Brightness.light),
+        localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
+        supportedLocales: Strings.supportedLocales,
+        home: Row(
+          children: [
+            ValueListenableBuilder(
+              valueListenable: aside,
+              builder: (_, value, _) => SizedBox(width: value ? 320 : 0, child: slot(left: true)),
+            ),
+            Expanded(
+              child: Navigator(
+                key: navigator,
+                onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => slot(left: false)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.tapOn(find.text('再显示 35 个'));
+    await tester.drag(find.text('任务 5'), const Offset(0, -900));
+    await tester.pump(const Duration(seconds: 1));
+    double offset() => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(SessionsPage, skipOffstage: false),
+                matching: find.byType(Scrollable, skipOffstage: false),
+              )
+              .first,
+        )
+        .position
+        .pixels;
+    int? shown() => tester.widget<IndexedStack>(find.byType(IndexedStack, skipOffstage: false)).index;
+    final before = offset();
+    expect(before, greaterThan(500));
+    await tester.tapOn(tab('设置'));
+
+    unawaited(navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Text('上面的一页'))));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final state = tester.state(find.byType(HomePage, skipOffstage: false));
+    for (final value in [true, false, true]) {
+      aside.value = value;
+      await tester.pump();
+      expect(tester.state(find.byType(HomePage, skipOffstage: false)), same(state));
+      expect((shown(), offset()), (2, before));
+      expect(find.text('上面的一页'), findsOneWidget);
+    }
+    await tester.tapOn(tab('对话'));
+    expect((shown(), offset()), (0, before));
+    expect(find.text('再显示 35 个', skipOffstage: false), findsNothing);
   });
 
   testWidgets('旧版电脑只显示任务，不显示状态，提示升级', (tester) async {

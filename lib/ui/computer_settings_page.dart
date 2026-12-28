@@ -7,6 +7,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import 'app_shell.dart';
 import 'away_page.dart';
 import 'connection_notice.dart';
 import 'harness_mark.dart';
@@ -49,8 +50,7 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
     }
   }
 
-  void _openPartner([Partner? partner]) =>
-      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => PartnerPage(widget.computer, partner: partner)));
+  void _openPartner([Partner? partner]) => AppShell.open(context, PartnerPage(widget.computer, partner: partner));
 
   Future<void> _remove() async {
     final computer = widget.computer;
@@ -114,8 +114,7 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                           SettingRow(
                             strings.awayTitle,
                             icon: LineIcons.globe,
-                            onTap: () =>
-                                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AwayPage(computer))),
+                            onTap: () => AppShell.open(context, AwayPage(computer)),
                           ),
                         ],
                       ),
@@ -182,11 +181,9 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                               _RuntimeRow(
                                 runtime,
                                 allRuntimes: runtimes,
-                                onTap: () => Navigator.push(
+                                onTap: () => AppShell.open(
                                   context,
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => RuntimeDetailPage(computer, runtime.id, initialRuntime: runtime),
-                                  ),
+                                  RuntimeDetailPage(computer, runtime.id, initialRuntime: runtime),
                                 ),
                               ),
                         ],

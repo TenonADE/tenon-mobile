@@ -7,6 +7,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import 'app_shell.dart';
 import 'appearance_page.dart';
 import 'computer_settings_page.dart';
 import 'connection_notice.dart';
@@ -58,18 +59,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   SettingRow(
                     strings.appearance,
                     icon: LineIcons.palette,
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => AppearancePage(widget.computers.appearance, widget.computers.view),
-                      ),
-                    ),
+                    onTap: () =>
+                        AppShell.open(context, AppearancePage(widget.computers.appearance, widget.computers.view)),
                   ),
                   SettingRow(
                     strings.usageStatistics,
                     icon: LineIcons.chartBar,
-                    onTap: () =>
-                        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UsagePage(widget.computers))),
+                    onTap: () => AppShell.open(context, UsagePage(widget.computers)),
                   ),
                   FutureBuilder(
                     future: _package,
@@ -91,16 +87,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   for (final computer in widget.computers.all)
                     _ComputerSummaryRow(
                       computer,
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(builder: (_) => ComputerSettingsPage(widget.computers, computer)),
-                      ),
+                      onTap: () => AppShell.open(context, ComputerSettingsPage(widget.computers, computer)),
                     ),
                   SettingRow(
                     strings.addComputer,
                     icon: LineIcons.plus,
-                    onTap: () =>
-                        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => PairPage(widget.computers))),
+                    onTap: () => AppShell.open(context, PairPage(widget.computers)),
                   ),
                 ],
               ),

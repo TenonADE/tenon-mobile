@@ -245,7 +245,7 @@ class _Row extends StatelessWidget {
       below: isAgent
           ? Text(computer.host.name)
           : WhereLine(project: project?.name ?? strings.noProject, branch: branch, computer: computer),
-      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session))),
+      onTap: () => SessionPage.open(context, computer, session),
     );
     if (onRestore == null) return row;
     return Row(

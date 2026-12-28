@@ -5,6 +5,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/tasks.dart';
+import 'app_shell.dart';
 import 'card.dart';
 import 'connection_notice.dart';
 import 'line_icon.dart';
@@ -34,8 +35,7 @@ class DomoTasksButton extends StatelessWidget {
           CardBox(
             radius: TenonRadius.full,
             child: IconButton(
-              onPressed: () =>
-                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DomoTasksPage(computer, session))),
+              onPressed: () => AppShell.open(context, DomoTasksPage(computer, session)),
               tooltip: Strings.of(context).domoTasks,
               style: IconButton.styleFrom(
                 fixedSize: const Size.square(44),

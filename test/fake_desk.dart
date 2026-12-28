@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -13,6 +12,7 @@ import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_mobile/ui/card.dart';
 import 'package:tenon_mobile/ui/reply_card.dart';
+import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -450,13 +450,11 @@ extension RealSockets on WidgetTester {
     final computer = computers.all.first;
     await pumpWidget(TenonApp(computers));
     await pump();
-    final navigator = state<NavigatorState>(find.byType(Navigator).first);
-    unawaited(
-      navigator.push(
-        MaterialPageRoute<void>(
-          builder: (_) => SessionPage(computer, computer.sessions!.firstWhere((session) => session.id == 's')),
-        ),
-      ),
+    SessionPage.open(
+      // 同一个测试里第二次打开时，首页盖在上一个对话下面。
+      element(find.byType(HomePage, skipOffstage: false)),
+      computer,
+      computer.sessions!.firstWhere((session) => session.id == 's'),
     );
     await pump();
     await pump(const Duration(seconds: 1));

@@ -8,6 +8,7 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/tasks.dart';
 import '../state/view_settings.dart';
+import 'app_shell.dart';
 import 'avatar_set.dart';
 import 'connection_notice.dart';
 import 'glass.dart';
@@ -89,7 +90,6 @@ class _SessionsPageState extends State<SessionsPage> {
     final computers = _tasks.computers;
     // 底栏悬浮在列表上面，这里含它的高度。
     final bottom = MediaQuery.paddingOf(context).bottom;
-    void push(Widget page) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
     void show({required bool activity}) {
       if (_foot == _Foot.earlier) _foot = null;
       _view.activity = activity;
@@ -112,7 +112,7 @@ class _SessionsPageState extends State<SessionsPage> {
                       LineIcons.magnifyingGlass,
                       label: strings.search,
                       raised: _cards,
-                      onPressed: () => push(SessionListPage(widget.computers)),
+                      onPressed: () => AppShell.open(context, SessionListPage(widget.computers)),
                     ),
                   ),
                 ),
@@ -174,7 +174,7 @@ class _SessionsPageState extends State<SessionsPage> {
               child: DecoratedBox(
                 decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: colors.shadow2),
                 child: IconButton(
-                  onPressed: () => push(NewTaskPage(widget.computers)),
+                  onPressed: () => AppShell.open(context, NewTaskPage(widget.computers)),
                   tooltip: strings.newTask,
                   icon: const LineIcon(LineIcons.notePencil, size: 24),
                   style: IconButton.styleFrom(
@@ -300,10 +300,7 @@ class _SessionsPageState extends State<SessionsPage> {
           icon: icon(LineIcons.archive),
           title: strings.archivedTasks,
           style: style,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(builder: (_) => SessionListPage(widget.computers, archived: true)),
-          ),
+          onTap: () => AppShell.open(context, SessionListPage(widget.computers, archived: true)),
         ),
     ];
     return _cards
@@ -557,7 +554,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final title = titleOf(strings, task);
     final toggle = children.isEmpty ? null : () => _toggle(session.id);
     final dim = computer.status != ConnectionStatus.open;
-    void enter() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session)));
+    void enter() => SessionPage.open(context, computer, session);
     final menu = TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
     final mark = status == TaskStatus.idle ? null : StatusMark(status);
     final pin = pinned ? RowMark(LineIcons.pushPin, label: strings.pinned, filled: true) : null;
