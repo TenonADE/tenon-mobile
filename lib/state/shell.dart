@@ -43,70 +43,69 @@ String unwrapShell(String command) {
   return inner.isEmpty ? command : '$inner';
 }
 
-final _setup = RegExp(r'(?:set|export)(?![^\s;&|])');
-final _assignment = RegExp(r'[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=');
+final _setup = RegExp(r'(?:set|export|cd)(?![^\s;&|])');
+final _assignment = RegExp(r'[A-Za-z_]\w*\+?=');
 final _blank = RegExp(r'(?:[\s;]|#.*)*');
-final _space = RegExp(r'(?:[ \t]|\\\n)*');
+final _space = RegExp(r'[ \t]*');
 
-/// 第一条真正执行的命令所在的那一行，跳过前面的 `set`、`export`、变量赋值和注释。
+/// 第一条真正执行的命令所在的那一行，跳过前面的 `set`、`export`、`cd`、变量赋值和注释。只有这些时显示原来的第一行。
+///
+/// 规则和桌面的 `src/renderer/lib/shell.ts` 一致。
 String commandTitle(String command) {
-  final original = command.trim().split('\n').first;
+  String line(String text) => text.trim().split('\n').first;
   var at = 0;
   while (true) {
     at = _blank.matchAsPrefix(command, at)!.end;
-    if (at == command.length) return original;
-    final start = at;
-    final setup = _setup.matchAsPrefix(command, at) != null;
-    while (true) {
-      // 赋值后面还有命令时，赋值只是它的环境变量。
-      final prepares = setup || _assignment.matchAsPrefix(command, at) != null;
-      if (!prepares) return command.substring(start).split('\n').first.trimRight();
-      final end = _wordEnd(command, at);
-      if (end == null) return original;
-      at = _space.matchAsPrefix(command, end)!.end;
-      if (at == command.length) return original;
-      if ('\n;#'.contains(command[at])) break;
-      if (command.startsWith('&&', at)) {
-        at += 2;
-        break;
+    int? end = at;
+    if (_setup.matchAsPrefix(command, at) != null) {
+      end = _until(command, at, '\n;&|');
+    } else {
+      while (end != null && _assignment.matchAsPrefix(command, end) != null) {
+        end = _until(command, end, ' \t\n;&|');
+        if (end != null) end = _space.matchAsPrefix(command, end)!.end;
       }
-      // 接了管道、重定向或 `||`，不是单纯的准备。
-      if ('&|<>()'.contains(command[at])) return command.substring(start).split('\n').first.trimRight();
     }
+    if (end == null || end == command.length) return line(command);
+    final and = command.startsWith('&&', end);
+    // 后面还有词的赋值是命令的一部分，接管道、`||` 或放到后台的也不算准备语句。
+    if (end == at || !and && !'\n;#'.contains(command[end])) return line(command.substring(at));
+    at = and ? end + 2 : end;
   }
 }
 
-/// 一个词在哪里结束，引号没有配对时返回 null。
-int? _wordEnd(String text, int start) {
+/// 从 [start] 走到第一个 [stops] 里的字符，引号、括号和注释各算一个整体。解析不了时返回 null。
+int? _until(String text, int start, String stops) {
   int? at = start;
-  while (at != null && at < text.length) {
-    final array = text[at] == '(' && at > start && text[at - 1] == '=';
-    if (!array && ' \t\n;&|<>()'.contains(text[at])) break;
+  while (at != null && at < text.length && !stops.contains(text[at])) {
     at = _skip(text, at);
   }
   return at;
 }
 
-/// 跳过一个字符，或者一整段引号、括号和展开。
 int? _skip(String text, int at) {
   final next = at + 1 < text.length ? text[at + 1] : '';
   switch (text[at]) {
     case r'\':
       return next.isEmpty ? null : at + 2;
+    // 反引号、$'…' 和 here-doc 的规则不同，不解析。
+    case '`':
+    case r'$' when next == "'":
+    case '<' when next == '<':
+      return null;
     case "'":
       final end = text.indexOf("'", at + 1);
       return end < 0 ? null : end + 1;
-    case '"' || '`':
-      return _close(text, at + 1, text[at]);
+    case '#' when at == 0 || ' \t\n'.contains(text[at - 1]):
+      final end = text.indexOf('\n', at);
+      return end < 0 ? text.length : end;
+    case '"':
+      return _close(text, at + 1, '"');
     case '(':
       return _close(text, at + 1, ')');
     case r'$' when next == '(':
       return _close(text, at + 2, ')');
     case r'$' when next == '{':
       return _close(text, at + 2, '}');
-    // $'…' 的转义规则不同，不解析。
-    case r'$' when next == "'":
-      return null;
     default:
       return at + 1;
   }
@@ -116,10 +115,8 @@ int? _close(String text, int start, String close) {
   int? at = start;
   while (at != null && at < text.length) {
     if (text[at] == close) return at + 1;
-    // here-doc 的正文里引号不成对，不解析。
-    if (text.startsWith('<<', at)) return null;
-    // 双引号里的单引号和括号只是普通字符。
-    at = close == '"' && "'(".contains(text[at]) ? at + 1 : _skip(text, at);
+    // 双引号里只有转义和展开有特殊含义。
+    at = close != '"' || r'\$`'.contains(text[at]) ? _skip(text, at) : at + 1;
   }
   return null;
 }

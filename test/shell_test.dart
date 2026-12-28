@@ -45,6 +45,13 @@ void main() {
       ('X=1\nCI=1 pnpm test', 'CI=1 pnpm test'),
       ('settle now', 'settle now'),
       ('exported=1 run', 'exported=1 run'),
+      ('cd a && make', 'make'),
+      ('cd a; b', 'b'),
+      ('set -e\ncd "/Users/me/a b" && cd c\npnpm test && cd ..', 'pnpm test && cd ..'),
+      (r'cd "$(git rev-parse --show-toplevel)" && ls', 'ls'),
+      ('cd a > /dev/null && make', 'make'),
+      // 名字相近的命令不跳过。
+      for (final command in ['cdk deploy && a', 'setup.sh && a', 'exports']) (command, command),
     ]) {
       expect(commandTitle(command), title);
     }
@@ -57,6 +64,10 @@ void main() {
       (r"A=$'it\'s'; ls", r"A=$'it\'s'; ls"),
       ('export A=1\nB=2', 'export A=1'),
       ('export -p | sort', 'export -p | sort'),
+      for (final command in ['cd a', 'cd', 'cd a && cd b', 'cd a || exit 1', 'cd `pwd; x` && ls']) (command, command),
+      ('set -e\ncd a || exit 1\nls', 'cd a || exit 1'),
+      ('A=`date; pwd`\nls', 'A=`date; pwd`'),
+      ('A=\$(date\nls', 'A=\$(date'),
     ]) {
       expect(commandTitle(command), title);
     }

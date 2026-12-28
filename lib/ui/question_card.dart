@@ -212,7 +212,7 @@ class _Answered extends StatelessWidget {
     final line = AnsweredRow(
       item.id,
       title: device == null ? strings.questionAnswered : strings.questionAnsweredOn(device),
-      answer: item.secret ? strings.questionSecret : _answer(strings),
+      answer: item.secret ? strings.questionSecret : _answer(strings) ?? '',
       children: [Text(prompt, style: context.sizes.meta(context.colors.textSecondary))],
     );
     final url = elicitation is McpUrl && answer?.selected.firstOrNull == 'accept' ? _safeUrl(elicitation.url) : null;
@@ -261,7 +261,9 @@ class AnsweredRow extends StatelessWidget {
 
   final String id;
   final String title;
-  final String? answer;
+
+  /// 没有内容时只写 [title]。
+  final String answer;
   final List<Widget> children;
 
   @override
@@ -278,7 +280,7 @@ class AnsweredRow extends StatelessWidget {
           id: view == null ? null : foldId,
           leading: SizedBox(width: 20, child: Icon(PhosphorIcons.checkCircle, size: 16, color: colors.success)),
           title: Text(
-            answer == null ? title : Strings.of(context).questionAnswer(title, answer!.replaceAll('\n', ' · ')),
+            answer.isEmpty ? title : Strings.of(context).questionAnswer(title, answer.replaceAll('\n', ' · ')),
             maxLines: open ? null : 1,
             overflow: open ? null : TextOverflow.ellipsis,
             style: context.sizes.meta(colors.textSecondary),

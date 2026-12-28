@@ -24,7 +24,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/seen.dart` | 在这台手机上看过的结果 |
 | `lib/state/view_settings.dart` | 对话页的视图、最近范围和收起的内容 |
 | `lib/state/appearance.dart` | 这台手机上的外观：深浅、深色底调、字号、工具图标、主题、强调色和背景 |
-| `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，找出第一条真正执行的命令 |
+| `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
 | `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
 | `lib/ui/mention_field.dart` | 输入框的 @ 按钮和搭档列表 |
 | `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览、重试与全屏缩放 |

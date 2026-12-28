@@ -751,6 +751,21 @@ void main() {
     expect(find.textContaining(RegExp(r'^\d+s$')), findsNothing);
   });
 
+  testWidgets('同时等批准的几步，等待时间只扣一次', (tester) async {
+    ApprovalItem allowed(String id, String tool, int endedAt) => ApprovalItem.fromJson({
+      ...approval(id, tool: tool, pending: false).toJson(),
+      'decision': 'allowOnce',
+      'endedAt': endedAt,
+    });
+    // 等到 41 秒和 51 秒，重叠的部分只算一次，60 秒里共等 50 秒。
+    final steps = [
+      step('a', ToolKind.search, startedAt: 1000, endedAt: 45000),
+      step('b', ToolKind.search, startedAt: 2000, endedAt: 61000),
+    ];
+    await show(tester, Timeline(snapshot(0, [...steps, allowed('p', 'a', 41000), allowed('q', 'b', 51000)])));
+    expect(find.text('10s'), findsOneWidget);
+  });
+
   testWidgets('只有一步思考时直接写内容，只有标题不能点开，正文不露出记号也不重复标题', (tester) async {
     await show(tester, Timeline(snapshot(0, [thought('r', '**核对测试改动**')])));
     expect(find.text('思考 · 核对测试改动'), findsOneWidget);
@@ -762,6 +777,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('先看 失败 的用例。', findRichText: true), findsOneWidget);
     expect(find.textContaining('核对测试改动', findRichText: true), findsOneWidget);
+    // 点开直接是正文，不多列一行步骤。
+    expect(find.byType(ToolChip), findsOneWidget);
     expect(find.textContaining('**', findRichText: true), findsNothing);
   });
 
@@ -778,7 +795,7 @@ void main() {
     });
     directory = '/work/app';
     await show(tester, Timeline(snapshot(0, [tool])));
-    await tester.tap(find.text('运行 cd app'));
+    await tester.tap(find.text('运行 make'));
     await tester.pumpAndSettle();
     expect(find.text('通过'), findsOneWidget);
     expect(find.text('退出码 2'), findsOneWidget);

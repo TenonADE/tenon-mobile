@@ -1021,6 +1021,13 @@ void main() {
       expect(conversation.timeline!.rows.map((row) => row.id), ['a', 'u2', 'b']);
     });
 
+    testWidgets('一题都没答时只写跳过几题，不留空的回答', (tester) async {
+      await open(tester, [
+        batch('a', status: QuestionBatchItemStatus.answered, results: const [BatchResult(), BatchResult()]),
+      ]);
+      expect(find.text('回答了 0 题，跳过 2 题'), findsOneWidget);
+    });
+
     testWidgets('电脑不支持时只能看，写明要升级', (tester) async {
       const host = Welcome(versions: protocolVersions, version: 4, features: PeerFeatures(snapshotPaging: true));
       await open(tester, [batch('q')], running: null, host: host);
