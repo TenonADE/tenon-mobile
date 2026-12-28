@@ -34,7 +34,7 @@ class Segments<T> extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: value == selected
                           ? BoxDecoration(
-                              color: light ? colors.raised : colors.selected,
+                              color: light ? colors.raised : Color.alphaBlend(colors.selected, colors.field),
                               borderRadius: TenonRadius.full,
                               boxShadow: colors.shadow1,
                             )

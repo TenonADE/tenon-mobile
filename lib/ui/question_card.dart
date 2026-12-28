@@ -479,7 +479,7 @@ class OptionFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Material(
-      color: selected ? colors.selected : colors.field,
+      color: selected ? Color.alphaBlend(colors.selected, colors.field) : colors.field,
       clipBehavior: Clip.antiAlias,
       borderRadius: TenonRadius.md,
       child: child,

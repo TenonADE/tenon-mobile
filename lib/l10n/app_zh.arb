@@ -1378,9 +1378,10 @@
     }
   },
   "modeFixed": "当前主题只有这一种，换一个主题后可以再选。",
-  "tone": "深色底调",
-  "toneGraphite": "石墨",
-  "toneNavy": "深蓝",
+  "tone": "浓淡",
+  "toneSoft": "淡",
+  "toneStrong": "浓",
+  "toneFixed": "当前主题只有淡的一种，换一个主题后可以再选。",
   "textSize": "字号",
   "textSizeOption": "{size, select, small{小} large{大} other{标准}}",
   "@textSizeOption": {

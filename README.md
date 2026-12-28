@@ -23,7 +23,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/tasks.dart` | 各台电脑上的对话在某一刻的归类：Domo、置顶、稍后提醒、项目、两种分组、活动分区、父子层级，以及 Domo 派出的任务 |
 | `lib/state/seen.dart` | 在这台手机上看过的结果 |
 | `lib/state/view_settings.dart` | 对话页的视图、最近范围和收起的内容 |
-| `lib/state/appearance.dart` | 这台手机上的外观：深浅、深色底调、字号、工具图标、主题、强调色和背景 |
+| `lib/state/appearance.dart` | 这台手机上的外观：深浅、浓淡、字号、工具图标、主题、强调色和背景 |
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
 | `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
 | `lib/ui/mention_field.dart` | 输入框的 @ 按钮和搭档列表 |
@@ -51,7 +51,9 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/session_page.dart` | 会话页：悬浮的顶栏、消息流、输入栏 |
 | `lib/ui/plan_steps.dart` | Agent 的计划：顶栏里的一行进度、点开的弹层，和消息流里的步骤 |
 | `lib/ui/fork_mark.dart` | 分叉出来的对话开头的说明 |
-| `lib/ui/wall.dart` | 会话页的背景 |
+| `lib/ui/wall.dart` | 会话页的背景：渐变和压印、纯色或图片 |
+| `lib/ui/joint.dart` | 把压印素材画成一张可平铺的图 |
+| `lib/ui/card.dart` | 背景上的卡片共用的底、细边和阴影 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，话题的提议和交回在 `topic_rows.dart`，派出的任务在 `delegation_brief.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
@@ -61,6 +63,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/place_icon.dart` | 电脑和项目的彩色图标和表情，以及选择界面用的分组和名称。图片和清单在 `assets/objects/` |
 | `lib/ui/tokens.gen.dart` | 由 `../design`（`tenon-design` 仓库）的设计 token 生成，提交进仓库，不要手改 |
 | `lib/ui/` 其余文件 | 其他页面和共用组件 |
+| `assets/wall/` | 背景的榫卯压印，从 `../design` 复制，提交进仓库，不要手改 |
 | `assets/domo/` | Domo 的内置头像和动作参数，从 `../design` 复制，提交进仓库，不要手改 |
 | `lib/l10n/*.arb` | 中英文文案。Dart 代码由 `flutter pub get` 生成，不提交 |
 
@@ -179,7 +182,7 @@ final cancel = computer.client.subscribe(
 - 话题建好而第一句没发出去（`firstMessageStatus`）时可以重发，还没确认送达时只写明，不能重发。
 - 顶栏第二行平时写项目、分支和电脑，Agent 有计划时改写做完几步和正在做的一步，标题的位置不变。点标题弹出全部步骤，被换掉的那行写在弹层里。弹层跟着顶栏更新，顶栏不再显示计划时自动关掉。
 - 顶栏的计划只看最近一轮（`Timeline.plan`，和桌面端一致）：正常结束就收起，出错或中断时没做完的留到下一轮开始。做到一半的那步改成这一轮的结果（`stepsOf`），断线时写未同步，消息流里的计划同样处理。
-- 橙色只表示等用户处理，红色只表示失败，选中用强调色。
+- 橙色只表示等用户处理，红色只表示失败，选中用中性底。
 
 状态只写确实知道的：
 
@@ -303,7 +306,8 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 在“设置 → 外观”里选，立即生效，只存在这台手机上。
 
-- 颜色按顺序叠加，后面的盖住前面的：深浅和深色底调、内置主题、导入的主题、纯色背景、自选强调色，都在 `TenonColors` 里算。换主题时强调色和背景回到跟随主题。
+- 颜色按顺序叠加，后面的盖住前面的：各主题共用的颜色、内置主题当前浓淡和深浅的颜色、导入的主题、纯色背景、自选强调色，都在 `TenonColors` 里算。换主题时强调色和背景回到跟随主题，浓淡不变。
+- 导入的主题没有浓的一档时固定用淡，“浓淡”不可改。旧版存的深色底调在读取时转换：深蓝转成浓，其余转成淡。
 - 背景图片缩到长边不超过 1920 像素，压成 JPEG 存在 App 的支持目录，换成别的背景时删掉。
 - 主题文件的格式和桌面端相同，见 `../desktop/README.md` 的“外观和主题文件”。手机不用圆角和字体，只检查写法，导出时也不写。只保留最近导入的一个。
 - 自选强调色的算法在 `accentTokens`，取自设计稿：按钮上的白字和强调色文字不低于 4.5:1。
@@ -320,10 +324,10 @@ flutter build web
 flutter run -d web-server --web-port 8080   # 打开 http://localhost:8080
 ```
 
-改了 `../design/tokens/` 后重新生成颜色和圆角，加 `--check` 只检查是否过期。需要 Node 24，先在 `../design` 运行 `pnpm install`。平时构建不需要检出 `design`。
+改了 `../design/tokens/` 或 `../design/wall/` 后重新生成颜色和圆角、复制背景压印，加 `--check` 只检查是否过期。需要 Node 24，先在 `../design` 运行 `pnpm install`。平时构建不需要检出 `design`。
 
 ```sh
-node ../design/build.mjs dart=lib/ui/tokens.gen.dart
+node ../design/build.mjs dart=lib/ui/tokens.gen.dart wall=assets/wall
 ```
 
 改了 `../design/icons/` 后重新生成线条图标、复制彩色图标：

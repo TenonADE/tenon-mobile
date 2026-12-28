@@ -302,7 +302,7 @@ void main() {
     );
     final message = find.descendant(of: find.byType(Bubble), matching: find.text('让 @代码审查 看看，@跑测试 不用'));
     await tester.show(message);
-    final link = tester.element(message).colors.link;
+    final link = tester.element(message).colors.mineLink;
     final marked = <String>[];
     tester.widget<Text>(message).textSpan!.visitChildren((span) {
       if (span case TextSpan(:final text?, :final style?) when style.color == link) marked.add(text);

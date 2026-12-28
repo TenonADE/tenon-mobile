@@ -6,72 +6,66 @@ import 'package:material_ui/material_ui.dart';
 import '../state/appearance.dart';
 import 'tokens.gen.dart';
 
-/// 界面用到的颜色，按 token 名字取。底色来自 `tokens.gen.dart` 的三套颜色，主题和自选强调色依次盖在上面。
+/// 界面用到的颜色，按 token 名字取。底色来自 `tokens.gen.dart`，主题和自选强调色依次盖在上面。
 class TenonColors extends ThemeExtension<TenonColors> {
-  const TenonColors._(this._tokens, this._shadows, {this.image, this.veil = 0, this.grayTools = false});
+  const TenonColors._(this._tokens, this._mode, {this.joint, this.image, this.veil = 0, this.grayTools = false});
 
-  /// [mode] 是最终显示的深浅，[appearance] 里的“跟随系统”由调用方算好。
-  factory TenonColors.of(Appearance appearance, Brightness mode) => TenonColors._build(
+  /// [mode] 是最终显示的深浅，[appearance] 里的“跟随系统”由调用方算好。[tone] 不写时用当前的浓淡。
+  factory TenonColors.of(Appearance appearance, Brightness mode, {Tone? tone}) => TenonColors._build(
     appearance,
     appearance.theme,
     mode,
+    tone ?? appearance.toneOf(appearance.theme),
     accent: appearance.accent,
-    plain: appearance.backdrop == Backdrop.plain,
+    backdrop: appearance.backdrop,
     image: appearance.image,
   );
 
   /// 选主题时的小样，不带自选的强调色和背景。
   factory TenonColors.sample(Appearance appearance, String theme, Brightness mode) =>
-      TenonColors._build(appearance, theme, switch (theme == Appearance.own ? appearance.imported : null) {
+      TenonColors._build(appearance, theme, switch (appearance.fixedOf(theme)) {
         // 只有一套颜色的主题总是显示那一套。
-        (name: _, light: null, dark: _) => Brightness.dark,
-        (name: _, light: _, dark: null) => Brightness.light,
+        Mode.dark => Brightness.dark,
+        Mode.light => Brightness.light,
         _ => mode,
-      });
+      }, appearance.toneOf(theme));
 
   /// 后面的盖住前面的：底色、内置主题、导入的主题、纯色背景、自选强调色。
   factory TenonColors._build(
     Appearance appearance,
     String name,
-    Brightness mode, {
+    Brightness mode,
+    Tone tone, {
     Color? accent,
-    bool plain = false,
+    Backdrop backdrop = Backdrop.theme,
     Uint8List? image,
   }) {
     final dark = mode == Brightness.dark;
-    final builtin = builtinThemes[name] ?? builtinThemes['sky']!;
     final imported = name == Appearance.own ? appearance.imported : null;
-    final own = (dark ? imported?.dark : imported?.light) ?? const {};
-    final (base, theme, shadows) = !dark
-        ? (_light, builtin.light, const [LightTokens.shadow1, LightTokens.shadow2, LightTokens.shadowMine])
-        : appearance.navy
-        ? (_navy, builtin.navy, const [NavyTokens.shadow1, NavyTokens.shadow2, NavyTokens.shadowMine])
-        : (_dark, builtin.dark, const [DarkTokens.shadow1, DarkTokens.shadow2, DarkTokens.shadowMine]);
-    final tokens = {
-      ...base,
-      'accent.default': theme.accentDefault,
-      'accent.link': theme.accentLink,
-      'accent.focus': theme.accentLink,
-      'accent.vivid': theme.accentVivid,
-      'surface.selected': theme.surfaceSelected,
-      'surface.mine': theme.surfaceMine,
-      'wall.base': theme.wallBase,
-      'wall.top-left': theme.wallTopLeft,
-      'wall.top-right': theme.wallTopRight,
-      'wall.bottom-right': theme.wallBottomRight,
-      ...own,
-    };
+    final strong = tone == Tone.strong ? imported?.strong : null;
+    final own = {...?(dark ? imported?.dark : imported?.light), ...?(dark ? strong?.dark : strong?.light)};
+    // 主题文件只写了后一个时，前一个跟着它，不留着晴空的颜色。
+    for (final (token, source) in const [
+      ('surface.mine-top', 'surface.mine'),
+      ('surface.popover', 'surface.raised'),
+      ('surface.tray', 'surface.sidebar'),
+      ('wall.glow', 'wall.base'),
+    ]) {
+      if (own[source] case final color?) own.putIfAbsent(token, () => color);
+    }
+    final tokens = {...(dark ? _dark : _light), ..._themed(name, tone, mode), ...own};
     return TenonColors._(
       {
         ...tokens,
         // 主题文件只写了按钮底时，其余几种由它算出。
         if (own['accent.default'] case final color?) ...{...accentTokens(color, tokens), ...own},
-        if (plain)
-          for (final token in base.keys)
-            if (token.startsWith('wall.')) token: tokens['surface.app']!,
+        if (backdrop == Backdrop.plain)
+          for (final corner in const ['base', 'top-left', 'top-right', 'bottom-right'])
+            'wall.$corner': tokens['surface.app']!,
         if (accent != null) ...accentTokens(accent, tokens),
       },
-      shadows,
+      mode,
+      joint: backdrop == Backdrop.theme ? 'assets/wall/joint-${tone.name}-${mode.name}.svg' : null,
       image: image,
       veil: appearance.veil / 100,
       grayTools: appearance.toolTone == ToolTone.gray,
@@ -79,17 +73,20 @@ class TenonColors extends ThemeExtension<TenonColors> {
   }
 
   /// 默认主题。
-  static const light = TenonColors._(_light, [LightTokens.shadow1, LightTokens.shadow2, LightTokens.shadowMine]);
-  static const dark = TenonColors._(_dark, [DarkTokens.shadow1, DarkTokens.shadow2, DarkTokens.shadowMine]);
+  static final light = TenonColors._({..._light, ..._themed('sky', Tone.soft, Brightness.light)}, Brightness.light);
+  static final dark = TenonColors._({..._dark, ..._themed('sky', Tone.soft, Brightness.dark)}, Brightness.dark);
 
   /// 主题文件能改的 token。状态色和头像固定。
   static final themeable = {
-    for (final token in _light.keys)
+    for (final token in light._tokens.keys)
       if (!token.startsWith('status.') && !token.startsWith('avatar.')) token,
   };
 
   final Map<String, Color> _tokens;
-  final List<BoxShadow> _shadows;
+  final Brightness _mode;
+
+  /// 背景上的榫卯压印，纯色和图片背景没有。
+  final String? joint;
 
   /// 用户的背景图片，盖住渐变。[veil] 是上面那层淡化的不透明度。
   final Uint8List? image;
@@ -110,15 +107,22 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get code => this['surface.code'];
   Color get glass => this['surface.glass'];
   Color get hover => this['surface.hover'];
+
+  /// 卡片和弹层里的选中底，半透明的中性色。
   Color get selected => this['surface.selected'];
 
   /// 我的消息。
   Color get mine => this['surface.mine'];
 
-  /// 自选强调色偏深时，浅色气泡里的备注向正文颜色靠近。
-  Color mineSecondary(Brightness mode) => mode == Brightness.light
-      ? _shift(textSecondary, textPrimary, (color) => contrast(color, mine) >= 4.5)
-      : textSecondary;
+  /// 我的消息里的次要文字。
+  Color get mineSecondary => this['text.mine-secondary'];
+
+  /// 我的消息里的链接，单独调到看得清，不影响其他地方。
+  Color get mineLink => _shift(
+    link,
+    _mode == Brightness.light ? const Color(0xff000000) : const Color(0xffffffff),
+    (color) => contrast(color, mine) >= 4.5 && contrast(color, this['surface.mine-top']) >= 4.5,
+  );
 
   Color get textPrimary => this['text.primary'];
   Color get textBody => this['text.body'];
@@ -130,6 +134,9 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get accent => this['accent.default'];
   Color get accentText => this['accent.text'];
   Color get link => this['accent.link'];
+
+  /// 图标圆底和标签的淡底，不表示选中。
+  Color get tint => this['accent.tint'];
 
   /// 只给悬浮的圆按钮，上面放白色图标。
   Color get vivid => this['accent.vivid'];
@@ -150,14 +157,14 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get background => this['status.background'];
   Color get unread => this['status.unread'];
 
-  /// 背景上的消息和输入区。
-  List<BoxShadow> get shadow1 => [_shadows[0]];
-
-  /// 自己发出的消息。浅色主题在原来的贴边阴影上叠加柔和阴影。
-  List<BoxShadow> get shadowMine => [_shadows[0], if (_shadows[2].color.a > 0) _shadows[2]];
+  /// 卡片里的小按钮。
+  List<BoxShadow> get shadow1 => [_mode == Brightness.light ? LightTokens.shadow1 : DarkTokens.shadow1];
 
   /// 底栏、菜单和悬浮的圆按钮。
-  List<BoxShadow> get shadow2 => [_shadows[1]];
+  List<BoxShadow> get shadow2 => [_mode == Brightness.light ? LightTokens.shadow2 : DarkTokens.shadow2];
+
+  /// 背景上的卡片，叠在 [shadow1] 上，由 `CardPainter` 画。
+  BoxShadow get shadowLift => _mode == Brightness.light ? LightTokens.shadowLift : DarkTokens.shadowLift;
 
   @override
   TenonColors copyWith() => this;
@@ -174,8 +181,9 @@ Map<String, Color> accentTokens(Color picked, Map<String, Color> own) {
   final sidebar = own['surface.sidebar']!;
   final dark = contrast(raised, white) > contrast(raised, black);
   final accent = _shift(picked, black, (color) => contrast(color, white) >= 4.6);
-  final selected = _mix(accent, sidebar, dark ? 0.62 : 0.87);
-  final surfaces = [selected, raised, sidebar, own['surface.app']!, own['surface.field']!];
+  final tint = _mix(accent, sidebar, dark ? 0.62 : 0.87);
+  final mine = _mix(accent, sidebar, dark ? 0.45 : 0.74);
+  final surfaces = [tint, raised, sidebar, own['surface.app']!, own['surface.field']!];
   final link = _shift(
     accent,
     dark ? white : black,
@@ -187,8 +195,9 @@ Map<String, Color> accentTokens(Color picked, Map<String, Color> own) {
     'accent.link': link,
     'accent.focus': link,
     'accent.vivid': _shift(_mix(accent, white, 0.15), black, (color) => contrast(color, white) >= 3.1),
-    'surface.selected': selected,
-    'surface.mine': _mix(accent, sidebar, dark ? 0.45 : 0.74),
+    'accent.tint': tint,
+    'surface.mine-top': _mix(mine, white, 0.1),
+    'surface.mine': mine,
   };
 }
 
@@ -343,38 +352,58 @@ ThemeData themeOf(Brightness brightness, TenonColors colors, TenonSizes sizes) {
   );
 }
 
+/// 内置主题的颜色，不认识的名字用晴空。
+Map<String, Color> _themed(String name, Tone tone, Brightness mode) {
+  final theme = builtinThemes[name] ?? builtinThemes['sky']!;
+  final modes = tone == Tone.soft ? theme.soft : theme.strong;
+  final colors = mode == Brightness.light ? modes.light : modes.dark;
+  return {
+    'accent.default': colors.accentDefault,
+    'accent.link': colors.accentLink,
+    'accent.vivid': colors.accentVivid,
+    'accent.tint': colors.accentTint,
+    'surface.app': colors.surfaceApp,
+    'surface.sidebar': colors.surfaceSidebar,
+    'surface.sunken': colors.surfaceSunken,
+    'surface.raised': colors.surfaceRaised,
+    'surface.field': colors.surfaceField,
+    'surface.code': colors.surfaceCode,
+    'surface.glass': colors.surfaceGlass,
+    'surface.popover': colors.surfacePopover,
+    'surface.tray': colors.surfaceTray,
+    'surface.mine-top': colors.surfaceMineTop,
+    'surface.mine': colors.surfaceMine,
+    'wall.base': colors.wallBase,
+    'wall.top-left': colors.wallTopLeft,
+    'wall.top-right': colors.wallTopRight,
+    'wall.bottom-right': colors.wallBottomRight,
+    'wall.glow': colors.wallGlow,
+    'accent.focus': colors.accentLink,
+  };
+}
+
+/// 各主题共用的颜色。
 const _light = <String, Color>{
-  'accent.default': LightTokens.accentDefault,
-  'accent.link': LightTokens.accentLink,
-  'accent.vivid': LightTokens.accentVivid,
   'accent.text': LightTokens.accentText,
-  'accent.focus': LightTokens.accentFocus,
   'surface.selected': LightTokens.surfaceSelected,
-  'surface.mine': LightTokens.surfaceMine,
-  'surface.app': LightTokens.surfaceApp,
-  'surface.sidebar': LightTokens.surfaceSidebar,
-  'surface.sunken': LightTokens.surfaceSunken,
-  'surface.raised': LightTokens.surfaceRaised,
-  'surface.field': LightTokens.surfaceField,
-  'surface.code': LightTokens.surfaceCode,
-  'surface.glass': LightTokens.surfaceGlass,
   'surface.hover': LightTokens.surfaceHover,
-  'surface.popover': LightTokens.surfacePopover,
   'surface.tooltip': LightTokens.surfaceTooltip,
   'surface.overlay': LightTokens.surfaceOverlay,
-  'wall.base': LightTokens.wallBase,
-  'wall.top-left': LightTokens.wallTopLeft,
-  'wall.top-right': LightTokens.wallTopRight,
-  'wall.bottom-right': LightTokens.wallBottomRight,
+  'wall.selected': LightTokens.wallSelected,
+  'wall.field': LightTokens.wallField,
+  'wall.line': LightTokens.wallLine,
   'text.primary': LightTokens.textPrimary,
   'text.body': LightTokens.textBody,
   'text.secondary': LightTokens.textSecondary,
   'text.tertiary': LightTokens.textTertiary,
+  'text.mine-secondary': LightTokens.textMineSecondary,
   'text.disabled': LightTokens.textDisabled,
   'text.tooltip': LightTokens.textTooltip,
   'border.subtle': LightTokens.borderSubtle,
   'border.default': LightTokens.borderDefault,
   'border.strong': LightTokens.borderStrong,
+  'border.card': LightTokens.borderCard,
+  'border.highlight': LightTokens.borderHighlight,
   'avatar.blue.tint': LightTokens.avatarBlueTint,
   'avatar.indigo.tint': LightTokens.avatarIndigoTint,
   'avatar.pink.tint': LightTokens.avatarPinkTint,
@@ -400,37 +429,26 @@ const _light = <String, Color>{
 };
 
 const _dark = <String, Color>{
-  'accent.default': DarkTokens.accentDefault,
-  'accent.link': DarkTokens.accentLink,
-  'accent.vivid': DarkTokens.accentVivid,
   'accent.text': DarkTokens.accentText,
-  'accent.focus': DarkTokens.accentFocus,
   'surface.selected': DarkTokens.surfaceSelected,
-  'surface.mine': DarkTokens.surfaceMine,
-  'surface.app': DarkTokens.surfaceApp,
-  'surface.sidebar': DarkTokens.surfaceSidebar,
-  'surface.sunken': DarkTokens.surfaceSunken,
-  'surface.raised': DarkTokens.surfaceRaised,
-  'surface.field': DarkTokens.surfaceField,
-  'surface.code': DarkTokens.surfaceCode,
-  'surface.glass': DarkTokens.surfaceGlass,
   'surface.hover': DarkTokens.surfaceHover,
-  'surface.popover': DarkTokens.surfacePopover,
   'surface.tooltip': DarkTokens.surfaceTooltip,
   'surface.overlay': DarkTokens.surfaceOverlay,
-  'wall.base': DarkTokens.wallBase,
-  'wall.top-left': DarkTokens.wallTopLeft,
-  'wall.top-right': DarkTokens.wallTopRight,
-  'wall.bottom-right': DarkTokens.wallBottomRight,
+  'wall.selected': DarkTokens.wallSelected,
+  'wall.field': DarkTokens.wallField,
+  'wall.line': DarkTokens.wallLine,
   'text.primary': DarkTokens.textPrimary,
   'text.body': DarkTokens.textBody,
   'text.secondary': DarkTokens.textSecondary,
   'text.tertiary': DarkTokens.textTertiary,
+  'text.mine-secondary': DarkTokens.textMineSecondary,
   'text.disabled': DarkTokens.textDisabled,
   'text.tooltip': DarkTokens.textTooltip,
   'border.subtle': DarkTokens.borderSubtle,
   'border.default': DarkTokens.borderDefault,
   'border.strong': DarkTokens.borderStrong,
+  'border.card': DarkTokens.borderCard,
+  'border.highlight': DarkTokens.borderHighlight,
   'avatar.blue.tint': DarkTokens.avatarBlueTint,
   'avatar.indigo.tint': DarkTokens.avatarIndigoTint,
   'avatar.pink.tint': DarkTokens.avatarPinkTint,
@@ -453,60 +471,4 @@ const _dark = <String, Color>{
   'status.interrupted': DarkTokens.statusInterrupted,
   'status.starting': DarkTokens.statusStarting,
   'status.unread': DarkTokens.statusUnread,
-};
-
-const _navy = <String, Color>{
-  'accent.default': NavyTokens.accentDefault,
-  'accent.link': NavyTokens.accentLink,
-  'accent.vivid': NavyTokens.accentVivid,
-  'accent.text': NavyTokens.accentText,
-  'accent.focus': NavyTokens.accentFocus,
-  'surface.selected': NavyTokens.surfaceSelected,
-  'surface.mine': NavyTokens.surfaceMine,
-  'surface.app': NavyTokens.surfaceApp,
-  'surface.sidebar': NavyTokens.surfaceSidebar,
-  'surface.sunken': NavyTokens.surfaceSunken,
-  'surface.raised': NavyTokens.surfaceRaised,
-  'surface.field': NavyTokens.surfaceField,
-  'surface.code': NavyTokens.surfaceCode,
-  'surface.glass': NavyTokens.surfaceGlass,
-  'surface.hover': NavyTokens.surfaceHover,
-  'surface.popover': NavyTokens.surfacePopover,
-  'surface.tooltip': NavyTokens.surfaceTooltip,
-  'surface.overlay': NavyTokens.surfaceOverlay,
-  'wall.base': NavyTokens.wallBase,
-  'wall.top-left': NavyTokens.wallTopLeft,
-  'wall.top-right': NavyTokens.wallTopRight,
-  'wall.bottom-right': NavyTokens.wallBottomRight,
-  'text.primary': NavyTokens.textPrimary,
-  'text.body': NavyTokens.textBody,
-  'text.secondary': NavyTokens.textSecondary,
-  'text.tertiary': NavyTokens.textTertiary,
-  'text.disabled': NavyTokens.textDisabled,
-  'text.tooltip': NavyTokens.textTooltip,
-  'border.subtle': NavyTokens.borderSubtle,
-  'border.default': NavyTokens.borderDefault,
-  'border.strong': NavyTokens.borderStrong,
-  'avatar.blue.tint': NavyTokens.avatarBlueTint,
-  'avatar.indigo.tint': NavyTokens.avatarIndigoTint,
-  'avatar.pink.tint': NavyTokens.avatarPinkTint,
-  'avatar.violet.tint': NavyTokens.avatarVioletTint,
-  'avatar.teal.tint': NavyTokens.avatarTealTint,
-  'avatar.green.tint': NavyTokens.avatarGreenTint,
-  'avatar.olive.tint': NavyTokens.avatarOliveTint,
-  'avatar.slate.tint': NavyTokens.avatarSlateTint,
-  'status.waiting': NavyTokens.statusWaiting,
-  'status.waiting-dot': NavyTokens.statusWaitingDot,
-  'status.caution': NavyTokens.statusCaution,
-  'status.running': NavyTokens.statusRunning,
-  'status.background': NavyTokens.statusBackground,
-  'status.error': NavyTokens.statusError,
-  'status.error-solid': NavyTokens.statusErrorSolid,
-  'status.error-surface': NavyTokens.statusErrorSurface,
-  'status.success': NavyTokens.statusSuccess,
-  'status.success-surface': NavyTokens.statusSuccessSurface,
-  'status.waiting-surface': NavyTokens.statusWaitingSurface,
-  'status.interrupted': NavyTokens.statusInterrupted,
-  'status.starting': NavyTokens.statusStarting,
-  'status.unread': NavyTokens.statusUnread,
 };

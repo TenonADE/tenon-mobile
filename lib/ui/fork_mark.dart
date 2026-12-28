@@ -3,6 +3,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/computer.dart';
+import 'card.dart';
 import 'line_icon.dart';
 import 'request_rows.dart';
 import 'session_page.dart';
@@ -50,11 +51,8 @@ class _ForkMarkState extends State<ForkMark> {
       final session = listed?.session ?? _unlisted;
       final title = session?.title ?? '';
       return Center(
-        child: Material(
-          color: colors.glass,
-          borderRadius: TenonRadius.xl,
+        child: CardBox(
           child: InkWell(
-            borderRadius: TenonRadius.xl,
             onTap: session == null ? null : () => SessionPage.open(context, listed?.computer ?? _computer, session),
             child: Container(
               constraints: const BoxConstraints(minHeight: 44),

@@ -206,14 +206,7 @@ class _SessionsPageState extends State<SessionsPage> {
             child: Container(
               constraints: const BoxConstraints(minHeight: 34),
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                borderRadius: TenonRadius.full,
-                color: on
-                    ? colors.selected
-                    : _cards
-                    ? colors.raised
-                    : colors.field,
-              ),
+              decoration: BoxDecoration(borderRadius: TenonRadius.full, color: on ? colors.selected : null),
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
@@ -222,7 +215,7 @@ class _SessionsPageState extends State<SessionsPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.sizes.ui(
-                    on ? colors.link : colors.textSecondary,
+                    on ? colors.textPrimary : colors.textSecondary,
                     weight: on ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),

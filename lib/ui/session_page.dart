@@ -8,19 +8,19 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
+import 'card.dart';
 import 'connection_notice.dart';
 import 'domo_tasks_page.dart';
-import 'glass.dart';
 import 'harness_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'mention_field.dart';
 import 'plan_steps.dart';
-import 'reply_card.dart';
 import 'request_rows.dart';
 import 'tall_row.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
+import 'tokens.gen.dart';
 import 'wall.dart';
 
 /// 一个任务的对话。
@@ -181,10 +181,10 @@ class _SessionPageState extends State<SessionPage> {
     child: Column(
       spacing: 6,
       children: [
-        if (widget.computer.status != ConnectionStatus.open) _Raised(child: ConnectionNotice(widget.computer)),
-        if (_conversation.interrupted || _conversation.failure != null) _Raised(child: SendNotice(_conversation)),
+        if (widget.computer.status != ConnectionStatus.open) CardBox(child: ConnectionNotice(widget.computer)),
+        if (_conversation.interrupted || _conversation.failure != null) CardBox(child: SendNotice(_conversation)),
         if (widget.computer._parent(widget.session) case final parent?)
-          _Raised(
+          CardBox(
             child: Padding(
               padding: const EdgeInsets.only(left: 12, right: 4),
               child: Row(
@@ -221,23 +221,6 @@ class _SessionPageState extends State<SessionPage> {
           ),
       ],
     ),
-  );
-}
-
-/// 背景上的提示，垫一层卡片底色，免得半透明的底色透出背景。
-class _Raised extends StatelessWidget {
-  const _Raised({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: context.colors.raised,
-      borderRadius: TenonRadius.md,
-      boxShadow: context.colors.shadow1,
-    ),
-    child: child,
   );
 }
 
@@ -278,8 +261,8 @@ class _Header extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          Glass(
-            shadows: colors.shadow1,
+          CardBox(
+            radius: TenonRadius.full,
             child: IconButton(
               onPressed: () => Navigator.pop(context),
               tooltip: strings.back,
@@ -292,14 +275,13 @@ class _Header extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Glass(
-              shadows: colors.shadow1,
+            child: CardBox(
               child: PlanTap(
                 conversation,
                 where: where,
                 builder: (context, plan) => Container(
                   height: heightOf(context),
-                  padding: const EdgeInsets.fromLTRB(5, 0, 18, 0),
+                  padding: const EdgeInsets.fromLTRB(7, 0, 16, 0),
                   child: Row(
                     spacing: 10,
                     children: [
@@ -466,7 +448,7 @@ class _Message extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.all(32),
-      child: ReplyCard(
+      child: CardBox(
         padding: const EdgeInsets.all(16),
         child: Text(text, textAlign: TextAlign.center, style: context.sizes.ui(context.colors.textSecondary)),
       ),
@@ -495,69 +477,75 @@ class _Composer extends StatelessWidget {
       draft,
       // 等结果时不能改，否则分不清哪些已经发出。
       enabled: !sending,
-      builder: (focus, button) => Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        spacing: 8,
-        children: [
-          Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: colors.raised, borderRadius: TenonRadius.xl, boxShadow: colors.shadow1),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      child: TextField(
-                        controller: draft,
-                        focusNode: focus,
-                        readOnly: sending,
-                        minLines: 1,
-                        maxLines: 5,
-                        style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
-                        decoration: InputDecoration(
-                          hintText: !online
-                              ? strings.inputHintOffline
-                              : timeline?.openBatch != null
-                              ? strings.inputHintBatch
-                              : wait
-                              ? strings.inputHintWait
-                              : running
-                              ? strings.inputHintRunning
-                              : strings.inputHint,
-                          hintStyle: TextStyle(color: colors.textTertiary),
-                          hintMaxLines: 1,
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          border: InputBorder.none,
+      // 输入框和按钮都嵌在托盘里。
+      builder: (focus, button) => CardBox(
+        radius: TenonRadius.xl,
+        padding: const EdgeInsets.all(SpaceTokens.space4),
+        color: colors.image == null ? colors['surface.tray'] : colors.glass,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 4,
+          children: [
+            Expanded(
+              child: CardBox(
+                lift: false,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        child: TextField(
+                          controller: draft,
+                          focusNode: focus,
+                          readOnly: sending,
+                          minLines: 1,
+                          maxLines: 5,
+                          style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
+                          decoration: InputDecoration(
+                            hintText: !online
+                                ? strings.inputHintOffline
+                                : timeline?.openBatch != null
+                                ? strings.inputHintBatch
+                                : wait
+                                ? strings.inputHintWait
+                                : running
+                                ? strings.inputHintRunning
+                                : strings.inputHint,
+                            hintStyle: TextStyle(color: colors.textTertiary),
+                            hintMaxLines: 1,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            border: InputBorder.none,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  ?button,
-                ],
+                    ?button,
+                  ],
+                ),
               ),
             ),
-          ),
-          if (running)
-            _RoundAction(
-              label: strings.stop,
-              color: colors.textPrimary,
-              iconColor: colors.raised,
-              onPressed: online && !stopping ? conversation.stop : null,
-              child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 20, filled: true),
-            ),
-          // 运行中没写字时只需要停止。
-          if (!running || sending || draft.text.isNotEmpty)
-            _RoundAction(
-              label: running && steers ? strings.steer : strings.send,
-              color: colors.accent,
-              iconColor: colors.accentText,
-              onPressed: online && !wait && conversation.canSend ? onSend : null,
-              // 断线时没在发送，连上后才核对。
-              child: sending && online ? const Spinner() : const LineIcon(LineIcons.arrowUp, size: 20),
-            ),
-        ],
+            if (running)
+              _RoundAction(
+                label: strings.stop,
+                color: colors.textPrimary,
+                iconColor: colors.raised,
+                onPressed: online && !stopping ? conversation.stop : null,
+                child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 20, filled: true),
+              ),
+            // 运行中没写字时只需要停止。
+            if (!running || sending || draft.text.isNotEmpty)
+              _RoundAction(
+                label: running && steers ? strings.steer : strings.send,
+                color: colors.accent,
+                iconColor: colors.accentText,
+                onPressed: online && !wait && conversation.canSend ? onSend : null,
+                // 断线时没在发送，连上后才核对。
+                child: sending && online ? const Spinner() : const LineIcon(LineIcons.arrowUp, size: 20),
+              ),
+          ],
+        ),
       ),
     );
   }

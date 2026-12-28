@@ -1,15 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/connection/dial.dart' show Transport;
+import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/ui/brief.dart';
+import 'package:tenon_mobile/ui/card.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
+import 'package:tenon_mobile/ui/wall.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
@@ -39,7 +44,68 @@ UserMessageItem _incoming(String id, String text, Map<String, Object?> origin) =
 UserMessageItem _replyFrom(String id, String text, String from) =>
     UserMessageItem.fromJson({...user(id, text).toJson(), 'replyFrom': from});
 
+WallPainter _wall(WidgetTester tester) =>
+    tester
+            .widget<CustomPaint>(
+              find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is WallPainter),
+            )
+            .painter!
+        as WallPainter;
+
 void main() {
+  testWidgets('背景上铺压印，换浓淡时跟着换，纯色和图片背景不显示', (tester) async {
+    final desk = await start(tester);
+    desk.items['s'] = [user('u', '你好'), agent('a', '在')];
+    final computers = await tester.openChat([desk], find.text('在'));
+    final appearance = computers.appearance;
+    await tester.waitFor(() => _wall(tester).joint != null);
+    final soft = _wall(tester).joint!;
+    // 按屏幕像素画好再平铺，滚动时用的是同一张图。
+    expect((soft.width, soft.height), (1680, 1680));
+    await tester.drag(find.byType(TimelineView), const Offset(0, 50));
+    await tester.pump();
+    expect(_wall(tester).joint, same(soft));
+
+    appearance.tone = Tone.strong;
+    await tester.waitFor(() => _wall(tester).joint != soft);
+    appearance.backdrop = Backdrop.plain;
+    await tester.pumpAndSettle();
+    expect(_wall(tester).joint, isNull);
+
+    final folder = Directory.systemTemp.createTempSync('tenon-wall');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (_) async => folder.path,
+    );
+    await tester.runAsync(() => appearance.useImage(pixel));
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is WallPainter), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('输入框嵌在托盘里，只比输入框高 8，320 宽加最大字号放得下，按钮不小于 44', (tester) async {
+    final desk = await start(tester);
+    tester.view.physicalSize = const Size(320 * 3, 844 * 3);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    desk
+      ..entities['s'] = [turn('t', ExecutionStatus.running)]
+      ..items['s'] = [agent('a', '在')];
+    final computers = await tester.openChat([desk], find.text('在'));
+    computers.appearance.step = TextStep.large;
+    await tester.enterText(find.byType(TextField), '继续');
+    await tester.pump();
+    final input = find.ancestor(of: find.byType(TextField), matching: find.byType(CardBox));
+    final [inner, tray] = [for (final card in input.evaluate()) card.size!];
+    expect(tray.height - inner.height, 8);
+    expect(inner.width, greaterThan(150));
+    for (final label in ['停止', '插话']) {
+      expect(tester.getSize(find.byTooltip(label)), const Size.square(44));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('插件唤醒和话题交回单独成卡，插件唤醒的那一轮里的插话仍是我的消息', (tester) async {
     final desk = await start(tester);
     desk

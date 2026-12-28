@@ -9,6 +9,9 @@ import 'vault.dart';
 /// 深浅。
 enum Mode { system, light, dark }
 
+/// 浓淡。
+enum Tone { soft, strong }
+
 /// 字号档位，顺序同 `TypeTokens` 和 `SizeTokens` 里的列表。
 enum TextStep { small, standard, large }
 
@@ -18,22 +21,31 @@ enum ToolTone { color, gray }
 /// 任务页的背景：主题的渐变、纯色或用户的图片。
 enum Backdrop { theme, plain, image }
 
-/// 导入的主题，只含颜色的取值。只写了一套时固定成那一种深浅。校验见 `ui/theme_file.dart`。
-typedef ThemeFile = ({String name, Map<String, Color>? light, Map<String, Color>? dark});
+/// 导入的主题里一种浓淡的颜色。
+typedef ThemeModes = ({Map<String, Color>? light, Map<String, Color>? dark});
+
+/// 导入的主题，只含颜色的取值。只写了一套时固定成那一种深浅。[strong] 只含浓和淡不同的值，没有时固定用淡。
+/// 校验见 `ui/theme_file.dart`。
+typedef ThemeFile = ({String name, Map<String, Color>? light, Map<String, Color>? dark, ThemeModes? strong});
 
 /// 这台手机上的外观，改动后立即写到磁盘。取值怎么变成颜色见 `ui/theme.dart`。
 class Appearance extends ChangeNotifier {
   Appearance._(this._vault, Map<String, Object?> saved, this._image)
     : _mode = Mode.values.asNameMap()[saved['mode']] ?? Mode.system,
-      _navy = saved['navy'] == true,
+      // 旧版存的是深色底调：深蓝转成浓，石墨转成淡。
+      _tone = Tone.values.asNameMap()[saved['tone']] ?? (saved['navy'] == true ? Tone.strong : Tone.soft),
       _step = TextStep.values.asNameMap()[saved['step']] ?? TextStep.standard,
       _toolTone = ToolTone.values.asNameMap()[saved['toolTone']] ?? ToolTone.color,
       _theme = saved['theme'] as String? ?? 'sky',
       _imported = switch (saved['imported']) {
-        {'name': final String name, 'light': final Object? light, 'dark': final Object? dark} => (
+        {'name': final String name, 'light': final Object? light, 'dark': final Object? dark} && final Map file => (
           name: name,
           light: _colors(light),
           dark: _colors(dark),
+          strong: switch (file['strong']) {
+            {'light': final Object? light, 'dark': final Object? dark} => (light: _colors(light), dark: _colors(dark)),
+            _ => null,
+          },
         ),
         _ => null,
       },
@@ -59,7 +71,7 @@ class Appearance extends ChangeNotifier {
 
   final Vault _vault;
   Mode _mode;
-  bool _navy;
+  Tone _tone;
   TextStep _step;
   ToolTone _toolTone;
   String _theme;
@@ -76,15 +88,24 @@ class Appearance extends ChangeNotifier {
   /// 主题只有一套颜色时固定成那一种。
   Mode get shownMode => fixed ?? _mode;
 
-  Mode? get fixed => switch (theme == own ? _imported : null) {
-    (name: _, light: null, dark: _) => Mode.dark,
-    (name: _, light: _, dark: null) => Mode.light,
+  Mode? get fixed => fixedOf(theme);
+
+  /// 主题 [name] 固定的深浅，两种都有时为 null。
+  Mode? fixedOf(String name) => switch (name == own ? _imported : null) {
+    final file? when file.light == null => Mode.dark,
+    final file? when file.dark == null => Mode.light,
     _ => null,
   };
 
-  /// 深色用深蓝底调，否则用石墨。
-  bool get navy => _navy;
-  set navy(bool value) => _save(() => _navy = value);
+  /// 用户选的浓淡，实际显示的见 [toneOf]。
+  Tone get tone => _tone;
+  set tone(Tone value) => _save(() => _tone = value);
+
+  /// 导入的主题没有浓的一档。
+  bool get softOnly => theme == own && _imported?.strong == null;
+
+  /// 主题 [name] 显示哪一档。
+  Tone toneOf(String name) => name == own && _imported?.strong == null ? Tone.soft : _tone;
 
   TextStep get step => _step;
   set step(TextStep value) => _save(() => _step = value);
@@ -160,12 +181,18 @@ class Appearance extends ChangeNotifier {
     unawaited(
       _vault.saveAppearance({
         'mode': _mode.name,
-        'navy': _navy,
+        'tone': _tone.name,
         'step': _step.name,
         'toolTone': _toolTone.name,
         'theme': _theme,
         if (_imported case final file?)
-          'imported': {'name': file.name, 'light': _numbers(file.light), 'dark': _numbers(file.dark)},
+          'imported': {
+            'name': file.name,
+            'light': _numbers(file.light),
+            'dark': _numbers(file.dark),
+            if (file.strong case (:final light, :final dark))
+              'strong': {'light': _numbers(light), 'dark': _numbers(dark)},
+          },
         'accent': ?_accent?.toARGB32(),
         'backdrop': _backdrop.name,
         'veil': _veil,

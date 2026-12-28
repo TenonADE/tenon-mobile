@@ -4,16 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 
-/// 半透明的玻璃底，模糊下面的内容，用在悬浮的底栏和任务页顶栏。
+/// 半透明的玻璃底，模糊下面的内容，用在悬浮的底栏。
 class Glass extends StatelessWidget {
-  const Glass({required this.shadows, required this.child, super.key});
+  const Glass({required this.child, super.key});
 
-  final List<BoxShadow> shadows;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _Shadow(shadows),
+    painter: _Shadow(context.colors.shadow2),
     child: ClipRRect(
       borderRadius: TenonRadius.full,
       child: BackdropFilter(
@@ -21,7 +20,11 @@ class Glass extends StatelessWidget {
           outer: ColorFilter.saturation(1.5),
           inner: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
         ),
-        child: Material(color: context.colors.glass, child: child),
+        // `surface.glass` 是给背景图片垫底的，深色下比页面还暗，悬浮的底栏用卡片底色。
+        child: Material(
+          color: context.colors.raised.withValues(alpha: context.colors.glass.a),
+          child: child,
+        ),
       ),
     ),
   );

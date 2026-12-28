@@ -5,8 +5,8 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/tasks.dart';
+import 'card.dart';
 import 'connection_notice.dart';
-import 'glass.dart';
 import 'line_icon.dart';
 import 'section.dart';
 import 'session_page.dart';
@@ -31,8 +31,8 @@ class DomoTasksButton extends StatelessWidget {
       listenable: Listenable.merge([...computer.all()]),
       builder: (context, _) => Stack(
         children: [
-          Glass(
-            shadows: colors.shadow1,
+          CardBox(
+            radius: TenonRadius.full,
             child: IconButton(
               onPressed: () =>
                   Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DomoTasksPage(computer, session))),

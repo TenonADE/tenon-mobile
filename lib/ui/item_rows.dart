@@ -8,6 +8,7 @@ import '../l10n/strings.dart';
 import '../state/message_input.dart';
 import '../state/timeline.dart';
 import 'brief.dart';
+import 'card.dart';
 import 'delegation_brief.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
@@ -441,7 +442,7 @@ String? messageTime(int? at) {
   return DateUtils.isSameDay(time, DateTime.now()) ? minutes : '${time.month}/${time.day} $minutes';
 }
 
-/// 靠右的我的消息，[partners] 是其中 @ 的搭档，[notes] 是写在前面的说明。
+/// 靠右的我的消息，右下收成小角。[partners] 是其中 @ 的搭档，[notes] 是写在前面的说明。
 class Bubble extends StatelessWidget {
   const Bubble(this.text, {super.key, this.partners = const [], this.notes = const [], this.time, this.canCopy = true});
 
@@ -450,6 +451,8 @@ class Bubble extends StatelessWidget {
   final List<String> notes;
   final String? time;
   final bool canCopy;
+
+  static final _radius = TenonRadius.lg.copyWith(bottomRight: const Radius.circular(RadiusTokens.radiusSm));
 
   // 以 Agent 卡片可用的宽度为准。平板分屏时在两种布局之间连续过渡。
   static double _leftInset(double width) {
@@ -464,7 +467,6 @@ class Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final secondary = colors.mineSecondary(Theme.of(context).brightness);
     return LayoutBuilder(
       builder: (context, bounds) => Padding(
         padding: EdgeInsets.only(left: _leftInset(bounds.maxWidth)),
@@ -475,20 +477,28 @@ class Bubble extends StatelessWidget {
           overlap: 12,
           child: Align(
             alignment: Alignment.centerRight,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(color: colors.mine, borderRadius: TenonRadius.lg, boxShadow: colors.shadowMine),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  for (final note in notes) Text(note, style: context.sizes.meta(secondary)),
-                  if (text.isNotEmpty)
-                    Text.rich(
-                      TextSpan(children: markMentions(text, partners, mentionStyle(colors))),
-                      style: context.sizes.body(colors.textPrimary),
-                    ),
-                ],
+            child: CustomPaint(
+              painter: CardPainter(
+                colors,
+                radius: _radius,
+                color: colors.mine,
+                top: colors['surface.mine-top'],
+                edge: false,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    for (final note in notes) Text(note, style: context.sizes.meta(colors.mineSecondary)),
+                    if (text.isNotEmpty)
+                      Text.rich(
+                        TextSpan(children: markMentions(text, partners, mentionStyle(colors.mineLink))),
+                        style: context.sizes.body(colors.textPrimary),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
