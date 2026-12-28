@@ -46,14 +46,7 @@
   "imageFailed": "图片加载失败",
   "imageChanged": "图片已更改",
   "imageClose": "关闭预览",
-  "childrenCompleted": "{count} 个子 Agent 已完成",
-  "@childrenCompleted": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "waitAgent": "等待子 Agent",
   "memoryUpdate": "更新记忆",
   "memoryCreate": "新增记忆",
   "tasks": "对话",

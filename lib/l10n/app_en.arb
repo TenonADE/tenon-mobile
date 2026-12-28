@@ -8,7 +8,7 @@
   "imageFailed": "Couldn’t load image",
   "imageChanged": "Image changed",
   "imageClose": "Close preview",
-  "childrenCompleted": "{count} subagents finished",
+  "waitAgent": "Wait for subagent",
   "memoryUpdate": "Updated memory",
   "memoryCreate": "Added memory",
   "tasks": "Chats",
