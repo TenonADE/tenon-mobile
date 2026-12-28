@@ -106,6 +106,38 @@ void main() {
     reopened.dispose();
   });
 
+  testWidgets('自动放行随新对话带上，只用一次', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..runtimes = [runtime('claude')]
+      ..answer = (request) => switch (request.command) {
+        CreateSession() => Response(requestId: request.requestId, result: session('new')),
+        SendTurn() => Response(requestId: request.requestId, result: turn('t', ExecutionStatus.running)),
+        _ => null,
+      };
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    await tester.tapOn(find.byType(Switch));
+    expect(task.unattended, isTrue);
+    await tester.enterText(find.byType(TextField), '写周报');
+    await tester.pump();
+    await tester.tapOn(find.text('开始'));
+    await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
+    expect(sent<CreateSession>(desk).single.unattended, isTrue);
+    expect(task.unattended, isFalse);
+  });
+
+  testWidgets('普通中转下新对话打不开自动放行', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..relayTier = RelayTier.ordinary
+      ..runtimes = [runtime('claude')];
+    final computers = await launch(tester, [desk]);
+    await open(tester, computers.all.single);
+    await tester.show(find.byType(Switch));
+    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+  });
+
   testWidgets('外接键盘按 ⌘ 或 Ctrl 加 Enter 和点“开始”一样，空内容和拼音没选定时不建，长按只建一次', (tester) async {
     for (final key in [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.controlLeft]) {
       final desk = await start(tester);
@@ -268,7 +300,8 @@ void main() {
     expect(tester.widget<Slider>(find.byType(Slider)).max, 2);
     await tester.tapOn(find.byType(Slider));
     expect(find.text('High'), findsOneWidget);
-    await tester.tapOn(find.byType(Switch));
+    // 模型自己的开关在前，最后一个是自动放行。
+    await tester.tapOn(find.byType(Switch).first);
     expect(task.config.toJson(), {
       'modelId': 'deep',
       'options': {'effort': 'high', 'fast': true},
@@ -532,6 +565,7 @@ void main() {
     await tester.waitFor(() => !computers.all.last.healthy);
     await open(tester, computers.all.first);
     await tester.enterText(find.byType(TextField), '写周报');
+    computers.all[0].newTask.unattended = true;
     await tester.tapOn(find.text('书房的 Mac'));
     expect(find.text('连接断开了，正在重连…'), findsOneWidget);
     await tester.tap(find.text('公司的 Mac'));
@@ -539,5 +573,8 @@ void main() {
     await tester.tapOn(find.text('客厅的 Mac'));
     expect(computers.all[1].newTask.text.text, '写周报');
     expect(computers.all[0].newTask.text.text, isEmpty);
+    // 自动批准跟着这句话走，不留在原来的电脑上。
+    expect(computers.all[1].newTask.unattended, isTrue);
+    expect(computers.all[0].newTask.unattended, isFalse);
   });
 }

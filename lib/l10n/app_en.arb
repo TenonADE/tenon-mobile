@@ -602,6 +602,7 @@
   "permissionNextTurn": "Applies after this turn ends",
   "unattended": "Auto-approve",
   "unattendedHint": "Approves requests from the agent for you. Takes effect right away, including requests already waiting. Questions still wait for you.",
+  "unattendedNewHint": "Approves the agent's requests for you. Questions still wait for you.",
   "unattendedOrdinary": "You're on a basic relay and can't see full details, so this can't be turned on.",
   "composerAdd": "Add",
   "composerPhoto": "Photos",
