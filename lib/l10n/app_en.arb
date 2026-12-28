@@ -81,7 +81,7 @@
   "awayMorePaths": "Advanced connection options",
   "awayViaTs": "Via Tailscale",
   "awayRelay": "Relay",
-  "awayRelayNote": "Each computer you connect to can choose its own relay. This device connects directly when it can and uses the relay only if that fails. Everything is encrypted end to end. Basic relay lets you send and receive chat text, plus view tool inputs and up to 1,024 characters of tool output. You only enter a full relay key on the computer you’re connecting to.",
+  "awayRelayNote": "Each computer you connect to can choose its own relay. When reconnecting, this device tries a direct connection and the relay at the same time. It uses the first one ready and switches to a direct connection as soon as possible. Everything is encrypted end to end. Basic relay lets you send and receive chat text, plus view tool inputs and up to 1,024 characters of tool output. You only enter a full relay key on the computer you’re connecting to.",
   "awayAwake": "Keep your computer awake and online with Tenon running in the background.",
   "awayTsReady": "Connected through Tailscale on another network. Remote access is working right now.",
   "awayRelayReady": "Connected through the relay on another network. Remote access is working right now.",
