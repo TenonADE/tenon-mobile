@@ -10,6 +10,7 @@ import '../connection/direct_assist.dart';
 import 'appearance.dart';
 import 'computer.dart';
 import 'drafts.dart';
+import 'feedback.dart';
 import 'last_choices.dart';
 import 'seen.dart';
 import 'tasks.dart';
@@ -78,6 +79,9 @@ class Computers extends ChangeNotifier {
 
   /// 这台手机上的外观，改动时由 App 自己换主题，不在这里通知。
   final Appearance appearance;
+
+  /// 未提交的反馈草稿，仅保留在内存里，不落盘。
+  final feedback = FeedbackStore();
   late List<Computer> all;
 
   /// 用户选了只显示的那一台，为 null 时显示全部。

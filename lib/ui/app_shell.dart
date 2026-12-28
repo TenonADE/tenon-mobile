@@ -34,10 +34,12 @@ class AppShell extends StatefulWidget {
   /// 按窗口尺寸判断，键盘弹出时不变。
   static bool splits(Size window) => window.width > window.height && window.width >= 760 && window.height >= 480;
 
-  static AppShellState of(BuildContext context) => switch (context) {
+  static AppShellState? maybeOf(BuildContext context) => switch (context) {
     StatefulElement(:final AppShellState state) => state,
-    _ => context.findAncestorStateOfType<AppShellState>()!,
+    _ => context.findAncestorStateOfType<AppShellState>(),
   };
+
+  static AppShellState of(BuildContext context) => maybeOf(context)!;
 
   static void open(BuildContext context, Widget page) => of(context)._open(context, page);
 

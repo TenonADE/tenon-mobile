@@ -1830,5 +1830,191 @@
         "type": "String"
       }
     }
-  }
+  },
+  "feedback": "反馈",
+  "feedbackDescription": "问题描述或建议",
+  "feedbackDescriptionHint": "说说遇到了什么问题，或希望哪里更好用",
+  "feedbackAttachments": "图片与录屏",
+  "feedbackAttachmentsAdd": "添加图片或录屏",
+  "feedbackAttachmentsPickTitle": "添加附件",
+  "feedbackPickMedia": "从相册选择",
+  "feedbackPickFile": "从文件选择",
+  "feedbackAttachmentsLimitHint": "最多 8 个（含电脑日志），图片不超过 10 MB，录屏不超过 50 MB",
+  "feedbackContact": "联系方式（选填）",
+  "feedbackContactHint": "邮箱、微信号或其他方式，方便核实问题",
+  "feedbackLogTitle": "附带电脑日志",
+  "feedbackLogDesc": "附带 {name} 最近 24 小时的运行日志，不含对话和命令内容",
+  "@feedbackLogDesc": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackLogNoComputer": "还没有配对电脑，不会附带日志，不影响提交",
+  "feedbackLogOffline": "{name} 当前离线，暂时取不到日志，不影响提交",
+  "@feedbackLogOffline": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackLogOld": "{name} 版本较旧，不支持导出日志，不影响提交",
+  "@feedbackLogOld": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackLogSource": "日志来源",
+  "feedbackLogPreview": "预览日志",
+  "feedbackLogPreviewTitle": "日志预览",
+  "feedbackLogPreviewNote": "仅显示最后一段 · {size}",
+  "@feedbackLogPreviewNote": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackLogPreviewTruncated": "仅显示最后一段（电脑日志已按上限裁剪） · {size}",
+  "@feedbackLogPreviewTruncated": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackLogPreviewEmpty": "最近 24 小时没有日志记录",
+  "feedbackLogPreviewFailed": "读取日志失败，请稍后再试",
+  "feedbackLogPreviewUnsupported": "网页版暂不支持预览压缩日志",
+  "feedbackLogTooManyFiles": "已有 8 个附件，先移除 1 个才能附带电脑日志",
+  "feedbackAutoInfo": "附带的设备与连接信息",
+  "feedbackInfoAppVersion": "App 版本",
+  "feedbackInfoDaemonVersion": "电脑服务版本",
+  "feedbackInfoOs": "系统",
+  "feedbackInfoPage": "所在页面",
+  "feedbackInfoConnection": "连接方式",
+  "feedbackInfoErrorCode": "错误码",
+  "feedbackInfoAgent": "Agent",
+  "feedbackPageName": "{page, select, settings{设置} chats{对话列表} chat{对话} new_chat{新对话} domo_tasks{委派的任务} needs_you{需要你} other{{page}}}",
+  "@feedbackPageName": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackSubmit": "提交反馈",
+  "feedbackSubmittingLogs": "正在读取电脑日志…",
+  "feedbackSubmittingText": "正在提交反馈…",
+  "feedbackUploadingFile": "正在上传附件 {index}/{total}：{name}",
+  "@feedbackUploadingFile": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackRetryFiles": "重试上传附件",
+  "feedbackSendTextOnly": "去掉附件只发文字",
+  "feedbackFinishPartial": "不再传附件，直接完成",
+  "feedbackFailed": "发送失败：{reason}。已填内容都留着，可以直接重试。",
+  "@feedbackFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackPartialFailed": "反馈文字已收到，但还有 {count} 个附件没传完（{reason}）。可以重试上传，或直接完成。",
+  "@feedbackPartialFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackErrorRateLimited": "提交太频繁，请稍后再试",
+  "feedbackErrorTooLarge": "内容或附件超过大小限制",
+  "feedbackErrorStorageFull": "服务端附件空间已满",
+  "feedbackErrorInvalid": "反馈内容格式有误",
+  "feedbackErrorNetwork": "网络连接异常",
+  "feedbackReceivedTitle": "已收到",
+  "feedbackReceivedBody": "谢谢反馈，我们会查看。这里不会有回复，也不会保留记录。",
+  "feedbackReceivedPartial": "反馈文字已收到，有 {count} 个未传完的附件未附带。",
+  "@feedbackReceivedPartial": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedbackReceivedNoLog": "电脑日志这次未能读取，其余内容已收到。",
+  "feedbackWriteAnother": "再写一条",
+  "feedbackDone": "完成",
+  "feedbackIssueTooMany": "最多只能带 8 个附件（含电脑日志），多出的没有加上",
+  "feedbackIssueEmpty": "{name} 是空文件",
+  "@feedbackIssueEmpty": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackIssueUnsupported": "{name} 格式不支持，仅支持 PNG、JPEG、WebP 图片和 MP4、MOV、WebM 录屏",
+  "@feedbackIssueUnsupported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackIssueImageTooLarge": "{name} 超过 10 MB",
+  "@feedbackIssueImageTooLarge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackIssueVideoTooLarge": "{name} 超过 50 MB，请把录屏剪短后再试",
+  "@feedbackIssueVideoTooLarge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackIssueUnreadable": "{name} 打不开",
+  "@feedbackIssueUnreadable": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackPickFailed": "没能打开相册或文件",
+  "feedbackUploaded": "已上传",
+  "feedbackUploadFailed": "上传失败",
+  "feedbackRemoveFile": "移除 {name}",
+  "@feedbackRemoveFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedbackClose": "关闭"
 }

@@ -7,9 +7,11 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/message_input.dart';
 import '../state/timeline.dart';
+import 'app_shell.dart';
 import 'brief.dart';
 import 'card.dart';
 import 'delegation_brief.dart';
+import 'feedback_page.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
@@ -64,7 +66,7 @@ class ItemRow extends StatelessWidget {
                 ],
               ),
       PlanItem() => _Plan(item, timeline),
-      ErrorItem(:final message) => _ErrorCard(message),
+      ErrorItem(:final message) => _ErrorCard(message, errorCode: 'session_error'),
       NoticeItem(:final text) => InfoLine(LineIcons.info, text, maxLines: null),
       ApprovalItem() => ApprovalCard(
         item,
@@ -580,22 +582,42 @@ class _Plan extends StatelessWidget {
 }
 
 class _ErrorCard extends StatelessWidget {
-  const _ErrorCard(this.message);
+  const _ErrorCard(this.message, {this.errorCode});
 
   final String message;
+  final String? errorCode;
 
   @override
   Widget build(BuildContext context) {
+    final strings = Strings.of(context);
     final colors = context.colors;
+    final canFeedback = AppShell.maybeOf(context) != null;
+    final scope = SessionScope.maybeOf(context);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.fromLTRB(12, 12, canFeedback ? 4 : 12, 12),
       decoration: BoxDecoration(color: colors.errorSurface, borderRadius: TenonRadius.md),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         spacing: 8,
         children: [
           LineIcon(LineIcons.warningCircle, size: 19, color: colors.error),
           Expanded(child: Text(message, style: context.sizes.ui(colors.textPrimary))),
+          if (canFeedback)
+            TextButton(
+              onPressed: () => FeedbackPage.open(
+                context,
+                computer: scope?.computer,
+                page: 'chat',
+                errorCode: errorCode,
+                harness: scope?.harness,
+              ),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(strings.feedback, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
+            ),
         ],
       ),
     );
@@ -670,7 +692,10 @@ class TurnStatus extends StatelessWidget {
     // 原因常常已经写成一条错误，不重复显示。
     final last = timeline.rows.lastOrNull?.entries.last.value;
     final repeated = last is ErrorItem && last.message == reason;
-    return _ErrorCard([strings.turnError(error?.kind.value ?? 'other'), if (!repeated) ?reason].join('\n'));
+    return _ErrorCard(
+      [strings.turnError(error?.kind.value ?? 'other'), if (!repeated) ?reason].join('\n'),
+      errorCode: error?.kind.value ?? 'turn_error',
+    );
   }
 }
 

@@ -185,6 +185,15 @@ class FakeDesk {
   bool heartbeat = false;
   int pings = 0;
 
+  /// 为 false 时模拟不支持导出日志的旧版电脑。
+  bool logExport = true;
+
+  /// 电脑握手时告知的 daemon 版本。
+  String? daemonVersion;
+
+  /// `ReadLogs` 返回的日志数据，为 null 时返回空日志。
+  LogData? logs;
+
   List<Project> projects = const [
     Project(id: 'p', deviceId: 'host', name: 'tenon', path: '/tenon'),
     Project(id: 'tmp', deviceId: 'host', name: 'tmp', path: '/tmp', kind: ProjectKind.scratch),
@@ -304,6 +313,7 @@ class FakeDesk {
           versions: protocolVersions,
           version: 4,
           relayTier: relayTier,
+          daemon: daemonVersion == null ? null : DaemonInfo(version: daemonVersion!),
           features: PeerFeatures(
             relayService: true,
             sessionManagement: manages,
@@ -321,6 +331,7 @@ class FakeDesk {
             topics: topics,
             partners: partners != null,
             favoriteModels: true,
+            logExport: logExport,
           ),
         ),
       );
@@ -383,6 +394,7 @@ class FakeDesk {
       Subscribe(:final sessionId) => Subscribed(streamId: sessionId, highWater: 1),
       UpdateSession(:final sessionId) => sessions.firstWhere((session) => session.id == sessionId),
       UpdateProject(:final projectId) => projects.firstWhere((project) => project.id == projectId),
+      ReadLogs() => logs ?? const LogData(data: '', truncated: false),
       _ => const Ok(),
     };
     reply(Response(requestId: message.requestId, result: result));

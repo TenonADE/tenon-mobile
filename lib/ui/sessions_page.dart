@@ -152,7 +152,7 @@ class _SessionsPageState extends State<SessionsPage> {
                       if (!computer.healthy)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                          child: ConnectionNotice(computer, list: true),
+                          child: ConnectionNotice(computer, list: true, page: 'chats'),
                         ),
                     if (_tasks.listed.isEmpty)
                       EmptyHint(

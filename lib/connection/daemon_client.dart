@@ -70,6 +70,7 @@ class DaemonClient {
     topics: true,
     partners: true,
     favoriteModels: true,
+    logExport: true,
   );
 
   static const _relayDelays = [
@@ -153,6 +154,10 @@ class DaemonClient {
 
   /// 电脑在握手时声明的能力，断线期间保留上次的。
   var _hostFeatures = const PeerFeatures();
+
+  /// 电脑在握手时告知的 daemon 版本，断线期间保留上次的。
+  String? _daemonVersion;
+  String? get daemonVersion => _daemonVersion;
   bool _everOpened = false;
   bool _stopped = true;
   RelayTier? _tier;
@@ -442,6 +447,9 @@ class DaemonClient {
       }
     }
     _hostFeatures = next.welcome.features ?? const PeerFeatures();
+    if (next.welcome.daemon?.version case final version? when version.isNotEmpty) {
+      _daemonVersion = version;
+    }
     _panels?.dispose();
     _panels = supports((f) => f.pluginPanels) && supports((f) => f.plugins) ? PluginPanels(next) : null;
     _everOpened = true;
