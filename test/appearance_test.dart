@@ -13,6 +13,7 @@ import 'package:tenon_mobile/state/vault.dart';
 import 'package:tenon_mobile/state/view_settings.dart';
 import 'package:tenon_mobile/ui/appearance_page.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
+import 'package:tenon_mobile/ui/line_icon.dart';
 import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
@@ -257,7 +258,8 @@ void main() {
 
   testWidgets('工具图标选灰色后预览跟着变，重启后保留', (tester) async {
     final appearance = await openAppearance(tester);
-    Color? icon() => tester.widget<Icon>(find.descendant(of: find.byType(ToolChip), matching: find.byType(Icon))).color;
+    Color? icon() =>
+        tester.widget<LineIcon>(find.descendant(of: find.byType(ToolChip), matching: find.byType(LineIcon))).color;
     expect(appearance.toolTone, ToolTone.color);
     expect(icon(), Colors.white);
     await tester.tap(find.text('灰色'));
