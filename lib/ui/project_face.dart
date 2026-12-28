@@ -30,7 +30,7 @@ String faceLetters(String name) {
 
 /// 项目的圆形头像，用在两行的列表和任务页顶栏，旁边一定另有项目名。[project] 为 null 是“无项目”。
 class ProjectFace extends StatelessWidget {
-  const ProjectFace(this.project, {required this.size, super.key, this.image, this.harness, this.behind});
+  const ProjectFace(this.project, {required this.size, super.key, this.image, this.harness, this.tagged = false});
 
   final Project? project;
   final double size;
@@ -38,9 +38,9 @@ class ProjectFace extends StatelessWidget {
   /// 上传的图片。没读到时为 null，显示字母。
   final Uint8List? image;
 
-  /// Agent 名，和所在的底色 [behind] 一起给，在右下角嵌 Agent 图标。
+  /// 为 true 时在右下角嵌 [harness] 的图标。
+  final bool tagged;
   final String? harness;
-  final Color? behind;
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +90,7 @@ class ProjectFace extends StatelessWidget {
       ),
       (null, null) => fallback,
     };
+    final tag = size * 0.44;
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
@@ -97,24 +98,40 @@ class ProjectFace extends StatelessWidget {
           clipBehavior: Clip.none,
           fit: StackFit.expand,
           children: [
-            face,
-            if (behind case final behind?)
+            if (tagged) ...[
+              ClipPath(clipper: CornerCut(Offset(size + 3 - tag / 2, size + 2 - tag / 2), tag / 2), child: face),
               Positioned(
                 right: -3,
                 bottom: -2,
-                child: Container(
-                  width: size * 0.44,
-                  height: size * 0.44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: behind, shape: BoxShape.circle),
-                  child: HarnessMark(harness, size: size * 0.44 * 0.76),
+                child: SizedBox.square(
+                  dimension: tag,
+                  child: Center(child: HarnessMark(harness, size: tag * 0.76)),
                 ),
               ),
+            ] else
+              face,
           ],
         ),
       ),
     );
   }
+}
+
+/// 在头像上挖掉一个圆，透出下面的背景，和角上的图标或圆点隔开。
+class CornerCut extends CustomClipper<Path> {
+  const CornerCut(this.center, this.radius);
+
+  final Offset center;
+  final double radius;
+
+  @override
+  Path getClip(Size size) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect((Offset.zero & size).inflate(size.width))
+    ..addOval(Rect.fromCircle(center: center, radius: radius));
+
+  @override
+  bool shouldReclip(CornerCut old) => old.center != center || old.radius != radius;
 }
 
 /// 单行列表里的项目图标：表情、彩色图标和图片直接显示，其他的是文件夹，[open] 时是打开的。

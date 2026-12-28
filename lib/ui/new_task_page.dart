@@ -32,9 +32,9 @@ class NewTaskPage extends StatefulWidget {
 }
 
 class _NewTaskPageState extends State<NewTaskPage> {
-  /// 依次取：先选好的，写到一半的，第一台连着的。
+  /// 依次取：先选好的，首页选中的，写到一半的，第一台连着的。
   late Computer _computer = () {
-    final all = widget.computers.all;
+    final all = widget.computers.shown;
     return widget.computer ??
         all.where((item) => item.newTask.text.text.isNotEmpty).firstOrNull ??
         all.where((item) => item.status == ConnectionStatus.open).firstOrNull ??
@@ -266,7 +266,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }
 
   List<Option> _computerOptions(Strings strings) => [
-    for (final computer in widget.computers.all)
+    for (final computer in widget.computers.shown)
       (
         title: computer.host.name,
         detail: computer.outdated

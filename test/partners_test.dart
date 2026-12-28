@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
-import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/partner_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -38,7 +37,7 @@ void main() {
     });
     final computer = computers.all.single;
     await tester.waitFor(() => computer.runtimes.isNotEmpty && (partners == null || computer.partners != null));
-    await tester.tapOn(find.descendant(of: find.byType(TabDock), matching: find.text('设置')));
+    await tester.tapOn(find.byTooltip('设置'));
     await tester.tapOn(find.text('书房的 Mac'));
     return (desk, computers);
   }

@@ -179,7 +179,7 @@ class TallRow extends StatelessWidget {
   }
 }
 
-/// 对话的头像：Domo 是自己的形象，其他是所在项目，右下角嵌 Agent 图标。[behind] 是所在的底色。
+/// 对话的头像：Domo 是自己的形象，其他是所在项目，右下角嵌 Agent 图标。
 class TaskFace extends StatelessWidget {
   const TaskFace(
     this.computer,
@@ -188,12 +188,11 @@ class TaskFace extends StatelessWidget {
     required this.harness,
     required this.isAgent,
     required this.size,
-    required this.behind,
     super.key,
     this.mood = AvatarMood.idle,
   });
 
-  TaskFace.of(Task task, {required double size, required Color behind, AvatarMood mood = AvatarMood.idle, Key? key})
+  TaskFace.of(Task task, {required double size, AvatarMood mood = AvatarMood.idle, Key? key})
     : this(
         task.computer,
         task.session,
@@ -201,7 +200,6 @@ class TaskFace extends StatelessWidget {
         harness: task.harness,
         isAgent: task.isAgent,
         size: size,
-        behind: behind,
         mood: mood,
         key: key,
       );
@@ -212,7 +210,6 @@ class TaskFace extends StatelessWidget {
   final String? harness;
   final bool isAgent;
   final double size;
-  final Color behind;
   final AvatarMood mood;
 
   @override
@@ -223,9 +220,8 @@ class TaskFace extends StatelessWidget {
           image: computer.avatarOf(session),
           mood: mood,
           size: size,
-          behind: behind,
         )
-      : ProjectFace(project, size: size, image: computer.imageOf(project), harness: harness, behind: behind);
+      : ProjectFace(project, size: size, image: computer.imageOf(project), harness: harness, tagged: true);
 }
 
 /// 行尾的时间：今天的写几点几分，更早的写过了多久。没有活动过的不写。

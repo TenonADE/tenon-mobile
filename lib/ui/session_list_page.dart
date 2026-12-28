@@ -5,7 +5,6 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
-import '../state/tasks.dart';
 import 'line_icon.dart';
 import 'section.dart';
 import 'session_page.dart';
@@ -51,7 +50,7 @@ class _SessionListPageState extends State<SessionListPage> {
   }
 
   void _load() {
-    for (final computer in widget.computers.all) {
+    for (final computer in widget.computers.shown) {
       if (!computer.manageable || computer.sessions == null || identical(_basis[computer], computer.sessions)) continue;
       _basis[computer] = computer.sessions;
       _read(computer);
@@ -107,7 +106,7 @@ class _SessionListPageState extends State<SessionListPage> {
         child: ListenableBuilder(
           listenable: Listenable.merge([widget.computers, _query]),
           builder: (context, _) {
-            final computers = widget.computers.all;
+            final computers = widget.computers.shown;
             final rows = widget.archived ? _archivedRows(strings) : _taskRows(strings);
             final words = _query.text.trim().toLowerCase();
             final shown = [
@@ -170,7 +169,7 @@ class _SessionListPageState extends State<SessionListPage> {
   }
 
   List<_Item> _taskRows(Strings strings) => [
-    for (final task in Tasks(widget.computers.all).all)
+    for (final task in widget.computers.tasks().listed)
       if (!task.isSubagent)
         (
           title: titleOf(strings, task),
@@ -187,7 +186,7 @@ class _SessionListPageState extends State<SessionListPage> {
 
   List<_Item> _archivedRows(Strings strings) => [
     for (final MapEntry(key: computer, value: items) in _archived.entries)
-      if (widget.computers.all.contains(computer))
+      if (widget.computers.shown.contains(computer))
         for (final item in items)
           (
             title: switch (item.session.title) {
@@ -238,7 +237,6 @@ class _Row extends StatelessWidget {
         harness: harness,
         isAgent: isAgent,
         size: context.sizes.avatar,
-        behind: context.colors.sidebar,
       ),
       name: title,
       time: clock(at, DateTime.now()),

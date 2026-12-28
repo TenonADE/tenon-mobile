@@ -209,8 +209,13 @@ class ProjectGroup {
 typedef ComputerTasks = ({List<Task> pins, List<ProjectGroup> groups, List<Folder> folders});
 
 /// 各台电脑上的对话在 [now] 这一刻的归类。两种视图共用，每个顶层对话只归到一处。
+///
+/// 派出、分组这些关系按全部 [computers] 算，列出的只有 [shown] 上的。
 class Tasks {
-  Tasks(Iterable<Computer> computers, {DateTime? now}) : computers = [...computers], now = now ?? DateTime.now() {
+  Tasks(Iterable<Computer> computers, {List<Computer>? shown, DateTime? now})
+    : computers = [...computers],
+      shown = shown ?? [...computers],
+      now = now ?? DateTime.now() {
     for (final computer in this.computers) {
       _folders[computer] = _foldersOf(computer);
       _scratch[computer] = Folder(computer);
@@ -256,7 +261,7 @@ class Tasks {
     }
     for (final task in top..sort(_byLatest)) {
       if (task.isAgent) {
-        agents.add(task);
+        if (_shows(task.computer)) agents.add(task);
         continue;
       }
       if (task.behind case final agent?) {
@@ -264,6 +269,7 @@ class Tasks {
         // 只列在 Domo 自己的页面里，用户置顶的除外。
         if (task.pin == null) continue;
       }
+      if (!_shows(task.computer)) continue;
       (task.snoozed
               ? snoozed
               : task.pin?.scope == PinScope.global
@@ -281,7 +287,8 @@ class Tasks {
     final names = savedGroups(computers, UpdateGroupList.projects);
     for (final folder in _folders.values.expand((folders) => folders.values.toSet())) {
       if (folder.group case SavedGroup(:final id)) {
-        (projectGroups[id] ??= ProjectGroup(id, names[id]!.name)).folders.add(folder);
+        final group = projectGroups[id] ??= ProjectGroup(id, names[id]!.name);
+        if (_shows(folder.computer)) group.folders.add(folder);
       }
     }
     final grouped = <String, List<Task>>{};
@@ -329,6 +336,7 @@ class Tasks {
   }
 
   final List<Computer> computers;
+  final List<Computer> shown;
   final DateTime now;
   final _byId = <String, Task>{};
 
@@ -337,7 +345,18 @@ class Tasks {
   final _scratch = <Computer, Folder>{};
   final _pins = <Computer, List<Task>>{};
 
+  bool _shows(Computer computer) => shown.contains(computer);
+
   Iterable<Task> get all => _byId.values;
+
+  /// [shown] 上的全部对话。
+  Iterable<Task> get listed => all.where((task) => _shows(task.computer));
+
+  /// 一台电脑上等用户处理的对话数，Domo 自己的也算。
+  int needsOn(Computer computer) => {
+    for (final task in all)
+      if (task.computer == computer && task.needsUser) task.root,
+  }.length;
   Task? find(String? id) => _byId[id];
 
   final agents = <Task>[];
@@ -361,7 +380,7 @@ class Tasks {
     return chats;
   }();
 
-  /// 现有的项目分组。
+  /// 现有的项目分组。只列出 [shown] 上的成员，可能一个也没有。
   final projectGroups = <String, ProjectGroup>{};
 
   /// 成员在同一个项目，或都在同一个项目分组里，才能归到一组。
@@ -384,6 +403,11 @@ class Tasks {
     final folders = {for (final task in chat.tasks) task.folder};
     return folders.length > 1 && _together(folders) ? projectGroups[folders.first.group!.id] : null;
   }
+
+  /// 一个项目分组在所有电脑上的成员。
+  Iterable<Folder> foldersIn(String groupId) => {
+    for (final folders in _folders.values) ...folders.values.where((folder) => folder.group?.id == groupId),
+  };
 
   /// [folders] 离开现在的项目分组后，要退出跨项目的对话分组的对话。
   List<Task> leaving(Iterable<Folder> folders) => [
@@ -408,7 +432,9 @@ class Tasks {
   /// 按项目时一台电脑下面的内容。项目按电脑给的顺序，“无项目”在最后，没有对话时不列。
   ComputerTasks on(Computer computer) => (
     pins: _pins[computer] ?? const [],
-    groups: [...projectGroups.values.where((group) => !group.spread && group.folders.first.computer == computer)],
+    groups: [
+      ...projectGroups.values.where((group) => !group.spread && group.folders.firstOrNull?.computer == computer),
+    ],
     folders: [
       ..._folders[computer]!.values.toSet().where((folder) => folder.group == null),
       if (_scratch[computer]! case final scratch when scratch.all.isNotEmpty) scratch,

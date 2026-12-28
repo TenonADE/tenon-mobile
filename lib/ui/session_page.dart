@@ -293,7 +293,6 @@ class _Header extends StatelessWidget {
                         harness: session.remote == null ? computer.harnesses[session.runtimeId] : null,
                         isAgent: computer._isAgent(session),
                         size: 36,
-                        behind: colors.raised,
                       ),
                       Expanded(
                         child: Column(

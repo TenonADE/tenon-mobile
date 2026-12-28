@@ -2,8 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
-import 'package:tenon_mobile/ui/home_page.dart';
-import 'package:tenon_mobile/ui/needs_you_page.dart';
+import 'package:tenon_mobile/ui/needs_you_row.dart';
 import 'package:tenon_mobile/ui/request_rows.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -24,7 +23,7 @@ void main() {
   late Computers computers;
   var seq = 1;
 
-  /// 打开“需要你”页签，[items] 是任务 `s` 的内容。
+  /// 打开状态视图，[items] 是任务 `s` 的内容。
   Future<void> launch(WidgetTester tester, List<SessionItem> items) async {
     tester.usePhone();
     seq = 1;
@@ -44,7 +43,7 @@ void main() {
       await tester.runAsync(desk.host.close);
     });
     await tester.waitFor(() => computers.all.single.sessions != null);
-    await tester.tapOn(find.descendant(of: find.byType(TabDock), matching: find.text('需要你')));
+    await tester.tapOn(find.text('按状态'));
   }
 
   /// 卡片刚出现或移位后要等一会儿才接受点击，用的是真实时间。
@@ -53,7 +52,7 @@ void main() {
 
   Future<void> openSheet(WidgetTester tester) async {
     desk.credited.clear();
-    await tester.tapOn(find.text('发布新版'));
+    await tester.tapOn(need('发布新版'));
     await tester.waitFor(() => desk.credited.contains('s'));
     await wait(tester);
   }
@@ -92,13 +91,15 @@ void main() {
     await update(tester, _settled('b'));
     await tester.show(find.text('这里没有要处理的事了'));
     await tester.waitFor(() => sheet.evaluate().isEmpty);
-    expect(find.text('暂时没有要你处理的事'), findsOneWidget);
+    expect(find.byType(NeedsYouRow), findsNothing);
+    expect(find.textContaining('需要你'), findsNothing);
+    expect(find.text('运行中 1'), findsOneWidget);
     await tester.waitFor(() => sent<Unsubscribe>().isNotEmpty);
   });
 
   testWidgets('连点一行时，第二下不会落到弹层的按钮上', (tester) async {
     await launch(tester, [approval('a')]);
-    await tester.tapOn(find.text('发布新版'));
+    await tester.tapOn(need('发布新版'));
     await tester.show(button('a', '本次允许'));
     await tester.tap(button('a', '本次允许'));
     await tester.pump();
@@ -120,7 +121,7 @@ void main() {
   testWidgets('打开时已经处理完，说明后收起；任务被删除时写明，不再显示卡片', (tester) async {
     await launch(tester, []);
     desk.push(activity('s', waiting: 1));
-    await tester.tapOn(find.text('发布新版'));
+    await tester.tapOn(need('发布新版'));
     await tester.show(find.text('这里没有要处理的事了'));
     await tester.waitFor(() => sheet.evaluate().isEmpty);
 
@@ -169,7 +170,7 @@ void main() {
     await tester.tap(find.byTooltip('返回'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tapAt(tester.getCenter(find.descendant(of: find.byType(NeedsYouPage), matching: find.text('发布新版'))));
+    await tester.tapAt(tester.getCenter(need('发布新版')));
     await tester.waitFor(() => find.byType(SessionPage).evaluate().isEmpty);
     await update(tester, _settled('a', device: '客厅的 Mac'));
     await tester.show(find.descendant(of: sheet, matching: find.textContaining('已在 客厅的 Mac 上允许')));
@@ -195,7 +196,7 @@ void main() {
 
     desk.cut();
     await tester.waitFor(() => !computers.all.single.healthy);
-    await tester.tapOn(find.text('发布新版'));
+    await tester.tapOn(need('发布新版'));
     await tester.tapOn(find.text('打开对话'));
     expect(find.text('先跑测试'), findsOneWidget);
     expect(find.text('等你确认'), findsOneWidget);
@@ -233,7 +234,7 @@ void main() {
 
     desk.cut();
     await tester.waitFor(() => !computer.healthy);
-    await tester.tapOn(find.text('发布新版'));
+    await tester.tapOn(need('发布新版'));
     await tester.tapOn(find.text('打开对话'));
     expect(find.text('先跑测试'), findsOneWidget);
     expect(find.text('新的回复'), findsNothing);
@@ -292,10 +293,11 @@ void main() {
         session('other', title: '写周报'),
         session('s', title: '发布新版'),
       ]);
-    await tester.show(find.text('写周报'));
-    expect(find.text('发布新版'), findsOneWidget);
+    await tester.show(need('写周报'));
+    expect(need('发布新版'), findsOneWidget);
+    expect(find.text('需要你 2'), findsOneWidget);
     expect(find.text('2 件需要你'), findsOneWidget);
-    await tester.tapOn(find.text('发布新版'));
+    await tester.tapOn(need('发布新版'));
     await tester.show(button('x', '本次允许'));
     await tester.show(button('y', '拒绝'));
     await wait(tester);

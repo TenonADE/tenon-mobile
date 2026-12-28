@@ -11,7 +11,6 @@ import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/ui/avatar_set.dart';
 import 'package:tenon_mobile/ui/domo_avatar.dart';
 import 'package:tenon_mobile/ui/harness_mark.dart';
-import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_mobile/ui/tall_row.dart';
 import 'package:tenon_mobile/ui/task_row.dart';
@@ -143,14 +142,99 @@ void main() {
     expect(folded, contains('computer:${computers.all.single.host.id}'));
   });
 
-  testWidgets('“N 件需要你”按对话算，点它切到那个页签', (tester) async {
+  testWidgets('按项目时“N 件需要你”按对话算，在原处展开和收起；出错的直接打开对话，都看过后不再显示', (tester) async {
     final desk = await start(tester);
     desk
-      ..sessions = [session('a', title: '写周报')]
-      ..activities = [activity('a', waiting: 2)];
+      ..coordinator = 'lead'
+      ..sessions = [domo('agent', title: '管家'), session('a', title: '写周报'), session('b', title: '跑测试')]
+      ..activities = [activity('a', waiting: 3, text: '要发出去吗')];
     await launch(tester, [desk]);
-    await tester.tapOn(find.text('1 件需要你'));
-    expect(tester.widget<TabDock>(find.byType(TabDock)).selected, 1);
+    desk.push(activity('b', status: ExecutionStatus.failed));
+    await tester.show(find.text('2 件需要你'));
+    expect(need('写周报'), findsNothing);
+
+    await tester.tapOn(find.text('2 件需要你'));
+    expect(find.text('要发出去吗'), findsOneWidget);
+    expect(find.text('3 件需要你'), findsOneWidget);
+    final order = [
+      top(tester, '管家'),
+      tester.getTopLeft(find.byType(Divider).first).dy,
+      top(tester, '2 件需要你'),
+      tester.getTopLeft(need('写周报')).dy,
+      tester.getTopLeft(need('跑测试')).dy,
+      top(tester, '项目'),
+    ];
+    expect(order, [...order]..sort());
+    await tester.tapOn(find.text('2 件需要你'));
+    expect(need('写周报'), findsNothing);
+
+    await tester.tapOn(find.text('2 件需要你'));
+    await tester.tapOn(need('跑测试'));
+    expect(find.byType(SessionPage), findsOneWidget);
+    expect(sheet, findsNothing);
+    await tester.tapOn(find.byTooltip('返回'));
+    desk.push(activity('b'));
+    await tester.show(find.text('1 件需要你'));
+    expect(need('跑测试'), findsNothing);
+    expect(need('写周报'), findsOneWidget);
+    desk.push(activity('a'));
+    await tester.waitFor(() => find.textContaining('件需要你').evaluate().isEmpty);
+    expect(need('写周报'), findsNothing);
+    expect(find.text('写周报'), findsOneWidget);
+  });
+
+  testWidgets('按状态时“需要你”排在 Domo 后面、置顶前面，直接逐条列出，不在别的分区重复', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家'),
+        for (final (id, title) in [('a', '写周报'), ('b', '订机票')])
+          session(
+            id,
+            title: title,
+            more: {
+              'pin': {'scope': 'global', 'at': 1},
+            },
+          ),
+      ]
+      ..activities = [activity('a', waiting: 1)];
+    await launch(tester, [desk]);
+    await tester.tapOn(find.text('按状态'));
+    expect(need('写周报'), findsOneWidget);
+    expect(find.text('写周报'), findsOneWidget);
+    final order = ['管家', '需要你 1', '写周报', '置顶', '订机票'].map((text) => top(tester, text)).toList();
+    expect(order, [...order]..sort());
+    desk.push(activity('a'));
+    await tester.waitFor(() => find.textContaining('需要你').evaluate().isEmpty);
+    expect(top(tester, '写周报'), greaterThan(top(tester, '置顶')));
+  });
+
+  testWidgets('滚到底时最后一行在新建按钮上面，按钮避开系统手势条', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [for (var i = 0; i < 30; i++) session('a$i', title: '任务 $i')];
+    const bars = FakeViewPadding(top: 47 * 3, bottom: 48 * 3);
+    tester.view
+      ..padding = bars
+      ..viewPadding = bars;
+    await launch(tester, [desk]);
+    await tester.tapOn(find.text('再显示 25 个'));
+    for (final view in ['按项目', '按状态']) {
+      await tester.tapOn(find.text(view));
+      if (view == '按状态') await tester.tapOn(find.text('更早'));
+      // 列表的总高度滚到了才算准，要滚两次。
+      for (var i = 0; i < 2; i++) {
+        await tester.drag(find.byType(ListView), const Offset(0, -5000));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+      final button = tester.getRect(find.byTooltip('新对话'));
+      expect(button.bottom, lessThanOrEqualTo(844 - 48));
+      final last = tester.getRect(find.ancestor(of: find.text('已归档'), matching: find.byType(ListRow)));
+      expect(last.bottom, inInclusiveRange(button.top - 60, button.top));
+      await tester.drag(find.byType(ListView), const Offset(0, 5000));
+      await tester.pump(const Duration(seconds: 1));
+    }
   });
 
   testWidgets('长按对话：三种置顶三选一，再点取消；提醒、分组、改名、归档', (tester) async {
@@ -697,7 +781,7 @@ void main() {
     expect(mood(), AvatarMood.working);
   });
 
-  testWidgets('Domo 自己要处理的只标在它那一行和“对话”页签，不在“需要你”里重复；它的话题照常计入', (tester) async {
+  testWidgets('Domo 自己要处理的只标在它那一行，不在“需要你”里重复；它的话题照常计入', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'
@@ -707,21 +791,16 @@ void main() {
       ]
       ..activities = [activity('agent', waiting: 2)];
     await launch(tester, [desk]);
-    final bar = find.byType(TabDock);
-    List<int> badges() => [for (final tab in tester.widget<TabDock>(bar).tabs) tab.badge];
-    await tester.waitFor(() => badges().first == 1);
-    expect(badges(), [1, 0, 0]);
-    expect(mark('等你处理'), findsOneWidget);
-    expect(find.textContaining('件需要你'), findsNothing);
+    await tester.show(mark('等你处理'));
+    expect(find.textContaining('需要你'), findsNothing);
     await tester.tapOn(find.text('按状态'));
-    expect(find.textContaining('件需要你'), findsNothing);
+    expect(mark('等你处理'), findsOneWidget);
+    expect(find.textContaining('需要你'), findsNothing);
 
     desk.push(activity('topic', waiting: 1));
-    await tester.show(find.text('1 件需要你'));
-    expect(badges(), [1, 1, 0]);
-    await tester.tapOn(find.descendant(of: bar, matching: find.text('需要你')));
-    expect(find.text('管家'), findsNothing);
-    expect(find.text('搬家'), findsOneWidget);
+    await tester.show(find.text('需要你 1'));
+    expect(need('管家'), findsNothing);
+    expect(need('搬家'), findsOneWidget);
     expect(find.text('“管家”的话题'), findsOneWidget);
   });
 
@@ -802,14 +881,14 @@ void main() {
     expect(find.text('回头再看'), findsOneWidget);
     expect(find.text('上周的事'), findsNothing);
 
-    await tester.tapOn(find.text('设置'));
+    await tester.tapOn(find.byTooltip('设置'));
     await tester.tapOn(find.text('外观'));
     await tester.drag(find.byType(ListView).last, const Offset(0, -2000));
     await tester.pump(const Duration(seconds: 1));
     await tester.tapOn(find.text('最近范围'));
     await tester.tapOn(inSheet('最近 48 小时'));
     await tester.tapOn(find.byTooltip('返回'));
-    await tester.tapOn(find.text('对话').last);
+    await tester.tapOn(find.byTooltip('返回'));
     expect(find.text('最近 48 小时'), findsOneWidget);
     expect(find.text('四十小时前'), findsOneWidget);
     expect(computers.view.activity, isTrue);
@@ -847,16 +926,15 @@ void main() {
       ..activities = [activity('a', status: ExecutionStatus.running), activity('b', waiting: 1)];
     await launch(tester, [desk]);
     await tester.tapOn(find.text('按状态'));
-    expect(find.text('1 件需要你'), findsOneWidget);
+    expect(find.text('需要你 1'), findsOneWidget);
     expect(find.text('运行中 1'), findsNothing);
     expect(find.text('查数据'), findsNothing);
-    await tester.tapOn(find.text('1 件需要你'));
-    await tester.show(find.text('写周报'));
+    expect(need('写周报'), findsOneWidget);
+    expect(find.text('写周报'), findsOneWidget);
     expect(mark('等你处理'), findsOneWidget);
     desk.push(activity('b'));
-    await tester.show(find.text('暂时没有要你处理的事'));
-    await tester.tapOn(find.descendant(of: find.byType(TabDock), matching: find.text('对话')));
     await tester.show(find.text('运行中 1'));
+    expect(need('写周报'), findsNothing);
     expect(find.text('写周报'), findsOneWidget);
     expect(find.bySemanticsLabel('“写周报”的子对话'), findsNothing);
   });
@@ -984,10 +1062,12 @@ void main() {
         session('d', title: '到了提醒时间的任务', more: {'snoozedUntil': now - 1000}),
         domo('agent', title: '名字很长很长的一个 Domo', updatedAt: now),
         session('topic', title: '搬家', projectId: 'tmp', more: {'topicOf': 'agent'}),
+        session('ask', title: '等你决定的任务标题也很长很长很长', updatedAt: now),
       ]
       ..coordinator = 'lead'
       ..activities = [
         activity('a', status: ExecutionStatus.running),
+        activity('ask', waiting: 2, text: '要决定的事情写得也很长很长很长'),
         activity('agent', status: ExecutionStatus.running, text: '正在做的事情也写得很长很长很长'),
       ];
     tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -997,10 +1077,11 @@ void main() {
     await tester.pump();
     await tester.tapOn(find.text('按状态'));
     await tester.tapOn(find.text('按项目'));
+    await tester.tapOn(find.text('1 件需要你'));
     expect(tester.getSize(find.textContaining('名字很长很长')).width, greaterThan(60));
     await tester.scrollUntilVisible(find.textContaining('一个标题很长'), 100, scrollable: find.byType(Scrollable).first);
     expect(tester.getSize(find.textContaining('一个标题很长')).width, greaterThan(60));
-    // 滚到悬浮的底栏上面。
+    // 滚到新建按钮上面。
     await Scrollable.ensureVisible(tester.element(find.textContaining('一个标题很长')), alignment: 0.3);
     await tester.pump();
     await hold(tester, '一个标题很长很长的任务，说了好多好多事情');
@@ -1048,11 +1129,13 @@ void main() {
     await tester.show(find.text('1 件需要你'));
     hidden();
     await tester.tapOn(find.text('按状态'));
-    hidden();
     // 等用户处理的仍在“需要你”里，写明由谁派出。
-    await tester.tapOn(find.text('1 件需要你'));
+    expect(need('发新版'), findsOneWidget);
     expect(find.text('由“管家”派出'), findsOneWidget);
-    await tester.tapOn(find.text('对话').last);
+    expect(find.text('写周报'), findsOneWidget);
+    for (final title in ['写文案', '旧活 1']) {
+      expect(find.text(title), findsNothing);
+    }
 
     await openSent(tester, '管家');
     for (final text in ['等你决定 1', '进行中 1', '已结束 8', '等你', '在跑', '完成', '出错', '旧活 5']) {
@@ -1136,11 +1219,10 @@ void main() {
         expect(tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines, isFalse, reason: text);
       }
 
-      await tester.tapOn(find.descendant(of: find.byType(TabDock), matching: find.text(strings.needsYou)));
+      await tester.tapOn(find.text(strings.needsCount(1)));
       whole(strings.dispatchedBy('Butler'));
       whole('Submit it now?');
 
-      await tester.tapOn(find.descendant(of: find.byType(TabDock), matching: find.text(strings.tasks)));
       await tester.tapOn(find.text('Butler'));
       await tester.tapOn(find.byTooltip(strings.domoTasks));
       whole(strings.chatLinkStatus('waiting'));

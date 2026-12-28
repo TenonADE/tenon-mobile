@@ -976,8 +976,6 @@
   "reasonBatchTaken": "这些问题已在别处处理",
   "needsYou": "需要你",
   "settings": "设置",
-  "nothingNeedsYou": "暂时没有要你处理的事",
-  "nothingNeedsYouHint": "Agent 需要你确认或回答时，会出现在这里。",
   "subagentReadOnly": "只读 · 来自「{name}」",
   "@subagentReadOnly": {
     "placeholders": {
@@ -1069,6 +1067,9 @@
     }
   },
   "search": "搜索",
+  "allComputers": "全部",
+  "computersToShow": "显示哪台电脑",
+  "hiddenNeeds": "没显示的电脑上有事需要你",
   "byFolder": "按项目",
   "byActivity": "按状态",
   "needsCount": "{count} 件需要你",

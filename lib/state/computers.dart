@@ -76,6 +76,18 @@ class Computers extends ChangeNotifier {
   final Appearance appearance;
   late List<Computer> all;
 
+  /// 用户选了只显示的那一台，为 null 时显示全部。
+  Computer? get picked => all.where((computer) => computer.host.id == view.computer).firstOrNull;
+
+  /// 界面里按电脑列出内容时用的电脑，设置里仍用 [all]。没显示的照常连接。
+  List<Computer> get shown => switch (picked) {
+    null => all,
+    final computer => [computer],
+  };
+
+  /// 所有电脑上的对话，只列出 [shown] 上的。
+  Tasks tasks() => Tasks(all, shown: shown);
+
   /// App 在后台。这时配对完成的电脑也不做心跳。
   bool _paused = false;
 
@@ -193,6 +205,7 @@ class Computers extends ChangeNotifier {
     computer.dispose();
     _drafts.forget(computer.host.id);
     _seen.forget(computer.host.id);
+    if (view.computer == computer.host.id) view.computer = null;
     notifyListeners();
     await _save();
   }

@@ -13,6 +13,7 @@ import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_mobile/ui/card.dart';
 import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
+import 'package:tenon_mobile/ui/needs_you_row.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -393,6 +394,9 @@ Finder cardsIn(Finder finder) => find.descendant(
   of: finder,
   matching: find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is CardPainter),
 );
+
+/// “需要你”里标题为 [title] 的那一行。按项目时同一个对话在项目里还有一行。
+Finder need(String title) => find.descendant(of: find.byType(NeedsYouRow), matching: find.text(title));
 
 CardPainter painterOf(Element card) => (card.widget as CustomPaint).painter! as CardPainter;
 

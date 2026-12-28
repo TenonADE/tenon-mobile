@@ -2,7 +2,7 @@
 
 Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各自选定中继。手机按已配对电脑保存地址和路由，依次尝试已知地址、打洞和加密中转。协议类型和握手来自 `../protocol/dart`。
 
-底部有对话、需要你、设置三个页签。界面上“任务”只指 Domo 派出去的事，其余都叫对话。现在能配对和移除电脑、断线自动重连、在直连、WebRTC 和 relay 之间切换、按项目或按状态查看各台电脑上的对话，置顶、稍后提醒、分组、改名、归档和恢复，查看 Domo 派出的任务，改项目的名称和头像，新建对话，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。Agent 自带的子 Agent 可以点开查看，只能处理它的审批和提问，不能发消息。
+打开就是对话列表，顶上可以选只看一台电脑，右边是搜索、用量和设置。界面上“任务”只指 Domo 派出去的事，其余都叫对话。现在能配对和移除电脑、断线自动重连、在直连、WebRTC 和 relay 之间切换、按项目或按状态查看各台电脑上的对话，置顶、稍后提醒、分组、改名、归档和恢复，查看 Domo 派出的任务，改项目的名称和头像，新建对话，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。Agent 自带的子 Agent 可以点开查看，只能处理它的审批和提问，不能发消息。
 
 ## 目录
 
@@ -17,12 +17,12 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/vault.dart` | 身份、已配对电脑、草稿、看过的结果、显示设置和外观的保存 |
 | `lib/state/message_input.dart` | 写消息的输入框内容：文字和其中 @ 的搭档 |
 | `lib/state/drafts.dart` | 各台电脑上没发出的草稿，改动后自动写到磁盘 |
-| `lib/state/computers.dart` | 已配对的全部电脑，负责配对和移除，以及跨电脑的项目分组和对话分组改名和解散 |
+| `lib/state/computers.dart` | 已配对的全部电脑和当前显示哪些，负责配对和移除，以及跨电脑的项目分组和对话分组改名和解散 |
 | `lib/state/computer.dart` | 一台电脑的连接状态、项目、会话列表和活动摘要 |
-| `lib/state/needs_you.dart` | 所有电脑上等用户处理的会话 |
+| `lib/state/needs_you.dart` | 当前显示的电脑上等用户处理的会话 |
 | `lib/state/tasks.dart` | 各台电脑上的对话在某一刻的归类：Domo、置顶、稍后提醒、项目、两种分组、活动分区、父子层级，以及 Domo 派出的任务 |
 | `lib/state/seen.dart` | 在这台手机上看过的结果 |
-| `lib/state/view_settings.dart` | 对话页的视图、最近范围和收起的内容 |
+| `lib/state/view_settings.dart` | 首页的视图、选中的电脑、最近范围和收起的内容 |
 | `lib/state/appearance.dart` | 这台手机上的外观：深浅、浓淡、字号、工具图标、主题、强调色和背景 |
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
 | `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
@@ -36,14 +36,16 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
 | `lib/ui/app_shell.dart` | 首页外面的一层，里面有自己的 `Navigator`。首页打开的对话、新建和设置各页都用 `AppShell.open` 或 `SessionPage.open`；确认框在外层，盖住时对话不算看过 |
-| `lib/ui/home_page.dart` | 悬浮的底栏、三个页签和角标。三页在 `sessions_page.dart`、`needs_you_page.dart`、`settings_page.dart` |
+| `lib/ui/home_page.dart` | 首页：顶上的选电脑、搜索、用量和设置，以及新建按钮 |
+| `lib/ui/sessions_page.dart` | 侧栏的内容：标题、视图切换和对话列表 |
+| `lib/ui/needs_you_row.dart` | “需要你”里的一行 |
 | `lib/ui/new_task_page.dart` | 新建对话页：第一条消息，选电脑、项目、Agent、模型及其选项、权限和计划模式 |
 | `lib/ui/partner_page.dart` | 新建和编辑搭档，从电脑页的“搭档”一组进入 |
 | `lib/ui/task_row.dart` | 按项目时的单行：缩进、箭头、连线和行尾状态 |
 | `lib/ui/tall_row.dart` | 带头像的两行，有大小两档：Domo 和搜索结果用大的，状态视图、稍后提醒、更早、“需要你”和 Domo 派出的任务用小的 |
 | `lib/ui/domo_tasks_page.dart` | Domo 派出的任务和状态，以及 Domo 会话页顶栏里的入口 |
 | `lib/ui/project_face.dart` | 项目的头像和单行列表里的项目图标，自动分配的颜色和字母在这里算 |
-| `lib/ui/glass.dart` | 悬浮的玻璃底，以及列表在它下面逐渐隐去 |
+| `lib/ui/edge_fade.dart` | 列表在边缘逐渐隐去 |
 | `lib/ui/domo_avatar.dart` | Domo 的头像：内置形象的动画，以及上传的图片。形象、底色和动作的计算在 `avatar_set.dart` |
 | `lib/ui/project_sheet.dart` | 编辑项目的底部弹层：名称和四种头像 |
 | `lib/ui/task_menus.dart` | 长按对话、分组和项目的菜单，左滑的操作。底部菜单在 `action_sheet.dart`，提醒时间在 `snooze.dart` |
@@ -52,7 +54,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/session_page.dart` | 会话页：悬浮的顶栏、消息流、输入栏 |
 | `lib/ui/plan_steps.dart` | Agent 的计划：顶栏里的一行进度、点开的弹层，和消息流里的步骤 |
 | `lib/ui/fork_mark.dart` | 分叉出来的对话开头的说明 |
-| `lib/ui/wall.dart` | 会话页的背景：渐变和压印、纯色或图片 |
+| `lib/ui/wall.dart` | 首页和会话页的背景：渐变和压印、纯色或图片。首页没有压印，图片上垫一层半透明底 |
 | `lib/ui/joint.dart` | 把压印素材画成一张可平铺的图 |
 | `lib/ui/card.dart` | 背景上的卡片共用的底、细边和阴影 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
@@ -238,18 +240,19 @@ final cancel = computer.client.subscribe(
 - 对话分组放在哪一层由 `Tasks` 按全部成员算，置顶和提醒中的也算。成员不在一起时，各项目分别列出自己的。
 - 能不能加入分组由手机检查（`Tasks.accepts()`），电脑不拒绝。同一仓库的几个 worktree 算一个项目，同一台电脑的“无项目”也算一个。从分组新建时换到不符合的项目，写明不会加入。
 - 项目离开项目分组或分组解散前，先让 `Tasks.leaving()` 列出的对话退出跨项目的对话分组，全部成功后才改项目。离线电脑上的对话改不了，不计入件数。
-- Domo 是绑定了协调插件的会话，或带着话题的会话。它自己要处理的事只标在自己那一行和“对话”页签的角标，不列进“需要你”，也不计入“N 件需要你”。它的话题、子 Agent 和派出的任务照常计入。
-- “需要你”的数量和页签角标都按对话算，和桌面端一致：原生子 Agent 的审批和提问合并到所属对话，同一对话只占一行，有多项时标出待办数量。
+- Domo 是绑定了协调插件的会话，或带着话题的会话。它自己要处理的事只标在自己那一行，不列进“需要你”，也不计入“N 件需要你”。它的话题、子 Agent 和派出的任务照常计入。
+- “需要你”的数量按对话算，和桌面端一致：原生子 Agent 的审批和提问合并到所属对话，同一对话只占一行，有多项时标出待办数量。
 - Domo 第二行直接显示 `ActivitySummary.text`，电脑没给文字时写电脑名。有话题时行尾写话题数，折叠箭头在名字右边。
 - 归档前先发不带 `stopBackground` 的 `UpdateSession`，由电脑判断后台命令是否还在跑（`BackgroundRunning`，`sessionId` 是命令所在的会话，可能是下级）。用户确认后带上 `stopBackground` 重发。旧版电脑不返回这个错误，直接归档。所有电脑都没有 `sessionManagement` 时不显示“已归档”。
-- 状态视图是灰底上的卡片，对话都是两行：项目头像和 Agent 图标，第二行写项目、分支和电脑，窄了先缩短分支。子对话点开后仍是单行。按项目是整片底色，对话是单行。
-- 列表从悬浮的底栏下面穿过，各页自己在末尾留空。底栏的高度含在 `MediaQuery.paddingOf(context).bottom` 里。
+- 状态视图里的对话都是两行：项目头像和 Agent 图标，第二行写项目、分支和电脑，窄了先缩短分支。子对话点开后仍是单行。按项目时对话是单行。
+- 选电脑只影响显示。`Computers.shown` 是当前显示的电脑，`Computers.tasks()` 只列出它们上面的对话，父子、派出和分组关系仍按全部电脑算，所以解散分组也会改到没显示的电脑。没显示的电脑有几件要处理用 `Tasks.needsOn()` 算，包括 Domo 自己的。
+- 列表末尾留出悬浮按钮的高度，让最后一行能滚到它上面。
 
 Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 - 状态取自这一行行尾的状态，不另外判断。看过的出错按闲置显示。收起时，话题里更要紧的状态也算。
 - 动作按全局时间播放，相位由会话 ID 错开，所以列表重排、刷新或重建后都接着原来的位置。
-- 每一帧由上一次绘制触发，没画出来就停：滚出屏幕、切到别的页签或 App 进后台时都不再请求新的帧，重新画出来时接着动。
+- 每一帧由上一次绘制触发，没画出来就停：滚出屏幕、被别的页盖住或 App 进后台时都不再请求新的帧，重新画出来时接着动。
 - 上传的图片在读到会话列表后用 `ReadAvatar` 读取，按图片 `id` 存在内存里，不再使用时删掉。没读到时显示默认形象，下次读列表时再读。项目的图片用 `ReadProjectAvatar`（`projectAvatars`），规则相同，没读到时显示字母。
 
 编辑项目从项目的长按菜单打开，协议见 `../protocol/docs/v4.md` 的“项目头像”：

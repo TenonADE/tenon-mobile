@@ -5,21 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'avatar_set.dart';
+import 'project_face.dart';
 import 'theme.dart';
 
 /// Domo 的头像。内置形象按状态有动画，上传的图片不动，用角上的点表示状态。
 ///
 /// 状态对读屏不可见，旁边要另外写明。
 class DomoAvatar extends StatelessWidget {
-  const DomoAvatar(
-    this.avatar, {
-    required this.id,
-    required this.mood,
-    required this.size,
-    required this.behind,
-    super.key,
-    this.image,
-  });
+  const DomoAvatar(this.avatar, {required this.id, required this.mood, required this.size, super.key, this.image});
 
   /// 没设时用默认形象。
   final Avatar? avatar;
@@ -32,9 +25,6 @@ class DomoAvatar extends StatelessWidget {
   final Uint8List? image;
 
   final double size;
-
-  /// 所在的底色，隔开角上的点。
-  final Color behind;
 
   @override
   Widget build(BuildContext context) {
@@ -71,21 +61,23 @@ class DomoAvatar extends StatelessWidget {
           : Stack(
               clipBehavior: Clip.none,
               children: [
-                ClipOval(child: picture),
-                if (dot != null)
+                if (dot == null)
+                  ClipOval(child: picture)
+                else ...[
+                  ClipPath(
+                    clipper: CornerCut(Offset(size - 3.5, size - 3.5), 6.5),
+                    child: ClipOval(child: picture),
+                  ),
                   Positioned(
-                    right: -3,
-                    bottom: -3,
+                    right: -1,
+                    bottom: -1,
                     child: Container(
-                      width: 13,
-                      height: 13,
-                      decoration: BoxDecoration(
-                        color: dot,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: behind, width: 2),
-                      ),
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
                     ),
                   ),
+                ],
               ],
             ),
     );

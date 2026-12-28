@@ -100,7 +100,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
   /// 整页的底色。
   Color get app => this['surface.app'];
 
-  /// 按项目那样整片的底色。
+  /// 搜索和已归档那样整片的底色。
   Color get sidebar => this['surface.sidebar'];
   Color get raised => this['surface.raised'];
   Color get field => this['surface.field'];
@@ -160,7 +160,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
   /// 卡片里的小按钮。
   List<BoxShadow> get shadow1 => [_mode == Brightness.light ? LightTokens.shadow1 : DarkTokens.shadow1];
 
-  /// 底栏、菜单和悬浮的圆按钮。
+  /// 菜单和悬浮的圆按钮。
   List<BoxShadow> get shadow2 => [_mode == Brightness.light ? LightTokens.shadow2 : DarkTokens.shadow2];
 
   /// 背景上的卡片，叠在 [shadow1] 上，由 `CardPainter` 画。
@@ -236,10 +236,9 @@ class TenonSizes extends ThemeExtension<TenonSizes> {
   double get rowMedium => SizeTokens.rowMedium[step.index];
   double get avatarMedium => SizeTokens.avatarMedium[step.index];
 
-  /// 列表、工具栏和底栏里的图标。
+  /// 列表和工具栏里的图标。
   double get icon => SizeTokens.icon[step.index];
   double get iconToolbar => SizeTokens.iconToolbar[step.index];
-  double get iconNav => SizeTokens.iconNav[step.index];
 
   /// 图标到同行文字的距离，也是下一层的缩进。
   double get indent => SizeTokens.indent[step.index];

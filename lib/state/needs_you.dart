@@ -6,7 +6,7 @@ typedef NeedsYou = ({Task task, List<Task> sources, bool failed});
 /// Domo 自己的请求标在 Domo 行上，原生子 Agent 的请求也能从这里处理。
 List<NeedsYou> needsYou(Tasks tasks) {
   final groups = <Task, List<Task>>{};
-  for (final task in tasks.all) {
+  for (final task in tasks.listed) {
     if (task.isAgent) continue;
     if (task.waitingCount > 0) {
       (groups[task.root] ??= []).add(task);

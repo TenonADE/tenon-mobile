@@ -17,7 +17,6 @@ import 'place_icon.dart';
 import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
-import 'usage_page.dart';
 
 /// 设置首页（第 1 级）：分为“此设备”与“电脑”两块，点进单台电脑查看连接信息与 Agent。
 class SettingsPage extends StatefulWidget {
@@ -43,15 +42,7 @@ class _SettingsPageState extends State<SettingsPage> {
           builder: (context, _) => ListView(
             padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + SpaceTokens.space24),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  SpaceTokens.space16,
-                  SpaceTokens.space12,
-                  SpaceTokens.space16,
-                  SpaceTokens.space12,
-                ),
-                child: PageTitle(strings.settings),
-              ),
+              PageBar(strings.settings),
               Section(
                 divided: true,
                 title: strings.thisDevice,
@@ -61,11 +52,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     icon: LineIcons.palette,
                     onTap: () =>
                         AppShell.open(context, AppearancePage(widget.computers.appearance, widget.computers.view)),
-                  ),
-                  SettingRow(
-                    strings.usageStatistics,
-                    icon: LineIcons.chartBar,
-                    onTap: () => AppShell.open(context, UsagePage(widget.computers)),
                   ),
                   FutureBuilder(
                     future: _package,

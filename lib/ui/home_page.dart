@@ -1,192 +1,176 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
+import '../state/computer.dart';
 import '../state/computers.dart';
-import '../state/needs_you.dart';
-import '../state/tasks.dart';
-import 'glass.dart';
+import 'action_sheet.dart';
+import 'app_shell.dart';
+import 'connection_notice.dart';
 import 'line_icon.dart';
-import 'needs_you_page.dart';
+import 'new_task_page.dart';
+import 'place_icon.dart';
+import 'session_list_page.dart';
 import 'sessions_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
+import 'usage_page.dart';
+import 'wall.dart';
 
-/// 底部三个页签。切换时各页都留着，滚动位置和展开的内容不变。
-class HomePage extends StatefulWidget {
+/// 首页：侧栏铺满屏幕，顶上是选电脑、搜索、用量和设置，新建是悬浮按钮。
+class HomePage extends StatelessWidget {
   const HomePage(this.computers, {super.key});
 
   final Computers computers;
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    Widget entry(LineIconData icon, String label, Widget Function() page) => IconButton(
+      onPressed: () => AppShell.open(context, page()),
+      tooltip: label,
+      icon: LineIcon(icon, size: context.sizes.iconToolbar),
+      style: IconButton.styleFrom(fixedSize: const Size.square(44), foregroundColor: colors.textSecondary),
+    );
+    return Scaffold(
+      body: Wall(
+        bare: true,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 3, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(alignment: Alignment.centerLeft, child: _ComputerPicker(computers)),
+                    ),
+                    entry(LineIcons.magnifyingGlass, strings.search, () => SessionListPage(computers)),
+                    entry(LineIcons.chartBar, strings.usageStatistics, () => UsagePage(computers)),
+                    entry(LineIcons.gearSix, strings.settings, () => SettingsPage(computers)),
+                  ],
+                ),
+              ),
+              Expanded(child: SessionsPage(computers)),
+            ],
+          ),
+        ),
+      ),
+      // 位置由 Scaffold 定，避开系统手势条和底部的提示。
+      floatingActionButton: DecoratedBox(
+        decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: colors.shadow2),
+        child: IconButton(
+          onPressed: () => AppShell.open(context, NewTaskPage(computers)),
+          tooltip: strings.newTask,
+          icon: const LineIcon(LineIcons.notePencil, size: 24),
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(56),
+            foregroundColor: Colors.white,
+            backgroundColor: colors.vivid,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _HomePageState extends State<HomePage> {
-  int _tab = 0;
+/// 选界面里显示哪台电脑的胶囊，看上去高 34，点击范围 44。没显示的电脑有事要处理时有小点。
+class _ComputerPicker extends StatelessWidget {
+  const _ComputerPicker(this.computers);
 
-  /// 每页各用一个，否则在 iOS 上点状态栏会让三页一起回到顶部。
-  final _scrolls = [ScrollController(), ScrollController(), ScrollController()];
-
-  /// 下一次重新归类：每分钟一次，让相对时间和“今天”跟着走，有提醒先到期就提前。电脑不通知提醒到期。
-  Timer? _clock;
-
-  /// App 在后台时计时会停，回来后立即重新归类。
-  late final AppLifecycleListener _lifecycle;
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onShow: _refresh);
-  }
-
-  void _refresh() => setState(() {});
-
-  @override
-  void dispose() {
-    _clock?.cancel();
-    _lifecycle.dispose();
-    for (final scroll in _scrolls) {
-      scroll.dispose();
-    }
-    super.dispose();
-  }
+  final Computers computers;
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final tasks = Tasks(widget.computers.all);
-    const minute = Duration(minutes: 1);
-    final reminder = tasks.nextReminder?.difference(tasks.now) ?? minute;
-    _clock?.cancel();
-    _clock = Timer(reminder < minute ? reminder : minute, _refresh);
-    final entries = needsYou(tasks);
-    final pages = [
-      SessionsPage(widget.computers, tasks, needs: entries.length, onNeeds: () => setState(() => _tab = 1)),
-      NeedsYouPage(widget.computers, entries),
-      SettingsPage(widget.computers),
-    ];
-    return Scaffold(
-      // 内容从悬浮的底栏下面穿过，各页自己在末尾留空。
-      extendBody: true,
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          for (final (index, page) in pages.indexed)
-            TickerMode(
-              enabled: index == _tab,
-              child: PrimaryScrollController(controller: _scrolls[index], child: page),
+    final colors = context.colors;
+    final picked = computers.picked;
+    final size = context.sizes.icon;
+    late final tasks = computers.tasks();
+    final waiting = picked != null && computers.all.any((item) => item != picked && tasks.needsOn(item) > 0);
+    return Semantics(
+      button: true,
+      label: strings.computersToShow,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _choose(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 34),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(borderRadius: TenonRadius.full, color: colors['wall.field']),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                if (picked == null)
+                  LineIcon(LineIcons.devices, size: size, color: colors.textSecondary)
+                else
+                  PlaceIcon.computer(picked, size: size),
+                Flexible(
+                  child: Text(
+                    picked?.host.name ?? strings.allComputers,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500),
+                  ),
+                ),
+                if (waiting) Semantics(label: strings.hiddenNeeds, child: Dot(colors.waitingDot)),
+                LineIcon(LineIcons.caretDown, size: 16, color: colors.textSecondary),
+              ],
             ),
-        ],
-      ),
-      bottomNavigationBar: TabDock(
-        selected: _tab,
-        onSelected: (index) => setState(() => _tab = index),
-        tabs: [
-          (
-            icon: LineIcons.chats,
-            label: strings.tasks,
-            // Domo 自己的只标在这一页里，不在“需要你”里。
-            badge: tasks.agents.where((agent) => agent.waitingCount > 0 || agent.failureUnseen).length,
           ),
-          (icon: LineIcons.bell, label: strings.needsYou, badge: entries.length),
-          (icon: LineIcons.gearSix, label: strings.settings, badge: 0),
-        ],
+        ),
       ),
     );
+  }
+
+  void _choose(BuildContext context) {
+    final strings = Strings.of(context);
+    final picked = computers.picked;
+    showActionSheet(context, strings.computersToShow, [
+      SheetItem(
+        strings.allComputers,
+        icon: LineIcons.devices,
+        checked: picked == null,
+        onTap: () => computers.view.computer = null,
+      ),
+      for (final computer in computers.all)
+        SheetItem(
+          computer.host.name,
+          leading: PlaceIcon.computer(computer, size: context.sizes.iconToolbar),
+          trailing: _ComputerState(computers, computer),
+          checked: computer == picked,
+          onTap: () => computers.view.computer = computer.host.id,
+        ),
+    ]);
   }
 }
 
-typedef DockTab = ({LineIconData icon, String label, int badge});
+/// 菜单里一台电脑的连接状态，没显示的还写有几件要处理。菜单开着时随连接更新。
+class _ComputerState extends StatelessWidget {
+  const _ComputerState(this.computers, this.computer);
 
-/// 悬浮在内容上面的胶囊底栏。
-class TabDock extends StatelessWidget {
-  const TabDock({required this.tabs, required this.selected, required this.onSelected, super.key});
-
-  final List<DockTab> tabs;
-  final int selected;
-  final ValueChanged<int> onSelected;
+  final Computers computers;
+  final Computer computer;
 
   @override
-  Widget build(BuildContext context) {
-    // iPhone 底部的横条很窄，底栏可以压进它的安全区；Android 的三个按键不能压。
-    final inset = MediaQuery.viewPaddingOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, inset > 40 ? inset + 8 : 22),
-      child: Glass(
-        child: Container(
-          height: 60,
-          padding: const EdgeInsets.all(4),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [for (final (index, tab) in tabs.indexed) Expanded(child: _tab(context, index, tab))],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _tab(BuildContext context, int index, DockTab tab) {
-    final colors = context.colors;
-    final on = index == selected;
-    final color = on ? colors.textPrimary : colors.textSecondary;
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.3,
-      child: Builder(
-        builder: (context) => Semantics(
-          button: true,
-          selected: on,
-          child: Material(
-            color: on ? colors.selected : Colors.transparent,
-            borderRadius: TenonRadius.full,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => onSelected(index),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      LineIcon(tab.icon, size: context.sizes.iconNav, color: color, selected: on),
-                      Text(
-                        tab.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.sizes.micro(color, weight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
-                  if (tab.badge > 0)
-                    Align(
-                      alignment: Alignment.topCenter,
-                      child: Transform.translate(offset: const Offset(13, 2), child: _badge(context, tab.badge)),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _badge(BuildContext context, int count) => Container(
-    height: 18,
-    constraints: const BoxConstraints(minWidth: 18),
-    padding: const EdgeInsets.symmetric(horizontal: 5),
-    decoration: BoxDecoration(color: context.colors.waitingDot, borderRadius: TenonRadius.full),
-    child: Center(
-      widthFactor: 1,
-      child: Text(
-        '$count',
-        textScaler: TextScaler.noScaling,
-        style: context.sizes.micro(_onBadge, weight: FontWeight.w700).copyWith(height: 1),
-      ),
-    ),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: computers,
+    builder: (context, _) {
+      final strings = Strings.of(context);
+      final colors = context.colors;
+      final needs = computers.shown.contains(computer) ? 0 : computers.tasks().needsOn(computer);
+      return Wrap(
+        spacing: 8,
+        children: [
+          if (needs > 0)
+            Text(strings.needsCount(needs), style: context.sizes.meta(colors.waiting, weight: FontWeight.w600)),
+          Text(computerConnectionState(strings, computer), style: context.sizes.meta(colors.textTertiary)),
+        ],
+      );
+    },
   );
-
-  /// 橙色底上的深字，深浅色相同。
-  static const _onBadge = Color(0xff1b1206);
 }
