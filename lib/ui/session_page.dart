@@ -426,6 +426,7 @@ class SessionScope extends StatelessWidget {
       live: conversation.live,
       where: _where(Strings.of(context)),
       nameOf: computer.nameOf,
+      directory: _directory(),
       child: computer.outdated
           ? _Message(Strings.of(context).pagingUpgrade(computer.host.name))
           : !computer._usable && conversation.timeline == null
@@ -434,6 +435,12 @@ class SessionScope extends StatelessWidget {
     ),
     child: child,
   );
+
+  /// 在另一台电脑上执行时，项目登记的路径对不上。
+  String? _directory() {
+    final session = computer._latest(this.session);
+    return session.workspace?.path ?? (session.remote == null ? computer._projectOf(session)?.path : null);
+  }
 
   /// 审批的内容在哪里执行。会话可以在这台电脑上，执行在另一台。
   String _where(Strings strings) {

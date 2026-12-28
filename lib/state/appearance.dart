@@ -12,6 +12,9 @@ enum Mode { system, light, dark }
 /// 字号档位，顺序同 `TypeTokens` 和 `SizeTokens` 里的列表。
 enum TextStep { small, standard, large }
 
+/// 工具图标的颜色。
+enum ToolTone { color, gray }
+
 /// 任务页的背景：主题的渐变、纯色或用户的图片。
 enum Backdrop { theme, plain, image }
 
@@ -24,6 +27,7 @@ class Appearance extends ChangeNotifier {
     : _mode = Mode.values.asNameMap()[saved['mode']] ?? Mode.system,
       _navy = saved['navy'] == true,
       _step = TextStep.values.asNameMap()[saved['step']] ?? TextStep.standard,
+      _toolTone = ToolTone.values.asNameMap()[saved['toolTone']] ?? ToolTone.color,
       _theme = saved['theme'] as String? ?? 'sky',
       _imported = switch (saved['imported']) {
         {'name': final String name, 'light': final Object? light, 'dark': final Object? dark} => (
@@ -57,6 +61,7 @@ class Appearance extends ChangeNotifier {
   Mode _mode;
   bool _navy;
   TextStep _step;
+  ToolTone _toolTone;
   String _theme;
   ThemeFile? _imported;
   Color? _accent;
@@ -83,6 +88,9 @@ class Appearance extends ChangeNotifier {
 
   TextStep get step => _step;
   set step(TextStep value) => _save(() => _step = value);
+
+  ToolTone get toolTone => _toolTone;
+  set toolTone(ToolTone value) => _save(() => _toolTone = value);
 
   /// 内置主题的名字，见 `builtinThemes`，或 [own]。换主题时强调色和背景跟着换。
   String get theme => _theme;
@@ -154,6 +162,7 @@ class Appearance extends ChangeNotifier {
         'mode': _mode.name,
         'navy': _navy,
         'step': _step.name,
+        'toolTone': _toolTone.name,
         'theme': _theme,
         if (_imported case final file?)
           'imported': {'name': file.name, 'light': _numbers(file.light), 'dark': _numbers(file.dark)},

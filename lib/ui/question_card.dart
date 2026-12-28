@@ -9,7 +9,9 @@ import '../state/reply.dart';
 import '../state/timeline.dart';
 import 'item_rows.dart';
 import 'request_rows.dart';
+import 'step_rows.dart';
 import 'theme.dart';
+import 'timeline_view.dart';
 
 typedef _Submit = Future<bool> Function(QuestionAnswer answer)?;
 
@@ -159,16 +161,17 @@ class QuestionCard extends StatelessWidget {
   }
 
   /// 允许和拒绝，只有请求给出的才显示。拒绝不带已填的内容。
-  Widget _actions(Strings strings, _Submit submit, {String? acceptLabel, required VoidCallback? accept}) => ActionButtons([
-    for (final QuestionOption(:id) in item.options)
-      if (id == 'accept')
-        ActionButton(acceptLabel ?? strings.mcpAction(id), primary: true, onPressed: accept)
-      else
-        ActionButton(
-          strings.mcpAction(id),
-          onPressed: submit == null ? null : () => submit(QuestionAnswer(selected: [id], text: '')),
-        ),
-  ]);
+  Widget _actions(Strings strings, _Submit submit, {String? acceptLabel, required VoidCallback? accept}) =>
+      ActionButtons([
+        for (final QuestionOption(:id) in item.options)
+          if (id == 'accept')
+            ActionButton(acceptLabel ?? strings.mcpAction(id), primary: true, onPressed: accept)
+          else
+            ActionButton(
+              strings.mcpAction(id),
+              onPressed: submit == null ? null : () => submit(QuestionAnswer(selected: [id], text: '')),
+            ),
+      ]);
 }
 
 /// 处理过的提问，或者回答交给了电脑、Agent 还没确认收到的。密文只说明不显示。
@@ -202,20 +205,15 @@ class _Answered extends StatelessWidget {
         ],
       );
     }
+    if (expired) {
+      return InfoLine(PhosphorIcons.x, '${strings.requestExpired} · $prompt', detail: strings.requestExpiredReason);
+    }
     final device = answeredElsewhere(item.answeredOn);
-    final title = expired
-        ? strings.requestExpired
-        : device == null
-        ? strings.questionAnswered
-        : strings.questionAnsweredOn(device);
-    final line = InfoLine(
-      expired ? PhosphorIcons.x : PhosphorIcons.check,
-      '$title · $prompt',
-      detail: expired
-          ? strings.requestExpiredReason
-          : item.secret
-          ? strings.questionSecret
-          : _answer(strings),
+    final line = AnsweredRow(
+      item.id,
+      title: device == null ? strings.questionAnswered : strings.questionAnsweredOn(device),
+      answer: item.secret ? strings.questionSecret : _answer(strings) ?? '',
+      children: [Text(prompt, style: context.sizes.meta(context.colors.textSecondary))],
     );
     final url = elicitation is McpUrl && answer?.selected.firstOrNull == 'accept' ? _safeUrl(elicitation.url) : null;
     if (url == null) return line;
@@ -254,6 +252,47 @@ class _Answered extends StatelessWidget {
           _ => label(fields[key]?.options, value),
         }}',
     ].join('\n');
+  }
+}
+
+/// 回答过的提问收成一行，点开看原问题。
+class AnsweredRow extends StatelessWidget {
+  const AnsweredRow(this.id, {super.key, required this.title, required this.answer, required this.children});
+
+  final String id;
+  final String title;
+
+  /// 没有内容时只写 [title]。
+  final String answer;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    // “需要你”的弹层不在消息流里，原问题直接显示。
+    final view = context.findAncestorStateOfType<TimelineViewState>();
+    final foldId = 'answer:$id';
+    final open = view?.isOpen(foldId) ?? true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FoldRow(
+          id: view == null ? null : foldId,
+          leading: SizedBox(width: 20, child: Icon(PhosphorIcons.checkCircle, size: 16, color: colors.success)),
+          title: Text(
+            answer.isEmpty ? title : Strings.of(context).questionAnswer(title, answer.replaceAll('\n', ' · ')),
+            maxLines: open ? null : 1,
+            overflow: open ? null : TextOverflow.ellipsis,
+            style: context.sizes.meta(colors.textSecondary),
+          ),
+        ),
+        if (open)
+          Padding(
+            padding: const EdgeInsets.only(left: 29, bottom: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: children),
+          ),
+      ],
+    );
   }
 }
 

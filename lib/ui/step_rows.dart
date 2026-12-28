@@ -2,12 +2,15 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/conversation.dart';
 import '../state/session_images.dart';
+import '../state/shell.dart';
 import '../state/timeline.dart';
 import 'item_rows.dart';
 import 'markdown.dart';
@@ -33,75 +36,68 @@ class StepsRow extends StatelessWidget {
     final current = steps.where(_isRunning).lastOrNull;
     final awaiting = current != null && timeline.awaiting(current);
     final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed && !timeline.denied(step)).length;
+    final failures = failed > 0 ? strings.stepsFailed(failed) : null;
     final foldId = 'steps:$id';
     final open = _isOpen(context, foldId);
-    final extra = max(0, steps.length - 3);
-    final kinds = steps.skip(extra).map(_kindOf).toList();
+    // 思考只在没有别的步骤时才有图标。
+    final used = {...steps.map(_kindOf)}..remove(ToolKind.think);
+    final kinds = used.isEmpty ? const [ToolKind.think] : used.take(3).toList();
+    final style = context.sizes.meta(colors.textSecondary);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(
+        FoldRow(
           id: foldId,
-          children: [
-            Icon(open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight, size: 14, color: colors.textTertiary),
-            Expanded(
-              // 窄屏或大字时让失败数和计时换行，右侧图标不挤出卡片。
-              child: Wrap(
-                spacing: 9,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text.rich(
-                    TextSpan(
-                      children: current == null
-                          ? [TextSpan(text: _summary(strings))]
-                          : [
-                              if (awaiting)
-                                TextSpan(
-                                  text: '${strings.stepAwaiting} ',
-                                  style: TextStyle(color: colors.waiting),
-                                )
-                              else if (_tenonLabel(strings, current) == null)
-                                TextSpan(text: '${strings.stepKind(_kindOf(current).value)} '),
-                              TextSpan(text: stepDetail(strings, current)),
-                            ],
-                    ),
-                    maxLines: open && current == null ? null : _maxLines(awaiting),
-                    overflow: open && current == null ? null : TextOverflow.ellipsis,
-                    style: context.sizes.meta(colors.textSecondary),
-                  ),
-                  if (failed > 0) Text(strings.stepsFailed(failed), style: context.sizes.meta(colors.error)),
-                  if (current != null && !awaiting) _Running(current, timeline),
-                ],
-              ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 4,
+          leading: SizedBox(
+            width: 20 + 15.0 * (kinds.length - 1),
+            height: 20,
+            child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                SizedBox(
-                  width: 20 + 15.0 * (kinds.length - 1),
-                  height: 20,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      for (final (index, kind) in kinds.indexed)
-                        Positioned(
-                          left: 15.0 * index,
-                          child: ToolChip(kind, outlined: index > 0),
-                        ),
-                    ],
-                  ),
-                ),
-                if (extra > 0)
-                  DecoratedBox(
-                    decoration: BoxDecoration(color: colors.field, borderRadius: TenonRadius.full),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text('+$extra', style: context.sizes.meta(colors.textSecondary)),
-                    ),
+                for (final (index, kind) in kinds.indexed)
+                  Positioned(
+                    left: 15.0 * index,
+                    child: ToolChip(kind, outlined: index > 0),
                   ),
               ],
             ),
+          ),
+          title: current == null
+              ? Text(
+                  [_summary(strings), ?failures].join(' · '),
+                  // 失败数写在最后，多留一行免得被截掉。
+                  maxLines: open ? null : (failures == null ? 1 : 2),
+                  overflow: open ? null : TextOverflow.ellipsis,
+                  style: style,
+                )
+              : Wrap(
+                  spacing: 9,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          if (awaiting)
+                            TextSpan(
+                              text: '${strings.stepAwaiting} ',
+                              style: TextStyle(color: colors.waiting),
+                            )
+                          else if (_tenonLabel(strings, current) == null)
+                            TextSpan(text: '${strings.stepKind(_kindOf(current).value)} '),
+                          TextSpan(text: stepDetail(strings, current)),
+                        ],
+                      ),
+                      maxLines: _maxLines(awaiting),
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                    if (failures != null) Text(failures, style: style),
+                  ],
+                ),
+          trailing: [
+            if (current == null)
+              ?_took(timeline.elapsedOf(steps))
+            else if (!awaiting)
+              _Running(current, timeline.sinceOf(steps)),
           ],
         ),
         if (open)
@@ -172,12 +168,28 @@ String? _tenonLabel(Strings strings, SessionItem step) {
   return label.isEmpty ? null : label;
 }
 
+/// 思考的第一行作标题，其余是正文。[repeats] 表示第一行本身就是正文的开头，不是单独的标题。
+({String title, String body, bool repeats}) _thought(String text) {
+  final all = text.trim();
+  final first = firstLine(all);
+  final title = md.Document(encodeHtml: false)
+      .parseInline(first)
+      .map((node) => node.textContent)
+      .join()
+      .replaceAll(RegExp(r'^[#*\s]+|\*\*|\*+$'), '');
+  final rest = all.substring(first.length).trim();
+  final heading = RegExp(r'^(?:#+\s.*|\*\*[^*]+\*\*)\s*$').hasMatch(first);
+  // 一句话在标题里就能看全，更长的才留作正文。
+  final repeats = !heading && (rest.isNotEmpty || title.length > 80);
+  return (title: title, body: repeats ? all : rest, repeats: repeats);
+}
+
 /// 这一步的对象：命令、文件名、查询词、Tenon 工具的说法或标题。
 String stepDetail(Strings strings, SessionItem step) {
-  if (step is ReasoningItem) return firstLine(step.text).replaceAll(RegExp(r'^[#*\s]+|\*+$'), '');
+  if (step is ReasoningItem) return _thought(step.text).title;
   if (_tenonLabel(strings, step) case final label?) return label;
   final ToolItem(:kind, :title, :command, :rawInput) = step as ToolItem;
-  if (kind == ToolKind.execute) return firstLine(command ?? title);
+  if (kind == ToolKind.execute) return commandTitle(unwrapShell(command ?? title));
   if (kind == ToolKind.search || kind == ToolKind.fetch) {
     // 标题常常只有工具名，输入里有查询词或网址时用它。
     if (rawInput case {'pattern': final String text} || {'query': final String text} || {'url': final String text}) {
@@ -233,49 +245,53 @@ class _Step extends StatelessWidget {
             Text([memory.id, ?memory.project].join(' · '), style: context.sizes.meta(colors.textTertiary)),
             SelectableText(memory.body, style: context.sizes.body(colors.textBody)),
           ];
-    // 命令和思考展开后正文里就有全文，标题不重复。不能展开的直接显示全文。
-    final full = sections.isEmpty || (step is ToolItem && step.command == null && _isOpen(context, step.id));
+    final open = _isOpen(context, step.id);
+    // 展开后正文里就有全文时，标题不重复。不能展开的直接显示全文。
+    final repeats = step is ToolItem ? step.command != null : _thought((step as ReasoningItem).text).repeats;
+    final full = sections.isEmpty || (open && !repeats);
+    final detail = memory == null
+        ? stepDetail(strings, step)
+        : (memory.update ? strings.memoryUpdate : strings.memoryCreate);
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(
+        FoldRow(
           id: sections.isEmpty ? null : step.id,
           compact: !standalone,
-          children: [
-            if (!standalone)
-              ToolChip(kind, failed: failed)
-            else if (sections.isNotEmpty)
-              Icon(
-                _isOpen(context, step.id) ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
-                size: 14,
-                color: colors.textTertiary,
-              ),
-            if (!awaiting && memory == null && _tenonLabel(strings, step) == null)
-              Text(strings.stepKind(kind.value), style: context.sizes.meta(colors.textBody, weight: FontWeight.w600)),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    // 和命令接在一起写，换行后命令能用整行的宽度。
-                    if (awaiting)
+          leading: ToolChip(kind, failed: failed),
+          title: standalone && step is ReasoningItem
+              ? Text(
+                  [strings.stepKind(kind.value), if (detail.isNotEmpty) detail].join(' · '),
+                  maxLines: full ? null : 1,
+                  overflow: full ? null : TextOverflow.ellipsis,
+                  style: context.sizes.meta(colors.textSecondary),
+                )
+              : Text.rich(
+                  TextSpan(
+                    children: [
+                      // 和命令接在一起写，换行后命令能用整行的宽度。
+                      if (awaiting)
+                        TextSpan(
+                          text: '${strings.stepAwaiting} ',
+                          style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
+                        )
+                      else if (memory == null && _tenonLabel(strings, step) == null)
+                        TextSpan(
+                          text: '${strings.stepKind(kind.value)} ',
+                          style: context.sizes.meta(colors.textBody, weight: FontWeight.w600),
+                        ),
                       TextSpan(
-                        text: '${strings.stepAwaiting} ',
-                        style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
+                        text: detail,
+                        style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
+                            ? context.sizes.meta(colors.textSecondary)
+                            : context.sizes.code(colors.textSecondary),
                       ),
-                    TextSpan(
-                      text: memory == null
-                          ? stepDetail(strings, step)
-                          : (memory.update ? strings.memoryUpdate : strings.memoryCreate),
-                      style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
-                          ? context.sizes.meta(colors.textSecondary)
-                          : context.sizes.code(colors.textSecondary),
-                    ),
-                  ],
+                    ],
+                  ),
+                  maxLines: full ? null : _maxLines(awaiting),
+                  overflow: full ? null : TextOverflow.ellipsis,
                 ),
-                maxLines: full ? null : _maxLines(awaiting),
-                overflow: full ? null : TextOverflow.ellipsis,
-              ),
-            ),
+          trailing: [
             if (diffs.isNotEmpty) DiffCount(diffs),
             if (failed)
               DecoratedBox(
@@ -290,16 +306,15 @@ class _Step extends StatelessWidget {
                 denied ? strings.approvalDecision('deny') : strings.itemStatus(status.value),
                 style: context.sizes.meta(colors.textTertiary),
               ),
-            if (_isRunning(step) && !awaiting)
-              _Running(step, timeline)
-            else if ((timeline.startOf(step), step.endedAt) case (final start?, final end?) when end - start >= 1000)
-              _Elapsed(end - start),
-            if (standalone) ToolChip(kind, failed: failed),
+            if (!_isRunning(step))
+              ?_took(timeline.elapsedOf([step]))
+            else if (!awaiting)
+              _Running(step, timeline.sinceOf([step])),
           ],
         ),
-        if (sections.isNotEmpty && _isOpen(context, step.id))
+        if (sections.isNotEmpty && open)
           Padding(
-            padding: EdgeInsets.only(left: standalone ? 23 : 29, bottom: 8),
+            padding: const EdgeInsets.only(left: 29, bottom: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: sections),
           ),
       ],
@@ -313,10 +328,11 @@ class _Step extends StatelessWidget {
     final colors = context.colors;
     final note = context.sizes.meta(colors.textTertiary);
     if (step is ReasoningItem) {
-      return [if (step.text.isNotEmpty) MarkdownText(step.text, small: true)];
+      final body = _thought(step.text).body;
+      return [if (body.isNotEmpty) MarkdownText(body, small: true)];
     }
-    final ToolItem(:kind, :command, :output, :exitCode, :content, :locations, :rawInput) = step as ToolItem;
-    final ordinary = RequestScope.of(context).conversation.ordinary;
+    final ToolItem(:kind, :command, :cwd, :output, :exitCode, :content, :locations, :rawInput) = step as ToolItem;
+    final RequestScope(conversation: Conversation(:ordinary), :directory) = RequestScope.of(context);
     String preview(String text) {
       if (step.outputTruncated != true || text.runes.length != 1024) return text;
       return '${String.fromCharCodes(text.runes.take(512))}\n…\n${String.fromCharCodes(text.runes.skip(512))}';
@@ -326,6 +342,13 @@ class _Step extends StatelessWidget {
     final images = step.status == ItemStatus.completed && RequestScope.of(context).conversation.images.supported;
     final embedded = content.whereType<RefContent>().any((item) => item.uri.startsWith('tenon-image:'));
     final path = locations.singleOrNull?.path;
+    final outputs = [
+      if ((ordinary || const {ToolKind.search, ToolKind.fetch, ToolKind.other}.contains(kind)) && rawInput != null)
+        const JsonEncoder.withIndent('  ').convert(rawInput),
+      if (output != null && output.isNotEmpty) preview(output),
+      for (final item in content)
+        if (item case MarkdownContent(:final text)) preview(text),
+    ];
     return [
       if (images &&
           kind == ToolKind.read &&
@@ -333,33 +356,137 @@ class _Step extends StatelessWidget {
           path != null &&
           (step.title == 'image_view' || imagePath.hasMatch(path)))
         SessionPicture(name: path.split('/').last, itemId: step.id),
-      if (command != null) CodeBox(command),
       if (!hasDiff)
         for (final ToolLocation(:path, :line) in locations) Text(line == null ? path : '$path:$line', style: note),
-      if ((ordinary || const {ToolKind.search, ToolKind.fetch, ToolKind.other}.contains(kind)) && rawInput != null)
-        CodeBox(const JsonEncoder.withIndent('  ').convert(rawInput)),
+      if (command != null || outputs.isNotEmpty)
+        _Block(step.id, command: command == null ? null : unwrapShell(command), outputs: outputs),
       if (step.outputTruncated == true) Text(strings.relayClipped, style: note),
-      if (output != null && output.isNotEmpty) CodeBox(preview(output)),
+      if (cwd != null && directory != null && cwd != directory) Text(strings.approvalCwd(cwd), style: note),
       if (exitCode != null && exitCode != 0) Text(strings.exitCode(exitCode), style: note),
       for (final (index, item) in content.indexed)
-        switch (item) {
-          MarkdownContent(:final text) => CodeBox(preview(text)),
+        if (item is DiffContent)
           // 只改了一个文件时，增减行数已经写在上面。
-          DiffContent() => DiffView(item, count: content.length > 1),
-          RefContent(:final title, :final uri) when uri.startsWith('tenon-image:') =>
-            images ? SessionPicture(name: title, itemId: step.id, contentIndex: index) : Text(title, style: note),
-          RefContent(:final title, :final uri) => Text('$title\n$uri', style: note),
-        },
+          DiffView(item, count: content.length > 1)
+        else if (item case RefContent(:final title, :final uri))
+          if (!uri.startsWith('tenon-image:'))
+            Text('$title\n$uri', style: note)
+          else if (images)
+            SessionPicture(name: title, itemId: step.id, contentIndex: index)
+          else
+            Text(title, style: note),
     ];
+  }
+}
+
+/// 命令和输出合在一块，中间用细线隔开，右上角一起复制。
+class _Block extends StatelessWidget {
+  const _Block(this.id, {required this.command, required this.outputs});
+
+  /// 命令多于这么多行时先收起。
+  static const _lines = 4;
+
+  /// 只显示输出末尾这么多字符，复制时不截。
+  static const _limit = 10000;
+
+  final String id;
+  final String? command;
+  final List<String> outputs;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final command = this.command;
+    final lines = '\n'.allMatches(command ?? '').length + 1;
+    final foldId = 'command:$id';
+    final folded = lines > _lines;
+
+    /// 第一段右边给复制按钮留位置。
+    Widget text(String text, {bool first = false, bool output = true}) => ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 260),
+      child: SingleChildScrollView(
+        // 输出停在末尾。
+        reverse: output,
+        primary: false,
+        padding: EdgeInsets.fromLTRB(12, 8, first ? 44 : 12, 8),
+        child: SizedBox(
+          width: double.infinity,
+          child: Text(text, style: context.sizes.code(output ? colors.textPrimary : colors.textSecondary)),
+        ),
+      ),
+    );
+    final parts = [
+      if (command != null)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (folded)
+              Padding(
+                padding: const EdgeInsets.only(left: 12, right: 44),
+                child: FoldRow(
+                  id: foldId,
+                  title: Text(strings.fullCommand(lines), style: context.sizes.meta(colors.textTertiary)),
+                ),
+              ),
+            if (!folded || _isOpen(context, foldId)) text(command, first: !folded, output: false),
+          ],
+        ),
+      for (final (index, output) in outputs.indexed)
+        text(tail(output, _limit).trimRight(), first: command == null && index == 0),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Material(
+          color: colors.field,
+          borderRadius: TenonRadius.md,
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 只有一行时也放得下复制按钮。
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Align(alignment: Alignment.centerLeft, heightFactor: 1, child: parts.first),
+                  ),
+                  for (final part in parts.skip(1)) ...[
+                    Divider(height: 1, thickness: 1, color: colors.borderSubtle),
+                    part,
+                  ],
+                ],
+              ),
+              Positioned(
+                top: 0,
+                right: 0,
+                width: 44,
+                height: 44,
+                child: IconButton(
+                  tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+                  icon: Icon(PhosphorIcons.copy, size: 16, color: colors.textTertiary),
+                  onPressed: () => copyText(context, [?command, ...outputs].join('\n\n')),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (outputs.any((output) => output.length > _limit))
+          Text(strings.outputTruncated, style: context.sizes.meta(colors.textTertiary)),
+      ],
+    );
   }
 }
 
 /// 没结束的一步：正在执行并计时，或者只知道上次同步时还没结束。
 class _Running extends StatelessWidget {
-  const _Running(this.step, this.timeline);
+  const _Running(this.step, this.since);
 
   final SessionItem step;
-  final Timeline timeline;
+
+  /// 从什么时候开始计时，合并的几步从整段算起。
+  final int? since;
 
   @override
   Widget build(BuildContext context) {
@@ -375,10 +502,12 @@ class _Running extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 8,
       children: [
-        if (timeline.startOf(step) case final start?)
-          StreamBuilder(
-            stream: Stream<void>.periodic(const Duration(seconds: 1)),
-            builder: (_, _) => _Elapsed(DateTime.now().millisecondsSinceEpoch - start),
+        if (since case final since?)
+          Flexible(
+            child: StreamBuilder(
+              stream: Stream<void>.periodic(const Duration(seconds: 1)),
+              builder: (_, _) => _took(DateTime.now().millisecondsSinceEpoch - since) ?? const SizedBox(),
+            ),
           ),
         const Spinner(),
       ],
@@ -386,7 +515,9 @@ class _Running extends StatelessWidget {
   }
 }
 
-/// 用了多久，不到一秒的不写。
+/// 用了多久，不知道或不到一秒的不写。
+Widget? _took(int? milliseconds) => milliseconds == null || milliseconds < 1000 ? null : _Elapsed(milliseconds);
+
 class _Elapsed extends StatelessWidget {
   const _Elapsed(this.milliseconds);
 
@@ -394,7 +525,6 @@ class _Elapsed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (milliseconds < 1000) return const SizedBox();
     final time = Duration(milliseconds: milliseconds);
     final text = time.inMinutes < 1
         ? '${time.inSeconds}s'
@@ -425,7 +555,7 @@ class _Rail extends CustomPainter {
   bool shouldRepaint(_Rail old) => old.color != color || old.height != height;
 }
 
-/// 工具的彩色圆形图标。[outlined] 时描一圈卡片的底色，叠在前一个上面。
+/// 工具的圆形图标，彩色或灰色由外观设置决定。[outlined] 时描一圈卡片的底色，叠在前一个上面。
 class ToolChip extends StatelessWidget {
   const ToolChip(this.kind, {super.key, this.failed = false, this.outlined = false});
 
@@ -447,81 +577,111 @@ class ToolChip extends StatelessWidget {
       ToolKind.switchMode => (PhosphorIcons.swapFill, ToolTokens.think),
       ToolKind.other => (PhosphorIcons.wrenchFill, ToolTokens.think),
     };
+    final colors = context.colors;
+    final gray = colors.grayTools && !failed;
     return Container(
       width: 20,
       height: 20,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: failed ? ToolTokens.fail : color,
+        color: failed
+            ? ToolTokens.fail
+            : gray
+            ? colors.field
+            : color,
         border: outlined
-            ? Border.all(color: context.colors.raised, width: 1.5, strokeAlign: BorderSide.strokeAlignOutside)
+            ? Border.all(color: colors.raised, width: 1.5, strokeAlign: BorderSide.strokeAlignOutside)
             : null,
       ),
-      child: Icon(icon, size: 12, color: Colors.white),
+      child: Icon(icon, size: 12, color: gray ? colors.textSecondary : Colors.white),
     );
   }
 }
 
 bool _isOpen(BuildContext context, String id) => context.findAncestorStateOfType<TimelineViewState>()!.isOpen(id);
 
-/// 点一下展开或收起的一行，[id] 为 null 时不能展开。
-class _Header extends StatelessWidget {
-  const _Header({required this.id, required this.children, this.compact = false});
+/// 点一下展开或收起的一行，箭头跟在文字后面。[id] 为 null 时不能展开，没有箭头。
+class FoldRow extends StatelessWidget {
+  const FoldRow({
+    super.key,
+    required this.id,
+    this.leading,
+    required this.title,
+    this.trailing = const [],
+    this.compact = false,
+  });
 
   final String? id;
-  final List<Widget> children;
+  final Widget? leading;
+  final Widget title;
+
+  /// 靠右的用时和状态，最多占一半宽，放不下时换行。
+  final List<Widget> trailing;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final id = this.id;
+    final open = id != null && _isOpen(context, id);
     return Semantics(
-      expanded: id == null ? null : _isOpen(context, id),
+      expanded: id == null ? null : open,
       child: InkWell(
         borderRadius: TenonRadius.md,
         onTap: id == null ? null : () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: compact ? context.sizes.stepRow : 44),
-          child: Row(spacing: 9, children: children),
+          child: LayoutBuilder(
+            builder: (context, bounds) => Row(
+              spacing: 9,
+              children: [
+                ?leading,
+                Expanded(
+                  child: Row(
+                    spacing: 6,
+                    children: [
+                      Flexible(child: title),
+                      if (id != null)
+                        Icon(
+                          open ? PhosphorIcons.caretDown : PhosphorIcons.caretRight,
+                          size: 14,
+                          color: context.colors.textTertiary,
+                        ),
+                    ],
+                  ),
+                ),
+                if (trailing.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: bounds.maxWidth / 2),
+                    child: Wrap(
+                      spacing: 8,
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: trailing,
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// 命令、输出等原文。太高时在内部滚动，停在末尾。[full] 时全部展开。
+/// 要批准的原文，全部展开。
 class CodeBox extends StatelessWidget {
-  const CodeBox(this.text, {super.key, this.full = false});
-
-  static const _limit = 10000;
+  const CodeBox(this.text, {super.key});
 
   final String text;
-  final bool full;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
-      children: [
-        Container(
-          width: double.infinity,
-          constraints: full ? null : const BoxConstraints(maxHeight: 260),
-          decoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
-          child: SingleChildScrollView(
-            reverse: true,
-            primary: false,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: SizedBox(
-              width: double.infinity,
-              child: Text(full ? text : tail(text, _limit).trimRight(), style: context.sizes.code(colors.textPrimary)),
-            ),
-          ),
-        ),
-        if (!full && text.length > _limit)
-          Text(Strings.of(context).outputTruncated, style: context.sizes.meta(colors.textTertiary)),
-      ],
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
+      child: Text(text, style: context.sizes.code(colors.textPrimary)),
     );
   }
 }

@@ -8,7 +8,7 @@ import 'tokens.gen.dart';
 
 /// 界面用到的颜色，按 token 名字取。底色来自 `tokens.gen.dart` 的三套颜色，主题和自选强调色依次盖在上面。
 class TenonColors extends ThemeExtension<TenonColors> {
-  const TenonColors._(this._tokens, this._shadows, {this.image, this.veil = 0});
+  const TenonColors._(this._tokens, this._shadows, {this.image, this.veil = 0, this.grayTools = false});
 
   /// [mode] 是最终显示的深浅，[appearance] 里的“跟随系统”由调用方算好。
   factory TenonColors.of(Appearance appearance, Brightness mode) => TenonColors._build(
@@ -74,6 +74,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
       shadows,
       image: image,
       veil: appearance.veil / 100,
+      grayTools: appearance.toolTone == ToolTone.gray,
     );
   }
 
@@ -93,6 +94,9 @@ class TenonColors extends ThemeExtension<TenonColors> {
   /// 用户的背景图片，盖住渐变。[veil] 是上面那层淡化的不透明度。
   final Uint8List? image;
   final double veil;
+
+  /// 工具图标用灰色，不用各自的颜色。
+  final bool grayTools;
 
   Color operator [](String token) => _tokens[token]!;
 

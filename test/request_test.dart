@@ -563,8 +563,7 @@ void main() {
       _approval('a', more: {'status': 'answered', 'decision': 'deny'}),
       _approval('b', more: {'parentItemId': 'other', 'status': 'answered', 'decision': 'allowOnce'}),
     ]);
-    expect(find.text('1 项失败'), findsOneWidget);
-    await tap(tester, '运行了 2 条命令');
+    await tap(tester, '运行了 2 条命令 · 1 项失败');
     expect(find.text('已拒绝'), findsOneWidget);
     expect(find.text('失败'), findsOneWidget);
   });
@@ -686,7 +685,7 @@ void main() {
       await settle(tester);
       expect(reply.text, isEmpty);
       await receive(tester, updated(2, _question('q', more: {...question, 'status': 'answered'})));
-      expect(find.text('回答不显示在记录里'), findsOneWidget);
+      expect(find.text('已回答：回答不显示在记录里'), findsOneWidget);
       expect(find.textContaining('口令'), findsNothing);
       expect(conversation.replyTo('q').text, isEmpty);
     });
@@ -711,8 +710,9 @@ void main() {
           ),
         ),
       );
-      expect(find.text('已在 书房的 Mac 上回答 · 选哪个？'), findsOneWidget);
-      expect(find.text('乙'), findsOneWidget);
+      expect(find.text('选哪个？'), findsNothing);
+      await tap(tester, '已在 书房的 Mac 上回答：乙');
+      expect(find.text('选哪个？'), findsOneWidget);
       expect(find.byType(ActionButton), findsNothing);
     });
 
@@ -854,7 +854,7 @@ void main() {
         ),
       );
       expect(browser.opened, isEmpty);
-      expect(find.text('已确认前往 · example.com'), findsOneWidget);
+      expect(find.text('已回答：已确认前往 · example.com'), findsOneWidget);
       await tap(tester, '打开网址');
       expect(browser.opened, [url]);
     });
@@ -947,8 +947,8 @@ void main() {
           batch('q', status: QuestionBatchItemStatus.answered, results: const [BatchResult(option: 1), BatchResult()]),
         ),
       );
-      expect(find.text('回答了 1 题，跳过 1 题'), findsOneWidget);
-      for (final text in ['格式', 'JSON', '谁能导出', '跳过']) {
+      await tap(tester, '回答了 1 题，跳过 1 题：JSON');
+      for (final text in ['哪种格式？', 'JSON', '谁可以导出？', '跳过']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       expect(find.byType(ActionButton), findsNothing);
@@ -1010,11 +1010,22 @@ void main() {
         reply('u2', text: '先做简单的'),
         batch('b', status: QuestionBatchItemStatus.skipped),
       ]);
-      for (final text in ['已回答', 'CSV', '财务', '先做简单的', '跳过了 2 个问题', '哪种格式？']) {
+      // 跳过的一直写出问题，回答过的点开才有。
+      expect(find.text('哪种格式？'), findsOneWidget);
+      await tap(tester, '已回答：CSV · 财务');
+      expect(find.text('哪种格式？'), findsNWidgets(2));
+      for (final text in ['CSV', '财务', '先做简单的', '跳过了 2 个问题']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       expect(find.textContaining('Q: '), findsNothing);
       expect(conversation.timeline!.rows.map((row) => row.id), ['a', 'u2', 'b']);
+    });
+
+    testWidgets('一题都没答时只写跳过几题，不留空的回答', (tester) async {
+      await open(tester, [
+        batch('a', status: QuestionBatchItemStatus.answered, results: const [BatchResult(), BatchResult()]),
+      ]);
+      expect(find.text('回答了 0 题，跳过 2 题'), findsOneWidget);
     });
 
     testWidgets('电脑不支持时只能看，写明要升级', (tester) async {

@@ -1,18 +1,22 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
+import 'package:tenon_mobile/state/vault.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
 import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/request_rows.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
+import 'package:tenon_mobile/ui/tokens.gen.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
@@ -24,6 +28,8 @@ void main() {
   final loads = <bool>[];
   var live = true;
   var online = true;
+  String? directory;
+  late TenonColors grayColors;
   final conversation = Conversation(
     DaemonClient(
       dial: (_, _) => null,
@@ -35,17 +41,25 @@ void main() {
     's',
   );
 
-  setUp(() {
+  setUp(() async {
+    FlutterSecureStorage.setMockInitialValues({});
+    grayColors = TenonColors.of((await Appearance.load(Vault()))..toolTone = ToolTone.gray, Brightness.light);
+    directory = null;
     older = OlderPage.idle;
     live = true;
     online = true;
     loads.clear();
   });
 
-  Future<void> show(WidgetTester tester, Timeline timeline, {TextStep size = TextStep.standard}) async {
+  Future<void> show(
+    WidgetTester tester,
+    Timeline timeline, {
+    TextStep size = TextStep.standard,
+    TenonColors colors = TenonColors.light,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: themeOf(Brightness.light, TenonColors.light, TenonSizes(size)),
+        theme: themeOf(Brightness.light, colors, TenonSizes(size)),
         locale: const Locale('zh'),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,
@@ -59,6 +73,7 @@ void main() {
                 live: live,
                 where: '',
                 nameOf: (_) => null,
+                directory: directory,
                 child: TimelineView(timeline, older: older, loadOlder: ({bool retry = false}) => loads.add(retry)),
               );
             },
@@ -418,7 +433,7 @@ void main() {
         if (clipped) 'outputTruncated': true,
       });
       await show(tester, Timeline(snapshot(0, [tool])));
-      await tester.tap(find.text('npm test'));
+      await tester.tap(find.text('运行 npm test'));
       await tester.pump();
       expect(find.text('仅显示输出的首尾各 512 个字符。'), clipped ? findsOneWidget : findsNothing);
       expect(find.text(clipped ? '$head\n…\n$tail' : '$head$tail'), findsOneWidget);
@@ -442,14 +457,13 @@ void main() {
       final timeline = Timeline(snapshot(0, [tool(startedAt: now - 60000), approval('ap')], running: 't'));
       await show(tester, timeline);
       expect(find.text('等待批准 npm test'), findsOneWidget);
-      expect(find.text('运行'), findsNothing);
       expect(find.byType(Spinner), findsNothing);
       expect(find.textContaining(RegExp(r'^\d+(s|m)')), findsNothing);
 
       rebuild(() => timeline.apply(updated(1, answered(now - 5000))));
       await tester.pump();
       expect(find.textContaining('等待批准'), findsNothing);
-      expect(find.text('运行'), findsOneWidget);
+      expect(find.text('运行 npm test'), findsOneWidget);
       expect(find.byType(Spinner), findsNWidgets(2));
       expect(find.textContaining(RegExp(r'^[56]s$')), findsOneWidget);
 
@@ -554,8 +568,7 @@ void main() {
       (tool('mcp__other__delegate'), 'mcp__other__delegate', false),
     ]) {
       await show(tester, Timeline(snapshot(0, [item])));
-      expect(find.text(label, findRichText: true), findsOneWidget, reason: item.title);
-      expect(find.text('调用'), named ? findsNothing : findsOneWidget, reason: item.title);
+      expect(find.text(named ? label : '调用 $label'), findsOneWidget, reason: item.title);
       await tester.pumpWidget(const SizedBox());
     }
 
@@ -606,10 +619,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(cut(summary), isFalse);
 
-    expect(cut(find.text(title)), isTrue);
-    await tester.tap(find.text(title));
+    expect(cut(find.text('调用 $title')), isTrue);
+    await tester.tap(find.text('调用 $title'));
     await tester.pumpAndSettle();
-    expect(cut(find.text(title)), isFalse);
+    expect(cut(find.text('调用 $title')), isFalse);
   });
 
   testWidgets('不满一屏时从顶部排起，展开超出一屏时标题不动，新内容超出后开始跟随', (tester) async {
@@ -627,9 +640,9 @@ void main() {
     final header = tester.getTopLeft(find.text('运行了 2 条命令'));
     await tester.tap(find.text('运行了 2 条命令'));
     await tester.pump();
-    await tester.tap(find.text('pwd'));
+    await tester.tap(find.text('运行 pwd'));
     await tester.pump();
-    await tester.tap(find.text('ls'));
+    await tester.tap(find.text('运行 ls'));
     await tester.pump();
     await tester.pump();
     expect(tester.getTopLeft(find.text('运行了 2 条命令')), header);
@@ -645,33 +658,268 @@ void main() {
     expect(find.text('第 20 段').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('工具图标在最右边，最近三步叠放，更多步骤显示剩余数', (tester) async {
+  ToolItem step(
+    String id,
+    ToolKind kind, {
+    String title = 'x',
+    Object? input,
+    int? startedAt,
+    int? endedAt,
+    ItemStatus status = ItemStatus.completed,
+    List<ToolContent> content = const [],
+  }) => ToolItem(
+    id: id,
+    turnId: 't',
+    status: status,
+    kind: kind,
+    title: title,
+    rawInput: input,
+    startedAt: startedAt,
+    endedAt: endedAt,
+    locations: const [],
+    content: content,
+  );
+  ReasoningItem thought(String id, String text, {int? startedAt, int? endedAt}) => ReasoningItem(
+    id: id,
+    turnId: 't',
+    status: ItemStatus.completed,
+    text: text,
+    startedAt: startedAt,
+    endedAt: endedAt,
+  );
+  List<ToolKind> chips(WidgetTester tester) => [
+    for (final chip in tester.widgetList<ToolChip>(find.byType(ToolChip))) chip.kind,
+  ];
+
+  testWidgets('收起时左边的图标每种一次，按首次出现的顺序最多三个，思考不算', (tester) async {
     tester.usePhone();
+    final steps = <SessionItem>[
+      thought('r', '想'),
+      step('a', ToolKind.search),
+      step('b', ToolKind.execute),
+      step('c', ToolKind.search),
+      step('d', ToolKind.edit),
+      step('e', ToolKind.read),
+    ];
+    await show(tester, Timeline(snapshot(0, steps)));
+    expect(chips(tester), [ToolKind.search, ToolKind.execute, ToolKind.edit]);
+    expect(find.textContaining(RegExp(r'^\+\d')), findsNothing);
     final icons = find.byType(ToolChip);
-    for (final count in [1, 2, 3, 4, 5, 15]) {
-      final steps = <SessionItem>[
-        if (count > 1) const ReasoningItem(id: 'r', turnId: 't', status: ItemStatus.completed, text: '想'),
-        for (var i = count > 1 ? 1 : 0; i < count; i++) command('c$i', 'ls', output: '内容'),
-      ];
-      await show(tester, Timeline(snapshot(0, steps)));
-      await tester.pumpAndSettle();
-      expect(icons, findsNWidgets(count > 3 ? 3 : count));
-      final more = find.text('+${count - 3}');
-      expect(more, count > 3 ? findsOneWidget : findsNothing);
-      final edge = tester.getTopRight(find.byType(ReplyCard)).dx - 13;
-      final trailing = count > 3 ? find.ancestor(of: more, matching: find.byType(DecoratedBox)).first : icons.last;
-      expect(tester.getTopRight(trailing).dx, closeTo(edge, 0.1));
-      if (count > 1) {
-        final first = tester.getRect(icons.first);
-        expect(tester.getTopLeft(icons.at(1)).dx, inExclusiveRange(first.left, first.right));
-      }
-    }
-    await tester.tap(find.text('+12'));
-    await tester.pump();
-    expect(find.text('ls'), findsNWidgets(14));
+    expect(tester.getTopLeft(icons.first).dx, tester.getTopLeft(find.byType(ReplyCard)).dx + 13);
+    expect(tester.getTopLeft(icons.at(1)).dx, lessThan(tester.getTopRight(icons.first).dx));
+
+    await tester.pumpWidget(const SizedBox());
+    await show(tester, Timeline(snapshot(0, [thought('r1', '想'), thought('r2', '再想')])));
+    expect(chips(tester), [ToolKind.think]);
+    expect(find.text('思考了一下'), findsOneWidget);
   });
 
-  testWidgets('窄屏大字时，运行中的长命令、失败数和右侧图标都可见', (tester) async {
+  testWidgets('箭头紧跟文字，右边写这一段的总用时，不算等批准的时间，不到一秒不写', (tester) async {
+    tester.usePhone();
+    final waited = ApprovalItem.fromJson({
+      ...approval('ap', tool: 'b', pending: false).toJson(),
+      'decision': 'allowOnce',
+      'endedAt': 52000,
+    });
+    final timeline = Timeline(
+      snapshot(0, [
+        thought('r', '想', startedAt: 1000, endedAt: 3000),
+        step('a', ToolKind.search, startedAt: 5000, endedAt: 9000),
+        step('b', ToolKind.search, startedAt: 12000, endedAt: 60000),
+        waited,
+      ]),
+    );
+    await show(tester, timeline);
+    // 1 秒到 60 秒，中间等了 40 秒。
+    final time = find.text('19s');
+    expect(time, findsOneWidget);
+    expect(tester.getTopRight(time).dx, closeTo(tester.getTopRight(find.byType(ReplyCard).first).dx - 13, 0.1));
+    final text = tester.getRect(find.text('搜索了 2 次'));
+    final caret = tester.getRect(find.byIcon(PhosphorIcons.caretRight));
+    expect(caret.left - text.right, closeTo(6, 0.1));
+
+    await tester.pumpWidget(const SizedBox());
+    await show(
+      tester,
+      Timeline(
+        snapshot(0, [
+          step('a', ToolKind.search, startedAt: 1000, endedAt: 1200),
+          step('b', ToolKind.search, startedAt: 1300, endedAt: 1900),
+        ]),
+      ),
+    );
+    expect(find.textContaining(RegExp(r'^\d+s$')), findsNothing);
+  });
+
+  testWidgets('进行中写整段的用时，等批准时不写，做完时数字接着走', (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    ToolItem last(ItemStatus status, {int? endedAt}) =>
+        step('b', ToolKind.execute, startedAt: now - 60000, endedAt: endedAt, status: status);
+    // 先跑 20 秒，等批准 30 秒，批准后又跑了 30 秒。
+    final timeline = Timeline(
+      snapshot(0, [
+        step('a', ToolKind.search, startedAt: now - 80000, endedAt: now - 60000),
+        last(ItemStatus.running),
+        approval('p', tool: 'b'),
+      ], running: 't'),
+    );
+    final time = find.textContaining(RegExp(r'^\d+(s|m)'));
+    await show(tester, timeline);
+    expect(time, findsNothing);
+    final allowed = ApprovalItem.fromJson({
+      ...approval('p', tool: 'b', pending: false).toJson(),
+      'decision': 'allowOnce',
+      'endedAt': now - 30000,
+    });
+    rebuild(() => timeline.apply(updated(1, allowed)));
+    await tester.pump();
+    expect(find.textContaining(RegExp(r'^5[0-2]s$')), findsOneWidget);
+    rebuild(() => timeline.apply(updated(2, last(ItemStatus.completed, endedAt: now + 3000))));
+    await tester.pump();
+    expect(find.text('53s'), findsOneWidget);
+  });
+
+  testWidgets('同时等批准的几步，等待时间只扣一次', (tester) async {
+    ApprovalItem allowed(String id, String tool, int endedAt) => ApprovalItem.fromJson({
+      ...approval(id, tool: tool, pending: false).toJson(),
+      'decision': 'allowOnce',
+      'endedAt': endedAt,
+    });
+    // 等到 41 秒和 51 秒，重叠的部分只算一次，60 秒里共等 50 秒。
+    final steps = [
+      step('a', ToolKind.search, startedAt: 1000, endedAt: 45000),
+      step('b', ToolKind.search, startedAt: 2000, endedAt: 61000),
+    ];
+    await show(tester, Timeline(snapshot(0, [...steps, allowed('p', 'a', 41000), allowed('q', 'b', 51000)])));
+    expect(find.text('10s'), findsOneWidget);
+  });
+
+  testWidgets('只有一步思考时直接写内容，只有标题不能点开，正文不露出记号也不重复标题', (tester) async {
+    await show(tester, Timeline(snapshot(0, [thought('r', '**核对测试改动**')])));
+    expect(find.text('思考 · 核对测试改动'), findsOneWidget);
+    expect(find.byIcon(PhosphorIcons.caretRight), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await show(tester, Timeline(snapshot(0, [thought('r', '**核对测试改动**\n\n先看 **失败** 的用例。')])));
+    await tester.tap(find.text('思考 · 核对测试改动'));
+    await tester.pumpAndSettle();
+    expect(find.text('先看 失败 的用例。', findRichText: true), findsOneWidget);
+    expect(find.textContaining('核对测试改动', findRichText: true), findsOneWidget);
+    // 点开直接是正文，不多列一行步骤。
+    expect(find.byType(ToolChip), findsOneWidget);
+    expect(find.textContaining('**', findRichText: true), findsNothing);
+  });
+
+  testWidgets('命令和输出合在一块，长命令先收起，复制得到去掉外壳的完整命令和输出', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    const script = 'set -e\nexport A=1\ncd app\nmake\nmake test';
+    final tool = ToolItem.fromJson({
+      ...command('c', "/opt/homebrew/bin/zsh -lc '$script'", output: '通过', cwd: '/work/app').toJson(),
+      'exitCode': 2,
+    });
+    directory = '/work/app';
+    await show(tester, Timeline(snapshot(0, [tool])));
+    await tester.tap(find.text('运行 make'));
+    await tester.pumpAndSettle();
+    expect(find.text('通过'), findsOneWidget);
+    expect(find.text('退出码 2'), findsOneWidget);
+    expect(find.text('执行目录：/work/app'), findsNothing);
+    expect(find.text(script), findsNothing);
+    await tester.tap(find.text('完整命令 · 5 行'));
+    await tester.pumpAndSettle();
+    expect(find.text(script), findsOneWidget);
+    expect(tester.getSize(find.byTooltip('复制')), const Size(44, 44));
+    await tester.tap(find.byTooltip('复制'));
+    await tester.pumpAndSettle();
+    expect(copied, '$script\n\n通过');
+
+    rebuild(() => directory = '/work');
+    await tester.pump();
+    expect(find.text('执行目录：/work/app'), findsOneWidget);
+  });
+
+  testWidgets('有回答卡片的提问不再占一步，同一次 MCP 调用中途的提问不影响工具', (tester) async {
+    QuestionItem question(String id, String tool, {Object? elicitation}) => QuestionItem.fromJson({
+      'type': 'question',
+      'id': id,
+      'turnId': 't',
+      'parentItemId': tool,
+      'status': 'answered',
+      'prompt': '可以单独修吗？',
+      'options': <Object?>[],
+      'multiSelect': false,
+      'allowFreeText': true,
+      'secret': false,
+      'answer': {'selected': <Object?>[], 'text': '可以'},
+      'elicitation': ?elicitation,
+    });
+    final timeline = Timeline(
+      snapshot(0, [
+        step('ask', ToolKind.other, title: 'request_user_input_async', input: const {'questions': <Object?>[]}),
+      ], running: 't'),
+    );
+    await show(tester, timeline);
+    expect(find.text('调用 request_user_input_async'), findsOneWidget);
+    rebuild(() => timeline.apply(added(1, question('q', 'ask'))));
+    await tester.pump();
+    expect(find.textContaining('request_user_input_async'), findsNothing);
+    expect(find.text('已回答：可以'), findsOneWidget);
+    expect(find.text('可以单独修吗？'), findsNothing);
+    await tester.tap(find.text('已回答：可以'));
+    await tester.pump();
+    expect(find.text('可以单独修吗？'), findsOneWidget);
+
+    rebuild(() {
+      timeline
+        ..apply(added(2, step('mcp', ToolKind.other, title: 'crm / find')))
+        ..apply(
+          added(
+            3,
+            question(
+              'q2',
+              'mcp',
+              elicitation: const {'type': 'url', 'serverName': 'crm', 'url': 'https://example.com'},
+            ),
+          ),
+        );
+    });
+    await tester.pump();
+    expect(find.text('调用 crm / find'), findsOneWidget);
+  });
+
+  testWidgets('图标设成灰色时收起和点开后一起变，失败的一步仍是红色', (tester) async {
+    const light = TenonColors.light;
+    final steps = [step('a', ToolKind.search), step('b', ToolKind.execute, status: ItemStatus.failed)];
+    List<(Color?, Color?)> tones() => [
+      for (final chip in find.byType(ToolChip).evaluate())
+        (
+          (tester
+                      .widget<Container>(
+                        find.descendant(of: find.byWidget(chip.widget), matching: find.byType(Container)),
+                      )
+                      .decoration!
+                  as BoxDecoration)
+              .color,
+          tester.widget<Icon>(find.descendant(of: find.byWidget(chip.widget), matching: find.byType(Icon))).color,
+        ),
+    ];
+    final gray = (light.field, light.textSecondary);
+    const failed = (ToolTokens.fail, Colors.white);
+    await show(tester, Timeline(snapshot(0, steps)));
+    expect(tones(), [(ToolTokens.search, Colors.white), (ToolTokens.exec, Colors.white)]);
+    await tester.pumpWidget(const SizedBox());
+    await show(tester, Timeline(snapshot(0, steps)), colors: grayColors);
+    expect(tones(), [gray, gray]);
+    await tester.tap(find.textContaining('搜索了 1 次'));
+    await tester.pumpAndSettle();
+    expect(tones(), [gray, gray, gray, failed]);
+  });
+
+  testWidgets('窄屏大字时，运行中的长命令、失败数和用时都可见', (tester) async {
     tester.usePhone();
     tester.view.physicalSize = Size(320, 840) * tester.view.devicePixelRatio;
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
@@ -679,21 +927,62 @@ void main() {
     final now = DateTime.now().millisecondsSinceEpoch;
     final timeline = Timeline(
       snapshot(0, [
-        command('a', 'status', status: ItemStatus.failed),
+        ToolItem.fromJson({...command('a', 'status', status: ItemStatus.failed).toJson(), 'startedAt': now - 754000}),
         for (var i = 0; i < 3; i++) command('b$i', 'ls'),
         ToolItem.fromJson({
           ...command('c', 'git log --oneline --all', status: ItemStatus.running).toJson(),
-          'startedAt': now - 754000,
+          'startedAt': now - 5000,
         }),
       ], running: 't'),
     );
     await show(tester, timeline);
     expect(tester.takeException(), isNull);
     expect(find.text('1 项失败'), findsOneWidget);
-    expect(find.textContaining('12m'), findsOneWidget);
+    expect(tester.getTopRight(find.textContaining('12m')).dx, lessThan(310));
     expect(tester.getSize(find.textContaining('git log')).width, greaterThan(60));
-    expect(tester.getTopRight(find.text('+2')).dx, lessThan(310));
   });
+
+  for (final scale in [1.3, 3.0]) {
+    testWidgets('320 宽、大字号再放大 $scale 倍，收起和全部点开都不溢出', (tester) async {
+      tester.usePhone();
+      tester.view.physicalSize = Size(320, 6000) * tester.view.devicePixelRatio;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const diff = DiffContent(
+        path: 'lib/widgets/reminder_menu.dart',
+        oldText: '旧',
+        newText: '新',
+        hunks: [],
+        additions: 1234,
+        deletions: 567,
+        truncated: false,
+      );
+      final steps = <SessionItem>[
+        thought('r', '**${'很长的标题' * 6}**\n\n正文', startedAt: 0, endedAt: 5000),
+        step('m', ToolKind.switchMode, startedAt: 5000, endedAt: 4000000, status: ItemStatus.failed),
+        step('e', ToolKind.edit, startedAt: 5000, endedAt: 4000000, status: ItemStatus.failed, content: const [diff]),
+        ToolItem.fromJson({
+          ...command('c', 'a\nb\nc\nd\ne', output: '输出' * 40, status: ItemStatus.failed).toJson(),
+          'startedAt': 5000,
+          'endedAt': 8000000,
+        }),
+      ];
+      await show(tester, Timeline(snapshot(0, steps)), size: TextStep.large);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.textContaining('项失败'));
+      await tester.pumpAndSettle();
+      for (final text in ['思考 很长', 'reminder_menu', '运行 a', '完整命令']) {
+        await tester.tap(find.textContaining(text).first);
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(DiffView), findsOneWidget);
+      expect(find.text('a\nb\nc\nd\ne'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      for (final caret in find.byIcon(PhosphorIcons.caretDown).evaluate()) {
+        expect(tester.getTopRight(find.byWidget(caret.widget)).dx, lessThan(310));
+      }
+    });
+  }
 
   for (final (size, height) in [(TextStep.small, 28), (TextStep.standard, 30), (TextStep.large, 34)]) {
     testWidgets('展开步骤按桌面行高排列，整行可点，摘要保留点击高度 $height', (tester) async {
@@ -707,9 +996,9 @@ void main() {
       await tester.tap(header);
       await tester.pumpAndSettle();
       expect(tester.getSize(card).height - collapsed, closeTo(5 * height, 0.1));
-      final y = tester.getCenter(find.text('cmd0')).dy;
+      final y = tester.getCenter(find.text('运行 cmd0')).dy;
       for (var i = 1; i < 5; i++) {
-        expect(tester.getCenter(find.text('cmd$i')).dy - y, closeTo(i * height, 0.1));
+        expect(tester.getCenter(find.text('运行 cmd$i')).dy - y, closeTo(i * height, 0.1));
       }
       await tester.tapAt(Offset(tester.getTopRight(card).dx - 20, y + 2 * height));
       await tester.pumpAndSettle();
@@ -732,24 +1021,24 @@ void main() {
       ]),
     );
     await show(tester, timeline);
-    final header = find.text('运行了 2 条命令');
+    final header = find.text('运行了 2 条命令 · 1 项失败');
     final before = tester.getTopLeft(header);
-    expect(find.text('1 项失败'), findsOneWidget);
-    expect(find.text('ls'), findsNothing);
+    expect(tester.widget<Text>(header).style!.color, TenonColors.light.textSecondary);
+    expect(find.text('运行 ls'), findsNothing);
     await tester.tap(header);
     await tester.pump();
     expect(tester.getTopLeft(header), before);
 
-    final step = tester.getTopLeft(find.text('ls'));
-    await tester.tap(find.text('ls'));
+    final step = tester.getTopLeft(find.text('运行 ls'));
+    await tester.tap(find.text('运行 ls'));
     await tester.pump();
-    expect(tester.getTopLeft(find.text('ls').first), step);
+    expect(tester.getTopLeft(find.text('运行 ls')), step);
     expect(find.text('很多文件'), findsOneWidget);
 
     await tester.tap(header);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('ls'), findsNothing);
+    expect(find.text('运行 ls'), findsNothing);
     expect(find.text('第 33 条').hitTestable(), findsOneWidget);
     expect(find.byTooltip('回到底部'), findsNothing);
   });
