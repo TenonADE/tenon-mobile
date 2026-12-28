@@ -843,7 +843,7 @@ void main() {
   });
 
   testWidgets('有回答卡片的提问不再占一步，同一次 MCP 调用中途的提问不影响工具', (tester) async {
-    QuestionItem question(String id, String tool) => QuestionItem.fromJson({
+    QuestionItem question(String id, String tool, {Object? elicitation}) => QuestionItem.fromJson({
       'type': 'question',
       'id': id,
       'turnId': 't',
@@ -855,6 +855,7 @@ void main() {
       'allowFreeText': true,
       'secret': false,
       'answer': {'selected': <Object?>[], 'text': '可以'},
+      'elicitation': ?elicitation,
     });
     final timeline = Timeline(
       snapshot(0, [
@@ -874,8 +875,17 @@ void main() {
 
     rebuild(() {
       timeline
-        ..apply(added(2, step('mcp', ToolKind.other, title: 'crm / find', input: const {'name': 'a'})))
-        ..apply(added(3, question('q2', 'mcp')));
+        ..apply(added(2, step('mcp', ToolKind.other, title: 'crm / find')))
+        ..apply(
+          added(
+            3,
+            question(
+              'q2',
+              'mcp',
+              elicitation: const {'type': 'url', 'serverName': 'crm', 'url': 'https://example.com'},
+            ),
+          ),
+        );
     });
     await tester.pump();
     expect(find.text('调用 crm / find'), findsOneWidget);

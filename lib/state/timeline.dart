@@ -408,25 +408,19 @@ class Timeline {
     _ => true,
   };
 
-  /// 提问已经有自己的卡片，对应的工具不再占一步。MCP 工具执行中途提问时仍要显示工具本身。
-  static bool _asksOnly(SessionItem item) =>
-      item is ToolItem &&
-      item.kind == ToolKind.other &&
-      item.content.isEmpty &&
-      switch (item.rawInput) {
-        null || {'questions': _} => true,
-        _ => false,
-      };
-
   List<TimelineRow> _group() {
-    final asked = {for (final question in _items.whereType<QuestionItem>()) question.parentItemId};
+    // 提问已经有自己的卡片，对应的工具不再占一步。MCP 工具执行中途提问时仍要显示工具本身。
+    final asked = {
+      for (final question in _items.whereType<QuestionItem>())
+        if (question.elicitation == null) question.parentItemId,
+    };
     final rows = <TimelineRow>[];
     List<Entry>? group;
     for (final entry in _entries.values) {
       final item = entry.value;
       final raised = _raised(item);
       if (raised || _pageStarts.contains(item.id)) group = null;
-      if (raised || !_visible(item) || asked.contains(item.id) && _asksOnly(item)) continue;
+      if (raised || !_visible(item) || asked.contains(item.id)) continue;
       final kind = _groupKind(item);
       if (group != null && group.first.value.turnId == item.turnId && _groupKind(group.first.value) == kind) {
         group.add(entry);
