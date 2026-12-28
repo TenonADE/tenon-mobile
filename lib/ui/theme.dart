@@ -57,8 +57,12 @@ class TenonColors extends ThemeExtension<TenonColors> {
     return TenonColors._(
       {
         ...tokens,
-        // 主题文件只写了按钮底时，其余几种由它算出。
-        if (own['accent.default'] case final color?) ...{...accentTokens(color, tokens), ...own},
+        // 主题文件只写了按钮底时，其余几种和我的消息由它算出。
+        if (own['accent.default'] case final color?) ...{
+          ...accentTokens(color, tokens),
+          ..._mineTokens(color, tokens),
+          ...own,
+        },
         if (backdrop == Backdrop.plain)
           for (final corner in const ['base', 'top-left', 'top-right', 'bottom-right'])
             'wall.$corner': tokens['surface.app']!,
@@ -127,6 +131,10 @@ class TenonColors extends ThemeExtension<TenonColors> {
     (color) => contrast(color, mine) >= 4.5 && contrast(color, this['surface.mine-top']) >= 4.5,
   );
 
+  /// 行内代码：强调色往正文色靠一些，底是很淡的强调色。
+  TextStyle inlineCode(TextStyle style) =>
+      style.copyWith(color: Color.lerp(link, textPrimary, 0.25), backgroundColor: link.withValues(alpha: 0.12));
+
   Color get textPrimary => this['text.primary'];
   Color get textBody => this['text.body'];
   Color get textSecondary => this['text.secondary'];
@@ -138,7 +146,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get accentText => this['accent.text'];
   Color get link => this['accent.link'];
 
-  /// 图标圆底和标签的淡底，不表示选中。
+  /// 图标圆底的淡底，不表示选中。
   Color get tint => this['accent.tint'];
 
   /// 只给悬浮的圆按钮，上面放白色图标。
@@ -147,6 +155,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get waitingDot => this['status.waiting-dot'];
   Color get waitingSurface => this['status.waiting-surface'];
   Color get caution => this['status.caution'];
+  Color get normal => this['status.normal'];
   Color get error => this['status.error'];
 
   /// 危险按钮的底，上面放白字。
@@ -176,31 +185,41 @@ class TenonColors extends ThemeExtension<TenonColors> {
   TenonColors lerp(TenonColors? other, double t) => t < 0.5 ? this : other ?? this;
 }
 
+const _white = Color(0xffffffff);
+const _black = Color(0xff000000);
+
+bool _isDark(Map<String, Color> own) =>
+    contrast(own['surface.raised']!, _white) > contrast(own['surface.raised']!, _black);
+
+/// 按钮底要衬得住白字。
+Color _button(Color picked) => _shift(picked, _black, (color) => contrast(color, _white) >= 4.6);
+
+/// 主题文件没写我的消息时，由它的按钮底算出。用户自选的强调色不改我的消息。
+Map<String, Color> _mineTokens(Color picked, Map<String, Color> own) {
+  final mine = _mix(_button(picked), own['surface.sidebar']!, _isDark(own) ? 0.45 : 0.74);
+  return {'surface.mine-top': _mix(mine, _white, 0.1), 'surface.mine': mine};
+}
+
 /// 从自选的颜色算出其余几种，算法见 ../design/SPEC.md 的“主题”。[own] 是当前主题的其他取值。
 Map<String, Color> accentTokens(Color picked, Map<String, Color> own) {
-  const white = Color(0xffffffff);
-  const black = Color(0xff000000);
   final raised = own['surface.raised']!;
   final sidebar = own['surface.sidebar']!;
-  final dark = contrast(raised, white) > contrast(raised, black);
-  final accent = _shift(picked, black, (color) => contrast(color, white) >= 4.6);
+  final dark = _isDark(own);
+  final accent = _button(picked);
   final tint = _mix(accent, sidebar, dark ? 0.62 : 0.87);
-  final mine = _mix(accent, sidebar, dark ? 0.45 : 0.74);
   final surfaces = [tint, raised, sidebar, own['surface.app']!, own['surface.field']!];
   final link = _shift(
     accent,
-    dark ? white : black,
+    dark ? _white : _black,
     (color) => surfaces.every((surface) => contrast(color, surface) >= 4.6),
   );
   return {
     'accent.default': accent,
-    'accent.text': white,
+    'accent.text': _white,
     'accent.link': link,
     'accent.focus': link,
-    'accent.vivid': _shift(_mix(accent, white, 0.15), black, (color) => contrast(color, white) >= 3.1),
+    'accent.vivid': _shift(_mix(accent, _white, 0.15), _black, (color) => contrast(color, _white) >= 3.1),
     'accent.tint': tint,
-    'surface.mine-top': _mix(mine, white, 0.1),
-    'surface.mine': mine,
   };
 }
 
@@ -417,6 +436,7 @@ const _light = <String, Color>{
   'status.waiting': LightTokens.statusWaiting,
   'status.waiting-dot': LightTokens.statusWaitingDot,
   'status.caution': LightTokens.statusCaution,
+  'status.normal': LightTokens.statusNormal,
   'status.running': LightTokens.statusRunning,
   'status.background': LightTokens.statusBackground,
   'status.error': LightTokens.statusError,
@@ -462,6 +482,7 @@ const _dark = <String, Color>{
   'status.waiting': DarkTokens.statusWaiting,
   'status.waiting-dot': DarkTokens.statusWaitingDot,
   'status.caution': DarkTokens.statusCaution,
+  'status.normal': DarkTokens.statusNormal,
   'status.running': DarkTokens.statusRunning,
   'status.background': DarkTokens.statusBackground,
   'status.error': DarkTokens.statusError,

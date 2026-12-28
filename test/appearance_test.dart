@@ -46,28 +46,25 @@ void main() {
         ..tone = tone;
       final colors = TenonColors.of(appearance, mode);
       return [
-        for (final name in [
-          'accent.default',
-          'accent.link',
-          'accent.vivid',
-          'accent.tint',
-          'surface.mine-top',
-          'surface.mine',
-        ])
+        for (final name in ['accent.default', 'accent.link', 'accent.vivid', 'accent.tint'])
           colors[name].toARGB32().toRadixString(16).substring(2),
       ];
     }
 
-    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '895c18', 'aa7f3e', 'f2ebe1', 'e8dcca', 'e5d8c4']);
-    expect(tokens(0xfff0a02b, Brightness.dark), ['9b681c', 'c9ae85', 'aa7f3e', '4f3e25', '745c39', '644a23']);
-    expect(tokens(0xff6a55c4, Brightness.dark, tone: Tone.strong), [
-      '6a55c4',
-      'aea4df',
-      '806fcd',
-      '3a3768',
-      '59528e',
-      '473f81',
-    ]);
+    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '895c18', 'aa7f3e', 'f2ebe1']);
+    expect(tokens(0xfff0a02b, Brightness.dark), ['9b681c', 'c9ae85', 'aa7f3e', '4f3e25']);
+    expect(tokens(0xff6a55c4, Brightness.dark, tone: Tone.strong), ['6a55c4', 'aea4df', '806fcd', '3a3768']);
+  });
+
+  test('自选强调色不改我的消息的底，只改里面的链接', () async {
+    final appearance = await Appearance.load(Vault());
+    appearance.theme = 'amber';
+    final own = TenonColors.of(appearance, Brightness.light);
+    appearance.accent = const Color(0xff6a55c4);
+    final picked = TenonColors.of(appearance, Brightness.light);
+    expect(picked.mine, own.mine);
+    expect(picked['surface.mine-top'], own['surface.mine-top']);
+    expect(picked.mineLink, isNot(own.mineLink));
   });
 
   test('各套主题的文字在卡片、选中底和我的消息上都看得清', () async {
@@ -83,6 +80,7 @@ void main() {
             ..accent = accent
             ..tone = tone;
           final colors = TenonColors.of(appearance, mode);
+          final code = colors.inlineCode(const TextStyle());
           if (mode == Brightness.light && accent == null) {
             expect(contrast(colors.mine, colors['wall.base']), greaterThanOrEqualTo(1.15), reason: theme);
           }
@@ -94,6 +92,7 @@ void main() {
             ('侧栏', colors.link, colors.sidebar),
             ('底色', colors.link, colors.app),
             ('正文', colors.textTertiary, colors.raised),
+            ('行内代码', code.color!, Color.alphaBlend(code.backgroundColor!, colors.raised)),
             for (final mine in [colors.mine, colors['surface.mine-top']]) ...[
               ('我的消息', colors.textPrimary, mine),
               ('消息备注', colors.mineSecondary, mine),

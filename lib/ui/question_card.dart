@@ -448,7 +448,11 @@ class OptionTile extends StatelessWidget {
                           TextSpan(
                             text: option.label,
                             children: [
-                              if (badge != null) TextSpan(text: '  $badge', style: context.sizes.meta(colors.link)),
+                              if (badge != null)
+                                TextSpan(
+                                  text: '  $badge',
+                                  style: context.sizes.meta(colors.textSecondary, weight: FontWeight.w500),
+                                ),
                             ],
                           ),
                           style: context.sizes.ui(colors.textPrimary),

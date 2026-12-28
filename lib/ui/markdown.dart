@@ -47,6 +47,7 @@ class MarkdownText extends StatelessWidget {
           if (images && !kIsWeb) _WebImageSyntax(),
         ],
         builders: {ChatLinkSyntax.tag: ChatLinkBuilder(foreign: foreign)},
+        syntaxHighlighter: _PlainCode(sizes.code(colors.textBody)),
         // 组件自带的样式取自另一套 Theme，用到的都要写全。
         styleSheet: MarkdownStyleSheet(
           p: body,
@@ -65,7 +66,7 @@ class MarkdownText extends StatelessWidget {
           blockquoteDecoration: BoxDecoration(
             border: Border(left: BorderSide(width: 2, color: colors.borderSubtle)),
           ),
-          code: sizes.code(colors.textBody).copyWith(backgroundColor: colors.code),
+          code: colors.inlineCode(sizes.code(colors.textBody)),
           codeblockPadding: const EdgeInsets.all(12),
           codeblockDecoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
           listBullet: body,
@@ -104,6 +105,16 @@ class MarkdownText extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 代码块用正文色，不跟着行内代码用强调色。
+class _PlainCode extends SyntaxHighlighter {
+  _PlainCode(this.style);
+
+  final TextStyle style;
+
+  @override
+  TextSpan format(String source) => TextSpan(style: style, text: source);
 }
 
 /// 没有 Markdown 标记的图片网址。代码块与行内代码仍由 Markdown 自己处理。

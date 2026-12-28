@@ -247,7 +247,7 @@ class _SessionsPageState extends State<SessionsPage> {
     if (rows.isNotEmpty) ...[
       Padding(
         padding: const EdgeInsets.fromLTRB(_start, 12, _start, 4),
-        child: Text(title, style: context.sizes.meta(color ?? context.colors.link, weight: FontWeight.w600)),
+        child: Text(title, style: context.sizes.meta(color ?? context.colors.textSecondary, weight: FontWeight.w600)),
       ),
       ...rows,
     ],
