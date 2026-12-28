@@ -12,6 +12,7 @@ import '../state/conversation.dart';
 import 'connection_notice.dart';
 import 'domo_tasks_page.dart';
 import 'glass.dart';
+import 'harness_mark.dart';
 import 'item_rows.dart';
 import 'mention_field.dart';
 import 'plan_steps.dart';
@@ -29,19 +30,30 @@ class SessionPage extends StatefulWidget {
   final Computer computer;
   final Session session;
 
-  /// 会话没有标题时显示。子 Agent 的会话都没有标题，用交给它的任务。
+  /// 原生子 Agent 使用卡片里的名称或摘要，其余对话用它补充缺失的标题。
   final String? title;
 
-  /// 从一个对话里打开另一个。它已经在下面某一页时退回那一页，同一个对话不同时开两页。
-  static void open(BuildContext context, Computer computer, Session session, {String? title}) {
-    final below = _SessionPageState._all
-        .where((page) => page.widget.computer == computer && page.widget.session.id == session.id)
-        .map((page) => ModalRoute.of(page.context)!)
-        .where((route) => route.isActive)
-        .firstOrNull;
+  static _SessionPageState? _opened(Computer computer, String id) => _SessionPageState._all
+      .where(
+        (page) =>
+            page.widget.computer == computer && page.widget.session.id == id && ModalRoute.of(page.context)!.isActive,
+      )
+      .firstOrNull;
+
+  /// 回到已有的对话页，保留滚动和展开位置。从待办直达子 Agent 时，返回用父页替换详情。
+  static void open(BuildContext context, Computer computer, Session session, {String? title, bool replace = false}) {
+    final below = _opened(computer, session.id);
     final navigator = Navigator.of(context);
-    if (below != null) return navigator.popUntil((route) => route == below);
-    navigator.push(MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: title)));
+    if (below != null) {
+      final target = ModalRoute.of(below.context);
+      return navigator.popUntil((route) => route == target);
+    }
+    final route = MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: title));
+    if (replace) {
+      navigator.pushReplacement(route);
+    } else {
+      navigator.push(route);
+    }
   }
 
   @override
@@ -171,7 +183,32 @@ class _SessionPageState extends State<SessionPage> {
       children: [
         if (widget.computer.status != ConnectionStatus.open) _Raised(child: ConnectionNotice(widget.computer)),
         if (_conversation.interrupted || _conversation.failure != null) _Raised(child: SendNotice(_conversation)),
-        if (!widget.session.readOnly)
+        if (widget.computer._parent(widget.session) case final parent?)
+          _Raised(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 4),
+              child: Row(
+                spacing: 8,
+                children: [
+                  HarnessMark(widget.computer._harness(widget.session)),
+                  Expanded(
+                    child: Text(
+                      Strings.of(context).subagentReadOnly(widget.computer._parentName(context, parent)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.sizes.ui(context.colors.textSecondary),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => SessionPage.open(context, widget.computer, parent, replace: true),
+                    icon: Icon(PhosphorIcons.arrowLeft, size: context.sizes.icon),
+                    label: Text(Strings.of(context).back),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (!widget.session.readOnly)
           _Composer(
             widget.computer,
             _conversation,
@@ -229,7 +266,10 @@ class _Header extends StatelessWidget {
     final colors = context.colors;
     final session = computer._latest(this.session);
     final project = computer._projectOf(session);
-    final title = session.title ?? this.title ?? '';
+    final parent = computer._parent(session);
+    final title = session.kind == SessionKind.subagent
+        ? this.title ?? session.title ?? strings.subagentName
+        : session.title ?? this.title ?? strings.untitledTask;
     final where = project == null
         ? Text(computer.host.name)
         : WhereLine(project: project.name, branch: computer.branchOf(session), computer: computer);
@@ -277,11 +317,31 @@ class _Header extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              title.isEmpty ? strings.untitledTask : title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.sizes.title(colors.textPrimary),
+                            Row(
+                              children: [
+                                if (parent != null) ...[
+                                  Flexible(
+                                    child: InkWell(
+                                      onTap: () => SessionPage.open(context, computer, parent, replace: true),
+                                      child: Text(
+                                        computer._parentName(context, parent),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: context.sizes.ui(colors.textSecondary),
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(PhosphorIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    title.isEmpty ? strings.untitledTask : title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.sizes.title(colors.textPrimary),
+                                  ),
+                                ),
+                              ],
                             ),
                             DefaultTextStyle.merge(
                               style: context.sizes.meta(colors.textSecondary),
@@ -312,6 +372,23 @@ extension on Computer {
   /// 标题可能在打开后才生成，取列表里最新的。
   Session _latest(Session session) => sessions?.where((item) => item.id == session.id).firstOrNull ?? session;
 
+  Session? _parent(Session session) => session.parentSessionId == null
+      ? null
+      : sessions?.where((item) => item.id == session.parentSessionId).firstOrNull;
+
+  String _parentName(BuildContext context, Session parent) {
+    final strings = Strings.of(context);
+    return SessionPage._opened(this, parent.id)?.widget.title ??
+        parent.title ??
+        (parent.kind == SessionKind.subagent ? strings.subagentName : strings.untitledTask);
+  }
+
+  String? _harness(Session session) {
+    final Session(:remote, :runtimeId) = _latest(session);
+    final host = remote == null ? this : peer(remote.peerId);
+    return host?.harnesses[runtimeId];
+  }
+
   /// 是 Domo，解绑后还带着话题的也算。
   bool _isAgent(Session session) =>
       coordinates(session) || (sessions?.any((item) => item.topicOf == session.id) ?? false);
@@ -336,11 +413,7 @@ class SessionScope extends StatelessWidget {
   final Conversation conversation;
   final Widget child;
 
-  String? get harness {
-    final Session(:remote, :runtimeId) = computer._latest(session);
-    final host = remote == null ? computer : computer.peer(remote.peerId);
-    return host?.harnesses[runtimeId];
-  }
+  String? get harness => computer._harness(session);
 
   static SessionScope of(BuildContext context) => context.findAncestorWidgetOfExactType<SessionScope>()!;
 

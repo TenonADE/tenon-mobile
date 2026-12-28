@@ -104,8 +104,7 @@ void main() {
     }
     expect(find.text('书房的 Mac'), findsNothing);
     expect(find.text('内部步骤'), findsNothing);
-    await tester.tapOn(find.bySemanticsLabel('“整理下载文件夹”的子对话'));
-    expect(find.text('内部步骤'), findsOneWidget);
+    expect(find.bySemanticsLabel('“整理下载文件夹”的子对话'), findsNothing);
 
     desk.push(activity('a', status: ExecutionStatus.failed));
     await tester.show(mark('出错了'));
@@ -496,7 +495,7 @@ void main() {
     expect(inSheet('项目分组'), findsNothing);
   });
 
-  testWidgets('Domo 和话题没有提醒和分组，Domo 派出的置顶后有，子 Agent 没有菜单', (tester) async {
+  testWidgets('Domo 和话题没有提醒和分组，Domo 派出的置顶后有，子 Agent 不占行', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'
@@ -516,7 +515,7 @@ void main() {
     await launch(tester, [desk]);
     await tester.show(find.text('1 个话题'));
     await tester.tapOn(find.bySemanticsLabel('“管家”的子对话'));
-    await tester.tapOn(find.bySemanticsLabel('“查价格”的子对话'));
+    expect(find.bySemanticsLabel('“查价格”的子对话'), findsNothing);
     for (final (title, items) in [
       ('管家', ['改名', '归档']),
       ('搬家', ['改名', '归档']),
@@ -530,8 +529,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
     }
-    await hold(tester, '比较');
-    expect(sheet, findsNothing);
+    expect(find.text('比较'), findsNothing);
   });
 
   testWidgets('Domo 两行：名字和电脑名，电脑给的文字和话题数，两种视图一样', (tester) async {
@@ -834,7 +832,7 @@ void main() {
     expect(find.textContaining('再显示'), findsNothing);
   });
 
-  testWidgets('状态视图里，子任务要处理的父任务仍在列表里，收起时标出来', (tester) async {
+  testWidgets('状态视图里原生待办归属父对话，处理后父对话回到运行中', (tester) async {
     final desk = await start(tester);
     desk
       ..sessions = [session('a', title: '写周报'), session('b', title: '查数据', parent: 'a')]
@@ -842,13 +840,17 @@ void main() {
     await launch(tester, [desk]);
     await tester.tapOn(find.text('按状态'));
     expect(find.text('1 件需要你'), findsOneWidget);
-    expect(find.text('运行中 1'), findsOneWidget);
+    expect(find.text('运行中 1'), findsNothing);
+    expect(find.text('查数据'), findsNothing);
+    await tester.tapOn(find.text('1 件需要你'));
+    await tester.show(find.text('写周报'));
+    expect(mark('等你处理'), findsOneWidget);
+    desk.push(activity('b'));
+    await tester.show(find.text('暂时没有要你处理的事'));
+    await tester.tapOn(find.descendant(of: find.byType(TabDock), matching: find.text('对话')));
+    await tester.show(find.text('运行中 1'));
     expect(find.text('写周报'), findsOneWidget);
-    expect(mark('等你处理'), findsOneWidget);
-    expect(mark('进行中'), findsNothing);
-    await tester.tapOn(find.bySemanticsLabel('“写周报”的子对话'));
-    expect(mark('等你处理'), findsOneWidget);
-    expect(mark('进行中'), findsOneWidget);
+    expect(find.bySemanticsLabel('“写周报”的子对话'), findsNothing);
   });
 
   testWidgets('到了提醒时间自己回到原处，打开看过并返回后清除', (tester) async {

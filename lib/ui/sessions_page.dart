@@ -562,7 +562,7 @@ class _SessionsPageState extends State<SessionsPage> {
   }) {
     final colors = context.colors;
     final sizes = context.sizes;
-    final Task(:computer, :session, :children) = task;
+    final Task(:computer, :session, visibleChildren: children) = task;
     final open = _expanded.contains(session.id);
     final status = switch (task.needBelow) {
       final below? when !open && below.index < task.status.index => below,
@@ -572,10 +572,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final title = titleOf(strings, task);
     final toggle = children.isEmpty ? null : () => _toggle(session.id);
     final dim = computer.status != ConnectionStatus.open;
-    void enter() => Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: task.isSubagent ? title : null)),
-    );
+    void enter() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session)));
     final menu = TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
     final mark = status == TaskStatus.idle ? null : StatusMark(status);
     final pin = pinned ? RowMark(PhosphorIcons.pushPinFill, label: strings.pinned) : null;

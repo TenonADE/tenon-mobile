@@ -89,7 +89,7 @@ class _HomePageState extends State<HomePage> {
             on: PhosphorIcons.listChecksFill,
             label: strings.tasks,
             // Domo 自己的只标在这一页里，不在“需要你”里。
-            badge: tasks.agents.where((agent) => agent.needsUser).length,
+            badge: tasks.agents.where((agent) => agent.waitingCount > 0 || agent.failureUnseen).length,
           ),
           (icon: PhosphorIcons.bell, on: PhosphorIcons.bellFill, label: strings.needsYou, badge: entries.length),
           (icon: PhosphorIcons.gearSix, on: PhosphorIcons.gearSixFill, label: strings.settings, badge: 0),

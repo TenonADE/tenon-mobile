@@ -45,8 +45,9 @@ class Task {
   /// Domo 派出的顶层对话，最近活动的在前，见 [behind]。
   final sent = <Task>[];
 
-  /// 挂在它下面的：原生子 Agent、同一项目内派出的子对话、Domo 的话题。Domo 派出的都在 [sent]，不挂在这里。
+  /// 完整层级用于计算运行状态、待办、最近活动和归档范围。对话列表只展示独立对话。
   final children = <Task>[];
+  late final visibleChildren = children.where((task) => !task.isSubagent).toList();
 
   /// 原生子 Agent 所属的任务，其他对话是它自己。
   late final Task root = isSubagent ? (_tasks._byId[session.parentSessionId]?.root ?? this) : this;
@@ -95,12 +96,14 @@ class Task {
 
   ExecutionStatus? get _result => computer.activityOf(session.id)?.status;
 
-  bool get _waiting => (computer.activityOf(session.id)?.waitingCount ?? 0) > 0;
+  int get waitingCount => computer.activityOf(session.id)?.waitingCount ?? 0;
+
+  late final bool _waiting = computer.waitingIn(session.id);
 
   /// 出错还没看过。子 Agent 的由上级处理。
   bool get failureUnseen => _result == ExecutionStatus.failed && !isSubagent && computer.unseen(session.id);
 
-  /// 自己在等用户处理，或出错还没看过。子对话的不算，它们单独进“需要你”。
+  /// 包括原生子 Agent 的待办，独立委派仍单独列出。
   bool get needsUser => _waiting || failureUnseen;
 
   /// 子对话里要用户处理的，取最要紧的状态，没有时为 null。收起时要在这一行标出来。
@@ -414,7 +417,7 @@ class Tasks {
 
   /// 状态视图的分区。每个对话单独归类，不看分组。
   ///
-  /// 只看对话自己要不要处理，子对话要处理时父对话留在原来的分区。
+  /// 原生子 Agent 归所属对话。委派需要处理时，父对话留在原来的分区。
   Map<TaskPlace, List<Task>> byActivity(RecentRange range) {
     final since = range.since(now).millisecondsSinceEpoch;
     final places = <TaskPlace, List<Task>>{};
