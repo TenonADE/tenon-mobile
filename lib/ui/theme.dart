@@ -65,7 +65,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
         if (accent != null) ...accentTokens(accent, tokens),
       },
       mode,
-      joint: backdrop == Backdrop.theme ? 'assets/wall/joint-${tone.name}-${mode.name}.svg' : null,
+      joint: backdrop == Backdrop.theme && appearance.relief ? 'assets/wall/joint-${tone.name}-${mode.name}.svg' : null,
       image: image,
       veil: appearance.veil / 100,
       grayTools: appearance.toolTone == ToolTone.gray,

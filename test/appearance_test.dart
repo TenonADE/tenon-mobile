@@ -364,6 +364,25 @@ void main() {
     expect(card.right, lane.right);
   });
 
+  testWidgets('背景浮雕默认开启，关闭后保存在本机，纯色背景隐藏开关', (tester) async {
+    final appearance = await openAppearance(tester);
+    final relief = find.text('背景浮雕');
+    expect(appearance.relief, isTrue);
+    await tester.tap(relief);
+    await tester.pumpAndSettle();
+    expect(TenonColors.of(appearance, Brightness.light).joint, isNull);
+    final saved = (await tester.runAsync(() => Appearance.load(Vault())))!;
+    expect(saved.relief, isFalse);
+    await tester.tap(find.text('纯色'));
+    await tester.pumpAndSettle();
+    expect(relief, findsNothing);
+    await tester.tap(find.text('跟随主题').last);
+    await tester.pumpAndSettle();
+    await tester.tap(relief);
+    await tester.pumpAndSettle();
+    expect(TenonColors.of(appearance, Brightness.dark).joint, isNotNull);
+  });
+
   testWidgets('工具图标选灰色后预览跟着变，重启后保留', (tester) async {
     final appearance = await openAppearance(tester);
     Color? icon() =>

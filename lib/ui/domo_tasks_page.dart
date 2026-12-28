@@ -155,6 +155,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     return TallRow(
       x: 14,
       medium: true,
+      emphasized: _waits(task) || task.status == TaskStatus.unread,
       avatar: TaskFace.of(task, size: context.sizes.avatarMedium),
       name: titleOf(strings, task),
       time: clock(task.latest, tasks.now),
