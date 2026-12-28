@@ -40,6 +40,8 @@ Map<String, Object> usageEnvironment(BuildContext context) {
     'status.waiting',
     'border.subtle',
     'border.strong',
+    'border.card',
+    'border.highlight',
   ];
   String css(Color color) =>
       'rgba(${(color.r * 255).round()},${(color.g * 255).round()},${(color.b * 255).round()},${color.a})';
@@ -68,6 +70,7 @@ Map<String, Object> usageEnvironment(BuildContext context) {
       '--tn-size-button': '${sizes.button}px',
       '--tn-shadow-1': colors.shadow1.map(shadow).join(','),
       '--tn-shadow-2': colors.shadow2.map(shadow).join(','),
+      '--tn-shadow-lift': shadow(colors.shadowLift),
     },
   };
 }
