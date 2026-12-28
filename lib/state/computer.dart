@@ -514,6 +514,7 @@ class Computer extends ChangeNotifier {
     final index = runtimes.indexWhere((item) => item.id == next.id);
     runtimes = index == -1 ? [...runtimes, next] : [for (final (i, item) in runtimes.indexed) i == index ? next : item];
     harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
+    newTask.updated(next);
     notifyListeners();
   }
 

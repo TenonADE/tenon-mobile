@@ -204,8 +204,8 @@ class TopicProposal extends StatelessWidget {
     final SessionScope(:computer, :session) = SessionScope.of(context);
     final online = RequestScope.of(context).online;
     final main = computer.find(session.id)?.session ?? session;
-    final runtimes = computer.newTask.runtimes ?? computer.runtimes;
-    Runtime? find(String id) => runtimes.where((runtime) => runtime.id == id).firstOrNull;
+    Runtime? find(String id) =>
+        (computer.newTask.runtimes ?? computer.runtimes).where((runtime) => runtime.id == id).firstOrNull;
     // 主对话在另一台电脑上执行时，不知道它用的 Agent 有哪些模型。
     final mainRuntime = main.remote == null ? find(main.runtimeId) : null;
     final picked = reply.assistant;
@@ -254,7 +254,10 @@ class TopicProposal extends StatelessWidget {
                   ? null
                   : () => chooseModel(
                       context,
-                      current: () => (runtime, configFor(runtime)),
+                      current: () => switch (find(runtime.id)) {
+                        null => null,
+                        final runtime => (runtime, configFor(runtime)),
+                      },
                       listenable: Listenable.merge([computer, reply]),
                       onChanged: (config) => pick(runtime.id, config),
                       options: true,

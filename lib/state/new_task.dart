@@ -127,6 +127,14 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 电脑推送了 Agent 的变化，如刚勾选了常用模型。
+  void updated(Runtime next) {
+    if (runtimes case final all?) {
+      runtimes = [for (final item in all) item.id == next.id ? next : item];
+      notifyListeners();
+    }
+  }
+
   /// 已经在检测时，电脑会等那一次的结果。
   Future<void> _check(String id) async {
     try {
