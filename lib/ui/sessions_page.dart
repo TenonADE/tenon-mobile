@@ -253,9 +253,11 @@ class _SessionsPageState extends State<SessionsPage> {
     ],
   ];
 
+  Map<TaskPlace, List<Task>> get _places => _tasks.byActivity(_view.range, reviewing: AppShell.of(context).reviewing);
+
   List<Widget> _byActivity(Strings strings) {
     final needs = needsYou(_tasks);
-    final places = _tasks.byActivity(_view.range);
+    final places = _places;
     final running = places[TaskPlace.running] ?? const <Task>[];
     List<Widget> rows(Iterable<Task> tasks, {bool pinned = false}) => [
       for (final task in tasks) ..._task(strings, task, _start, pinned: pinned),
@@ -274,12 +276,10 @@ class _SessionsPageState extends State<SessionsPage> {
     ];
   }
 
-  /// “稍后提醒”和“更早”在原处展开，“已归档”进单独一页。
+  /// “稍后提醒”和“更早”在原处展开，“已归档”单列时进单独一页，分栏时盖住列表。
   List<Widget> _footer(Strings strings) {
     final colors = context.colors;
-    final earlier = _view.activity
-        ? _tasks.byActivity(_view.range)[TaskPlace.earlier] ?? const <Task>[]
-        : const <Task>[];
+    final earlier = _view.activity ? _places[TaskPlace.earlier] ?? const <Task>[] : const <Task>[];
     final style = context.sizes.ui(colors.textSecondary);
     Widget icon(LineIconData icon) => LineIcon(icon, size: context.sizes.icon, color: colors.textTertiary);
     List<Widget> item(_Foot item, LineIconData mark, String title, List<Task> tasks, List<Widget> Function(Task) row) =>
@@ -433,7 +433,8 @@ class _SessionsPageState extends State<SessionsPage> {
     ];
   }
 
-  Widget _hint(String text, double x, {VoidCallback? onTap}) => InkWell(
+  Widget _hint(String text, double x, {VoidCallback? onTap}) => RowInk(
+    side: AppShell.sideOf(context),
     onTap: onTap,
     child: Container(
       constraints: BoxConstraints(minHeight: context.sizes.row),

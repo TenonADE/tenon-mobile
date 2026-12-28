@@ -35,14 +35,14 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/new_task.dart` | 在一台电脑上新建对话：第一条消息、默认选择、创建和断线后的核对 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
-| `lib/ui/app_shell.dart` | 首页外面的一层，里面有自己的 `Navigator`。首页打开的对话、新建和设置各页都用 `AppShell.open` 或 `SessionPage.open`；确认框在外层，盖住时对话不算看过。平板横屏的分栏也在这里：同一个 `Navigator` 装右栏，首页和设置首页移到左栏，旋转时各页不重建 |
+| `lib/ui/app_shell.dart` | 首页外面的一层，里面有自己的 `Navigator`。首页打开的对话、新建和设置各页都用 `AppShell.open` 或 `SessionPage.open`；确认框在外层，盖住时对话不算看过。平板横屏的分栏也在这里：同一个 `Navigator` 装右栏，首页、搜索、已归档和设置首页移到左栏，旋转时各页不重建 |
 | `lib/ui/rail.dart` | 分栏时最左边的图标栏 |
 | `lib/ui/home_page.dart` | 首页：顶上的选电脑、搜索、用量和设置，以及新建按钮。分栏时在左栏，只留选电脑和搜索 |
 | `lib/ui/sessions_page.dart` | 侧栏的内容：标题、视图切换和对话列表 |
 | `lib/ui/needs_you_row.dart` | “需要你”里的一行 |
 | `lib/ui/new_task_page.dart` | 新建对话页：第一条消息，选电脑、项目、Agent、模型及其选项、权限和计划模式 |
 | `lib/ui/partner_page.dart` | 新建和编辑搭档，从电脑页的“搭档”一组进入 |
-| `lib/ui/task_row.dart` | 按项目时的单行：缩进、箭头、连线和行尾状态 |
+| `lib/ui/task_row.dart` | 按项目时的单行：缩进、箭头、连线和行尾状态，以及各种行共用的选中底和按压范围 |
 | `lib/ui/tall_row.dart` | 带头像的两行，有大小两档：Domo 和搜索结果用大的，状态视图、稍后提醒、更早、“需要你”和 Domo 派出的任务用小的 |
 | `lib/ui/domo_tasks_page.dart` | Domo 派出的任务和状态，以及 Domo 会话页顶栏里的入口 |
 | `lib/ui/project_face.dart` | 项目的头像和单行列表里的项目图标，自动分配的颜色和字母在这里算 |
@@ -50,7 +50,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/domo_avatar.dart` | Domo 的头像：内置形象的动画，以及上传的图片。形象、底色和动作的计算在 `avatar_set.dart` |
 | `lib/ui/project_sheet.dart` | 编辑项目的底部弹层：名称和四种头像 |
 | `lib/ui/task_menus.dart` | 长按对话、分组和项目的菜单，左滑的操作。底部菜单在 `action_sheet.dart`，提醒时间在 `snooze.dart` |
-| `lib/ui/session_list_page.dart` | 搜索页和已归档页 |
+| `lib/ui/session_list_page.dart` | 搜索页和已归档页，分栏时盖在左栏的列表上 |
 | `lib/ui/needs_you_sheet.dart` | 从“需要你”点开的底部弹层，用会话里的卡片处理一个会话的事 |
 | `lib/ui/session_page.dart` | 会话页：悬浮的顶栏、消息流、输入栏 |
 | `lib/ui/plan_steps.dart` | Agent 的计划：顶栏里的一行进度、点开的弹层，和消息流里的步骤 |

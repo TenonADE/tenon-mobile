@@ -5,6 +5,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import 'app_shell.dart';
 import 'line_icon.dart';
 import 'section.dart';
 import 'session_page.dart';
@@ -13,8 +14,10 @@ import 'task_menus.dart';
 import 'theme.dart';
 
 /// 按标题、项目和电脑搜索任务。[archived] 为 true 时列出已归档的，可以恢复。
+///
+/// 平板横屏时盖在左栏的对话列表上，旋转时在左栏和单独一页之间搬动，输入的内容和滚动的位置不变。
 class SessionListPage extends StatefulWidget {
-  const SessionListPage(this.computers, {super.key, this.archived = false});
+  SessionListPage(this.computers, {this.archived = false}) : super(key: GlobalKey());
 
   final Computers computers;
   final bool archived;
@@ -27,6 +30,10 @@ typedef _Archived = ({Session session, ActivitySummary? activity});
 
 class _SessionListPageState extends State<SessionListPage> {
   final _query = TextEditingController();
+  late TextEditingValue _typed = _query.value;
+
+  /// 左栏直接在背景上，单独一页有 [Scaffold]，换外框时里面的内容留着。
+  final _body = GlobalKey();
 
   /// 各台电脑上已归档的，还没读到的没有。
   final _archived = <Computer, List<_Archived>>{};
@@ -37,7 +44,10 @@ class _SessionListPageState extends State<SessionListPage> {
   @override
   void initState() {
     super.initState();
-    if (!widget.archived) return;
+    if (!widget.archived) {
+      _query.addListener(_onTyped);
+      return;
+    }
     widget.computers.addListener(_load);
     _load();
   }
@@ -47,6 +57,14 @@ class _SessionListPageState extends State<SessionListPage> {
     widget.computers.removeListener(_load);
     _query.dispose();
     super.dispose();
+  }
+
+  /// 分栏时清空搜索词就回到对话列表。删掉的只是没选定的拼音时不算。
+  void _onTyped() {
+    final before = _typed;
+    _typed = _query.value;
+    if (_typed.text.isNotEmpty || before.text.isEmpty || before.composing.isValid) return;
+    if (AppShell.of(context).split) AppShell.of(context).closeList();
   }
 
   void _load() {
@@ -99,9 +117,10 @@ class _SessionListPageState extends State<SessionListPage> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    return Scaffold(
-      backgroundColor: colors.sidebar,
-      body: SafeArea(
+    final split = AppShell.splitOf(context);
+    final body = KeyedSubtree(
+      key: _body,
+      child: SafeArea(
         bottom: false,
         child: ListenableBuilder(
           listenable: Listenable.merge([widget.computers, _query]),
@@ -119,7 +138,10 @@ class _SessionListPageState extends State<SessionListPage> {
             final loading = widget.archived && computers.any((item) => item.manageable && _archived[item] == null);
             return Column(
               children: [
-                PageBar(widget.archived ? strings.archivedTasks : strings.search),
+                PageBar(
+                  widget.archived ? strings.archivedTasks : strings.search,
+                  onBack: AppShell.listOf(context) == widget ? AppShell.of(context).closeList : null,
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: TextField(
@@ -134,9 +156,16 @@ class _SessionListPageState extends State<SessionListPage> {
                         size: context.sizes.icon,
                         color: colors.textTertiary,
                       ),
+                      suffixIcon: split && _query.text.isNotEmpty
+                          ? IconButton(
+                              onPressed: _query.clear,
+                              tooltip: strings.clear,
+                              icon: LineIcon(LineIcons.x, size: context.sizes.icon, color: colors.textTertiary),
+                            )
+                          : null,
                       isDense: true,
                       filled: true,
-                      fillColor: colors.field,
+                      fillColor: split ? colors['wall.field'] : colors.field,
                       border: const OutlineInputBorder(borderRadius: TenonRadius.full, borderSide: BorderSide.none),
                     ),
                   ),
@@ -166,6 +195,7 @@ class _SessionListPageState extends State<SessionListPage> {
         ),
       ),
     );
+    return split ? body : Scaffold(backgroundColor: colors.sidebar, body: body);
   }
 
   List<_Item> _taskRows(Strings strings) => [
@@ -243,6 +273,7 @@ class _Row extends StatelessWidget {
       below: isAgent
           ? Text(computer.host.name)
           : WhereLine(project: project?.name ?? strings.noProject, branch: branch, computer: computer),
+      selected: AppShell.viewing(context, computer, session.id),
       onTap: () => SessionPage.open(context, computer, session),
     );
     if (onRestore == null) return row;

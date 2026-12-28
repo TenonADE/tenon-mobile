@@ -119,7 +119,11 @@ class _SessionPageState extends State<SessionPage> {
     if (appState != null && appState != AppLifecycleState.resumed) return;
     final activity = widget.computer.activityOf(widget.session.id);
     if (activity == null || !(_conversation.timeline?.matches(activity) ?? false)) return;
-    if (_timeline.currentState?.atEnd ?? false) widget.computer.markSeen(activity);
+    if (!(_timeline.currentState?.atEnd ?? false)) return;
+    if (activity.status == ExecutionStatus.completed && widget.computer.unseen(activity.sessionId)) {
+      AppShell.of(context).reviewed(activity.sessionId);
+    }
+    widget.computer.markSeen(activity);
   }
 
   @override
