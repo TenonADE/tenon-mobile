@@ -409,8 +409,11 @@ class Computer extends ChangeNotifier {
         }
         newTask.connected();
       }
-      // 换到更好的途径后也能接着传。
+      // 从普通中转升级时，带附件的待确认消息也能重新核对。
       for (final conversation in _conversations.values) {
+        if (switched && conversation.interrupted && conversation.uploads.supported) {
+          unawaited(conversation.confirm());
+        }
         unawaited(conversation.uploads.resume());
       }
     }

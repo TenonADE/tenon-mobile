@@ -340,13 +340,19 @@ class Conversation extends ChangeNotifier {
   Future<void> _deliver(Command command, [String? id]) async {
     final requestId = id ?? newRequestId();
     _outgoing = (requestId: requestId, command: command);
-    interrupted = false;
+    final attachments = switch (command) {
+      SendTurn(:final attachments) || SteerTurn(:final attachments) => attachments,
+      _ => null,
+    };
+    // 核对时可能只连上了普通中转，保留原命令和请求 ID，等能传附件再核对。
+    interrupted = attachments != null && !uploads.supported;
     failure = null;
     notifyListeners();
+    if (interrupted) return;
     try {
       await _client.request<CommandResult>(command, requestId: requestId);
       draft.clear();
-      uploads.clear();
+      if (attachments != null) uploads.clear(attachments);
       if (command case SendTurn(:final config?)) {
         // 等结果时又改过的留到再下一条。
         _configured = identical(config, _nextConfig);

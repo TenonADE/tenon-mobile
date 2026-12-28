@@ -44,31 +44,31 @@ const _agentLimit = 3840 * 1024;
 Future<({String name, Uint8List bytes})> shrinkPicture(String name, Uint8List bytes) async {
   final original = (name: name, bytes: bytes);
   final head = String.fromCharCodes(bytes.take(12));
-  if (head.startsWith('GIF8')) return original;
   final jpeg = head.startsWith('\xff\xd8\xff');
-  final known = jpeg || head.startsWith('\x89PNG') || head.startsWith('RIFF') && head.endsWith('WEBP');
+  final png = head.startsWith('\x89PNG\r\n\x1a\n');
+  final known = jpeg || png || head.startsWith('GIF8') || head.startsWith('RIFF') && head.endsWith('WEBP');
   final stem = name.replaceFirst(RegExp(r'\.[^.]+$'), '');
   try {
-    if (known && bytes.length <= _agentLimit) {
-      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-      final descriptor = await ui.ImageDescriptor.encoded(buffer);
-      final longest = max(descriptor.width, descriptor.height);
-      descriptor.dispose();
-      buffer.dispose();
-      if (longest <= _agentLongest) return original;
-    }
-    final image = await openPicture(bytes, longest: _agentLongest);
+    final image = await _decodePicture(bytes, known: known, png: png);
+    if (image == null) return original;
     try {
       if (known && !jpeg) {
         // 尽量保留透明。
-        final png = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
-        if (png.length <= _agentLimit) return (name: '$stem.png', bytes: png);
+        final data = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+        if (data.length <= _agentLimit) return (name: '$stem.png', bytes: data);
       }
-      final opaque = await _onWhite(image);
-      try {
-        return (name: '$stem.jpg', bytes: await toJpeg(opaque));
-      } finally {
-        opaque.dispose();
+      var width = image.width;
+      var height = image.height;
+      while (true) {
+        final opaque = await _onWhite(image, width, height);
+        try {
+          final data = await toJpeg(opaque);
+          if (data.length <= _agentLimit) return (name: '$stem.jpg', bytes: data);
+        } finally {
+          opaque.dispose();
+        }
+        width = max(1, (width * 0.8).floor());
+        height = max(1, (height * 0.8).floor());
       }
     } finally {
       image.dispose();
@@ -78,15 +78,46 @@ Future<({String name, Uint8List bytes})> shrinkPicture(String name, Uint8List by
   }
 }
 
+/// 交给系统解码并处理拍照方向。无需转换和动图都不取位图。
+Future<ui.Image?> _decodePicture(Uint8List bytes, {required bool known, required bool png}) async {
+  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  ui.ImageDescriptor? descriptor;
+  try {
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    final scale = min(1.0, _agentLongest / max(descriptor.width, descriptor.height));
+    if (known && scale == 1 && bytes.length <= _agentLimit) return null;
+    // 有些平台只读 APNG 的第一帧。
+    if (png && (codec.PngDecoder().startDecode(bytes)?.numFrames ?? 1) > 1) return null;
+    final decoder = await descriptor.instantiateCodec(
+      targetWidth: max(1, (descriptor.width * scale).round()),
+      targetHeight: max(1, (descriptor.height * scale).round()),
+    );
+    try {
+      if (decoder.frameCount > 1) return null;
+      return (await decoder.getNextFrame()).image;
+    } finally {
+      decoder.dispose();
+    }
+  } finally {
+    descriptor?.dispose();
+    buffer.dispose();
+  }
+}
+
 /// JPEG 没有透明，透明的地方填白。
-Future<ui.Image> _onWhite(ui.Image image) async {
+Future<ui.Image> _onWhite(ui.Image image, int width, int height) async {
   final recorder = ui.PictureRecorder();
   Canvas(recorder)
     ..drawColor(const Color(0xffffffff), BlendMode.src)
-    ..drawImage(image, Offset.zero, Paint());
+    ..drawImageRect(
+      image,
+      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & Size(width.toDouble(), height.toDouble()),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
   final picture = recorder.endRecording();
   try {
-    return await picture.toImage(image.width, image.height);
+    return await picture.toImage(width, height);
   } finally {
     picture.dispose();
   }
