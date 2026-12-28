@@ -107,6 +107,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final strings = Strings.of(context);
     final activity = _view.activity;
     final bottom = MediaQuery.paddingOf(context).bottom;
+    final split = AppShell.splitOf(context);
     void show({required bool activity}) {
       if (_foot == _Foot.earlier) _foot = null;
       _view.activity = activity;
@@ -144,8 +145,8 @@ class _SessionsPageState extends State<SessionsPage> {
               child: Material(
                 type: MaterialType.transparency,
                 child: ListView(
-                  // 最后一行要能滚到悬浮按钮上面。
-                  padding: EdgeInsets.only(bottom: bottom + 84),
+                  // 单列时最后一行要能滚到悬浮按钮上面。
+                  padding: EdgeInsets.only(bottom: bottom + (split ? 24 : 84)),
                   children: [
                     for (final computer in _tasks.shown)
                       if (!computer.healthy)
@@ -156,7 +157,7 @@ class _SessionsPageState extends State<SessionsPage> {
                     if (_tasks.listed.isEmpty)
                       EmptyHint(
                         strings.noTasks,
-                        strings.noTasksHint,
+                        split ? strings.noTasksHintSplit : strings.noTasksHint,
                         loading: _tasks.shown.any((computer) => computer.loading),
                       )
                     else ...[
@@ -554,6 +555,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final menu = TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
     final mark = status == TaskStatus.idle ? null : StatusMark(status);
     final pin = pinned ? RowMark(LineIcons.pushPin, label: strings.pinned, filled: true) : null;
+    final selected = AppShell.viewing(context, computer, session.id);
     final twoLines = task.isAgent || tall || _view.activity && !nested;
     final Widget row;
     if (task.isAgent) {
@@ -582,6 +584,7 @@ class _SessionsPageState extends State<SessionsPage> {
         toggle: toggle,
         toggleLabel: strings.childTasks(title),
         dim: dim,
+        selected: selected,
         onTap: enter,
         onLongPress: menu,
       );
@@ -600,6 +603,7 @@ class _SessionsPageState extends State<SessionsPage> {
         toggle: toggle,
         toggleLabel: strings.childTasks(title),
         dim: dim,
+        selected: selected,
         onTap: enter,
         onLongPress: menu,
       );
@@ -615,6 +619,7 @@ class _SessionsPageState extends State<SessionsPage> {
         toggleLabel: strings.childTasks(title),
         wires: wires,
         dim: dim,
+        selected: selected,
         trailing: [
           if (note != null) RowNote(note),
           if (children.isNotEmpty && !open) RowNote('+${children.length}', whole: true),

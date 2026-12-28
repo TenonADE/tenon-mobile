@@ -88,8 +88,7 @@ class _ThumbnailState extends State<_Thumbnail> {
 
   void _show(Uint8List data) {
     final title = widget.picture.name;
-    Navigator.push<void>(
-      context,
+    Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute(
         builder: (context) => Scaffold(
           backgroundColor: context.colors.app,

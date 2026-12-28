@@ -20,15 +20,17 @@ class NeedsYouRow extends StatelessWidget {
   /// 只在弹层打开期间订阅会话。
   Future<void> _handle(BuildContext context, String title) async {
     // 处理完后这一行就没了，不能再用它的 context。
-    final navigator = AppShell.of(context);
+    final shell = AppShell.of(context);
     final Task(:computer, :session) = entry.task;
     if (entry.failed) {
       return SessionPage.open(context, computer, session, title: title);
     }
     final strings = Strings.of(context);
-    final target = await showNeedsYouSheet(context, entry.task, entry.sources, title: title);
-    if (target != null && navigator.mounted) {
-      SessionPage.open(navigator.context, computer, target.session, title: titleOf(strings, target));
+    // 分栏时弹层在右栏，左边还能点别的，先关掉上一个。
+    shell.navigator.popUntil((route) => route is PageRoute);
+    final target = await showNeedsYouSheet(shell.navigator.context, entry.task, entry.sources, title: title);
+    if (target != null && shell.mounted) {
+      SessionPage.open(shell.context, computer, target.session, title: titleOf(strings, target));
     }
   }
 
@@ -62,6 +64,7 @@ class NeedsYouRow extends StatelessWidget {
         if (count > 1) RowNote(strings.needsCount(count)),
         StatusMark(failed ? TaskStatus.failed : TaskStatus.waiting),
       ],
+      selected: AppShell.viewing(context, computer, task.session.id),
       onTap: () => _handle(context, title),
     );
   }

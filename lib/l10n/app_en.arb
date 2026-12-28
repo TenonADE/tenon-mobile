@@ -19,6 +19,8 @@
   "untitledTask": "Untitled chat",
   "noTasks": "No chats yet",
   "noTasksHint": "Tap the button at the bottom right to start one. Chats started on your computer appear here too.",
+  "noTasksHintSplit": "Tap the button at the top left to start one. Chats started on your computer appear here too.",
+  "splitHint": "Pick a chat, or start a new one",
   "newTask": "New chat",
   "newTaskHint": "What should the agent do?",
   "newTaskStart": "Start",

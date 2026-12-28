@@ -13,6 +13,7 @@ import 'card.dart';
 import 'connection_notice.dart';
 import 'domo_tasks_page.dart';
 import 'harness_mark.dart';
+import 'home_page.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'mention_field.dart';
@@ -42,19 +43,24 @@ class SessionPage extends StatefulWidget {
       .firstOrNull;
 
   /// 回到已有的对话页，保留滚动和展开位置。从待办直达子 Agent 时，返回用父页替换详情。
+  /// 分栏时从左栏打开的，右栏只留这一个对话。
   static void open(BuildContext context, Computer computer, Session session, {String? title, bool replace = false}) {
     final below = _opened(computer, session.id);
-    final navigator = AppShell.of(context);
+    final shell = AppShell.of(context);
+    final navigator = shell.navigator;
     if (below != null) {
       final target = ModalRoute.of(below.context);
       return navigator.popUntil((route) => route == target);
     }
-    final route = ShellRoute(builder: (_) => SessionPage(computer, session, title: title));
+    final whole = shell.replaces(context);
+    final route = ShellRoute(SessionPage(computer, session, title: title), instant: whole && shell.split);
     // 返回或被别的页面换掉都算离开，盖在下面不算。没看到内容的不算看过。
     route.popped.then((_) {
       if (computer.conversation(session.id).timeline != null) computer.leave(session.id);
     });
-    if (replace) {
+    if (whole) {
+      navigator.pushAndRemoveUntil(route, (route) => route is ShellRoute && route.page is HomePage);
+    } else if (replace) {
       navigator.pushReplacement(route);
     } else {
       navigator.push(route);
@@ -262,19 +268,20 @@ class _Header extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          CardBox(
-            radius: TenonRadius.full,
-            child: IconButton(
-              onPressed: () => Navigator.pop(context),
-              tooltip: strings.back,
-              style: IconButton.styleFrom(
-                fixedSize: const Size.square(44),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          if (AppShell.backOf(context))
+            CardBox(
+              radius: TenonRadius.full,
+              child: IconButton(
+                onPressed: () => Navigator.pop(context),
+                tooltip: strings.back,
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(44),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: LineIcon(LineIcons.caretLeft, size: context.sizes.iconToolbar, color: colors.textPrimary),
               ),
-              icon: LineIcon(LineIcons.caretLeft, size: context.sizes.iconToolbar, color: colors.textPrimary),
             ),
-          ),
           Expanded(
             child: CardBox(
               child: PlanTap(

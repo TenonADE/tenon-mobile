@@ -17,46 +17,54 @@ import 'usage_page.dart';
 import 'wall.dart';
 
 /// 首页：侧栏铺满屏幕，顶上是选电脑、搜索、用量和设置，新建是悬浮按钮。
+///
+/// 平板横屏时是左边的侧栏，背景由外壳给出，用量、设置和新建在图标栏里。
 class HomePage extends StatelessWidget {
   const HomePage(this.computers, {super.key});
 
   final Computers computers;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: computers, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
+    final split = AppShell.splitOf(context);
     Widget entry(LineIconData icon, String label, Widget Function() page) => IconButton(
       onPressed: () => AppShell.open(context, page()),
       tooltip: label,
       icon: LineIcon(icon, size: context.sizes.iconToolbar),
       style: IconButton.styleFrom(fixedSize: const Size.square(44), foregroundColor: colors.textSecondary),
     );
-    return Scaffold(
-      body: Wall(
-        bare: true,
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 3, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Align(alignment: Alignment.centerLeft, child: _ComputerPicker(computers)),
-                    ),
-                    entry(LineIcons.magnifyingGlass, strings.search, () => SessionListPage(computers)),
-                    entry(LineIcons.chartBar, strings.usageStatistics, () => UsagePage(computers)),
-                    entry(LineIcons.gearSix, strings.settings, () => SettingsPage(computers)),
-                  ],
+    final list = SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 3, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Align(alignment: Alignment.centerLeft, child: _ComputerPicker(computers)),
                 ),
-              ),
-              Expanded(child: SessionsPage(computers)),
-            ],
+                entry(LineIcons.magnifyingGlass, strings.search, () => SessionListPage(computers)),
+                if (!split) ...[
+                  entry(LineIcons.chartBar, strings.usageStatistics, () => UsagePage(computers)),
+                  entry(LineIcons.gearSix, strings.settings, () => SettingsPage(computers)),
+                ],
+              ],
+            ),
           ),
-        ),
+          // 单列和分栏来回切换时搬过去，滚动和展开的位置不变。
+          Expanded(child: SessionsPage(computers, key: GlobalObjectKey(computers))),
+        ],
       ),
+    );
+    if (split) return list;
+    return Scaffold(
+      body: Wall(bare: true, child: list),
       // 位置由 Scaffold 定，避开系统手势条和底部的提示。
       floatingActionButton: DecoratedBox(
         decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: colors.shadow2),
