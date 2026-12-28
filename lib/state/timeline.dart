@@ -157,10 +157,10 @@ class Timeline {
     final startedAt => [startedAt, for (final approval in _approvals(step)) ?approval.endedAt].reduce(max),
   };
 
-  /// 连续几步从第一步开始到最后一步结束的用时，不算等用户批准的时间。缺少起止时间时为 null。
-  int? elapsedOf(List<SessionItem> steps) {
-    final (start, end) = (steps.first.startedAt, steps.last.endedAt);
-    if (start == null || end == null) return null;
+  /// 连续几步从什么时候算起：第一步开始的时刻，往后推掉等用户批准的时间。
+  int? sinceOf(List<SessionItem> steps) {
+    final start = steps.first.startedAt;
+    if (start == null) return null;
     var waited = 0;
     // 同时等几个批准时只算一次。
     var until = start;
@@ -169,7 +169,14 @@ class Timeline {
       final to = startOf(step) ?? from;
       if (to > from) waited += (until = to) - from;
     }
-    return steps.map((step) => step.endedAt ?? end).reduce(max) - start - waited;
+    return start + waited;
+  }
+
+  /// 连续几步到最后一步结束的用时，缺少起止时间时为 null。
+  int? elapsedOf(List<SessionItem> steps) {
+    final (since, end) = (sinceOf(steps), steps.last.endedAt);
+    if (since == null || end == null) return null;
+    return steps.map((step) => step.endedAt ?? end).reduce(max) - since;
   }
 
   /// 手里最早的一条前面还有内容时，不知道它是不是第一条，先不认，翻到上一页就知道。

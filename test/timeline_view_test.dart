@@ -751,6 +751,34 @@ void main() {
     expect(find.textContaining(RegExp(r'^\d+s$')), findsNothing);
   });
 
+  testWidgets('进行中写整段的用时，等批准时不写，做完时数字接着走', (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    ToolItem last(ItemStatus status, {int? endedAt}) =>
+        step('b', ToolKind.execute, startedAt: now - 60000, endedAt: endedAt, status: status);
+    // 先跑 20 秒，等批准 30 秒，批准后又跑了 30 秒。
+    final timeline = Timeline(
+      snapshot(0, [
+        step('a', ToolKind.search, startedAt: now - 80000, endedAt: now - 60000),
+        last(ItemStatus.running),
+        approval('p', tool: 'b'),
+      ], running: 't'),
+    );
+    final time = find.textContaining(RegExp(r'^\d+(s|m)'));
+    await show(tester, timeline);
+    expect(time, findsNothing);
+    final allowed = ApprovalItem.fromJson({
+      ...approval('p', tool: 'b', pending: false).toJson(),
+      'decision': 'allowOnce',
+      'endedAt': now - 30000,
+    });
+    rebuild(() => timeline.apply(updated(1, allowed)));
+    await tester.pump();
+    expect(find.textContaining(RegExp(r'^5[0-2]s$')), findsOneWidget);
+    rebuild(() => timeline.apply(updated(2, last(ItemStatus.completed, endedAt: now + 3000))));
+    await tester.pump();
+    expect(find.text('53s'), findsOneWidget);
+  });
+
   testWidgets('同时等批准的几步，等待时间只扣一次', (tester) async {
     ApprovalItem allowed(String id, String tool, int endedAt) => ApprovalItem.fromJson({
       ...approval(id, tool: tool, pending: false).toJson(),
@@ -889,11 +917,11 @@ void main() {
     final now = DateTime.now().millisecondsSinceEpoch;
     final timeline = Timeline(
       snapshot(0, [
-        command('a', 'status', status: ItemStatus.failed),
+        ToolItem.fromJson({...command('a', 'status', status: ItemStatus.failed).toJson(), 'startedAt': now - 754000}),
         for (var i = 0; i < 3; i++) command('b$i', 'ls'),
         ToolItem.fromJson({
           ...command('c', 'git log --oneline --all', status: ItemStatus.running).toJson(),
-          'startedAt': now - 754000,
+          'startedAt': now - 5000,
         }),
       ], running: 't'),
     );

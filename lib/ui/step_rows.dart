@@ -94,7 +94,10 @@ class StepsRow extends StatelessWidget {
                   ],
                 ),
           trailing: [
-            if (current == null) ?_took(timeline.elapsedOf(steps)) else if (!awaiting) _Running(current, timeline),
+            if (current == null)
+              ?_took(timeline.elapsedOf(steps))
+            else if (!awaiting)
+              _Running(current, timeline.sinceOf(steps)),
           ],
         ),
         if (open)
@@ -303,7 +306,10 @@ class _Step extends StatelessWidget {
                 denied ? strings.approvalDecision('deny') : strings.itemStatus(status.value),
                 style: context.sizes.meta(colors.textTertiary),
               ),
-            if (!_isRunning(step)) ?_took(timeline.elapsedOf([step])) else if (!awaiting) _Running(step, timeline),
+            if (!_isRunning(step))
+              ?_took(timeline.elapsedOf([step]))
+            else if (!awaiting)
+              _Running(step, timeline.sinceOf([step])),
           ],
         ),
         if (sections.isNotEmpty && open)
@@ -475,10 +481,12 @@ class _Block extends StatelessWidget {
 
 /// 没结束的一步：正在执行并计时，或者只知道上次同步时还没结束。
 class _Running extends StatelessWidget {
-  const _Running(this.step, this.timeline);
+  const _Running(this.step, this.since);
 
   final SessionItem step;
-  final Timeline timeline;
+
+  /// 从什么时候开始计时，合并的几步从整段算起。
+  final int? since;
 
   @override
   Widget build(BuildContext context) {
@@ -494,11 +502,11 @@ class _Running extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 8,
       children: [
-        if (timeline.startOf(step) case final start?)
+        if (since case final since?)
           Flexible(
             child: StreamBuilder(
               stream: Stream<void>.periodic(const Duration(seconds: 1)),
-              builder: (_, _) => _took(DateTime.now().millisecondsSinceEpoch - start) ?? const SizedBox(),
+              builder: (_, _) => _took(DateTime.now().millisecondsSinceEpoch - since) ?? const SizedBox(),
             ),
           ),
         const Spinner(),
