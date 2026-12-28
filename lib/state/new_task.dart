@@ -87,18 +87,6 @@ class NewTask extends ChangeNotifier {
 
   void configure(SessionConfig config) => _pick(runtime!.id, config);
 
-  void pickMode(PermissionMode? mode) =>
-      _pick(runtime!.id, SessionConfig(modelId: config.modelId, options: config.options, permissionMode: mode));
-
-  /// 原来的权限留着，同意方案后电脑会恢复它。
-  void pickPlan() {
-    final SessionConfig(:modelId, :options, :permissionMode) = config;
-    _pick(
-      runtime!.id,
-      SessionConfig(modelId: modelId, options: options, permissionMode: permissionMode, planMode: true),
-    );
-  }
-
   /// 模型、选项和权限是对着某个 Agent 选的，一起记住。
   void _pick(String? runtimeId, SessionConfig? config) {
     _runtimeId = runtimeId;

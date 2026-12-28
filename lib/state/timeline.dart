@@ -3,6 +3,13 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+/// 上下文用了多少，[limit] 是上限。
+typedef ContextUsage = ({int used, int limit});
+
+extension ContextRatio on ContextUsage {
+  double get ratio => used / limit;
+}
+
 /// 一个条目。内容变化时只通知显示它的那一行。
 typedef Entry = ValueNotifier<SessionItem>;
 
@@ -47,7 +54,10 @@ class Timeline {
           lastEnd = (turnId: id, status: EndStatus.cancelled, error: null, reason: null);
       }
     }
-    if (snapshot.usage?.runId == _latestRunId) _costUsd = snapshot.usage?.costUsd;
+    if (snapshot.usage case final usage? when usage.runId == _latestRunId) {
+      _costUsd = usage.costUsd;
+      context = _contextOf(usage);
+    }
   }
 
   /// 这个对话从哪里分出。话题从主对话开出，不算。
@@ -100,6 +110,17 @@ class Timeline {
   // 费用随最新运行累计，不按轮拆分，不从更早的分页回填。
   String? _latestRunId;
   num? _costUsd;
+
+  /// 最新运行的上下文占用，Agent 没报告时为 null。
+  ContextUsage? context;
+
+  static ContextUsage? _contextOf(UsageUpdated usage) => switch (usage) {
+    UsageUpdated(:final contextUsedTokens?, :final contextLimitTokens?) when contextLimitTokens > 0 => (
+      used: contextUsedTokens,
+      limit: contextLimitTokens,
+    ),
+    _ => null,
+  };
   bool get refreshed =>
       _items.whereType<ContextRefreshItem>().any((item) => item.status == ContextRefreshItemStatus.completed);
   num? costOf(String id) => id == (activeTurnId ?? lastEnd?.turnId) ? _costUsd : null;
@@ -271,6 +292,7 @@ class Timeline {
     lastEnd = newer.lastEnd;
     _latestRunId = newer._latestRunId;
     _costUsd = newer._costUsd;
+    context = newer.context;
     background = newer.background;
     _ends.addAll(newer._ends);
     _times.addAll(newer._times);
@@ -287,15 +309,21 @@ class Timeline {
     _cursor = event.seq;
     switch (event) {
       case RunStarted(:final run) when run.id != _latestRunId:
-        final hadCost = _costUsd != null;
+        final hadUsage = _costUsd != null || context != null;
         _costUsd = null;
+        context = null;
         _latestRunId = null;
-        return hadCost;
-      case UsageUpdated(:final runId, costUsd: final cost?) when runId == _latestRunId && cost != _costUsd:
-        _costUsd = cost;
-        return true;
+        return hadUsage;
+      case UsageUpdated(:final runId, :final costUsd) when runId == _latestRunId:
+        final before = (_costUsd, context);
+        _costUsd = costUsd ?? _costUsd;
+        context = _contextOf(event) ?? context;
+        return before != (_costUsd, context);
       case TurnStarted(:final turn):
-        if (turn.runId != _latestRunId) _costUsd = null;
+        if (turn.runId != _latestRunId) {
+          _costUsd = null;
+          context = null;
+        }
         _latestRunId = turn.runId;
         activeTurnId = turn.id;
         _times[turn.id] = (start: turn.startedAt, end: null);

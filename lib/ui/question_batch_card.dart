@@ -29,20 +29,23 @@ class QuestionBatchCard extends StatelessWidget {
   Widget _waiting(BuildContext context, Conversation conversation, bool online) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final Conversation(:supportsBatch, :batchLocked, :sending) = conversation;
+    final Conversation(:supportsBatch, :batchLocked, :uploads) = conversation;
     final questions = item.questions;
     final draft = switch (conversation.batch.value) {
       final draft? when draft.itemId == item.id => draft,
       _ => BatchDraft.empty(item),
     };
     final left = questions.length - draft.answered;
-    final canSend = online && !batchLocked;
+    // 输入框里的照片和文件一起发出，要等它们传完。
+    final canSend = online && !batchLocked && uploads.ready;
     final note = !supportsBatch
         ? strings.batchUpgrade
         : !online
         ? strings.submitOffline
         : batchLocked
         ? strings.submitting
+        : !uploads.ready
+        ? strings.attachPending
         : left > 0 && draft.answered > 0
         ? strings.batchLeft(left)
         : null;

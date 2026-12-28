@@ -9,6 +9,7 @@ import 'message_input.dart';
 import 'reply.dart';
 import 'session_images.dart';
 import 'timeline.dart';
+import 'uploads.dart';
 
 /// 发送或停止没有成功。
 class ActionFailure {
@@ -31,15 +32,48 @@ enum OlderPage { idle, loading, failed }
 
 /// 一个会话的消息流、输入内容和发送状态。
 class Conversation extends ChangeNotifier {
-  Conversation(this._client, this.sessionId, {MessageInput? draft}) : draft = draft ?? MessageInput();
+  Conversation(this._client, this.sessionId, {MessageInput? draft, this.onConfigured})
+    : draft = draft ?? MessageInput();
 
   final DaemonClient _client;
   bool get ordinary => _client.ordinary;
   final String sessionId;
+
+  /// 改过的模型和权限随消息发出、电脑收下后调用。
+  final void Function(SessionConfig config)? onConfigured;
   late final images = SessionImages(_client, sessionId);
 
   /// 输入框里的内容。电脑确认收到后才清空。
   final MessageInput draft;
+
+  /// 随消息发出的照片和文件。
+  late final uploads = Uploads(_client)..addListener(notifyListeners);
+
+  /// 改过的模型和权限，随下一轮发出。读到电脑上已经生效的会话后清掉。
+  SessionConfig? _nextConfig;
+
+  /// [_nextConfig] 是给哪个 Agent 选的。
+  String? _nextRuntimeId;
+
+  /// 电脑已经收下 [_nextConfig]。
+  bool _configured = false;
+
+  /// 下一条消息用的配置。
+  SessionConfig configOf(Session session) => _nextConfig ?? session.config;
+
+  void configure(Session session, SessionConfig config) {
+    _nextConfig = config;
+    _nextRuntimeId = session.runtimeId;
+    _configured = false;
+    notifyListeners();
+  }
+
+  /// 读到了新的 [session]。改动已经生效，或在别处换了 Agent 时不再留着。
+  void settle(Session session) {
+    if (_nextConfig == null || !_configured && session.runtimeId == _nextRuntimeId) return;
+    _nextConfig = null;
+    notifyListeners();
+  }
 
   /// 提问卡填到一半的回答，和输入框里的话一起发出。卡片处理完才清空。
   final batch = ValueNotifier<BatchDraft?>(null);
@@ -211,7 +245,11 @@ class Conversation extends ChangeNotifier {
     _ => null,
   };
 
-  bool get canSend => !sending && timeline != null && (draft.text.trim().isNotEmpty || _readyBatch != null);
+  bool get canSend =>
+      !sending &&
+      timeline != null &&
+      uploads.ready &&
+      (draft.text.trim().isNotEmpty || uploads.files.isNotEmpty || _readyBatch != null);
 
   /// 改提问卡 [item] 里第 [index] 题的填写。
   void pick(QuestionBatchItem item, int index, BatchPick Function(BatchPick pick) change) {
@@ -240,9 +278,24 @@ class Conversation extends ChangeNotifier {
     if (batch != null) _sentBatch = batch;
     final answers = batch?.answers;
     final partners = _partners;
+    final attachments = uploads.files.isEmpty ? null : [for (final file in uploads.files) file.id];
     await _deliver(switch (timeline!.activeTurnId) {
-      null => SendTurn(sessionId: sessionId, text: text, answers: answers, partners: partners),
-      final turnId => SteerTurn(sessionId: sessionId, turnId: turnId, text: text, answers: answers, partners: partners),
+      null => SendTurn(
+        sessionId: sessionId,
+        text: text,
+        answers: answers,
+        partners: partners,
+        attachments: attachments,
+        config: _nextConfig,
+      ),
+      final turnId => SteerTurn(
+        sessionId: sessionId,
+        turnId: turnId,
+        text: text,
+        answers: answers,
+        partners: partners,
+        attachments: attachments,
+      ),
     });
   }
 
@@ -293,14 +346,29 @@ class Conversation extends ChangeNotifier {
     try {
       await _client.request<CommandResult>(command, requestId: requestId);
       draft.clear();
+      uploads.clear();
+      if (command case SendTurn(:final config?)) {
+        // 等结果时又改过的留到再下一条。
+        _configured = identical(config, _nextConfig);
+        onConfigured?.call(config);
+      }
     } on Disconnected {
       interrupted = true;
       return notifyListeners();
     } on RequestFailed catch (error) {
       // 插话时这一轮刚好结束，电脑明确没有收下，改为开始新一轮。断线后核对时情况可能变了，交给用户决定。
-      if (command case SteerTurn(:final text, :final answers, :final partners)
+      if (command case SteerTurn(:final text, :final answers, :final partners, :final attachments)
           when id == null && error.isCode('TurnNotActive')) {
-        return _deliver(SendTurn(sessionId: sessionId, text: text, answers: answers, partners: partners));
+        return _deliver(
+          SendTurn(
+            sessionId: sessionId,
+            text: text,
+            answers: answers,
+            partners: partners,
+            attachments: attachments,
+            config: _nextConfig,
+          ),
+        );
       }
       _unlockBatch();
       failure = ActionFailure(

@@ -151,6 +151,9 @@ class FakeDesk {
   /// 各会话快照里的会话、Run 和轮次。
   final entities = <String, List<Entity>>{};
 
+  /// 各会话最近一次报告的用量。
+  final usage = <String, UsageUpdated>{};
+
   /// 为 false 时模拟没有活动摘要的旧版电脑。
   bool reportsActivity = true;
 
@@ -269,6 +272,7 @@ class FakeDesk {
       sessionId: sessionId,
       cursor: 1,
       entities: entities[sessionId] ?? const [],
+      usage: usage[sessionId],
       items: all.sublist(start),
       before: start == 0 ? null : all[start].toJson()['id']! as String,
       outsideItems: start == 0 ? null : all.take(start).where(isWaiting).toList(),

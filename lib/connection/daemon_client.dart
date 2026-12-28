@@ -55,6 +55,7 @@ class DaemonClient {
     sessionActivity: true,
     snapshotPaging: true,
     sessionImages: true,
+    attachments: true,
     heartbeat: true,
     relayService: true,
     hostRoutes: true,

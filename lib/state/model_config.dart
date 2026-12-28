@@ -64,6 +64,18 @@ SessionConfig withOption(SessionConfig config, String id, Object value) => Sessi
   planMode: config.planMode,
 );
 
+/// 换权限，退出计划模式。[mode] 为 null 时跟随默认。
+SessionConfig withMode(SessionConfig config, PermissionMode? mode) =>
+    SessionConfig(modelId: config.modelId, options: config.options, permissionMode: mode);
+
+/// 进计划模式。原来的权限留着，同意方案后电脑会恢复它。
+SessionConfig withPlan(SessionConfig config) => SessionConfig(
+  modelId: config.modelId,
+  options: config.options,
+  permissionMode: config.permissionMode,
+  planMode: true,
+);
+
 /// 补全实际会用的模型和深度。不知道会用哪个模型时不猜。
 SessionConfig completeConfig(Runtime runtime, SessionConfig config) =>
     switch (findModel(runtime, config.modelId ?? runtime.defaultModelId)) {

@@ -36,6 +36,62 @@ Uint8List _encode((ByteData, int, int, int) input) {
   );
 }
 
+/// 发给 Agent 的图片长边不超过 2000，不超过 3.75 MB，更大的不会作为图片交给模型。
+const _agentLongest = 2000;
+const _agentLimit = 3840 * 1024;
+
+/// 太大的或模型不认的格式（例如 HEIC）改成模型能看的，其余原样返回。动图不改，打不开的也不改。
+Future<({String name, Uint8List bytes})> shrinkPicture(String name, Uint8List bytes) async {
+  final original = (name: name, bytes: bytes);
+  final head = String.fromCharCodes(bytes.take(12));
+  if (head.startsWith('GIF8')) return original;
+  final jpeg = head.startsWith('\xff\xd8\xff');
+  final known = jpeg || head.startsWith('\x89PNG') || head.startsWith('RIFF') && head.endsWith('WEBP');
+  final stem = name.replaceFirst(RegExp(r'\.[^.]+$'), '');
+  try {
+    if (known && bytes.length <= _agentLimit) {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final longest = max(descriptor.width, descriptor.height);
+      descriptor.dispose();
+      buffer.dispose();
+      if (longest <= _agentLongest) return original;
+    }
+    final image = await openPicture(bytes, longest: _agentLongest);
+    try {
+      if (known && !jpeg) {
+        // 尽量保留透明。
+        final png = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+        if (png.length <= _agentLimit) return (name: '$stem.png', bytes: png);
+      }
+      final opaque = await _onWhite(image);
+      try {
+        return (name: '$stem.jpg', bytes: await toJpeg(opaque));
+      } finally {
+        opaque.dispose();
+      }
+    } finally {
+      image.dispose();
+    }
+  } on Exception {
+    return original;
+  }
+}
+
+/// JPEG 没有透明，透明的地方填白。
+Future<ui.Image> _onWhite(ui.Image image) async {
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder)
+    ..drawColor(const Color(0xffffffff), BlendMode.src)
+    ..drawImage(image, Offset.zero, Paint());
+  final picture = recorder.endRecording();
+  try {
+    return await picture.toImage(image.width, image.height);
+  } finally {
+    picture.dispose();
+  }
+}
+
 /// 从图片里选的一块正方形：[center] 是中心，[zoom] 是 1 时边长等于图片的短边。
 typedef Crop = ({Offset center, double zoom});
 

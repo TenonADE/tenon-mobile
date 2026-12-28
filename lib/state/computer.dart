@@ -204,7 +204,9 @@ class Computer extends ChangeNotifier {
     sessions = result.sessions;
     live = status == ConnectionStatus.open;
     _subagents = {};
-    for (final Session(:id, :parentSessionId) in result.sessions) {
+    for (final session in result.sessions) {
+      final Session(:id, :parentSessionId) = session;
+      _conversations[id]?.settle(session);
       if (parentSessionId != null) (_subagents[parentSessionId] ??= []).add(id);
     }
     // 会话归档或项目移除后不再列出，草稿一并删除。
@@ -321,8 +323,27 @@ class Computer extends ChangeNotifier {
   }
 
   /// 会话页的状态。离开页面后仍保留，没发出去的内容不会丢。
-  Conversation conversation(String sessionId) =>
-      _conversations[sessionId] ??= Conversation(client, sessionId, draft: _drafts.controller(host.id, sessionId));
+  Conversation conversation(String sessionId) => _conversations[sessionId] ??= Conversation(
+    client,
+    sessionId,
+    draft: _drafts.controller(host.id, sessionId),
+    onConfigured: (config) => _remember(sessionId, config),
+  );
+
+  /// 普通对话里改了模型或权限，新对话也跟着用。话题、派出的任务、Domo 和在其他电脑上跑的不算。
+  void _remember(String sessionId, SessionConfig config) {
+    final session = sessions?.where((item) => item.id == sessionId).firstOrNull;
+    if (session == null || session.kind == SessionKind.subagent || coordinates(session)) return;
+    if (session.topicOf != null || session.delegatedFrom != null || session.remote != null) return;
+    choices.remember(host.id, session.runtimeId, config);
+  }
+
+  /// 开关自动放行。打开后电脑立即批准正在等的请求。
+  Future<void> setUnattended(String sessionId, bool enabled) async {
+    final next = await client.request<Session>(SetUnattended(sessionId: sessionId, enabled: enabled));
+    sessions = [for (final session in sessions ?? const <Session>[]) session.id == sessionId ? next : session];
+    notifyListeners();
+  }
 
   Draft? draftOf(String sessionId) => _drafts.of(host.id, sessionId);
 
@@ -387,6 +408,10 @@ class Computer extends ChangeNotifier {
           conversation.confirm();
         }
         newTask.connected();
+      }
+      // 换到更好的途径后也能接着传。
+      for (final conversation in _conversations.values) {
+        unawaited(conversation.uploads.resume());
       }
     }
     notifyListeners();

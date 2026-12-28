@@ -16,7 +16,7 @@ TextStyle mentionStyle(Color color) => TextStyle(color: color, fontWeight: FontW
 
 /// 能 `@搭档` 的输入框，[builder] 画输入框本身。写到 `@` 时在旁边列出 [computer] 上名字相符的搭档。
 ///
-/// 电脑上没有搭档时，传给 [builder] 的 @ 按钮为 null，键入 `@` 也不列出。
+/// 传给 [builder] 的依次是焦点、@ 按钮和它做的事。电脑上没有搭档时后两个为 null，键入 `@` 也不列出。
 class MentionField extends StatefulWidget {
   const MentionField(
     this.computer,
@@ -37,7 +37,7 @@ class MentionField extends StatefulWidget {
 
   /// 列表放在输入框下面，否则在上面。
   final bool below;
-  final Widget Function(FocusNode focus, Widget? button) builder;
+  final Widget Function(FocusNode focus, Widget? button, VoidCallback? mention) builder;
 
   @override
   State<MentionField> createState() => _MentionFieldState();
@@ -118,6 +118,8 @@ class _MentionFieldState extends State<MentionField> {
       listenable: Listenable.merge([_input, _focus]),
       builder: (context, _) {
         final lookup = _lookup();
+        final none = widget.computer.partners?.isEmpty ?? true;
+        void mention() => lookup == null ? _start() : _dismiss(lookup.start);
         return OverlayPortal.overlayChildLayoutBuilder(
           controller: _portal,
           overlayChildBuilder: (context, info) =>
@@ -128,14 +130,10 @@ class _MentionFieldState extends State<MentionField> {
             },
             child: widget.builder(
               _focus,
-              widget.computer.partners?.isEmpty ?? true
+              none
                   ? null
                   : IconButton(
-                      onPressed: !widget.enabled
-                          ? null
-                          : lookup == null
-                          ? _start
-                          : () => _dismiss(lookup.start),
+                      onPressed: widget.enabled ? mention : null,
                       tooltip: Strings.of(context).mentionPartner,
                       style: IconButton.styleFrom(
                         fixedSize: const Size.square(44),
@@ -145,6 +143,7 @@ class _MentionFieldState extends State<MentionField> {
                       ),
                       icon: LineIcon(LineIcons.at, size: context.sizes.iconToolbar),
                     ),
+              none ? null : mention,
             ),
           ),
         );

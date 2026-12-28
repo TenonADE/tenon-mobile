@@ -892,7 +892,7 @@
       }
     }
   },
-  "permissionMode": "{mode, select, approval_required{每一步都问我} auto_accept_edits{改文件不用问} auto{让 Agent 自己判断} full_access{完全放手} plan{只看不改} other{跟随 Agent}}",
+  "permissionMode": "{mode, select, approval_required{编辑前询问} auto_accept_edits{接受编辑} auto{自动} full_access{完全访问} plan{仅计划} other{跟随 Agent}}",
   "@permissionMode": {
     "placeholders": {
       "mode": {
@@ -1587,7 +1587,7 @@
   "partnerConfigGone": "选的模型、思考深度或放行方式已经不能用，重新选一次",
   "partnerPermission": "怎么放行",
   "partnerPermissionDefault": "按交办规则",
-  "partnerPermissionDefaultHint": "优先“让 Agent 自己判断”，权限比派活的对话高时先问你",
+  "partnerPermissionDefaultHint": "优先“自动”，权限比派活的对话高时先问你",
   "partnerDescription": "适合做什么（选填）",
   "partnerDescriptionHint": "其他 Agent 挑搭档时会参考，比如“只读审查改动，找出会出错的地方”",
   "partnerInstructions": "提示词（选填）",
@@ -1745,5 +1745,75 @@
   "runtimeFavoritesHint": "打开常用的模型，选模型时排在前面，其余收进“其他模型”。都不打开就全部列出。",
   "runtimeDefaultBadge": "默认",
   "runtimeOfflineHint": "电脑已离线，连上后才能重新探测、刷新额度或检查更新。",
-  "removeThisComputer": "移除此电脑"
+  "removeThisComputer": "移除此电脑",
+  "permissionNext": "从下一条消息开始生效",
+  "unattended": "自动放行",
+  "unattendedHint": "Agent 再请你批准时自动同意。打开后马上生效，正在等的也会同意。提问仍等你回答。",
+  "unattendedOrdinary": "现在走普通中转，看不到完整内容，不能打开。",
+  "composerAdd": "添加",
+  "composerPhoto": "照片",
+  "composerFile": "文件",
+  "composerRemove": "移除 {name}",
+  "@composerRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contextUsage": "上下文",
+  "quotaHours": "{count} 小时",
+  "@quotaHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "quotaDays": "{count} 天",
+  "@quotaDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reasonAttachmentGone": "有照片或文件在电脑上找不到了，移除后重新添加",
+  "attachOrdinary": "现在走普通中转，发不了照片和文件",
+  "attachUpgrade": "电脑上的 Tenon 太旧，收不了照片和文件，请先更新",
+  "attachPending": "照片和文件还没传好，传完或移除后再发",
+  "attachTooLarge": "{name} 超过 20 MB",
+  "@attachTooLarge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "attachEmpty": "{name} 是空的",
+  "@attachEmpty": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "attachUnreadable": "{name} 打不开",
+  "@attachUnreadable": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "attachTooMany": "一条消息最多带 20 个，多出的没有加上",
+  "attachPickFailed": "没能打开照片或文件",
+  "attachRetry": "{name} 没传成，点一下重试",
+  "@attachRetry": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }
