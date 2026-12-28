@@ -21,7 +21,7 @@ ApprovalItem _approval(RequestStatus status) => ApprovalItem(
 );
 
 void main() {
-  testWidgets('完成的子 Agent 收成一张卡，详情只读，返回时保留展开状态', (tester) async {
+  testWidgets('完成的子 Agent 分别显示，详情只读，返回时保留独立入口', (tester) async {
     tester.usePhone();
     final desk = (await tester.runAsync(() {
       useRealNetwork();
@@ -56,11 +56,8 @@ void main() {
     final computers = await tester.pairWith([desk]);
     await tester.pumpWidget(TenonApp(computers));
     await tester.tapOn(find.text('整理界面'));
-    await tester.show(find.text('2 个子 Agent 已完成'));
-    expect(find.text('核对侧边栏'), findsNothing);
-    await tester.tapOn(find.text('2 个子 Agent 已完成'));
-    expect(find.text('核对侧边栏'), findsOneWidget);
-    expect(find.text('review_sidebar'), findsOneWidget);
+    await tester.show(find.text('review_sidebar'));
+    expect(find.text('核对窄屏'), findsOneWidget);
     expect(find.text('15 个工具 · 1 分 32 秒'), findsOneWidget);
     await tester.tapOn(find.text('核对窄屏'));
     await tester.show(find.textContaining('没有溢出', findRichText: true));
@@ -68,7 +65,7 @@ void main() {
     expect(find.text('整理界面'), findsOneWidget);
     await tester.tapOn(find.text('返回'));
     await tester.show(find.text('review_sidebar'));
-    expect(find.text('核对侧边栏'), findsOneWidget);
+    expect(find.text('核对窄屏'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     computers.dispose();
@@ -105,7 +102,7 @@ void main() {
     expect(mark('进行中'), findsOneWidget);
     await tester.tapOn(find.text('主任务'));
     expect(find.byType(TextField), findsOneWidget);
-    await tester.show(find.text('子 Agent · 已完成 · 不在列表里'));
+    await tester.show(find.text('不在列表里'));
     await tester.tapOn(find.text('子 Agent · 等你处理 · 查资料'));
     expect(find.text('查资料'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);

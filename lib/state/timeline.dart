@@ -460,12 +460,11 @@ bool isWaiting(SessionItem item) => switch (item) {
   _ => false,
 };
 
-enum _GroupKind { steps, children, replies }
+enum _GroupKind { steps, replies }
 
 _GroupKind? _groupKind(SessionItem item) => switch (item) {
   ToolItem() || ReasoningItem() => _GroupKind.steps,
   AgentMessageItem() => _GroupKind.replies,
-  SubagentItem(status: ItemStatus.completed) => _GroupKind.children,
   _ => null,
 };
 

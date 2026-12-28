@@ -21,7 +21,6 @@ import 'request_rows.dart';
 import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
-import 'timeline_view.dart';
 import 'tokens.gen.dart';
 import 'topic_rows.dart';
 import 'wall.dart';
@@ -74,7 +73,7 @@ class ItemRow extends StatelessWidget {
       ),
       QuestionItem() => QuestionCard(item),
       QuestionBatchItem() => QuestionBatchCard(item),
-      SubagentItem() => row.entries.length == 1 ? _Subagent(item) : _Subagents(row),
+      SubagentItem() => _Subagent(item),
       DelegationItem() =>
         isWaiting(item) ? DelegationCard(item, incomplete: timeline.incomplete(item)) : DelegationBrief(item),
       HandoffItem() || HandoffToItem() => Center(
@@ -166,74 +165,11 @@ class InfoLine extends StatelessWidget {
 String? _pluginName(BuildContext context, String id) =>
     SessionScope.of(context).computer.pluginName(id, Localizations.localeOf(context).languageCode);
 
-class _Subagents extends StatelessWidget {
-  const _Subagents(this.row);
-  final TimelineRow row;
-
-  @override
-  Widget build(BuildContext context) {
-    final view = context.findAncestorStateOfType<TimelineViewState>()!;
-    final computer = SessionScope.of(context).computer;
-    final children = [for (final entry in row.entries) entry.value as SubagentItem];
-    final strings = Strings.of(context);
-    final id = 'children:${row.id}';
-    return ListenableBuilder(
-      listenable: computer,
-      builder: (context, _) {
-        // 已完成的条目下仍可能有更深一层的审批，保留直接入口。
-        final waiting = children.any((child) => computer.waitingIn(child.childSessionId));
-        final open = waiting || view.isOpen(id);
-        return Material(
-          color: context.colors.code,
-          borderRadius: TenonRadius.md,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                expanded: open,
-                child: InkWell(
-                  borderRadius: TenonRadius.md,
-                  onTap: waiting ? null : () => view.toggle(context, id),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        LineIcon(LineIcons.robot, size: 20, color: context.colors.link),
-                        Expanded(
-                          child: Text(
-                            strings.childrenCompleted(children.length),
-                            style: context.sizes.ui(context.colors.textPrimary, weight: FontWeight.w600),
-                          ),
-                        ),
-                        if (!waiting)
-                          LineIcon(
-                            open ? LineIcons.caretDown : LineIcons.caretRight,
-                            size: 16,
-                            color: context.colors.textTertiary,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              if (open)
-                for (final child in children) _Subagent(child, grouped: true),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// 点开原生子 Agent 的只读执行详情，也能在里面处理审批和提问。
 class _Subagent extends StatelessWidget {
-  const _Subagent(this.item, {this.grouped = false});
+  const _Subagent(this.item);
 
   final SubagentItem item;
-  final bool grouped;
 
   @override
   Widget build(BuildContext context) {
@@ -242,93 +178,103 @@ class _Subagent extends StatelessWidget {
     final result = status == ItemStatus.completed
         ? firstLine(item.result ?? '').replaceAll(RegExp(r'^[#*\s]+|\*+$'), '')
         : '';
-    final summary = [firstLine(task), result, firstLine(reason ?? '')].where((s) => s.isNotEmpty).firstOrNull;
+    final summary = [
+      if (item.taskPending != true) firstLine(task),
+      result,
+      firstLine(reason ?? ''),
+    ].where((s) => s.isNotEmpty).firstOrNull;
     final title = item.agentName ?? summary ?? strings.subagentName;
-    final elapsed = item.durationMs == null ? null : Duration(milliseconds: item.durationMs!);
-    final stats = [
-      if (item.toolCount case final count?) strings.childTools(count),
-      if (elapsed != null) _durationText(strings, elapsed),
-    ].join(' · ');
     final computer = SessionScope.of(context).computer;
-    return ListenableBuilder(
-      listenable: computer,
+    final running = status == ItemStatus.running || status == ItemStatus.pending;
+    final live = RequestScope.of(context).live;
+    final start = item.startedAt;
+    final ticking = running && live && start != null;
+    return StreamBuilder<void>(
+      stream: ticking ? Stream<void>.periodic(const Duration(seconds: 1)) : null,
       builder: (context, _) {
-        final waiting = computer.waitingIn(childSessionId);
-        final running = const {'pending', 'running'}.contains(status.value);
-        // 刚创建时列表可能还没更新。
-        final child = computer.sessions?.where((session) => session.id == childSessionId).firstOrNull;
-        final done = status == ItemStatus.completed && !waiting;
-        final inlineStats = MediaQuery.sizeOf(context).width >= 600 && stats.isNotEmpty;
-        final notes = [
-          if (grouped && item.agentName != null && summary != null && summary != title) summary,
-          if (!inlineStats && stats.isNotEmpty) stats,
-          if (running && !RequestScope.of(context).live) strings.lastSynced,
-        ];
-        return Material(
-          color: context.colors.code,
-          borderRadius: TenonRadius.md,
-          child: InkWell(
-            borderRadius: TenonRadius.md,
-            onTap: child == null ? null : () => SessionPage.open(context, computer, child, title: title),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                spacing: 8,
-                children: [
-                  HarnessMark(SessionScope.of(context).harness, size: context.sizes.icon),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 2,
-                      children: [
-                        Text(
-                          done && (grouped || item.agentName != null)
-                              ? title
-                              : strings.subagent(
-                                  waiting ? strings.statusWaiting : strings.itemStatus(status.value),
-                                  title,
-                                ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.sizes.ui(
-                            waiting ? context.colors.waiting : context.colors.textPrimary,
-                            weight: FontWeight.w600,
-                          ),
+        final end = ticking ? DateTime.now().millisecondsSinceEpoch : item.endedAt;
+        final ms = item.durationMs ?? (start != null && end != null ? end - start : null);
+        final stats = [
+          if (item.toolCount case final count?) strings.childTools(count),
+          if (ms != null && ms >= 0) _durationText(strings, Duration(milliseconds: ms)),
+        ].join(' · ');
+        return ListenableBuilder(
+          listenable: computer,
+          builder: (context, _) {
+            final waiting = computer.waitingIn(childSessionId);
+            // 刚创建时列表可能还没更新。
+            final child = computer.sessions?.where((session) => session.id == childSessionId).firstOrNull;
+            final done = status == ItemStatus.completed && !waiting;
+            final inlineStats = MediaQuery.sizeOf(context).width >= 600 && stats.isNotEmpty;
+            final notes = [if (!inlineStats && stats.isNotEmpty) stats, if (running && !live) strings.lastSynced];
+            return Material(
+              color: context.colors.code,
+              borderRadius: TenonRadius.md,
+              child: InkWell(
+                borderRadius: TenonRadius.md,
+                onTap: child == null ? null : () => SessionPage.open(context, computer, child, title: title),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      HarnessMark(SessionScope.of(context).harness, size: context.sizes.icon),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 2,
+                          children: [
+                            Text(
+                              done || (running && !waiting && item.agentName != null)
+                                  ? title
+                                  : strings.subagent(
+                                      waiting ? strings.statusWaiting : strings.itemStatus(status.value),
+                                      title,
+                                    ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.sizes.ui(
+                                waiting ? context.colors.waiting : context.colors.textPrimary,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                            for (final note in notes)
+                              Text(
+                                note,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.sizes.meta(context.colors.textSecondary),
+                              ),
+                          ],
                         ),
-                        for (final note in notes)
-                          Text(
-                            note,
-                            maxLines: 1,
+                      ),
+                      if (inlineStats)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.36),
+                          child: Text(
+                            stats,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: context.sizes.meta(context.colors.textSecondary),
                           ),
-                      ],
-                    ),
+                        ),
+                      if (running && live && !waiting) const Spinner(),
+                      if (done)
+                        LineIcon(
+                          LineIcons.check,
+                          size: 18,
+                          color: context.colors.success,
+                          semanticLabel: strings.itemStatus(status.value),
+                        ),
+                      if (child != null) LineIcon(LineIcons.caretRight, size: 16, color: context.colors.textTertiary),
+                    ],
                   ),
-                  if (inlineStats)
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.36),
-                      child: Text(
-                        stats,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.sizes.meta(context.colors.textSecondary),
-                      ),
-                    ),
-                  if (done)
-                    LineIcon(
-                      LineIcons.check,
-                      size: 18,
-                      color: context.colors.success,
-                      semanticLabel: strings.itemStatus(status.value),
-                    ),
-                  if (child != null) LineIcon(LineIcons.caretRight, size: 16, color: context.colors.textTertiary),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
