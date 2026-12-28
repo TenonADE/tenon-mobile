@@ -14,7 +14,7 @@ import 'task_menus.dart';
 import 'task_row.dart';
 import 'theme.dart';
 
-/// 所有电脑上等用户处理的对话和子 Agent，点开在弹层里处理。出错还没看过的直接进会话。
+/// 所有电脑上等用户处理的对话，点开在弹层里处理。出错还没看过的直接进会话。
 ///
 /// 不列 Domo 自己的，它们标在“对话”页它自己那一行。
 class NeedsYouPage extends StatelessWidget {
@@ -71,12 +71,12 @@ class _Entry extends StatelessWidget {
       await navigator.push(MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: title)));
       return;
     }
-    // 要处理的条目不论多早都会一起给出，别的内容用不上，取一条就够。
-    final conversation = computer.conversation(session.id)..open(limit: 1);
-    final enter = await showNeedsYouSheet(context, computer, session, conversation, title: title);
-    conversation.close();
-    if (enter) {
-      await navigator.push(MaterialPageRoute<void>(builder: (_) => SessionPage(computer, session, title: title)));
+    final strings = Strings.of(context);
+    final target = await showNeedsYouSheet(context, entry.task, entry.sources, title: title);
+    if (target != null && navigator.mounted) {
+      await navigator.push(
+        MaterialPageRoute<void>(builder: (_) => SessionPage(computer, target.session, title: titleOf(strings, target))),
+      );
     }
   }
 
@@ -84,14 +84,11 @@ class _Entry extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final (:task, :failed) = entry;
-    final Task(:computer, :session, :root, :number) = task;
-    // 直接处理子 Agent 的会话，上级会话里可能还没有它那一行。
-    final title = !task.isSubagent
-        ? titleOf(strings, task)
-        : number == null
-        ? strings.subagentOf(titleOf(strings, root))
-        : strings.subagentNumbered(number, titleOf(strings, root));
+    final (:task, :sources, :failed) = entry;
+    final computer = task.computer;
+    final title = titleOf(strings, task);
+    final source = sources.firstOrNull ?? task;
+    final count = sources.fold(0, (sum, item) => sum + item.waitingCount);
     return TallRow(
       x: 14,
       medium: true,
@@ -102,14 +99,17 @@ class _Entry extends StatelessWidget {
         Task(main: final main?) => strings.topicOf(titleOf(strings, main)),
         _ => folderName(strings, task),
       },
-      time: clock(computer.activeAt(session), DateTime.now()),
+      time: clock(task.latest, DateTime.now()),
       // 要决定什么或出错的原因，由电脑取好。
       below: StatusLine(
-        computer.activityOf(session.id)?.text ?? (failed ? strings.statusFailed : strings.statusWaiting),
+        computer.activityOf(source.session.id)?.text ?? (failed ? strings.statusFailed : strings.statusWaiting),
         color: failed ? colors.error : colors.waiting,
         computer: computer,
       ),
-      end: [StatusMark(failed ? TaskStatus.failed : TaskStatus.waiting)],
+      end: [
+        if (count > 1) RowNote(strings.needsCount(count)),
+        StatusMark(failed ? TaskStatus.failed : TaskStatus.waiting),
+      ],
       onTap: () => _handle(context, title),
     );
   }

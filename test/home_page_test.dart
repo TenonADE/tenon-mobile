@@ -59,11 +59,11 @@ void main() {
     await tester.show(badge('2'));
     await tester.tapOn(tab('需要你'));
     expect(tester.widget<NeedsYouPage>(find.byType(NeedsYouPage)).entries, hasLength(2));
-    expect(find.textContaining(' 件'), findsNothing);
+    expect(find.text('2 件需要你'), findsOneWidget);
     expect(find.text('客厅的 Mac'), findsOneWidget);
     expect(find.text('写周报'), findsOneWidget);
 
-    await tester.tapOn(find.text('子 Agent · 查资料'));
+    await tester.tapOn(find.text('查资料'));
     await tester.show(find.text('本次允许'));
     expect(find.byTooltip('返回'), findsNothing);
     await tester.tapOn(find.text('打开对话'));
@@ -71,10 +71,14 @@ void main() {
     expect(find.byType(TabDock), findsNothing);
     expect(find.byType(TextField), findsNothing);
 
+    // 从待办直达时，底部返回到上级，再退一次应回到待办，不再打开子 Agent。
     desk.push(activity('child'));
+    await tester.tapOn(find.text('返回'));
+    await tester.show(find.byType(TextField));
+    expect(find.text('查资料'), findsOneWidget);
     await tester.tapOn(find.byTooltip('返回'));
     await tester.show(badge('1'));
-    expect(find.text('子 Agent · 查资料'), findsNothing);
+    expect(find.text('查资料'), findsNothing);
 
     other.push(activity('b'));
     await tester.show(find.text('暂时没有要你处理的事'));

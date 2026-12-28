@@ -277,9 +277,11 @@ void main() {
     expect(await tester.savedDrafts(), isEmpty);
   });
 
-  testWidgets('同一任务有多个子 Agent 时按开始的先后编号，只有一个时不编', (tester) async {
+  testWidgets('多层子 Agent 的待办合到所属对话，审批分别发给实际会话', (tester) async {
     await launch(tester, []);
     desk
+      ..items['x'] = [approval('x')]
+      ..items['y'] = [approval('y')]
       ..activities = [
         for (final id in ['x', 'y', 'z']) activity(id, waiting: 1),
       ]
@@ -290,8 +292,19 @@ void main() {
         session('other', title: '写周报'),
         session('s', title: '发布新版'),
       ]);
-    await tester.show(find.text('子 Agent 1 · 发布新版'));
-    expect(find.text('子 Agent 2 · 发布新版'), findsOneWidget);
-    expect(find.text('子 Agent · 写周报'), findsOneWidget);
+    await tester.show(find.text('写周报'));
+    expect(find.text('发布新版'), findsOneWidget);
+    expect(find.text('2 件需要你'), findsOneWidget);
+    await tester.tapOn(find.text('发布新版'));
+    await tester.show(button('x', '本次允许'));
+    await tester.show(button('y', '拒绝'));
+    await wait(tester);
+    await tester.tapOn(button('x', '本次允许'));
+    await tester.tapOn(button('y', '拒绝'));
+    await tester.waitFor(() => sent<DecideApproval>().length == 2);
+    expect(sent<DecideApproval>().map((c) => (c.sessionId, c.approvalId, c.decision)), [
+      ('x', 'x', ApprovalDecision.allowOnce),
+      ('y', 'y', ApprovalDecision.deny),
+    ]);
   });
 }

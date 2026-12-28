@@ -10,6 +10,7 @@ import '../state/message_input.dart';
 import '../state/timeline.dart';
 import 'brief.dart';
 import 'delegation_brief.dart';
+import 'harness_mark.dart';
 import 'markdown.dart';
 import 'mention_field.dart';
 import 'plan_steps.dart';
@@ -214,7 +215,7 @@ class _Subagents extends StatelessWidget {
   }
 }
 
-/// Agent 自带的子 Agent，点开看它的会话。它的审批和提问只在那里能处理。
+/// 点开原生子 Agent 的只读执行详情，也能在里面处理审批和提问。
 class _Subagent extends StatelessWidget {
   const _Subagent(this.item, {this.grouped = false});
 
@@ -229,7 +230,7 @@ class _Subagent extends StatelessWidget {
         ? firstLine(item.result ?? '').replaceAll(RegExp(r'^[#*\s]+|\*+$'), '')
         : '';
     final summary = [firstLine(task), result, firstLine(reason ?? '')].where((s) => s.isNotEmpty).firstOrNull;
-    final title = item.agentName ?? summary ?? strings.untitledTask;
+    final title = item.agentName ?? summary ?? strings.subagentName;
     final elapsed = item.durationMs == null ? null : Duration(milliseconds: item.durationMs!);
     final stats = [
       if (item.toolCount case final count?) strings.childTools(count),
@@ -246,7 +247,7 @@ class _Subagent extends StatelessWidget {
         final done = status == ItemStatus.completed && !waiting;
         final inlineStats = MediaQuery.sizeOf(context).width >= 600 && stats.isNotEmpty;
         final notes = [
-          if (item.agentName != null && summary != null && summary != title) summary,
+          if (grouped && item.agentName != null && summary != null && summary != title) summary,
           if (!inlineStats && stats.isNotEmpty) stats,
           if (running && !RequestScope.of(context).live) strings.lastSynced,
         ];
@@ -262,7 +263,7 @@ class _Subagent extends StatelessWidget {
               child: Row(
                 spacing: 8,
                 children: [
-                  Icon(PhosphorIcons.robot, size: 18, color: waiting ? context.colors.waiting : context.colors.link),
+                  HarnessMark(SessionScope.of(context).harness, size: context.sizes.icon),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

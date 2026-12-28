@@ -21,7 +21,7 @@ ApprovalItem _approval(RequestStatus status) => ApprovalItem(
 );
 
 void main() {
-  testWidgets('完成的子 Agent 收成一张卡，空任务显示结果，点击进入原对话', (tester) async {
+  testWidgets('完成的子 Agent 收成一张卡，详情只读，返回时保留展开状态', (tester) async {
     tester.usePhone();
     final desk = (await tester.runAsync(() {
       useRealNetwork();
@@ -65,6 +65,11 @@ void main() {
     await tester.tapOn(find.text('核对窄屏'));
     await tester.show(find.textContaining('没有溢出', findRichText: true));
     expect(find.byType(TextField), findsNothing);
+    expect(find.text('整理界面'), findsOneWidget);
+    await tester.tapOn(find.text('返回'));
+    await tester.show(find.text('review_sidebar'));
+    expect(find.text('核对侧边栏'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     computers.dispose();
     await tester.runAsync(desk.host.close);
@@ -94,8 +99,9 @@ void main() {
     final computers = await tester.pairWith([desk]);
     await tester.pumpWidget(TenonApp(computers));
 
-    // 收起时在主任务这一行标出来。
+    // 原生子 Agent 的待办显示在主对话上，不出现子对话展开箭头。
     await tester.show(mark('等你处理'));
+    expect(find.bySemanticsLabel('“主任务”的子对话'), findsNothing);
     expect(mark('进行中'), findsOneWidget);
     await tester.tapOn(find.text('主任务'));
     expect(find.byType(TextField), findsOneWidget);
@@ -122,7 +128,7 @@ void main() {
       )
       ..push(running('grandchild'));
     await tester.show(find.textContaining('已允许'));
-    await tester.tapOn(find.byTooltip('返回'));
+    await tester.tapOn(find.text('查资料'));
     await tester.show(find.text('子 Agent · 进行中 · 跑脚本'));
 
     await tester.pumpWidget(const SizedBox());

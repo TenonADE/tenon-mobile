@@ -1,46 +1,44 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
-import '../state/computer.dart';
 import '../state/conversation.dart';
+import '../state/tasks.dart';
 import '../state/timeline.dart';
 import 'connection_notice.dart';
 import 'item_rows.dart';
 import 'reply_card.dart';
 import 'session_page.dart';
+import 'task_menus.dart';
 import 'theme.dart';
 
-/// 在底部弹层里处理一个会话里等用户的事，返回用户是否要进入会话。
-///
-/// 用弹层而不是在列表里就地展开：列表会随各台电脑的动静增减和换位，展开的卡片跟着移动容易点错。
-Future<bool> showNeedsYouSheet(
-  BuildContext context,
-  Computer computer,
-  Session session,
-  Conversation conversation, {
-  required String title,
-}) async =>
-    await showModalBottomSheet<bool>(
+/// 按所属对话展示。每个请求保留自己的订阅和 SessionScope，即使父对话还没收到子 Agent 卡片也能处理。
+Future<Task?> showNeedsYouSheet(BuildContext context, Task task, List<Task> sources, {required String title}) async {
+  // 待处理条目不论多早都会给出，其他内容只取一条。
+  final chats = {for (final source in sources) source: source.computer.conversation(source.session.id)..open(limit: 1)};
+  try {
+    return await showModalBottomSheet<Task>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      // 顶上留一截，点那里可以收起。
       constraints: BoxConstraints(maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * 0.9),
-      builder: (_) => _Sheet(computer, session, conversation, title: title),
-    ) ??
-    false;
+      builder: (_) => _Sheet(task, chats, title: title),
+    );
+  } finally {
+    for (final chat in chats.values) {
+      chat.close();
+    }
+  }
+}
 
 class _Sheet extends StatefulWidget {
-  const _Sheet(this.computer, this.session, this.conversation, {required this.title});
+  const _Sheet(this.task, this.chats, {required this.title});
 
-  final Computer computer;
-  final Session session;
-  final Conversation conversation;
+  final Task task;
+  final Map<Task, Conversation> chats;
   final String title;
 
   @override
@@ -49,7 +47,8 @@ class _Sheet extends StatefulWidget {
 
 class _SheetState extends State<_Sheet> {
   /// 打开后等过用户处理的条目。处理完的留在原处显示结果。
-  final _shown = <String>{};
+  final _shown = <Task, Set<String>>{};
+  late final _changes = Listenable.merge(widget.chats.values.toList());
 
   /// 都处理完后，留一会儿让用户看到结果再收起。
   Timer? _closing;
@@ -58,12 +57,12 @@ class _SheetState extends State<_Sheet> {
   void initState() {
     super.initState();
     _sync();
-    widget.conversation.addListener(_onChange);
+    _changes.addListener(_onChange);
   }
 
   @override
   void dispose() {
-    widget.conversation.removeListener(_onChange);
+    _changes.removeListener(_onChange);
     _closing?.cancel();
     super.dispose();
   }
@@ -71,12 +70,17 @@ class _SheetState extends State<_Sheet> {
   void _onChange() => setState(_sync);
 
   void _sync() {
-    final waiting = widget.conversation.timeline?.waitingIds.toList();
-    if (waiting == null) return;
-    // 连点列表里的一行时，第二下会落到刚出现的卡片上。
-    if (_shown.isEmpty) widget.conversation.markShifted();
-    _shown.addAll(waiting);
-    if (waiting.isEmpty) {
+    var done = true;
+    for (final MapEntry(key: task, value: chat) in widget.chats.entries) {
+      final waiting = chat.timeline?.waitingIds;
+      if (waiting == null || waiting.isNotEmpty) done = false;
+      if (waiting == null) continue;
+      final shown = _shown[task] ??= {};
+      // 连点列表时第二下可能落在刚出现的卡片上。
+      if (shown.isEmpty) chat.markShifted();
+      shown.addAll(waiting);
+    }
+    if (done) {
       _closing ??= Timer(const Duration(milliseconds: 1500), _close);
     } else {
       _closing?.cancel();
@@ -95,9 +99,9 @@ class _SheetState extends State<_Sheet> {
     child: SafeArea(
       top: false,
       child: ListenableBuilder(
-        listenable: widget.computer,
+        listenable: widget.task.computer,
         builder: (context, _) {
-          final exists = widget.computer.sessions!.any((item) => item.id == widget.session.id);
+          final exists = _exists(widget.task);
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -115,7 +119,10 @@ class _SheetState extends State<_Sheet> {
     ),
   );
 
+  bool _exists(Task task) => task.computer.sessions?.any((item) => item.id == task.session.id) ?? false;
+
   Widget _header(BuildContext context, bool exists) {
+    final target = widget.chats.length == 1 ? widget.chats.keys.single : widget.task;
     final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
@@ -133,7 +140,7 @@ class _SheetState extends State<_Sheet> {
                   style: context.sizes.title(colors.textPrimary),
                 ),
                 Text(
-                  widget.computer.host.name,
+                  widget.task.computer.host.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.sizes.meta(colors.textTertiary),
@@ -141,45 +148,53 @@ class _SheetState extends State<_Sheet> {
               ],
             ),
           ),
-          if (exists)
-            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(Strings.of(context).openTask)),
+          if (exists && _exists(target))
+            TextButton(onPressed: () => Navigator.pop(context, target), child: Text(Strings.of(context).openTask)),
         ],
       ),
     );
   }
 
   Widget _content(BuildContext context) {
-    final _Sheet(:computer, :session, :conversation) = widget;
+    final computer = widget.task.computer;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
         if (computer.status != ConnectionStatus.open) ConnectionNotice(computer),
-        SessionScope(
-          computer,
-          session,
-          conversation,
-          child: switch (conversation.timeline) {
-            null => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(child: CircularProgressIndicator()),
+        for (final MapEntry(key: task, value: chat) in widget.chats.entries)
+          if (_exists(task)) ...[
+            if (task.isSubagent)
+              Text(titleOf(Strings.of(context), task), style: context.sizes.meta(context.colors.textSecondary)),
+            SessionScope(
+              computer,
+              task.session,
+              chat,
+              key: ValueKey(task.session.id),
+              child: switch (chat.timeline) {
+                null => const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                final timeline => _cards(context, task, chat, timeline),
+              },
             ),
-            final timeline => _cards(context, timeline),
-          },
-        ),
+          ] else
+            _Hint(Strings.of(context).taskGone),
+        if (_closing != null) _Hint(Strings.of(context).nothingLeft),
       ],
     );
   }
 
-  Widget _cards(BuildContext context, Timeline timeline) {
+  Widget _cards(BuildContext context, Task task, Conversation chat, Timeline timeline) {
     final strings = Strings.of(context);
-    final Conversation(:draft, :batchLocked, :interrupted, :failure) = widget.conversation;
+    final Conversation(:draft, :batchLocked, :interrupted, :failure) = chat;
     final unsent = draft.text.trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        for (final id in _shown)
+        for (final id in _shown[task] ?? const <String>{})
           if (timeline.entry(id) case final entry?)
             _Slot(
               key: ValueKey(id),
@@ -195,9 +210,8 @@ class _SheetState extends State<_Sheet> {
         if (timeline.openBatch != null) ...[
           if (unsent.isNotEmpty && !batchLocked)
             Text(strings.draftGoesAlong(unsent), style: context.sizes.meta(context.colors.textSecondary)),
-          if (interrupted || failure != null) SendNotice(widget.conversation),
+          if (interrupted || failure != null) SendNotice(chat),
         ],
-        if (_closing != null) _Hint(strings.nothingLeft),
       ],
     );
   }

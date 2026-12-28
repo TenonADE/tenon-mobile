@@ -164,7 +164,7 @@ void main() {
     expect(places(RecentRange.today)[TaskPlace.needsYou], ['waiting']);
   });
 
-  test('子任务要用户处理时单独进需要你，父任务留在自己的分区，提醒中的提前回来', () async {
+  test('原生待办归所属对话，委派单独列出，稍后提醒的提前回来', () async {
     desk
       ..sessions = [
         for (final id in ['root', 'boss', 'done', 'idle']) session(id, updatedAt: _at(days: -3)),
@@ -189,17 +189,16 @@ void main() {
     await until(() => computers.all.single.activityOf('failed')?.status == ExecutionStatus.failed);
     final all = tasks();
     final places = all.byActivity(RecentRange.today);
-    expect(places[TaskPlace.needsYou], isNull);
-    // 子任务在等也算还在进行，出错的不算。
-    expect(ids(places[TaskPlace.running]), unorderedEquals(['root', 'boss', 'asleep']));
+    expect(ids(places[TaskPlace.needsYou]), unorderedEquals(['root', 'asleep']));
+    expect(ids(places[TaskPlace.running]), ['boss']);
     expect(ids(places[TaskPlace.recent]), ['asleep2']);
     expect(ids(places[TaskPlace.earlier]), unorderedEquals(['done', 'idle']));
     expect(ids(all.pinned), ['top']);
-    expect(all.pinned.single.needsUser, isFalse);
+    expect(all.pinned.single.needsUser, isTrue);
     expect(ids(all.snoozed), ['quiet']);
     expect(
       needsYou(all).map((entry) => entry.task.session.id),
-      unorderedEquals(['helper', 'kid', 'below', 'asked', 'broken', 'failed']),
+      unorderedEquals(['root', 'kid', 'top', 'asleep', 'broken', 'failed']),
     );
   });
 
@@ -534,7 +533,7 @@ void main() {
     await connect();
     final all = tasks();
     expect(all.agents.single.needsUser, isTrue);
-    expect(needsYou(all).map((entry) => entry.task.session.id), unorderedEquals(['topic', 'helper', 'job']));
+    expect(needsYou(all).map((entry) => entry.task.session.id), unorderedEquals(['topic', 'agent', 'job']));
   });
 
   test('回复结束后后台命令还在跑的归运行中，和正在回复的状态不同；断线后都变成不知道', () async {

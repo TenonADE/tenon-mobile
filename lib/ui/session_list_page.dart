@@ -68,7 +68,8 @@ class _SessionListPageState extends State<SessionListPage> {
       setState(() {
         _archived[computer] = [
           for (final session in result.sessions)
-            if (session.archived ?? false) (session: session, activity: activities[session.id]),
+            if (session.kind != SessionKind.subagent && (session.archived ?? false))
+              (session: session, activity: activities[session.id]),
         ];
       });
     } on Disconnected {

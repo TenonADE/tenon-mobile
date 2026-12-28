@@ -959,21 +959,10 @@
   "settings": "设置",
   "nothingNeedsYou": "暂时没有要你处理的事",
   "nothingNeedsYouHint": "Agent 需要你确认或回答时，会出现在这里。",
-  "subagentOf": "子 Agent · {task}",
-  "@subagentOf": {
+  "subagentReadOnly": "只读 · 来自「{name}」",
+  "@subagentReadOnly": {
     "placeholders": {
-      "task": {
-        "type": "String"
-      }
-    }
-  },
-  "subagentNumbered": "子 Agent {number} · {task}",
-  "@subagentNumbered": {
-    "placeholders": {
-      "number": {
-        "type": "int"
-      },
-      "task": {
+      "name": {
         "type": "String"
       }
     }

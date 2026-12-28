@@ -27,7 +27,8 @@ void main() {
   Computer computer() => computers.all.single;
   ExecutionStatus? status(String id) => computer().activityOf(id)?.status;
   List<(String, String)> needs() => [
-    for (final (:task, failed: _) in needsYou(Tasks(computers.all))) (task.session.id, task.root.session.id),
+    for (final entry in needsYou(Tasks(computers.all)))
+      (entry.task.session.id, entry.sources.map((s) => s.session.id).join(',')),
   ];
 
   Future<void> connect() async {
@@ -72,7 +73,7 @@ void main() {
       ..activities = [activity('main', waiting: 1), activity('grandchild', waiting: 2)];
     await connect();
     expect(['main', 'child', 'grandchild', 'other'].map(computer().waitingIn), [true, true, true, false]);
-    expect(needs(), unorderedEquals([('main', 'main'), ('grandchild', 'main')]));
+    expect(needs(), [('main', 'main,grandchild')]);
 
     desk.push(activity('grandchild'));
     await until(() => !computer().waitingIn('child'));
@@ -84,7 +85,7 @@ void main() {
       ..sessions = [session('a'), session('a-child', parent: 'a'), session('b')]
       ..activities = [activity('a', waiting: 1), activity('a-child', waiting: 1), activity('b', waiting: 1)];
     await connect();
-    expect(needs(), hasLength(3));
+    expect(needs(), unorderedEquals([('a', 'a,a-child'), ('b', 'b')]));
 
     // 电脑的列表默认略去归档的任务和它的子 Agent。
     desk.changeSessions([session('b')]);
