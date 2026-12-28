@@ -211,6 +211,34 @@ void main() {
       expect(find.text('此设备'), findsOneWidget);
     });
 
+    testWidgets('在 Agent 详情里勾选常用模型，存到电脑上，再点一次取消', (tester) async {
+      final desk = await startDesk(tester);
+      desk.runtimes = [
+        _makeRuntime(
+          'claude',
+          models: [
+            for (final id in ['opus', 'sonnet']) {'id': id, 'label': id.toUpperCase(), 'optionDescriptors': <Object>[]},
+          ],
+        ),
+      ];
+      final computers = await launch(tester, [desk]);
+      await tester.waitFor(() => computers.all.single.runtimes.isNotEmpty);
+      await tester.tapOn(find.byTooltip('设置'));
+      await tester.tapOn(find.text('书房的 Mac'));
+      await tester.show(find.text('Claude'));
+      await tester.tapOn(find.text('Claude'));
+      final toggle = find.byType(Switch).last;
+      Iterable<List<String>> saved() => desk.commands.whereType<SetFavoriteModels>().map((command) => command.modelIds);
+      await tester.tapOn(toggle);
+      await tester.waitFor(() => tester.widget<Switch>(toggle).value);
+      expect(saved(), [
+        ['sonnet'],
+      ]);
+      await tester.tapOn(toggle);
+      await tester.waitFor(() => !tester.widget<Switch>(toggle).value);
+      expect(saved().last, isEmpty);
+    });
+
     testWidgets('电脑页 Agent 列表展示 3 档额度色、剩余量、暂无数据、不支持留空及各异常态，点刷新触发 RefreshRuntime', (tester) async {
       final now = DateTime.now().millisecondsSinceEpoch;
       final desk = await startDesk(tester);

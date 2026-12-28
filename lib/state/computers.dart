@@ -10,6 +10,7 @@ import '../connection/direct_assist.dart';
 import 'appearance.dart';
 import 'computer.dart';
 import 'drafts.dart';
+import 'last_choices.dart';
 import 'seen.dart';
 import 'tasks.dart';
 import 'vault.dart';
@@ -43,6 +44,7 @@ class Computers extends ChangeNotifier {
     this._identity,
     this._drafts,
     this._seen,
+    this._choices,
     this.view,
     this.appearance,
     List<PairedHost> hosts,
@@ -58,6 +60,7 @@ class Computers extends ChangeNotifier {
       await vault.identity(),
       await Drafts.load(vault),
       await Seen.load(vault),
+      await LastChoices.load(vault),
       await ViewSettings.load(vault),
       await Appearance.load(vault),
       await vault.hosts(),
@@ -68,6 +71,7 @@ class Computers extends ChangeNotifier {
   final Identity _identity;
   final Drafts _drafts;
   final Seen _seen;
+  final LastChoices _choices;
 
   /// 任务页的显示设置，改动时也会通知。
   final ViewSettings view;
@@ -250,7 +254,7 @@ class Computers extends ChangeNotifier {
   }
 
   Computer _track(PairedHost host) {
-    final computer = Computer(host, _identity, _drafts, _seen, onHostChanged: _save, all: () => all)
+    final computer = Computer(host, _identity, _drafts, _seen, _choices, onHostChanged: _save, all: () => all)
       ..addListener(() {
         _alignGroups();
         notifyListeners();

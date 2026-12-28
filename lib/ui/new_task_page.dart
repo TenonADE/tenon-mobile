@@ -12,6 +12,7 @@ import 'card.dart';
 import 'choose.dart';
 import 'connection_notice.dart';
 import 'mention_field.dart';
+import 'model_picker.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'theme.dart';
@@ -204,16 +205,14 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }
 
   List<Widget> _fields(Strings strings, {required bool enabled}) {
-    final NewTask(:checking, :loadError, :project, :runtime, :model, :config) = _task;
+    final NewTask(:checking, :loadError, :project, :runtime, :config) = _task;
     final plan = config.planMode == true;
     final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
-    final settings = model?.optionDescriptors ?? const <ModelOptionDescriptor>[];
     final labels = [
       strings.computer,
       strings.project,
       strings.assistant,
-      strings.model,
-      for (final option in settings) optionLabel(strings, option),
+      ...modelLabels(strings, runtime, config),
       strings.permission,
     ];
     Widget field(
@@ -257,18 +256,16 @@ class _NewTaskPageState extends State<NewTaskPage> {
         onOpen: () => _task.load(recheck: true),
       ),
       if (runtime != null) ...[
-        field(strings.model, modelOf(runtime, config.modelId) ?? defaultModel(strings, runtime), _modelOptions),
-        for (final option in settings)
-          field(
-            optionLabel(strings, option),
-            optionValue(strings, option, config.options?[option.id]),
-            (strings) => valueOptions(
-              strings,
-              option,
-              _task.config.options?[option.id],
-              onPick: (value) => _task.pickOption(option.id, value),
-            ),
-          ),
+        ...modelFields(
+          context,
+          current: () => switch (_task.runtime) {
+            null => null,
+            final runtime => (runtime, _task.config),
+          },
+          labels: labels,
+          listenable: Listenable.merge([widget.computers, _task]),
+          onChanged: enabled ? _task.configure : null,
+        ),
         if (runtime.capabilities case RuntimeCapabilities(:final permissionModes, :final planMode)
             when permissionModes.isNotEmpty || planMode)
           field(
@@ -315,22 +312,6 @@ class _NewTaskPageState extends State<NewTaskPage> {
         onTap: () => _task.pickRuntime(runtime.id),
       ),
   ];
-
-  List<Option> _modelOptions(Strings strings) {
-    final runtime = _task.runtime;
-    if (runtime == null) return const [];
-    final picked = _task.config.modelId;
-    return [
-      (
-        title: defaultModel(strings, runtime),
-        detail: strings.defaultModelHint,
-        selected: picked == null,
-        danger: false,
-        onTap: () => _task.pickModel(null),
-      ),
-      ...modelOptions(runtime, picked, onPick: _task.pickModel),
-    ];
-  }
 
   List<Option> _modeOptions(Strings strings) {
     final runtime = _task.runtime;

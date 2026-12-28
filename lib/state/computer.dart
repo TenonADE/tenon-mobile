@@ -13,6 +13,7 @@ import '../connection/identity.dart';
 import '../connection/webrtc.dart';
 import 'conversation.dart';
 import 'drafts.dart';
+import 'last_choices.dart';
 import 'message_input.dart';
 import 'new_task.dart';
 import 'seen.dart';
@@ -22,7 +23,15 @@ enum CheckPath { direct, tailscale, assist, relay }
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
 class Computer extends ChangeNotifier {
-  Computer(this.host, this._identity, this._drafts, this._seen, {required this.onHostChanged, required this.all}) {
+  Computer(
+    this.host,
+    this._identity,
+    this._drafts,
+    this._seen,
+    this.choices, {
+    required this.onHostChanged,
+    required this.all,
+  }) {
     client = DaemonClient(
       dial: (transport, cancelled) {
         Future<net.Link> dial(List<String> addresses, HostRelay? relay) async {
@@ -128,6 +137,9 @@ class Computer extends ChangeNotifier {
 
   final Drafts _drafts;
   final Seen _seen;
+
+  /// 这台设备上记的上次选择，各台电脑共用一份。
+  final LastChoices choices;
 
   /// 电脑改了名称或地址，[host] 已更新，需要保存。
   final void Function() onHostChanged;
@@ -471,6 +483,12 @@ class Computer extends ChangeNotifier {
     ]);
     if (firstError case final Object error) throw error;
   }
+
+  /// 现在能勾选常用模型，勾选存在电脑上。
+  bool get favoring => status == ConnectionStatus.open && client.supports((features) => features.favoriteModels);
+
+  Future<void> setFavoriteModels(String runtimeId, List<String> modelIds) async =>
+      _upsertRuntime(await client.request<Runtime>(SetFavoriteModels(runtimeId: runtimeId, modelIds: modelIds)));
 
   /// 主动刷新单个 Agent 的额度。
   Future<Runtime> refreshQuota(String runtimeId) async {

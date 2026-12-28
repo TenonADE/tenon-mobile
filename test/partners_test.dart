@@ -58,7 +58,7 @@ void main() {
     expect(find.text('搭档'), findsOneWidget);
     expect(find.text('代码审查'), findsOneWidget);
     expect(find.text('只读审查改动'), findsOneWidget);
-    expect(find.text('DEEP'), findsOneWidget);
+    expect(find.text('DEEP · High'), findsOneWidget);
     expect(tester.getTopLeft(find.text('搭档')).dy, lessThan(tester.getTopLeft(find.text('Claude')).dy));
 
     desk.host.push(
@@ -86,7 +86,7 @@ void main() {
     expect(sent<ListPartners>(desk), isEmpty);
   });
 
-  testWidgets('新建时选好模型和思考深度才能保存，默认的深度写进配置', (tester) async {
+  testWidgets('新建时一开始就选好具体的模型和深度，都写进配置', (tester) async {
     final (desk, _) = await open(tester);
     expect(find.textContaining('给一个 Agent 预设好专做的活'), findsOneWidget);
     await tester.tapOn(find.text('新建搭档'));
@@ -100,18 +100,15 @@ void main() {
 
     await pick(tester, 'Agent', 'Codex');
     await pick(tester, '模型', 'DEEP');
-    // 这个模型没说默认的深度。
-    expect(find.text('请选择'), findsOneWidget);
-    expect(find.text('选好才能保存'), findsOneWidget);
-    expect(savable(tester), isFalse);
-    await tester.tapOn(find.text('思考深度'));
-    expect(find.text('默认'), findsNothing);
-    await tester.tapOn(find.text('Max'));
-    expect(savable(tester), isTrue);
-
-    // 换到有默认深度、没有 Max 的模型，用它的默认值。
-    await pick(tester, '模型', 'WIDE');
+    // 这个模型没说默认的深度，先用第一档。
     expect(find.text('Low'), findsOneWidget);
+    expect(savable(tester), isTrue);
+    await tester.tapOn(find.byType(Slider));
+    expect(find.text('High'), findsOneWidget);
+
+    // 换模型后深度还支持就保留。
+    await pick(tester, '模型', 'WIDE');
+    expect(find.text('High'), findsOneWidget);
     await pick(tester, '怎么放行', '每一步都问我');
     await tester.enterText(input(1), '只读审查改动');
     await tester.pump();
@@ -126,7 +123,7 @@ void main() {
       'runtimeId': 'codex',
       'config': {
         'modelId': 'wide',
-        'options': {'effort': 'low'},
+        'options': {'effort': 'high'},
         'permissionMode': 'approval-required',
       },
       'description': '只读审查改动',

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/model_config.dart';
 import '../state/new_task.dart';
 import 'line_icon.dart';
 import 'theme.dart';
@@ -37,7 +38,7 @@ Future<void> choose(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
                     child: Text(title, style: context.sizes.meta(context.colors.textTertiary, weight: FontWeight.w600)),
                   )
-                : _OptionRow(all[index - 1]),
+                : OptionRow(all[index - 1]),
           );
         },
       ),
@@ -45,8 +46,9 @@ Future<void> choose(
   ),
 );
 
-class _OptionRow extends StatelessWidget {
-  const _OptionRow(this.option);
+/// 选择列表里的一行，点了就收起列表。
+class OptionRow extends StatelessWidget {
+  const OptionRow(this.option, {super.key});
 
   final Option option;
 
@@ -118,19 +120,15 @@ Option runtimeOption(Strings strings, Runtime runtime, {required bool selected, 
 String? modelOf(Runtime runtime, String? id) =>
     runtime.models.where((model) => model.id == id).firstOrNull?.label ?? id;
 
-String defaultModel(Strings strings, Runtime runtime) => switch (modelOf(runtime, runtime.defaultModelId)) {
-  null => strings.defaultModel,
-  final name => strings.defaultModelNamed(name),
-};
-
-/// Agent 的各个模型。
-List<Option> modelOptions(Runtime runtime, String? picked, {required void Function(String id) onPick}) => [
-  for (final RuntimeModel(:id, :label) in runtime.models)
-    (title: label, detail: id == label ? null : id, selected: id == picked, danger: false, onTap: () => onPick(id)),
-];
-
-/// 模型选项是思考深度。各 Agent 给它起的编号不同。
-bool isEffort(ModelOptionDescriptor option) => const {'effort', 'thinking', 'reasoning_effort'}.contains(option.id);
+/// 模型和思考深度，例如“Opus 5.6 · High”。
+String modelSummary(Strings strings, Runtime runtime, SessionConfig config) {
+  final model = findModel(runtime, config.modelId);
+  final effort = model?.optionDescriptors.where(isEffort).firstOrNull;
+  return [
+    model?.label ?? config.modelId ?? strings.defaultModel,
+    if (effort != null) optionValue(strings, effort, config.options?[effort.id]),
+  ].join(' · ');
+}
 
 String optionLabel(Strings strings, ModelOptionDescriptor option) =>
     strings.modelOption(isEffort(option) ? 'effort' : option.id, option.label);
@@ -151,19 +149,17 @@ String optionValue(Strings strings, ModelOptionDescriptor option, Object? value)
     (value ?? defaultValue) == true ? strings.optionOn : strings.optionOff,
 };
 
-/// 一个模型选项的各个取值。Agent 没说默认是哪个时，多一项“默认”，[required] 时没有这一项。
+/// 一个模型选项的各个取值。
 List<Option> valueOptions(
   Strings strings,
   ModelOptionDescriptor option,
   Object? value, {
-  required void Function(Object? value) onPick,
-  bool required = false,
+  required void Function(Object value) onPick,
 }) {
-  Option row(String title, Object? next, {required bool selected}) =>
+  Option row(String title, Object next, {required bool selected}) =>
       (title: title, detail: null, selected: selected, danger: false, onTap: () => onPick(next));
   return switch (option) {
     SelectOptionDescriptor(:final options, :final defaultValue) => [
-      if (defaultValue == null && !required) row(strings.optionDefault, null, selected: value == null),
       for (final choice in options)
         row(_choiceName(option, choice), choice.id, selected: choice.id == (value ?? defaultValue)),
     ],

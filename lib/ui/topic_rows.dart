@@ -3,11 +3,13 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/computer.dart';
+import '../state/model_config.dart';
 import '../state/reply.dart';
 import '../state/timeline.dart';
 import '../state/topics.dart';
 import 'brief.dart';
 import 'choose.dart';
+import 'model_picker.dart';
 import 'line_icon.dart';
 import 'request_rows.dart';
 import 'session_page.dart';
@@ -208,7 +210,7 @@ class TopicProposal extends StatelessWidget {
     final mainRuntime = main.remote == null ? find(main.runtimeId) : null;
     final picked = reply.assistant;
     final runtime = picked == null ? mainRuntime : find(picked.runtimeId);
-    final config = picked?.config ?? main.config;
+    SessionConfig configFor(Runtime runtime) => completeConfig(runtime, reply.assistant?.config ?? main.config);
     final limit = main.config.permissionMode ?? mainRuntime?.capabilities.defaultPermissionMode;
     void pick(String runtimeId, SessionConfig config) =>
         reply.update(() => reply.assistant = (runtimeId: runtimeId, config: config));
@@ -232,7 +234,13 @@ class TopicProposal extends StatelessWidget {
                           _option(strings, item, item.id == (picked?.runtimeId ?? mainRuntime?.id), () {
                             item.id == mainRuntime?.id
                                 ? reply.update(() => reply.assistant = null)
-                                : pick(item.id, topicConfig(item, limit)!);
+                                : pick(
+                                    item.id,
+                                    computer.choices.modelOf(
+                                      item,
+                                      permissionMode: topicConfig(item, limit)!.permissionMode,
+                                    ),
+                                  );
                           }, allowed: item.id == mainRuntime?.id || topicConfig(item, limit) != null),
                       ],
                       listenable: Listenable.merge([computer, computer.newTask]),
@@ -241,30 +249,15 @@ class TopicProposal extends StatelessWidget {
           ),
           if (runtime != null)
             _Picker(
-              modelOf(runtime, config.modelId) ?? defaultModel(strings, runtime),
+              modelSummary(strings, runtime, configFor(runtime)),
               onTap: !online || reply.busy
                   ? null
-                  : () => choose(
+                  : () => chooseModel(
                       context,
-                      strings.model,
-                      () => [
-                        for (final id in [null, for (final model in runtime.models) model.id])
-                          (
-                            title: id == null ? defaultModel(strings, runtime) : modelOf(runtime, id)!,
-                            detail: null,
-                            selected: id == config.modelId,
-                            danger: false,
-                            onTap: () => pick(
-                              runtime.id,
-                              SessionConfig(
-                                modelId: id,
-                                permissionMode: config.permissionMode,
-                                planMode: config.planMode,
-                              ),
-                            ),
-                          ),
-                      ],
-                      listenable: computer,
+                      current: () => (runtime, configFor(runtime)),
+                      listenable: Listenable.merge([computer, reply]),
+                      onChanged: (config) => pick(runtime.id, config),
+                      options: true,
                     ),
             ),
         ],

@@ -24,10 +24,10 @@ class PartnerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final Partner(:name, :description, config: SessionConfig(:modelId)) = partner;
+    final Partner(:name, :description, :config) = partner;
     final model = switch (runtime) {
-      null => modelId,
-      final runtime => modelOf(runtime, modelId) ?? defaultModel(strings, runtime),
+      null => config.modelId,
+      final runtime => modelSummary(strings, runtime, config),
     };
     return InkWell(
       onTap: onTap,

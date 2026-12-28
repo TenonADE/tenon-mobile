@@ -102,15 +102,6 @@
     }
   },
   "defaultModel": "默认模型",
-  "defaultModelNamed": "默认（{name}）",
-  "@defaultModelNamed": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "defaultModelHint": "由 Agent 自己决定",
   "modelOption": "{id, select, effort{思考深度} fast{快速模式} serviceTier{速度} other{{label}}}",
   "@modelOption": {
     "placeholders": {
@@ -122,6 +113,17 @@
       }
     }
   },
+  "otherModels": "其他模型（{count}）",
+  "@otherModels": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "findModel": "找模型",
+  "noModelMatches": "没有匹配的模型",
+  "optionEndless": "不设上限",
   "optionDefault": "默认",
   "optionOn": "开启",
   "optionOff": "关闭",
@@ -1732,6 +1734,15 @@
   },
   "runtimeUpdateFailed": "更新失败，报错原文",
   "runtimeModels": "可用模型",
+  "runtimeFavorite": "常用：{model}",
+  "@runtimeFavorite": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "runtimeFavoritesHint": "打开常用的模型，选模型时排在前面，其余收进“其他模型”。都不打开就全部列出。",
   "runtimeDefaultBadge": "默认",
   "runtimeOfflineHint": "电脑已离线，连上后才能重新探测、刷新额度或检查更新。",
   "removeThisComputer": "移除此电脑"
