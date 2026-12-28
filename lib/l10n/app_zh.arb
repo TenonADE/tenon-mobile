@@ -63,7 +63,7 @@
   "newTaskHint": "想让 Agent 做什么？",
   "newTaskStart": "开始",
   "newTaskStarting": "正在开始…",
-  "newTaskFailed": "没有建成：{reason}",
+  "newTaskFailed": "新建失败：{reason}",
   "@newTaskFailed": {
     "placeholders": {
       "reason": {
@@ -196,10 +196,10 @@
   "pairPaste": "粘贴邀请链接",
   "pairCameraDenied": "相机权限未开启。你可以在系统设置中允许 Tenon 使用相机，也可以直接粘贴邀请链接。",
   "pairNoCamera": "这台设备没有可用相机，请复制电脑上的邀请链接并粘贴到这里。",
-  "awayCheck": "测试外出连接",
+  "awayCheck": "测试跨网连接",
   "awayChecking": "正在验证连接…",
-  "awayCheckOk": "当前网络下已成功连上这台电脑，外出连接可用。",
-  "awayCheckLocal": "目前还无法确认外出后能否连通。请先切换到其他可用网络，再回来测一次。",
+  "awayCheckOk": "当前网络下已成功连上这台电脑，跨网连接可用。",
+  "awayCheckLocal": "目前还无法确认换到其他网络后能否连通。请先切换到其他可用网络，再回来测一次。",
   "awayCheckFail": "换网后暂时连不上这台电脑，原来的配对还在。你可以试试 Tailscale，或看看高级连接选项。",
   "awayKnownTs": "已通过 Tailscale 地址验证连接。建议切到移动数据或其他网络再测一次，确认出门后也能连通。",
   "awaySetupTs": "设置 Tailscale",
@@ -209,37 +209,37 @@
   "awayMorePaths": "高级连接选项",
   "awayViaTs": "经由 Tailscale",
   "awayRelay": "中继",
-  "awayRelayNote": "每台被连接的电脑可单独选择中继。手机和平板会先尝试直连和打洞，都失败才走中转。普通中转可收发聊天文字，能看工具输入和最多 1,024 个字符的工具输出。完整中继密钥只需在被连接的电脑上填写。",
+  "awayRelayNote": "每台被连接的电脑可单独选择中继。手机和平板会先尝试直接连接，连不上才由中继转发，内容全程加密。基础中继可收发对话文字，能看工具输入和最多 1,024 个字符的工具输出。完整中继的密钥只需在被连接的电脑上填写。",
   "awayAwake": "电脑需保持唤醒、联网，并让 Tenon 在后台运行。",
-  "awayTsReady": "已在其他网络通过 Tailscale 连上电脑，当前外出可用。",
-  "awayRelayReady": "已在其他网络通过中继连上电脑，当前外出可用。",
-  "awayRelayLocal": "当前网络下已测通中继，请切到其他可用网络再测一次，确认外出可用。",
+  "awayTsReady": "已在其他网络通过 Tailscale 连上电脑，跨网连接可用。",
+  "awayRelayReady": "已在其他网络通过中继连上电脑，跨网连接可用。",
+  "awayRelayLocal": "当前网络下已测通中继，请切到其他可用网络再测一次，确认跨网连接可用。",
   "awayPaired": "已与 {host} 完成配对",
   "awayTsA": "Tailscale 是可选工具，两端已装并在同一网络且可用时可跳过。否则先在被连电脑从官网安装 Tailscale，登录账号并保持它在后台运行。",
   "awayTsB": "在手机或平板商店安装 Tailscale，用同一账号登录加入同一网络。系统弹出 VPN 授权提示时点允许，开启后直接切回 Tenon，不用手填 IP。",
   "awayTsD": "系统通常一次只能开启一个 VPN，如果这台设备正在用其他 VPN，可能会发生冲突，是否切换由你决定。也请检查两端的 Tailscale 账号和访问规则，部分网络下连接可能会经由 Tailscale 自有服务器中转。",
   "awayApple": "在 iPhone 或 iPad 的 Tailscale 中打开 VPN On Demand，可按需添加蜂窝网络始终连接，或单独添加家中 Wi-Fi 例外，两条规则各自生效。",
-  "awayAndroid": "可选在 Android 的 Tailscale 点头像进 App split tunneling，选包含模式只勾 Tenon。原有用户不必改设置，且它仍占唯一 VPN 位置。",
-  "awayTsSkip": "如果两台设备都已装好 Tailscale 并在同一网络，可跳过安装步骤，直接点测试外出连接。",
+  "awayAndroid": "可选：在 Android 的 Tailscale 里点头像，进入 App split tunneling，选包含模式并只勾 Tenon，其他 App 就不经过 Tailscale。它仍会占用系统唯一的 VPN 位置。",
+  "awayTsSkip": "如果两台设备都已装好 Tailscale 并在同一网络，可跳过安装步骤，直接点测试跨网连接。",
   "awayRelayProof": "电脑连上中继只说明电脑端已就绪，仍需把这台设备切到其他网络实测确认。测试不影响原有配对。",
-  "awayTitle": "外出连接",
+  "awayTitle": "跨网连接",
   "awayTsTest": "验证 Tailscale",
-  "awayInstructions": "把手机切到蜂窝流量或让平板换个网络，再点「测试外出连接」。同网测通不代表外网可用，Tenon 不会替你切网，失败也不会丢失配对。",
+  "awayInstructions": "把手机切到蜂窝流量或让平板换个网络，再点“测试跨网连接”。同网测通不代表外网可用，Tenon 不会替你切网，失败也不会丢失配对。",
   "awayConfirmSwitched": "我已换网，重新测试",
   "awayVerifyRelay": "验证中继",
   "awayRelayVerifyFail": "中继验证失败。",
   "awayAssist": "官方辅助直连",
   "awayAssistHost": "请到被连接的电脑上开启官方辅助直连。",
   "awayAssistNote": "由 Tenon 协助已配对设备建立加密直连，不转发对话或文件。服务会看到你的连接 IP，且受网络环境影响，不一定每次都能连上。",
-  "awayAssistLocal": "当前网络下已验证通过。建议切换到其他可用网络再测一次，确认外出可用。",
+  "awayAssistLocal": "当前网络下已验证通过。建议切换到其他可用网络再测一次，确认跨网连接可用。",
   "awayAssistFailed": "当前网络下无法建立直连，原有配对依然保留。可以试试 Tailscale 或中继。",
-  "awayAssistReady": "已在其他网络验证官方辅助直连，当前外出可用。",
+  "awayAssistReady": "已在其他网络验证官方辅助直连，跨网连接可用。",
   "awayVerifyAssist": "验证官方辅助直连",
   "awayViaAssist": "官方协助直连",
   "awayRelayHost": "请在被连接的电脑上设置中继。",
   "pairTitle": "添加电脑",
-  "pasteOnlyHelp": "请在要连接的电脑上打开 Tenon，进入设置里的电脑与连接生成邀请，然后把链接粘贴到这里。",
-  "pairSteps": "必须在被连接的那台电脑上打开 Tenon，进入「设置 → 电脑与连接」生成邀请，再在这里扫码或粘贴链接。其他通过 Tenon 连接它的电脑不能代发邀请。只要被连接的电脑开启了中继，首次配对也能跨网。",
+  "pasteOnlyHelp": "请在要连接的电脑上打开 Tenon，进入“设置 → 电脑与连接”生成邀请，然后把链接粘贴到这里。",
+  "pairSteps": "必须在被连接的那台电脑上打开 Tenon，进入“设置 → 电脑与连接”生成邀请，再在这里扫码或粘贴链接。其他通过 Tenon 连接它的电脑不能代发邀请。只要被连接的电脑开启了中继，首次配对也能跨网。",
   "pairLinkLabel": "邀请链接",
   "pairLimits": "邀请 5 分钟内有效，只能用一次。",
   "pairGrants": "配对后，这台设备可以",
@@ -255,8 +255,8 @@
   "pairRevoked": "邀请已失效，可能是生成了新的邀请，或电脑上的 Tenon 重启过。请重新生成。",
   "pairRefused": "这台电脑没有接受当前设备的配对，请重新生成邀请后再试。",
   "pairIncompatible": "这台设备与电脑的 Tenon 版本不兼容，请将两端都更新到最新版本。",
-  "pairUnreachable": "暂时连不上这台电脑。请确认电脑已开机并运行 Tenon。跨网时可在电脑上开启中继，或让两台设备加入可互通的私网。",
-  "pairConnectFailed": "暂未连上这台电脑。请确认电脑在线且 Tenon 正在运行，双方处于同一网络、可用私网或已开启中继，然后重试。",
+  "pairUnreachable": "暂时连不上这台电脑。请确认电脑已开机并运行 Tenon。跨网时可在电脑上开启中继，或让两台设备加入同一个 VPN 或 Tailscale 网络。",
+  "pairConnectFailed": "暂未连上这台电脑。请确认电脑在线且 Tenon 正在运行，双方处于同一局域网、VPN 或 Tailscale 网络，或已开启中继，然后重试。",
   "stepKind": "{kind, select, read{读取} edit{编辑} delete{删除} move{移动} search{搜索} execute{运行} think{思考} fetch{打开} switch_mode{切换模式} other{调用}}",
   "@stepKind": {
     "placeholders": {
@@ -276,7 +276,7 @@
       }
     }
   },
-  "tenonTool": "{name, select, delegate{派出任务} list_runtimes{查看可用的 Agent} list_sessions{查看对话列表} read_session{查看对话内容} send_message{给对话发消息} cancel{取消任务} get_delegation_tree{查看派出的任务} approve{批准任务的请求} escalate{把请求转给你} list_projects{查看项目} session_reference{查看引用的对话} read_history{查看较早的对话} submit_result{提交结果} propose_topics{提议话题} ask_questions{向你提问} submit_topic{交回结论} task{查看任务} task__upsert{记录任务} task__close{结束任务} memory_list{查看记忆} memory_search{搜索记忆} memory_item{查看记忆} memory_item__create{写入记忆} memory_item__update{更新记忆} memory_item__delete{删除记忆} other{}}",
+  "tenonTool": "{name, select, delegate{委派任务} list_runtimes{查看可用的 Agent} list_sessions{查看对话列表} read_session{查看对话内容} send_message{给对话发消息} cancel{取消任务} get_delegation_tree{查看委派的任务} approve{批准任务的请求} escalate{把请求转给你} list_projects{查看项目} session_reference{查看引用的对话} read_history{查看较早的对话} submit_result{提交结果} propose_topics{提议话题} ask_questions{向你提问} submit_topic{交回结论} task{查看任务} task__upsert{记录任务} task__close{结束任务} memory_list{查看记忆} memory_search{搜索记忆} memory_item{查看记忆} memory_item__create{写入记忆} memory_item__update{更新记忆} memory_item__delete{删除记忆} other{}}",
   "@tenonTool": {
     "placeholders": {
       "name": {
@@ -369,7 +369,7 @@
   "forkHere": "从这里分叉",
   "forkUnnamed": "来自原来的对话",
   "contextRefreshDone": "较早的对话已整理",
-  "contextRefreshFailed": "整理对话没有成功，接着用原来的对话",
+  "contextRefreshFailed": "上下文整理没有成功，接着用原来的",
   "compaction": "{status, select, completed{较早的内容已压缩} failed{较早的内容没有压缩成功} cancelled{已取消压缩较早的内容} other{正在压缩较早的内容}}",
   "@compaction": {
     "placeholders": {
@@ -426,7 +426,7 @@
       }
     }
   },
-  "fromTaskUnknown": "派出的任务请求批准",
+  "fromTaskUnknown": "委派的任务请求批准",
   "fromChat": "来自“{name}”",
   "@fromChat": {
     "placeholders": {
@@ -475,7 +475,7 @@
       }
     }
   },
-  "approvedUnattended": "自动放行",
+  "approvedUnattended": "自动批准",
   "approvedByAgent": "由上级对话批准",
   "questionAnswered": "已回答",
   "questionAnswer": "{title}：{answer}",
@@ -577,8 +577,8 @@
   },
   "delegationUnknownNote": "和那台电脑的连接中断了，结果不明。重新连上后会去核对，不会自动重跑",
   "delegationCancelPendingNote": "已请求取消，等那台电脑确认",
-  "delegationUnpaired": "这台手机没有和那台电脑配对，在这里打不开这个对话",
-  "chatLinkStatus": "{status, select, running{在跑} stale{未同步} background{后台在跑} waiting{等你} done{完成} error{出错} cancelled{已取消} other{状态未知}}",
+  "delegationUnpaired": "这台设备没有和那台电脑配对，在这里打不开这个对话",
+  "chatLinkStatus": "{status, select, running{运行中} stale{未同步} background{后台运行中} waiting{等你} done{完成} error{出错} cancelled{已取消} other{状态未知}}",
   "@chatLinkStatus": {
     "placeholders": {
       "status": {
@@ -603,12 +603,12 @@
   },
   "turnTotal": "累计",
   "turnAfterRefresh": "整理后累计",
-  "turnSessionTotal": "会话累计",
+  "turnSessionTotal": "本对话累计",
   "turnRunTotal": "本次运行",
   "stepAwaiting": "等待批准",
   "workingStale": "上次同步时仍在进行，当前状态未知",
-  "background": "后台还在跑",
-  "backgroundStale": "上次同步时后台还在跑，当前状态未知",
+  "background": "后台还在运行",
+  "backgroundStale": "上次同步时后台还在运行，当前状态未知",
   "questionSubmitted": "已提交，等待 Agent 确认",
   "questionUnconfirmed": "答案送达未确认，请核对后再发送",
   "turnCancelled": "已停下",
@@ -629,7 +629,7 @@
   "steer": "插话",
   "stop": "停止",
   "sendInterrupted": "发送时连接断了，还不确定送到没有。连上后会自动核对，没送到就补发，不会发两次。",
-  "sendUnchecked": "普通中转核对不了带附件的消息，还不确定送到没有。换到直连或完整中转后会自动核对。",
+  "sendUnchecked": "基础中继核对不了带附件的消息，还不确定送到没有。换到直连或完整中继后会自动核对。",
   "stopWaiting": "不等了，继续编辑",
   "sendUnconfirmed": "不确定 Agent 收到没有，内容还留着。请先看看对话，再决定要不要重发。",
   "sendFailed": "没有发出去：{reason}",
@@ -655,7 +655,7 @@
   "mentionPartner": "@ 搭档",
   "reasonMentionBusy": "这一轮结束后再发",
   "reasonMentionGone": "@ 的搭档已被删除，去掉后再发",
-  "reasonMentionUnsupported": "这个 Agent 不能派活给搭档，去掉 @ 再发",
+  "reasonMentionUnsupported": "这个 Agent 不能委派给搭档，去掉 @ 再发",
   "needsAuthorization": "等待授权",
   "requestExpiredReason": "等待期间这一轮停下或结束了，或者 Agent 撤回了请求，不用再处理。",
   "approvalDecisionOn": "{decision, select, allowOnce{已在 {name} 上允许（本次）} allowSession{已在 {name} 上允许（本对话）} allowAlways{已在 {name} 上选择总是允许} deny{已在 {name} 上拒绝} other{已在 {name} 上取消}}",
@@ -718,7 +718,7 @@
       }
     }
   },
-  "grantRule": "{type, select, command{命令「{value}」} commandPrefix{以「{value}」开头的命令} host{访问 {value}} other{使用 {value}}}",
+  "grantRule": "{type, select, command{命令“{value}”} commandPrefix{以“{value}”开头的命令} host{访问 {value}} other{使用 {value}}}",
   "@grantRule": {
     "placeholders": {
       "type": {
@@ -853,7 +853,7 @@
   "urlConfirmed": "已确认前往",
   "urlOpen": "打开网址",
   "urlOpenFailed": "没能打开网址",
-  "delegationTo": "交给 {harness}",
+  "delegationTo": "委派给 {harness}",
   "@delegationTo": {
     "placeholders": {
       "harness": {
@@ -861,7 +861,7 @@
       }
     }
   },
-  "delegationToPartner": "交给搭档“{name}”",
+  "delegationToPartner": "委派给搭档“{name}”",
   "@delegationToPartner": {
     "placeholders": {
       "name": {
@@ -869,7 +869,7 @@
       }
     }
   },
-  "delegationToTarget": "交给 {harness} · {target}",
+  "delegationToTarget": "委派给 {harness} · {target}",
   "@delegationToTarget": {
     "placeholders": {
       "harness": {
@@ -880,7 +880,7 @@
       }
     }
   },
-  "delegationMorePermission": "当前对话为「{from}」。派出 {harness} 任务需要「{to}」。",
+  "delegationMorePermission": "当前对话为“{from}”。委派 {harness} 任务需要“{to}”。",
   "@delegationMorePermission": {
     "placeholders": {
       "from": {
@@ -902,7 +902,7 @@
       }
     }
   },
-  "delegationSessionHint": "选“本对话允许”后，这个对话以后派出更高权限的任务时不再询问。",
+  "delegationSessionHint": "选“本对话允许”后，这个对话以后委派更高权限的任务时不再询问。",
   "delegationDecided": "创建授权：{decision}",
   "@delegationDecided": {
     "placeholders": {
@@ -971,11 +971,11 @@
     }
   },
   "batchSkip": "跳过",
-  "batchUpgrade": "这台电脑上的 Tenon 版本太旧，升级后才能在手机上回答提问卡",
+  "batchUpgrade": "这台电脑上的 Tenon 版本太旧，升级后才能在这台设备上回答提问卡",
   "reasonBatchTaken": "这些问题已在别处处理",
   "needsYou": "需要你",
   "settings": "设置",
-  "subagentReadOnly": "只读 · 来自「{name}」",
+  "subagentReadOnly": "只读 · 来自“{name}”",
   "@subagentReadOnly": {
     "placeholders": {
       "name": {
@@ -1004,14 +1004,14 @@
     }
   },
   "stateDirect": "已连接 · 直连",
-  "stateWebRtc": "已连接 · WebRTC 直连，不经过 relay",
-  "stateOrdinary": "已连接 · 普通中转，限文字和工具摘要",
-  "stateFull": "已连接 · 完整中转",
-  "linkOrdinary": "普通中转",
-  "linkFull": "完整中转",
+  "stateWebRtc": "已连接 · 点对点直连，不经中继",
+  "stateOrdinary": "已连接 · 基础中继，限文字和工具摘要",
+  "stateFull": "已连接 · 完整中继",
+  "linkOrdinary": "基础中继",
+  "linkFull": "完整中继",
   "relayClipped": "仅显示输出的首尾各 512 个字符。",
-  "stateRelay": "已连接 · 经 relay",
-  "relayAddress": "relay：{url}",
+  "stateRelay": "已连接 · 经中继",
+  "relayAddress": "中继：{url}",
   "@relayAddress": {
     "placeholders": {
       "url": {
@@ -1020,9 +1020,9 @@
     }
   },
   "relayUnreachable": "直连和中继都暂时连不上。请检查这台设备的网络，并确认中继服务运行正常。",
-  "relayLimited": "暂时连不上 relay，可能是连接太多或太频繁，要隔 1 分钟再试。",
+  "relayLimited": "暂时连不上中继，可能是连接太多或太频繁，要隔 1 分钟再试。",
   "relayUnsupported": "这台设备与当前中继版本不兼容，请更新 Tenon 或升级中继服务后再试。",
-  "computerOffline": "relay 能连上，但这台电脑不在线。请确认它已开机并运行 Tenon。",
+  "computerOffline": "中继能连上，但这台电脑不在线。请确认它已开机并运行 Tenon。",
   "computers": "电脑",
   "stateConnecting": "正在连接…",
   "stateReconnecting": "连接断开了，正在重连…",
@@ -1057,7 +1057,7 @@
   "olderDone": "已到开头",
   "fromEarlier": "来自更早的内容，还在等你处理",
   "approvalIncomplete": "内容不全，请到电脑上查看完整内容",
-  "pagingUpgrade": "{name} 上的 Tenon 版本太旧，手机打不开这个对话。请升级那台电脑上的 Tenon。",
+  "pagingUpgrade": "{name} 上的 Tenon 版本太旧，这台设备打不开这个对话。请升级那台电脑上的 Tenon。",
   "@pagingUpgrade": {
     "placeholders": {
       "name": {
@@ -1082,8 +1082,8 @@
   },
   "statusUnread": "未读",
   "linkDirect": "直连",
-  "linkWebRtc": "WebRTC 直连",
-  "linkRelay": "经 relay",
+  "linkWebRtc": "点对点直连",
+  "linkRelay": "经中继",
   "toReview": "待查看",
   "runningCount": "运行中 {count}",
   "@runningCount": {
@@ -1103,8 +1103,8 @@
     }
   },
   "earlier": "更早",
-  "usageStatistics": "用量统计",
-  "usageLoadFailed": "无法打开用量统计",
+  "usageStatistics": "用量",
+  "usageLoadFailed": "无法打开用量",
   "appearance": "外观",
   "archivedTasks": "已归档",
   "undo": "撤销",
@@ -1129,7 +1129,7 @@
       }
     }
   },
-  "dispatchedBy": "由“{name}”派出",
+  "dispatchedBy": "由“{name}”委派",
   "@dispatchedBy": {
     "placeholders": {
       "name": {
@@ -1137,7 +1137,7 @@
       }
     }
   },
-  "dispatchedElsewhere": "由其他电脑上的对话派出",
+  "dispatchedElsewhere": "由其他电脑上的对话委派",
   "topicOf": "“{name}”的话题",
   "@topicOf": {
     "placeholders": {
@@ -1146,9 +1146,9 @@
       }
     }
   },
-  "domoTasks": "派出的任务",
-  "domoTasksEmpty": "还没有派出任务",
-  "domoTasksHint": "把一件事交给它，它会派给合适的 Agent。进展和结果都列在这里。",
+  "domoTasks": "委派的任务",
+  "domoTasksEmpty": "还没有委派任务",
+  "domoTasksHint": "把一件事交给它，它会委派给合适的 Agent。进展和结果都列在这里。",
   "domoTasksNeeds": "等你决定 {count}",
   "@domoTasksNeeds": {
     "placeholders": {
@@ -1326,9 +1326,9 @@
   "archive": "归档",
   "archiveBusy": "还在进行中，先停下再归档。",
   "archiveStopTitle": "停止后台命令并归档？",
-  "archiveStopBody": "回复已经结束，但后台命令还在跑。归档会停掉它们，恢复对话也不会重新运行。",
+  "archiveStopBody": "回复已经结束，但后台命令还在运行。归档会停掉它们，恢复对话也不会重新运行。",
   "archiveStop": "停止并归档",
-  "backgroundIn": "“{name}”里的后台命令还在跑",
+  "backgroundIn": "“{name}”里的后台命令还在运行",
   "@backgroundIn": {
     "placeholders": {
       "name": {
@@ -1347,7 +1347,7 @@
       }
     }
   },
-  "changeFailed": "没有改成：{reason}",
+  "changeFailed": "修改失败：{reason}",
   "@changeFailed": {
     "placeholders": {
       "reason": {
@@ -1439,7 +1439,7 @@
   "changeImage": "换一张图…",
   "imageUnreadable": "这张图片打不开，换一张 PNG、JPEG 或 WebP 试试。",
   "veil": "图片淡化",
-  "veilHint": "图片太花时调高，文字更清楚。图片只存在这台手机上。",
+  "veilHint": "图片太花时调高，文字更清楚。图片只存在这台设备上。",
   "themeFile": "主题文件",
   "themeShare": "导入或分享整套外观",
   "themeHint": "包含颜色、背景和强调色，不含背景图片。和桌面端通用，再次导入会替换上次导入的主题。",
@@ -1578,7 +1578,7 @@
   "assistantsOffline": "连上这台电脑后可查看 Agent 状态和额度。",
   "noAssistants": "这台电脑上还没有检测到 Agent。",
   "partners": "搭档",
-  "partnersEmpty": "给一个 Agent 预设好专做的活，比如代码审查，派活时就能直接交给它。",
+  "partnersEmpty": "给一个 Agent 预设好专做的事，比如代码审查，委派时就能直接交给它。",
   "partnerNew": "新建搭档",
   "partnerEdit": "编辑搭档",
   "partnerPick": "请选择",
@@ -1586,10 +1586,10 @@
   "partnerNameHint": "必填，比如“代码审查”",
   "partnerNameTaken": "已有同名的搭档",
   "partnerLimit": "这台电脑最多 30 个搭档，先删掉一个再建",
-  "partnerConfigGone": "选的模型、思考深度或放行方式已经不能用，重新选一次",
-  "partnerPermission": "怎么放行",
-  "partnerPermissionDefault": "按交办规则",
-  "partnerPermissionDefaultHint": "优先“自动”，权限比派活的对话高时先问你",
+  "partnerConfigGone": "选的模型、思考深度或权限已经不能用，重新选一次",
+  "partnerPermission": "权限",
+  "partnerPermissionDefault": "按委派规则",
+  "partnerPermissionDefaultHint": "优先“自动”，权限比发起委派的对话高时先问你",
   "partnerDescription": "适合做什么（选填）",
   "partnerDescriptionHint": "其他 Agent 挑搭档时会参考，比如“只读审查改动，找出会出错的地方”",
   "partnerInstructions": "提示词（选填）",
@@ -1607,14 +1607,14 @@
       }
     }
   },
-  "partnerDeleteBody": "已经派出的活不受影响。",
+  "partnerDeleteBody": "已经委派的任务不受影响。",
   "partnerDeleteAction": "删除",
-  "discoveryDiscovering": "探测中",
+  "discoveryDiscovering": "检测中",
   "discoveryReady": "可用",
   "discoveryNotInstalled": "未安装",
   "discoveryNotLoggedIn": "未登录",
   "discoveryFailed": "检测失败",
-  "discoveryHintNotInstalled": "没有找到 {harness}，请先在电脑上安装，再点“重新探测”。",
+  "discoveryHintNotInstalled": "没有找到 {harness}，请先在电脑上安装，再点“重新检测”。",
   "@discoveryHintNotInstalled": {
     "placeholders": {
       "harness": {
@@ -1622,7 +1622,7 @@
       }
     }
   },
-  "discoveryHintNotLoggedIn": "{harness} 尚未登录或登录已失效，请在电脑的终端里登录后点“重新探测”。",
+  "discoveryHintNotLoggedIn": "{harness} 尚未登录或登录已失效，请在电脑的终端里登录后点“重新检测”。",
   "@discoveryHintNotLoggedIn": {
     "placeholders": {
       "harness": {
@@ -1630,7 +1630,7 @@
       }
     }
   },
-  "runtimeRedetect": "重新探测",
+  "runtimeRedetect": "重新检测",
   "runtimeModelsCount": "{count} 个模型",
   "@runtimeModelsCount": {
     "placeholders": {
@@ -1641,9 +1641,9 @@
   },
   "runtimeQuota": "额度",
   "runtimeNoData": "暂无数据",
-  "runtimeNoWindows": "当前没有额度窗口",
+  "runtimeNoWindows": "当前没有额度数据",
   "runtimeQuotaUnsupported": "此 Agent 不支持额度查看。",
-  "runtimeQuotaPassiveOnly": "额度在对话调用时被动上报，不支持手动刷新。",
+  "runtimeQuotaPassiveOnly": "额度随对话自动更新，不支持手动刷新。",
   "runtimeRefreshQuota": "刷新额度",
   "runtimeRefreshQuotaFailed": "刷新额度失败：{reason}",
   "@runtimeRefreshQuotaFailed": {
@@ -1746,14 +1746,14 @@
   },
   "runtimeFavoritesHint": "打开常用的模型，选模型时排在前面，其余收进“其他模型”。都不打开就全部列出。",
   "runtimeDefaultBadge": "默认",
-  "runtimeOfflineHint": "电脑已离线，连上后才能重新探测、刷新额度或检查更新。",
+  "runtimeOfflineHint": "电脑已离线，连上后才能重新检测、刷新额度或检查更新。",
   "removeThisComputer": "移除此电脑",
   "permissionNext": "从下一条消息开始生效",
   "permissionNextTurn": "这一轮结束后才生效",
-  "unattended": "自动放行",
+  "unattended": "自动批准",
   "unattendedHint": "Agent 再请你批准时自动同意。打开后马上生效，正在等的也会同意。提问仍等你回答。",
   "unattendedNewHint": "Agent 请你批准时自动同意，提问仍等你回答。",
-  "unattendedOrdinary": "现在走普通中转，看不到完整内容，不能打开。",
+  "unattendedOrdinary": "现在走基础中继，看不到完整内容，不能打开。",
   "composerAdd": "添加",
   "composerPhoto": "照片",
   "composerFile": "文件",
@@ -1783,7 +1783,7 @@
     }
   },
   "reasonAttachmentGone": "有照片或文件在电脑上找不到了，移除后重新添加",
-  "attachOrdinary": "现在走普通中转，发不了照片和文件",
+  "attachOrdinary": "现在走基础中继，发不了照片和文件",
   "attachUpgrade": "电脑上的 Tenon 太旧，收不了照片和文件，请先更新",
   "attachPending": "照片和文件还没传好，传完或移除后再发",
   "attachTooLarge": "{name} 超过 20 MB",

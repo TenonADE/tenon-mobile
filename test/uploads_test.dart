@@ -89,7 +89,7 @@ void main() {
   });
   tearDown(() => client.close());
 
-  test('发送途中断线又只连上普通中转时不自动重发，不等了可以移除附件再发文字', () async {
+  test('发送途中断线又只连上基础中继时不自动重发，不等了可以移除附件再发文字', () async {
     final file = UploadFile('a.txt', Uint8List(1));
     uploads.add(file);
     await pumpEventQueue();
@@ -145,7 +145,7 @@ void main() {
     expect(uploads.files, isEmpty);
   });
 
-  test('断线后普通中转暂停，完整中转从电脑已收的位置续传', () async {
+  test('断线后基础中继暂停，完整中继从电脑已收的位置续传', () async {
     final file = UploadFile('a.bin', Uint8List(2 * _chunk + 1)..last = 17);
     uploads.add(file);
     link.reply<UploadAttachment>(const AttachmentUpload(received: _chunk));
@@ -245,7 +245,7 @@ void main() {
     expect(uploads.ready, isTrue);
   });
 
-  for (final (name, host) in [('普通中转', _ordinary), ('旧版电脑', oldWelcome)]) {
+  for (final (name, host) in [('基础中继', _ordinary), ('旧版电脑', oldWelcome)]) {
     test('$name不能上传，传完也不能带附件发消息', () async {
       uploads.add(UploadFile('a', Uint8List(1)));
       await finish();

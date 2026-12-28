@@ -36,7 +36,7 @@ Future<FakeDesk> start(WidgetTester tester, {double height = 844, String name = 
 /// 卡片开头的一行说明。各段之间的点前面是不换行的空格。
 Finder _notes(String text) => find.text(text.replaceAll(' · ', '\u00a0· '));
 
-/// 其他对话、插件或派出的任务发来的消息。
+/// 其他对话、插件或委派的任务发来的消息。
 UserMessageItem _incoming(String id, String text, Map<String, Object?> origin) =>
     UserMessageItem.fromJson({...user(id, text).toJson(), 'origin': origin});
 
@@ -457,7 +457,7 @@ void main() {
   });
 
   group('消息来源', () {
-    testWidgets('写明来自哪个对话、插件或派出的任务，不画成我的消息，点开来源', (tester) async {
+    testWidgets('写明来自哪个对话、插件或委派的任务，不画成我的消息，点开来源', (tester) async {
       final desk = await start(tester);
       desk
         ..coordinator = 'lead'
@@ -495,7 +495,7 @@ void main() {
       expect(find.text('登录重构'), findsOneWidget);
     });
 
-    testWidgets('派出的任务的第一句由派出它的 Agent 写，之后的是我说的', (tester) async {
+    testWidgets('委派的任务的第一句由派出它的 Agent 写，之后的是我说的', (tester) async {
       final desk = await start(tester);
       final chat = session(
         's',
@@ -578,7 +578,7 @@ void main() {
       ];
       await tester.openChat([desk], find.text('甲'));
       expect(find.text('来自其他对话'), findsNWidgets(2));
-      for (final text in ['来自其他电脑上的对话', '来自插件', '派出的任务请求批准']) {
+      for (final text in ['来自其他电脑上的对话', '来自插件', '委派的任务请求批准']) {
         expect(find.text(text), findsOneWidget);
       }
       expect(find.textContaining('secret'), findsNothing);
@@ -760,7 +760,7 @@ void main() {
     });
   });
 
-  group('派出的任务', () {
+  group('委派的任务', () {
     testWidgets('标明状态、Agent、电脑和独立工作区，点开那台电脑上的对话', (tester) async {
       final desk = await start(tester);
       final other = await start(tester, name: '机房的 Mac');
@@ -777,7 +777,7 @@ void main() {
         ..runtimes = [runtime('r', harness: 'codex')]
         ..sessions = [session('child', title: '跑测试的对话')];
       await tester.openChat([desk, other], find.text('跑测试'));
-      await tester.show(_notes('进行中 · 交给 Codex · 机房的 Mac · 独立工作区'));
+      await tester.show(_notes('进行中 · 委派给 Codex · 机房的 Mac · 独立工作区'));
       await tester.tapOn(find.text('跑测试'));
       expect(find.text('跑测试的对话'), findsOneWidget);
     });
@@ -793,10 +793,10 @@ void main() {
             },
           ),
         ];
-      await tester.openChat([desk], _notes('进行中 · 交给搭档“代码审查” · Codex · 书房的 Mac'));
+      await tester.openChat([desk], _notes('进行中 · 委派给搭档“代码审查” · Codex · 书房的 Mac'));
       tester.platformDispatcher.localesTestValue = const [Locale('en')];
       await tester.pumpAndSettle();
-      expect(find.textContaining('Delegate to partner “代码审查”'), findsOneWidget);
+      expect(find.textContaining('Delegation to partner “代码审查”'), findsOneWidget);
     });
 
     testWidgets('没和手机配对的电脑写明打不开，不露出设备 ID', (tester) async {
@@ -820,7 +820,7 @@ void main() {
       ];
       await tester.openChat([desk], find.text('跑测试'));
       expect(_notes('进行中 · 另一台电脑'), findsOneWidget);
-      expect(find.text('这台手机没有和那台电脑配对，在这里打不开这个对话'), findsOneWidget);
+      expect(find.text('这台设备没有和那台电脑配对，在这里打不开这个对话'), findsOneWidget);
       expect(find.text('1 件事等你处理'), findsOneWidget);
       expect(find.textContaining('点开对话'), findsNothing);
     });
@@ -920,7 +920,7 @@ void main() {
           agent('c', '[没开始](tenon://session/child%3A1)'),
         ];
       await tester.openChat([desk], find.text('话题'));
-      expect(find.text('在跑'), findsNWidgets(2));
+      expect(find.text('运行中'), findsNWidgets(2));
       expect(find.text('完成'), findsOneWidget);
       expect(find.text('没开始'), findsOneWidget);
 
@@ -928,7 +928,7 @@ void main() {
       desk.emit(updated(2, _delegation(state: 'awaiting_input', more: {'id': 'd:1', 'childSessionId': 'child:1'})));
       await tester.waitFor(() => find.text('等你').evaluate().length == 2);
       desk.push(activity('topic', status: ExecutionStatus.running));
-      await tester.show(find.text('在跑'));
+      await tester.show(find.text('运行中'));
 
       await tester.tapOn(find.text('又一次'));
       expect(find.text('子对话'), findsOneWidget);
@@ -947,11 +947,11 @@ void main() {
         agent('b', '[丙](tenon://delegation/%E6%A0)'),
       ];
       await tester.openChat([desk], find.text('甲'));
-      expect(find.text('在跑'), findsNWidgets(2));
+      expect(find.text('运行中'), findsNWidgets(2));
       expect(find.textContaining('丙', findRichText: true), findsOneWidget);
     });
 
-    testWidgets('其他对话写的原文里，派出的任务的链接只显示文字，对话的链接照常', (tester) async {
+    testWidgets('其他对话写的原文里，委派的任务的链接只显示文字，对话的链接照常', (tester) async {
       final desk = await start(tester);
       const foreign = '[下一层](tenon://delegation/d)和[另一个](tenon://session/other)';
       desk
@@ -978,10 +978,10 @@ void main() {
       expect(find.textContaining('下一层', findRichText: true), findsNWidgets(3));
       // 只有自己写的那一个是标签。
       expect(find.text('下一层'), findsNothing);
-      expect(find.text('在跑'), findsOneWidget);
+      expect(find.text('运行中'), findsOneWidget);
       await tester.tapOn(find.text('查看完整回复'));
       expect(find.textContaining('全文下一层', findRichText: true), findsOneWidget);
-      expect(find.text('在跑'), findsOneWidget);
+      expect(find.text('运行中'), findsOneWidget);
       await tester.tapOn(find.text('另一个').first);
       expect(find.text('其他'), findsOneWidget);
     });
@@ -1036,7 +1036,7 @@ void main() {
           agent('b', '[没有的任务](tenon://delegation/secret-1)和[没有的对话](tenon://session/secret-2)'),
         ];
       await tester.openChat([desk], find.text('测试'));
-      expect(find.text('在跑'), findsNWidgets(2));
+      expect(find.text('运行中'), findsNWidgets(2));
       for (final text in ['没有的任务', '没有的对话']) {
         expect(find.text(text), findsOneWidget);
         expect(
@@ -1047,7 +1047,7 @@ void main() {
       expect(find.textContaining('secret'), findsNothing);
       desk.cut();
       await tester.waitFor(() => find.text('未同步').evaluate().length == 2);
-      expect(find.text('在跑'), findsNothing);
+      expect(find.text('运行中'), findsNothing);
     });
   });
 

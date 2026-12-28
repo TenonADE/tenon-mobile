@@ -480,7 +480,7 @@ void main() {
         : null;
     await leave();
     await tester.tapOn(find.text('移出分组'));
-    await tester.show(find.textContaining('没有改成'));
+    await tester.show(find.textContaining('修改失败'));
     expect(updates(desk).map((update) => update.keys.first), ['sessionId']);
     desk
       ..answer = null
@@ -777,7 +777,7 @@ void main() {
     desk
       ..push(activity('job', status: ExecutionStatus.running, updatedAt: 3))
       ..push(activity('agent', status: ExecutionStatus.completed, updatedAt: 4));
-    await tester.show(own('后台还在跑'));
+    await tester.show(own('后台还在运行'));
     expect(mood(), AvatarMood.working);
   });
 
@@ -1094,10 +1094,10 @@ void main() {
     'delegatedFrom': {'sessionId': id, 'delegationId': 'd-$id'},
   };
 
-  /// 从 Domo 的对话进入它派出的任务。
+  /// 从 Domo 的对话进入它委派的任务。
   Future<void> openSent(WidgetTester tester, String name) async {
     await tester.tapOn(find.text(name));
-    await tester.tapOn(find.byTooltip('派出的任务'));
+    await tester.tapOn(find.byTooltip('委派的任务'));
   }
 
   testWidgets('Domo 派出的不在两种视图里，从它的对话进去按状态列出，点开进入那个对话', (tester) async {
@@ -1131,14 +1131,14 @@ void main() {
     await tester.tapOn(find.text('按状态'));
     // 等用户处理的仍在“需要你”里，写明由谁派出。
     expect(need('发新版'), findsOneWidget);
-    expect(find.text('由“管家”派出'), findsOneWidget);
+    expect(find.text('由“管家”委派'), findsOneWidget);
     expect(find.text('写周报'), findsOneWidget);
     for (final title in ['写文案', '旧活 1']) {
       expect(find.text(title), findsNothing);
     }
 
     await openSent(tester, '管家');
-    for (final text in ['等你决定 1', '进行中 1', '已结束 8', '等你', '在跑', '完成', '出错', '旧活 5']) {
+    for (final text in ['等你决定 1', '进行中 1', '已结束 8', '等你', '运行中', '完成', '出错', '旧活 5']) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     expect(find.text('旧活 6'), findsNothing);
@@ -1152,7 +1152,7 @@ void main() {
     await tester.tapOn(find.text('发新版'));
     expect(tester.widget<SessionPage>(find.byType(SessionPage).last).session.id, 'ask');
     // 只有 Domo 的对话有入口。
-    expect(find.byTooltip('派出的任务'), findsNothing);
+    expect(find.byTooltip('委派的任务'), findsNothing);
   });
 
   testWidgets('还没派出过时说明，断线时写明是上次同步的，不再显示进行中', (tester) async {
@@ -1162,23 +1162,23 @@ void main() {
       ..sessions = [domo('agent', title: '管家')];
     await launch(tester, [desk]);
     await openSent(tester, '管家');
-    expect(find.text('还没有派出任务'), findsOneWidget);
+    expect(find.text('还没有委派任务'), findsOneWidget);
 
     desk
       ..activities = [activity('run', status: ExecutionStatus.running)]
       ..changeSessions([domo('agent', title: '管家'), session('run', title: '写文案', more: from('agent'))]);
     await tester.show(find.text('进行中 1'));
-    expect(find.text('在跑'), findsOneWidget);
+    expect(find.text('运行中'), findsOneWidget);
     desk.cut();
     await tester.show(find.textContaining('下面是上次同步的状态。'));
-    expect(find.text('在跑'), findsNothing);
+    expect(find.text('运行中'), findsNothing);
     expect(find.text('未同步'), findsOneWidget);
     expect(find.text('未同步 1'), findsOneWidget);
     expect(find.textContaining('进行中'), findsNothing);
     expect(find.textContaining('已结束'), findsNothing);
   });
 
-  testWidgets('派出的任务在同一项目里又派出的也单独列出，点开进入那个对话', (tester) async {
+  testWidgets('委派的任务在同一项目里又派出的也单独列出，点开进入那个对话', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'
@@ -1252,7 +1252,7 @@ void main() {
     ];
     refuse(desk, {'a': 'a'});
     await launch(tester, [desk]);
-    await tester.show(mark('后台还在跑'));
+    await tester.show(mark('后台还在运行'));
     Future<void> archive() async {
       await hold(tester, '跑测试');
       await tester.tapOn(inSheet('归档'));
@@ -1260,7 +1260,7 @@ void main() {
     }
 
     await archive();
-    expect(find.textContaining('“跑测试”：后台还在跑'), findsOneWidget);
+    expect(find.textContaining('“跑测试”：后台还在运行'), findsOneWidget);
     await tester.tapOn(find.text('取消'));
     expect(updates(desk), [
       {'sessionId': 'a', 'archived': true},
@@ -1273,7 +1273,7 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('归档一组时只有后台还在跑的要确认，命令在子 Agent 里的写明在哪里', (tester) async {
+  testWidgets('归档一组时只有后台还在运行的要确认，命令在子 Agent 里的写明在哪里', (tester) async {
     final desk = await start(tester);
     desk.sessions = [
       session('a', title: '写周报', more: chats('g', '周末')),
@@ -1284,14 +1284,14 @@ void main() {
     await launch(tester, [desk]);
     await hold(tester, '周末');
     await tester.tapOn(inSheet('全部归档'));
-    await tester.show(find.textContaining('“跑测试”：“看日志”里的后台命令还在跑'));
+    await tester.show(find.textContaining('“跑测试”：“看日志”里的后台命令还在运行'));
     expect(find.textContaining('“写周报”'), findsNothing);
     await tester.tapOn(find.text('停止并归档'));
     await tester.waitFor(() => updates(desk).length == 3);
     expect(updates(desk).last, {'sessionId': 'b', 'archived': true, 'stopBackground': true});
   });
 
-  testWidgets('归档 Domo 派出的任务不另外确认，后台命令还在跑时也只提示一次', (tester) async {
+  testWidgets('归档 Domo 委派的任务不另外确认，后台命令还在跑时也只提示一次', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'

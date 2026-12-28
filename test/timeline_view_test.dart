@@ -444,7 +444,7 @@ void main() {
   });
 
   for (final clipped in [false, true]) {
-    testWidgets('工具输出有 1024 个字符时，${clipped ? '普通中转在两段之间标出省略位置' : '完整输出照原样显示'}', (tester) async {
+    testWidgets('工具输出有 1024 个字符时，${clipped ? '基础中继在两段之间标出省略位置' : '完整输出照原样显示'}', (tester) async {
       final head = '${'甲' * 511}🚀';
       final tail = '🌍${'乙' * 511}';
       final tool = ToolItem.fromJson({
@@ -514,7 +514,7 @@ void main() {
       expect(find.textContaining(RegExp(r'^\d+s$')), findsOneWidget);
     });
 
-    testWidgets('一轮结束后后台还在跑时写在末尾，跑完就消失', (tester) async {
+    testWidgets('一轮结束后后台还在运行时写在末尾，跑完就消失', (tester) async {
       Session session(bool? background) => Session.fromJson({
         'type': 'Session',
         'id': 's',
@@ -529,14 +529,14 @@ void main() {
       final timeline = Timeline(snapshot(0, [agent('a', '先这样', status: ItemStatus.completed)], running: 't'))
         ..apply(SessionUpdated(sessionId: 's', seq: 1, session: session(true)));
       await show(tester, timeline);
-      expect(find.text('后台还在跑'), findsNothing);
+      expect(find.text('后台还在运行'), findsNothing);
       rebuild(() => timeline.apply(ended(2, 't')));
       await tester.pump();
-      expect(find.text('后台还在跑'), findsOneWidget);
+      expect(find.text('后台还在运行'), findsOneWidget);
       expect(find.byType(Spinner), findsNothing);
       rebuild(() => live = false);
       await tester.pump();
-      expect(find.text('上次同步时后台还在跑，当前状态未知'), findsOneWidget);
+      expect(find.text('上次同步时后台还在运行，当前状态未知'), findsOneWidget);
       rebuild(() {
         live = true;
         timeline.apply(SessionUpdated(sessionId: 's', seq: 3, session: session(null)));
@@ -581,7 +581,7 @@ void main() {
       content: const [],
     );
     for (final (item, label, named) in [
-      (tool('mcp__tenon__delegate'), '派出任务', true),
+      (tool('mcp__tenon__delegate'), '委派任务', true),
       (tool('tenon / task', input: {'op': 'close'}), '结束任务', true),
       (tool('tenon__task', input: {'op': 'list'}), '查看任务', true),
       (tool('mcp__other__delegate'), 'mcp__other__delegate', false),
@@ -594,7 +594,7 @@ void main() {
     // 几步合并时，摘要里正在做的那一步同样处理。
     final steps = [tool('mcp__other__delegate'), tool('mcp__tenon__delegate', status: ItemStatus.running)];
     await show(tester, Timeline(snapshot(0, steps, running: 't')));
-    expect(find.text('派出任务', findRichText: true), findsOneWidget);
+    expect(find.text('委派任务', findRichText: true), findsOneWidget);
 
     // 都做完后，摘要写出前两种动作，其余只计数。
     await tester.pumpWidget(const SizedBox());
@@ -603,7 +603,7 @@ void main() {
         ToolItem.fromJson({...tool('mcp__tenon__$name').toJson(), 'id': '$at'}),
     ];
     await show(tester, Timeline(snapshot(0, done)));
-    expect(find.text('查看可用的 Agent · 派出任务 2 次 · 调用了 1 次其他工具', findRichText: true), findsOneWidget);
+    expect(find.text('查看可用的 Agent · 委派任务 2 次 · 调用了 1 次其他工具', findRichText: true), findsOneWidget);
   });
 
   testWidgets('步骤摘要收起时一行，展开后显示全文', (tester) async {

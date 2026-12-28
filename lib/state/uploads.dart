@@ -44,7 +44,7 @@ class Uploads extends ChangeNotifier {
   final files = <UploadFile>[];
   UploadFile? _running;
 
-  /// 现在能传。普通中转和旧版电脑不能。
+  /// 现在能传。基础中继和旧版电脑不能。
   bool get supported => !_client.ordinary && _client.supports((features) => features.attachments);
 
   // 断线时客户端仍记得上次协商的能力。
@@ -88,7 +88,7 @@ class Uploads extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 逐个传完，同一时间只处理一张大图。断线或降到普通中转时停下，连上后再调用。
+  /// 逐个传完，同一时间只处理一张大图。断线或降到基础中继时停下，连上后再调用。
   Future<void> resume() async {
     if (_running != null) return;
     while (_connected) {

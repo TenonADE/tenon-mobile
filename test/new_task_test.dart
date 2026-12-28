@@ -106,7 +106,7 @@ void main() {
     reopened.dispose();
   });
 
-  testWidgets('自动放行随新对话带上，只用一次', (tester) async {
+  testWidgets('自动批准随新对话带上，只用一次', (tester) async {
     final desk = await start(tester);
     desk
       ..runtimes = [runtime('claude')]
@@ -127,7 +127,7 @@ void main() {
     expect(task.unattended, isFalse);
   });
 
-  testWidgets('普通中转下新对话打不开自动放行', (tester) async {
+  testWidgets('基础中继下新对话打不开自动批准', (tester) async {
     final desk = await start(tester);
     desk
       ..relayTier = RelayTier.ordinary
@@ -300,7 +300,7 @@ void main() {
     expect(tester.widget<Slider>(find.byType(Slider)).max, 2);
     await tester.tapOn(find.byType(Slider));
     expect(find.text('High'), findsOneWidget);
-    // 模型自己的开关在前，最后一个是自动放行。
+    // 模型自己的开关在前，最后一个是自动批准。
     await tester.tapOn(find.byType(Switch).first);
     expect(task.config.toJson(), {
       'modelId': 'deep',
@@ -548,7 +548,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '写周报');
     await tester.pump();
     await tester.tapOn(find.text('开始'));
-    await tester.show(find.textContaining('没有建成：没有登录'));
+    await tester.show(find.textContaining('新建失败：没有登录'));
     expect(find.text('写周报'), findsOneWidget);
     expect(sent<SendTurn>(desk), isEmpty);
   });

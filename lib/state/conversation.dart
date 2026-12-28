@@ -109,7 +109,7 @@ class Conversation extends ChangeNotifier {
   /// 发送途中断线，不知道电脑收到没有，连上后会核对。
   bool interrupted = false;
 
-  /// 连上了，但普通中转核对不了带附件的消息。
+  /// 连上了，但基础中继核对不了带附件的消息。
   bool get uncheckable => interrupted && _client.transport != null && !uploads.supported;
 
   /// 不再等核对，内容留着给用户改。
@@ -357,7 +357,7 @@ class Conversation extends ChangeNotifier {
       SendTurn(:final attachments) || SteerTurn(:final attachments) => attachments,
       _ => null,
     };
-    // 核对时可能只连上了普通中转，保留原命令和请求 ID，等能传附件再核对。
+    // 核对时可能只连上了基础中继，保留原命令和请求 ID，等能传附件再核对。
     interrupted = attachments != null && !uploads.supported;
     failure = null;
     notifyListeners();

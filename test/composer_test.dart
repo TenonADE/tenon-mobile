@@ -160,7 +160,7 @@ void main() {
     expect(computer.choices.configOf(computer.runtimes.single).toJson(), before);
   });
 
-  testWidgets('自动放行马上生效，开着时权限后面有图标，没改成时写明原因', (tester) async {
+  testWidgets('自动批准马上生效，开着时权限后面有图标，没改成时写明原因', (tester) async {
     final (desk, _) = await open(tester);
     var fail = true;
     desk.answer = (request) => switch (request.command) {
@@ -177,13 +177,13 @@ void main() {
     expect(findLine(LineIcons.shieldChecks), findsNothing);
     await tester.tapOn(find.text('自动'));
     await tester.tapOn(find.byType(Switch));
-    await tester.show(find.textContaining('没有改成：'));
+    await tester.show(find.textContaining('修改失败：'));
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
 
     fail = false;
     await tester.tapOn(find.byType(Switch));
     await tester.waitFor(() => tester.widget<Switch>(find.byType(Switch)).value);
-    expect(find.textContaining('没有改成：'), findsNothing);
+    expect(find.textContaining('修改失败：'), findsNothing);
     expect(sent<SetUnattended>(desk).last.enabled, isTrue);
     expect(sent<SendTurn>(desk), isEmpty);
     await dismiss(tester);
@@ -199,15 +199,15 @@ void main() {
     expect(tester.widget<LineIcon>(icon).color, colors.error);
   });
 
-  testWidgets('走普通中转时自动放行只能关，照片和文件先说明不能发', (tester) async {
+  testWidgets('走基础中继时自动批准只能关，照片和文件先说明不能发', (tester) async {
     await open(tester, tier: RelayTier.ordinary);
     await tester.tapOn(find.text('自动'));
-    expect(find.text('现在走普通中转，看不到完整内容，不能打开。'), findsOneWidget);
+    expect(find.text('现在走基础中继，看不到完整内容，不能打开。'), findsOneWidget);
     expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
     await dismiss(tester);
     await tester.tapOn(find.byTooltip('添加'));
     await tester.tapOn(find.text('照片'));
-    await tester.show(find.text('现在走普通中转，发不了照片和文件'));
+    await tester.show(find.text('现在走基础中继，发不了照片和文件'));
   });
 
   testWidgets('键盘打开时不显示权限和用量，收起后回来', (tester) async {

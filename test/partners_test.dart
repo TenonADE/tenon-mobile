@@ -88,11 +88,11 @@ void main() {
 
   testWidgets('新建时一开始就选好具体的模型和深度，都写进配置', (tester) async {
     final (desk, _) = await open(tester);
-    expect(find.textContaining('给一个 Agent 预设好专做的活'), findsOneWidget);
+    expect(find.textContaining('给一个 Agent 预设好专做的事'), findsOneWidget);
     await tester.tapOn(find.text('新建搭档'));
     // 先用 Agent 的默认模型。
     expect(find.text('SMALL'), findsOneWidget);
-    expect(find.text('按交办规则'), findsOneWidget);
+    expect(find.text('按委派规则'), findsOneWidget);
     expect(savable(tester), isFalse);
     await tester.enterText(input(0), ' 代码审查 ');
     await tester.pump();
@@ -109,7 +109,7 @@ void main() {
     // 换模型后深度还支持就保留。
     await pick(tester, '模型', 'WIDE');
     expect(find.text('High'), findsOneWidget);
-    await pick(tester, '怎么放行', '编辑前询问');
+    await pick(tester, '权限', '编辑前询问');
     await tester.enterText(input(1), '只读审查改动');
     await tester.pump();
     await tester.tapOn(saveButton());
@@ -184,7 +184,7 @@ void main() {
     await tester.enterText(input(2), '按严重程度列出');
     await tester.pump();
     await tester.tapOn(saveButton());
-    await tester.show(find.text('没有改成：选的模型、思考深度或放行方式已经不能用，重新选一次'));
+    await tester.show(find.text('修改失败：选的模型、思考深度或权限已经不能用，重新选一次'));
     expect(find.text('跑测试'), findsOneWidget);
     expect(find.text('按严重程度列出'), findsOneWidget);
 
@@ -249,7 +249,7 @@ void main() {
 
     await remove();
     expect(find.text('删除搭档“代码审查”？'), findsOneWidget);
-    expect(find.text('已经派出的活不受影响。'), findsOneWidget);
+    expect(find.text('已经委派的任务不受影响。'), findsOneWidget);
     await tester.tapOn(find.text('取消'));
     expect(sent<RemovePartner>(desk), isEmpty);
 
@@ -257,7 +257,7 @@ void main() {
     await tester.tapOn(find.text('删除'));
     await tester.waitFor(() => find.byType(PartnerPage).evaluate().isEmpty);
     expect(sent<RemovePartner>(desk).single.partnerId, 'review');
-    await tester.show(find.textContaining('给一个 Agent 预设好专做的活'));
+    await tester.show(find.textContaining('给一个 Agent 预设好专做的事'));
     expect(find.text('代码审查'), findsNothing);
   });
 

@@ -5,7 +5,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import 'model_config.dart';
 import 'vault.dart';
 
-/// 上次发消息时用的 Agent，以及每个 Agent 上次用的模型、深度和放行方式。只记在这台设备上，发出消息才记。
+/// 上次发消息时用的 Agent，以及每个 Agent 上次用的模型、深度和权限。只记在这台设备上，发出消息才记。
 class LastChoices {
   LastChoices._(this._vault, Map<String, Object?> saved)
     : _runtimes = {...?(saved['runtimes'] as Map?)?.cast<String, String>()},
@@ -29,7 +29,7 @@ class LastChoices {
   /// 这个 Agent 上次用的整套配置。没记过时用它的默认模型。
   SessionConfig configOf(Runtime runtime) => startConfig(runtime, _configs[runtime.id] ?? const SessionConfig());
 
-  /// 只取上次的模型和选项，放行方式用 [permissionMode]。
+  /// 只取上次的模型和选项，权限用 [permissionMode]。
   SessionConfig modelOf(Runtime runtime, {PermissionMode? permissionMode}) {
     final SessionConfig(:modelId, :options) = configOf(runtime);
     return SessionConfig(modelId: modelId, options: options, permissionMode: permissionMode);

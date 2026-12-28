@@ -206,7 +206,7 @@ void main() {
 
   for (final (error, notice) in [
     (const CommandError(code: 'NotFound', message: 'Unknown partner'), '没有发出去：@ 的搭档已被删除，去掉后再发'),
-    (const UnsupportedCapability(runtimeId: 'r', capability: Capability.sessionMcp), '没有发出去：这个 Agent 不能派活给搭档，去掉 @ 再发'),
+    (const UnsupportedCapability(runtimeId: 'r', capability: Capability.sessionMcp), '没有发出去：这个 Agent 不能委派给搭档，去掉 @ 再发'),
   ]) {
     testWidgets('电脑不接受时保留输入：$notice', (tester) async {
       final (desk, _) = await open(tester, partners: two);

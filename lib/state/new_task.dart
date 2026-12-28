@@ -10,7 +10,7 @@ import 'model_config.dart';
 
 /// 在一台电脑上新建任务：第一条消息、各项选择，以及创建途中断线后的核对。
 ///
-/// 没选过的 Agent、模型、深度和放行方式沿用这台设备上次用的，见 `LastChoices`。
+/// 没选过的 Agent、模型、深度和权限沿用这台设备上次用的，见 `LastChoices`。
 class NewTask extends ChangeNotifier {
   NewTask(this._computer, this.text);
 
@@ -76,10 +76,10 @@ class NewTask extends ChangeNotifier {
     },
   };
 
-  /// 走普通中转，看不全要批准的内容，不能打开自动放行。
+  /// 走基础中继，看不全要批准的内容，不能打开自动批准。
   bool get ordinary => _computer.client.ordinary;
 
-  /// 建好的对话开着自动放行。只管这一次，不记成上次的选择。
+  /// 建好的对话开着自动批准。只管这一次，不记成上次的选择。
   bool get unattended => _unattended && !ordinary;
 
   set unattended(bool value) {
