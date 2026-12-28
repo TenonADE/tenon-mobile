@@ -132,8 +132,10 @@ class TenonColors extends ThemeExtension<TenonColors> {
   );
 
   /// 行内代码：强调色往正文色靠一些，底是很淡的强调色。
-  TextStyle inlineCode(TextStyle style) =>
-      style.copyWith(color: Color.lerp(link, textPrimary, 0.25), backgroundColor: link.withValues(alpha: 0.12));
+  TextStyle inlineCode(TextStyle style) => style.copyWith(
+    color: Color.lerp(link, textPrimary, 0.25),
+    backgroundColor: link.withValues(alpha: _mode == Brightness.light ? 0.12 : 0.18),
+  );
 
   Color get textPrimary => this['text.primary'];
   Color get textBody => this['text.body'];
