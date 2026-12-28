@@ -40,6 +40,7 @@ class NewTask extends ChangeNotifier {
   String? _projectId;
   String? _runtimeId;
   SessionConfig? _config;
+  bool _unattended = false;
 
   List<Project> get projects => [
     for (final project in _computer.projects)
@@ -74,6 +75,17 @@ class NewTask extends ChangeNotifier {
       final picked => completeConfig(runtime, picked),
     },
   };
+
+  /// 走普通中转，看不全要批准的内容，不能打开自动放行。
+  bool get ordinary => _computer.client.ordinary;
+
+  /// 建好的对话开着自动放行。只管这一次，不记成上次的选择。
+  bool get unattended => _unattended && !ordinary;
+
+  set unattended(bool value) {
+    _unattended = value;
+    notifyListeners();
+  }
 
   void pickProject(String id) {
     _projectId = id;
@@ -159,6 +171,7 @@ class NewTask extends ChangeNotifier {
       projectId: project!.id,
       runtimeId: runtime!.id,
       config: config.toJson().isEmpty ? null : config,
+      unattended: unattended ? true : null,
     );
     // 断线后用同一个请求 ID 核对，电脑不会建两次。
     final requestId = newRequestId();
@@ -194,6 +207,7 @@ class NewTask extends ChangeNotifier {
     }
     text.clear();
     starting = null;
+    _unattended = false;
     _pick(null, null);
     return session;
   }

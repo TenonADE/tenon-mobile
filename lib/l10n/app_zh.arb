@@ -1752,6 +1752,7 @@
   "permissionNextTurn": "这一轮结束后才生效",
   "unattended": "自动放行",
   "unattendedHint": "Agent 再请你批准时自动同意。打开后马上生效，正在等的也会同意。提问仍等你回答。",
+  "unattendedNewHint": "Agent 请你批准时自动同意，提问仍等你回答。",
   "unattendedOrdinary": "现在走普通中转，看不到完整内容，不能打开。",
   "composerAdd": "添加",
   "composerPhoto": "照片",

@@ -275,6 +275,34 @@ class _NewTaskPageState extends State<NewTaskPage> {
             detail: plan ? strings.permissionHint(_plan) : modeHint(strings, mode),
             danger: !plan && mode == PermissionMode.fullAccess,
           ),
+        // 英文名较长，不进标签列，免得大字号时挤掉别的行。
+        MergeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+            child: Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(strings.unattended, style: context.sizes.ui(context.colors.textPrimary)),
+                      Text(
+                        _task.ordinary ? strings.unattendedOrdinary : strings.unattendedNewHint,
+                        style: context.sizes.meta(context.colors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: _task.unattended,
+                  onChanged: enabled && !_task.ordinary ? (value) => _task.unattended = value : null,
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     ];
   }
