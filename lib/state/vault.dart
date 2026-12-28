@@ -90,6 +90,7 @@ class Vault {
   static const _seen = 'seen';
   static const _view = 'view';
   static const _appearance = 'appearance';
+  static const _choices = 'choices';
 
   Future<Identity> identity() async {
     if (await _storage.read(key: _secretKey) case final saved?) return Identity(base64.decode(saved));
@@ -144,6 +145,11 @@ class Vault {
   Future<Map<String, Object?>> view() => _object(_view);
 
   Future<void> saveView(Map<String, Object?> view) => _storage.write(key: _view, value: jsonEncode(view));
+
+  /// 见 `LastChoices`。
+  Future<Map<String, Object?>> choices() => _object(_choices);
+
+  Future<void> saveChoices(Map<String, Object?> choices) => _storage.write(key: _choices, value: jsonEncode(choices));
 
   /// 只保存查看设备的显示选项和手动更新的公开价格，不保存请求记录。
   Future<Map<String, Object?>> usage() => _object('usage');

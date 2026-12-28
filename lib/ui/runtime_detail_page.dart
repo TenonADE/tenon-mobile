@@ -6,8 +6,10 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
+import '../state/model_config.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
+import 'model_picker.dart';
 import 'quota_bar.dart';
 import 'runtime_info.dart';
 import 'section.dart';
@@ -153,7 +155,7 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
                       _identitySection(context, runtime, displayName, status, online: online),
                       if (status == RuntimeDiscoveryStatus.ready) _quotaSection(context, runtime, online: online),
                       if (showUpdateCard) _updateSection(context, runtime, online: online),
-                      if (runtime.models.isNotEmpty) _modelsSection(context, runtime),
+                      if (runtime.models.isNotEmpty) _Models(widget.computer, runtime),
                     ],
                   ),
                 ),
@@ -477,45 +479,97 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
       ],
     );
   }
+}
 
-  Widget _modelsSection(BuildContext context, Runtime runtime) {
+/// 可用模型，勾选常用的。勾选存在电脑上，桌面和手机用同一份。
+class _Models extends StatefulWidget {
+  const _Models(this.computer, this.runtime);
+
+  final Computer computer;
+  final Runtime runtime;
+
+  @override
+  State<_Models> createState() => _ModelsState();
+}
+
+class _ModelsState extends State<_Models> {
+  String _query = '';
+  bool _busy = false;
+
+  Future<void> _set(String id, bool on) async {
+    final strings = Strings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final favorites = widget.runtime.favoriteModelIds ?? const <String>[];
+    setState(() => _busy = true);
+    try {
+      await widget.computer.setFavoriteModels(widget.runtime.id, [
+        // 顺便去掉已经下架的。
+        for (final model in listedModels(widget.runtime))
+          if (model.id == id ? on : favorites.contains(model.id)) model.id,
+      ]);
+    } on Exception catch (error) {
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(strings.changeFailed('$error'))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
+    final runtime = widget.runtime;
+    final models = listedModels(runtime);
+    final favorites = runtime.favoriteModelIds ?? const <String>[];
+    final favoring = widget.computer.favoring;
+    final needle = _query.trim().toLowerCase();
     return Section(
       title: strings.runtimeModels,
       divided: true,
       children: [
-        for (final RuntimeModel(:id, :label) in runtime.models)
+        if (favoring)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space12),
-            child: Row(
-              spacing: SpaceTokens.space12,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: SpaceTokens.space4 / 2,
-                    children: [
-                      Text(label, style: context.sizes.ui(colors.textPrimary)),
-                      if (id != label) Text(id, style: context.sizes.meta(colors.textTertiary)),
-                    ],
-                  ),
-                ),
-                if (id == runtime.defaultModelId)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: SpaceTokens.space8,
-                      vertical: SpaceTokens.space4 / 2,
-                    ),
-                    decoration: BoxDecoration(color: colors.field, borderRadius: TenonRadius.full),
-                    child: Text(
-                      strings.runtimeDefaultBadge,
-                      style: context.sizes.micro(colors.textSecondary, weight: FontWeight.w600),
-                    ),
-                  ),
-              ],
-            ),
+            child: Text(strings.runtimeFavoritesHint, style: context.sizes.meta(colors.textSecondary)),
           ),
+        if (models.length >= searchModelsFrom) ModelSearch(onChanged: (value) => setState(() => _query = value)),
+        for (final RuntimeModel(:id, :label) in models)
+          if ('$label\n$id'.toLowerCase().contains(needle))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space12),
+              child: Row(
+                spacing: SpaceTokens.space12,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: SpaceTokens.space4 / 2,
+                      children: [
+                        Text(label, style: context.sizes.ui(colors.textPrimary)),
+                        if (id != label) Text(id, style: context.sizes.meta(colors.textTertiary)),
+                      ],
+                    ),
+                  ),
+                  if (id == runtime.defaultModelId)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: SpaceTokens.space8,
+                        vertical: SpaceTokens.space4 / 2,
+                      ),
+                      decoration: BoxDecoration(color: colors.field, borderRadius: TenonRadius.full),
+                      child: Text(
+                        strings.runtimeDefaultBadge,
+                        style: context.sizes.micro(colors.textSecondary, weight: FontWeight.w600),
+                      ),
+                    ),
+                  if (favoring)
+                    Semantics(
+                      label: strings.runtimeFavorite(label),
+                      child: Switch(value: favorites.contains(id), onChanged: _busy ? null : (on) => _set(id, on)),
+                    ),
+                ],
+              ),
+            ),
       ],
     );
   }

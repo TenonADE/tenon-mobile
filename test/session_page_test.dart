@@ -679,6 +679,23 @@ void main() {
       });
     });
 
+    testWidgets('选模型时在电脑上勾选了常用的，列表跟着变', (tester) async {
+      final desk = await propose(tester);
+      final computers = await tester.openChat([desk], find.text('缓存'));
+      await tester.waitFor(() => find.text('Codex').evaluate().length == 2);
+      await tester.tapOn(find.text('Codex').first);
+      await tester.tapOn(find.text('Claude'));
+      await tester.waitFor(() => computers.all.single.newTask.runtimes != null);
+      await tester.tapOn(find.textContaining('SMALL').first);
+      expect(find.textContaining('其他模型'), findsNothing);
+      final favored = {
+        ...desk.runtimes.firstWhere((item) => item.id == 'claude').toJson(),
+        'favoriteModelIds': ['small'],
+      };
+      desk.send(RuntimeUpdated(runtime: Runtime.fromJson(favored)));
+      await tester.show(find.textContaining('其他模型'));
+    });
+
     testWidgets('没能开始时写明原因，可以再试', (tester) async {
       final desk = await propose(tester);
       desk.answer = (request) => request.command is OpenTopic

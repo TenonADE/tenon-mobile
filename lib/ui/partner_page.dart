@@ -6,8 +6,10 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
+import '../state/model_config.dart';
 import '../state/new_task.dart';
 import 'choose.dart';
+import 'model_picker.dart';
 import 'runtime_info.dart';
 import 'section.dart';
 import 'theme.dart';
@@ -36,14 +38,14 @@ class _PartnerPageState extends State<PartnerPage> {
   late final _description = TextEditingController(text: widget.partner?.description);
   late final _instructions = TextEditingController(text: widget.partner?.instructions);
   String? _runtimeId;
-  SessionConfig _config = const SessionConfig();
+  SessionConfig _picked = const SessionConfig();
   bool _busy = false;
   String? _failure;
 
   /// 刚打开时的内容，用来判断有没有改过。
   late final String _original;
 
-  String get _content => jsonEncode([_name.text, _runtimeId, _config, _description.text, _instructions.text]);
+  String get _content => jsonEncode([_name.text, _runtimeId, _picked, _description.text, _instructions.text]);
 
   Computer get _computer => widget.computer;
 
@@ -52,7 +54,13 @@ class _PartnerPageState extends State<PartnerPage> {
     final id => _computer.runtimeById(id),
   };
 
-  RuntimeModel? get _model => _runtime?.models.where((model) => model.id == _config.modelId).firstOrNull;
+  bool get _usable => switch (_runtime) {
+    null => false,
+    final runtime => NewTask.usable(runtime),
+  };
+
+  /// 要存的配置，写明模型和思考深度。Agent 暂时不能用时读不到模型，保留原来的。
+  SessionConfig get _config => _usable ? completeConfig(_runtime!, _picked) : _picked;
 
   /// 这台电脑上有另一个同名的搭档，和电脑一样不分大小写。
   bool get _nameTaken {
@@ -60,37 +68,16 @@ class _PartnerPageState extends State<PartnerPage> {
     return _computer.partners?.any((item) => item.id != _id && item.name.toLowerCase() == name) ?? false;
   }
 
-  /// 模型选好了。Agent 暂时不能用时读不到模型，保留原来的。
-  bool get _modelPicked => switch (_runtime) {
-    final runtime? when NewTask.usable(runtime) => _model != null,
-    _ => _config.modelId != null,
-  };
-
-  /// 要存的模型选项。思考深度没改过时，把现在的默认值也写进去。
-  Map<String, Object?>? get _options {
-    final model = _model;
-    if (model == null) return _config.options;
-    final options = {
-      for (final option in model.optionDescriptors)
-        if (isEffort(option))
-          option.id: ?switch (option) {
-            SelectOptionDescriptor(:final defaultValue) => defaultValue,
-            BooleanOptionDescriptor(:final defaultValue) => defaultValue,
-          },
-      ...?NewTask.fitOptions(_config.options, model),
-    };
-    return options.isEmpty ? null : options;
-  }
+  /// 模型选好了。原来选的已经没有时要重选。
+  bool get _modelPicked => _usable ? findModel(_runtime, _config.modelId) != null : _config.modelId != null;
 
   bool get _ready {
     final name = _name.text.trim();
-    final options = _options;
     return name.isNotEmpty &&
         name.runes.length <= _nameLimit &&
         !_nameTaken &&
         _runtime != null &&
         _modelPicked &&
-        !(_model?.optionDescriptors ?? const []).any((option) => isEffort(option) && options?[option.id] == null) &&
         _description.text.runes.length <= _descriptionLimit &&
         _instructions.text.runes.length <= _instructionsLimit;
   }
@@ -100,9 +87,13 @@ class _PartnerPageState extends State<PartnerPage> {
     super.initState();
     if (widget.partner case Partner(:final runtimeId, :final config)) {
       _runtimeId = runtimeId;
-      _config = config;
-    } else if (_computer.runtimes.where(NewTask.usable).firstOrNull case final runtime?) {
-      _useRuntime(runtime);
+      _picked = config;
+    } else {
+      final last = _computer.choices.runtimeOf(_computer.host.id);
+      final usable = _computer.runtimes.where(NewTask.usable);
+      if (usable.where((item) => item.id == last).firstOrNull ?? usable.firstOrNull case final runtime?) {
+        _useRuntime(runtime);
+      }
     }
     _original = _content;
   }
@@ -115,22 +106,17 @@ class _PartnerPageState extends State<PartnerPage> {
     super.dispose();
   }
 
-  /// 模型、选项和权限是对着某个 Agent 选的，换 Agent 时重来，先用它的默认模型。
+  /// 模型、选项和权限是对着某个 Agent 选的，换 Agent 时重来，先用它上次用的模型和深度。
   void _useRuntime(Runtime runtime) {
     if (runtime.id == _runtimeId) return;
     _runtimeId = runtime.id;
-    _config = SessionConfig(modelId: runtime.defaultModelId);
+    _picked = _computer.choices.modelOf(runtime);
   }
 
-  void _configure({String? modelId, Map<String, Object?>? options, PermissionMode? Function()? permissionMode}) =>
-      setState(
-        () => _config = SessionConfig(
-          modelId: modelId ?? _config.modelId,
-          options: options ?? _config.options,
-          permissionMode: permissionMode == null ? _config.permissionMode : permissionMode(),
-          planMode: _config.planMode,
-        ),
-      );
+  void _permit(PermissionMode? mode) => setState(() {
+    final SessionConfig(:modelId, :options, :planMode) = _config;
+    _picked = SessionConfig(modelId: modelId, options: options, permissionMode: mode, planMode: planMode);
+  });
 
   Future<void> _save() {
     final description = _description.text.trim();
@@ -141,12 +127,7 @@ class _PartnerPageState extends State<PartnerPage> {
           id: _id,
           name: _name.text.trim(),
           runtimeId: _runtimeId!,
-          config: SessionConfig(
-            modelId: _config.modelId,
-            options: _options,
-            permissionMode: _config.permissionMode,
-            planMode: _config.planMode,
-          ),
+          config: _config,
           description: description.isEmpty ? null : description,
           instructions: instructions.isEmpty ? null : instructions,
         ),
@@ -305,14 +286,12 @@ class _PartnerPageState extends State<PartnerPage> {
 
   List<Widget> _fields(Strings strings, {required bool enabled}) {
     final runtime = _runtime;
-    final options = _options;
-    final settings = _model?.optionDescriptors ?? const <ModelOptionDescriptor>[];
-    final mode = _config.permissionMode;
+    final config = _config;
+    final mode = config.permissionMode;
     final labels = [
       strings.name,
       strings.assistant,
-      strings.model,
-      for (final option in settings) optionLabel(strings, option),
+      ...modelLabels(strings, runtime, config),
       strings.partnerPermission,
     ];
     // [value] 为 null 时还没选，要选好才能保存。
@@ -345,23 +324,18 @@ class _PartnerPageState extends State<PartnerPage> {
         ],
       ),
       if (runtime != null) ...[
-        field(
-          strings.model,
-          _modelPicked ? modelOf(runtime, _config.modelId) : null,
-          () => modelOptions(_runtime!, _config.modelId, onPick: (id) => _configure(modelId: id)),
+        ...modelFields(
+          context,
+          current: () => switch (_runtime) {
+            null => null,
+            final runtime => (runtime, _config),
+          },
+          labels: labels,
+          listenable: _computer,
+          onChanged: enabled ? (config) => setState(() => _picked = config) : null,
+          missing: strings.partnerPick,
+          missingHint: strings.partnerPickHint,
         ),
-        for (final option in settings)
-          field(
-            optionLabel(strings, option),
-            isEffort(option) && options?[option.id] == null ? null : optionValue(strings, option, options?[option.id]),
-            () => valueOptions(
-              strings,
-              option,
-              _options?[option.id],
-              required: isEffort(option),
-              onPick: (value) => _configure(options: {...?_options, option.id: value}),
-            ),
-          ),
         if (runtime.capabilities.permissionModes case final modes when modes.isNotEmpty)
           field(
             strings.partnerPermission,
@@ -372,9 +346,9 @@ class _PartnerPageState extends State<PartnerPage> {
                 detail: strings.partnerPermissionDefaultHint,
                 selected: mode == null,
                 danger: false,
-                onTap: () => _configure(permissionMode: () => null),
+                onTap: () => _permit(null),
               ),
-              ...modeOptions(strings, modes, mode, onPick: (mode) => _configure(permissionMode: () => mode)),
+              ...modeOptions(strings, modes, mode, onPick: _permit),
             ],
             detail: mode == null ? strings.partnerPermissionDefaultHint : modeHint(strings, mode),
             danger: mode == PermissionMode.fullAccess,

@@ -89,6 +89,7 @@ void main() {
       'directAssist': true,
       'topics': true,
       'partners': true,
+      'favoriteModels': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);

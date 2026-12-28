@@ -6,10 +6,11 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import 'computer.dart';
 import 'message_input.dart';
+import 'model_config.dart';
 
 /// 在一台电脑上新建任务：第一条消息、各项选择，以及创建途中断线后的核对。
 ///
-/// 没选过的项随时按项目上次的任务推出，不另外保存。
+/// 没选过的 Agent、模型、深度和放行方式沿用这台设备上次用的，见 `LastChoices`。
 class NewTask extends ChangeNotifier {
   NewTask(this._computer, this.text);
 
@@ -47,22 +48,6 @@ class NewTask extends ChangeNotifier {
 
   Project? get project => projects.where((item) => item.id == _projectId).firstOrNull ?? projects.firstOrNull;
 
-  /// 用户在这个项目里最近新建的任务。派出的任务、话题和在其他电脑上运行的不算。
-  Session? get _last {
-    final projectId = project?.id;
-    final own = [
-      for (final session in _computer.sessions ?? const <Session>[])
-        if (session.projectId == projectId &&
-            session.kind == SessionKind.main &&
-            session.delegatedFrom == null &&
-            session.topicOf == null &&
-            session.remote == null)
-          session,
-    ];
-    if (own.isEmpty) return null;
-    return own.reduce((a, b) => (b.createdAt ?? 0) > (a.createdAt ?? 0) ? b : a);
-  }
-
   static bool usable(Runtime runtime) => (runtime.discoveryStatus ?? .ready) == .ready;
 
   static bool _checking(Runtime runtime) => runtime.discoveryStatus == .discovering;
@@ -74,88 +59,33 @@ class NewTask extends ChangeNotifier {
   Runtime? get runtime {
     final all = runtimes ?? const <Runtime>[];
     final first = [
-      for (final id in [_runtimeId, _last?.runtimeId]) ...all.where((item) => item.id == id),
+      for (final id in [_runtimeId, _computer.choices.runtimeOf(_computer.host.id)])
+        ...all.where((item) => item.id == id),
       ...all,
     ].where((item) => usable(item) || _checking(item)).firstOrNull;
     return first != null && usable(first) ? first : null;
   }
 
-  /// 只含和 Agent 默认值不同的选择，省略的由 Agent 决定。
-  SessionConfig get config {
-    if (_config case final picked?) return picked;
-    final last = _last;
-    final runtime = this.runtime;
-    if (last == null || runtime == null || last.runtimeId != runtime.id) return const SessionConfig();
-    final SessionConfig(:modelId, :options, :permissionMode, :planMode) = last.config;
-    final Runtime(:capabilities) = runtime;
-    final model = _find(runtime, modelId);
-    // 上次放得比默认更开的，这次要重新选。不知道默认是哪一档时按最低的比。
-    final limit = capabilities.defaultPermissionMode ?? PermissionMode.approvalRequired;
-    return SessionConfig(
-      modelId: model?.id,
-      options: fitOptions(options, model),
-      permissionMode: capabilities.permissionModes.contains(permissionMode) && permissionMode!.index <= limit.index
-          ? permissionMode
-          : null,
-      planMode: capabilities.planMode && planMode == true ? true : null,
-    );
-  }
-
-  /// 选中的模型。用 Agent 默认的模型时为 null，这时不能调模型选项。
-  RuntimeModel? get model => _find(runtime, config.modelId);
-
-  static RuntimeModel? _find(Runtime? runtime, String? id) =>
-      runtime?.models.where((model) => model.id == id).firstOrNull;
-
-  /// 只留 [model] 也有的选项和取值。
-  static Map<String, Object?>? fitOptions(Map<String, Object?>? options, RuntimeModel? model) {
-    final kept = {
-      for (final option in model?.optionDescriptors ?? const <ModelOptionDescriptor>[])
-        if (options?[option.id] case final value?)
-          if (switch (option) {
-            SelectOptionDescriptor(:final options) => options.any((choice) => choice.id == value),
-            BooleanOptionDescriptor() => value is bool,
-          })
-            option.id: value,
-    };
-    return kept.isEmpty ? null : kept;
-  }
+  /// 没动过时是这个 Agent 上次用的整套。
+  SessionConfig get config => switch (runtime) {
+    null => const SessionConfig(),
+    final runtime => switch (_config) {
+      null => _computer.choices.configOf(runtime),
+      final picked => completeConfig(runtime, picked),
+    },
+  };
 
   void pickProject(String id) {
     _projectId = id;
     notifyListeners();
   }
 
+  /// 换 Agent 后用它上次的那一套。
   void pickRuntime(String id) {
-    if (id != runtime?.id) _pick(id, const SessionConfig());
+    if (id != runtime?.id) _pick(id, null);
   }
 
-  void pickModel(String? id) {
-    final SessionConfig(:options, :permissionMode, :planMode) = config;
-    _pick(
-      runtime!.id,
-      SessionConfig(
-        modelId: id,
-        options: fitOptions(options, _find(runtime, id)),
-        permissionMode: permissionMode,
-        planMode: planMode,
-      ),
-    );
-  }
-
-  /// 改一个模型选项，[value] 为 null 时恢复默认。
-  void pickOption(String id, Object? value) {
-    final SessionConfig(:modelId, :options, :permissionMode, :planMode) = config;
-    _pick(
-      runtime!.id,
-      SessionConfig(
-        modelId: modelId,
-        options: fitOptions({...?options, id: value}, model),
-        permissionMode: permissionMode,
-        planMode: planMode,
-      ),
-    );
-  }
+  void configure(SessionConfig config) => _pick(runtime!.id, config);
 
   void pickMode(PermissionMode? mode) =>
       _pick(runtime!.id, SessionConfig(modelId: config.modelId, options: config.options, permissionMode: mode));
@@ -195,6 +125,14 @@ class NewTask extends ChangeNotifier {
       loadError = error;
     }
     notifyListeners();
+  }
+
+  /// 电脑推送了 Agent 的变化，如刚勾选了常用模型。
+  void updated(Runtime next) {
+    if (runtimes case final all?) {
+      runtimes = [for (final item in all) item.id == next.id ? next : item];
+      notifyListeners();
+    }
   }
 
   /// 已经在检测时，电脑会等那一次的结果。
@@ -256,6 +194,7 @@ class NewTask extends ChangeNotifier {
         return null;
       }
     }
+    _computer.choices.remember(_computer.host.id, command.runtimeId, config);
     unawaited(_computer.conversation(session.id).sendFirst(message));
     if (group != null && _computer.organizable) {
       final join = UpdateSession(sessionId: session.id, group: Nullable(group));

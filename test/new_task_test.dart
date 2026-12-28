@@ -12,15 +12,9 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import 'fake_desk.dart';
 import 'items.dart';
 
-/// 项目 `p` 里的一个任务。
-Session past(String id, int createdAt, {String runtimeId = 'claude', Map<String, Object?>? config, Object? from}) =>
-    Session.fromJson({
-      ...session(id).toJson(),
-      'runtimeId': runtimeId,
-      'createdAt': createdAt,
-      'config': config ?? <String, Object?>{},
-      'delegatedFrom': ?from,
-    });
+/// 上次在 [computer] 上用的 Agent 和配置。
+void remember(Computer computer, String runtimeId, [Map<String, Object?> config = const {}]) =>
+    computer.choices.remember(computer.host.id, runtimeId, SessionConfig.fromJson(config));
 
 void main() {
   Future<FakeDesk> start(WidgetTester tester, {String name = '书房的 Mac'}) async => (await tester.runAsync(() {
@@ -51,26 +45,40 @@ void main() {
 
   Iterable<C> sent<C extends Command>(FakeDesk desk) => desk.commands.whereType<C>();
 
-  testWidgets('默认沿用项目上次的 Agent 和模型，建好后发出第一句话并进入会话', (tester) async {
+  testWidgets('发出消息才记住整套选择，下次新建自动填好，换 Agent 用它自己上次的', (tester) async {
     final desk = await start(tester);
     desk
-      ..sessions = [
-        past('old', 1, runtimeId: 'claude'),
-        past('last', 2, runtimeId: 'codex', config: {'modelId': 'big', 'permissionMode': 'approval-required'}),
-        // Agent 派出的任务不算用户的选择。
-        past('sub', 3, from: {'sessionId': 'old', 'delegationId': 'd'}),
-      ]
+      ..runtimes = [runtime('claude', planMode: true), runtime('codex')]
       ..answer = (request) => switch (request.command) {
         CreateSession() => Response(requestId: request.requestId, result: session('new')),
         SendTurn() => Response(requestId: request.requestId, result: turn('t', ExecutionStatus.running)),
         _ => null,
       };
     final computers = await launch(tester, [desk]);
-    await open(tester, computers.all.single);
+    final computer = computers.all.single;
+    remember(computer, 'codex', {'modelId': 'big', 'permissionMode': 'full-access'});
+    final task = await open(tester, computer);
     await tester.show(find.text('Codex'));
     expect(find.text('BIG'), findsOneWidget);
-    expect(find.text('每一步都问我'), findsOneWidget);
+    expect(find.text('完全放手'), findsOneWidget);
     expect(find.text('电脑'), findsNothing);
+
+    // 没用过的 Agent 从它的默认模型开始。
+    task.pickRuntime('claude');
+    expect(task.config.toJson(), {'modelId': 'small'});
+    final picked = {
+      'modelId': 'deep',
+      'options': {'effort': 'max', 'fast': true},
+      'permissionMode': 'auto',
+      'planMode': true,
+    };
+    task.configure(SessionConfig.fromJson(picked));
+    // 换走又换回来，没发出的不算。
+    task
+      ..pickRuntime('codex')
+      ..pickRuntime('claude');
+    expect(task.config.toJson(), {'modelId': 'small'});
+    task.configure(SessionConfig.fromJson(picked));
 
     await tester.enterText(find.byType(TextField), ' 写周报 ');
     await tester.pump();
@@ -79,12 +87,22 @@ void main() {
     expect(sent<CreateSession>(desk).single.toJson(), {
       'type': 'CreateSession',
       'projectId': 'p',
-      'runtimeId': 'codex',
-      'config': {'modelId': 'big', 'permissionMode': 'approval-required'},
+      'runtimeId': 'claude',
+      'config': picked,
     });
     expect((sent<SendTurn>(desk).single.sessionId, sent<SendTurn>(desk).single.text), ('new', '写周报'));
-    await tester.waitFor(() => computers.all.single.conversation('new').draft.text.isEmpty);
-    expect(computers.all.single.newTask.text.text, isEmpty);
+    await tester.waitFor(() => computer.conversation('new').draft.text.isEmpty);
+    expect(task.text.text, isEmpty);
+    expect(task.runtime!.id, 'claude');
+    expect(task.config.toJson(), picked);
+    task.pickRuntime('codex');
+    expect(task.config.toJson(), {'modelId': 'big', 'permissionMode': 'full-access'});
+
+    // 重新打开 App 后还在。
+    final reopened = (await tester.runAsync(Computers.load))!;
+    expect(reopened.all.single.choices.runtimeOf(computer.host.id), 'claude');
+    expect(reopened.all.single.choices.configOf(runtime('claude', planMode: true)).toJson(), picked);
+    reopened.dispose();
   });
 
   testWidgets('外接键盘按 ⌘ 或 Ctrl 加 Enter 和点“开始”一样，空内容和拼音没选定时不建，长按只建一次', (tester) async {
@@ -207,10 +225,8 @@ void main() {
 
   testWidgets('英文标签不在单词中间折行，各行的值左对齐，放大字体和粗体文字时也一样', (tester) async {
     final desk = await start(tester);
-    desk.sessions = [
-      past('last', 1, config: {'modelId': 'deep'}),
-    ];
     final computers = await launch(tester, [desk]);
+    remember(computers.all.single, 'claude', {'modelId': 'deep'});
     tester.platformDispatcher.localesTestValue = const [Locale('en')];
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await tester.pump();
@@ -236,40 +252,21 @@ void main() {
     }
   });
 
-  testWidgets('上次用了比默认更高的权限时回到默认，要用得重新选', (tester) async {
-    final desk = await start(tester);
-    desk
-      ..sessions = [
-        past('last', 1, config: {'permissionMode': 'full-access'}),
-      ]
-      ..answer = (request) =>
-          request.command is CreateSession ? Response(requestId: request.requestId, result: session('new')) : null;
-    final computers = await launch(tester, [desk]);
-    final task = await open(tester, computers.all.single);
-    await tester.show(find.text('改文件不用问'));
-    expect(task.config.toJson(), isEmpty);
-
-    await tester.tapOn(find.text('改文件不用问'));
-    expect(find.text('改文件、运行任何命令都直接做，不再问你'), findsOneWidget);
-    await tester.tapOn(find.text('完全放手'));
-    expect(task.config.permissionMode, PermissionMode.fullAccess);
-    // 换 Agent 后不带过去。
-    task.pickRuntime('codex');
-    expect(task.config.toJson(), isEmpty);
-  });
-
-  testWidgets('选了模型才能调它的选项，换模型时保留两边都有的取值', (tester) async {
+  testWidgets('始终选中具体模型，深度用滑杆选，换模型时保留两边都有的取值', (tester) async {
     final desk = await start(tester);
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
-    await tester.show(find.text('默认（SMALL）'));
+    await tester.show(find.text('SMALL'));
     expect(find.text('思考深度'), findsNothing);
 
-    await tester.tapOn(find.text('默认（SMALL）'));
+    await tester.tapOn(find.text('SMALL'));
+    expect(find.textContaining('默认（'), findsNothing);
     await tester.tapOn(find.text('DEEP'));
-    await tester.tapOn(find.text('思考深度'));
-    expect(find.text('Max'), findsOneWidget);
-    await tester.tapOn(find.text('High'));
+    // 这个模型没说默认的深度，也没有中间一档，从第一档开始。
+    expect(find.text('Low'), findsOneWidget);
+    expect(tester.widget<Slider>(find.byType(Slider)).max, 2);
+    await tester.tapOn(find.byType(Slider));
+    expect(find.text('High'), findsOneWidget);
     await tester.tapOn(find.text('快速模式'));
     await tester.tapOn(find.text('开启'));
     expect(task.config.toJson(), {
@@ -284,62 +281,88 @@ void main() {
       'modelId': 'wide',
       'options': {'effort': 'high'},
     });
-    // Agent 说明了默认值，不再列“默认”。
-    await tester.tapOn(find.text('思考深度'));
-    expect(find.text('默认'), findsNothing);
-    await tester.tapOn(find.text('Low'));
-
-    task
-      ..pickModel('deep')
-      ..pickOption('effort', 'max')
-      ..pickModel('wide');
-    expect(task.config.toJson(), {'modelId': 'wide'});
-    await tester.pump();
-    expect(find.text('Low'), findsOneWidget);
-    task
-      ..pickModel('deep')
-      ..pickOption('effort', 'max')
-      ..pickOption('effort', null);
-    expect(task.config.toJson(), {'modelId': 'deep'});
-    task
-      ..pickOption('effort', 'max')
-      ..pickModel(null);
-    expect(task.config.toJson(), isEmpty);
+    task.configure(const SessionConfig(modelId: 'wide', options: {'effort': 'max'}));
+    expect(task.config.options, {'effort': 'low'});
   });
 
-  testWidgets('沿用上次的模型选项和计划模式，不再有的取值不带', (tester) async {
+  testWidgets('不设上限的一档单独是按钮，再点一次回到滑杆', (tester) async {
     final desk = await start(tester);
-    desk
-      ..runtimes = [runtime('claude', planMode: true), runtime('codex')]
-      ..sessions = [
-        past(
-          'last',
-          1,
-          config: {
-            'modelId': 'deep',
-            'options': {'effort': 'max', 'fast': 'gone', 'other': true},
-            'permissionMode': 'approval-required',
-            'planMode': true,
+    final json = runtime('claude').toJson();
+    desk.runtimes = [
+      Runtime.fromJson({
+        ...json,
+        'defaultModelId': 'long',
+        'models': [
+          {
+            'id': 'long',
+            'label': 'LONG',
+            'optionDescriptors': [
+              {
+                'type': 'select',
+                'id': 'effort',
+                'label': 'Effort',
+                'defaultValue': 'medium',
+                'options': [
+                  for (final id in ['low', 'medium', 'persistent']) {'id': id, 'label': id},
+                ],
+              },
+            ],
           },
-        ),
-      ]
-      ..answer = (request) =>
-          request.command is CreateSession ? Response(requestId: request.requestId, result: session('new')) : null;
+        ],
+      }),
+    ];
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
-    await tester.show(find.text('Max'));
-    expect(find.text('只看不改'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '写周报');
-    await tester.pump();
-    await tester.tapOn(find.text('开始'));
-    await tester.waitFor(() => sent<CreateSession>(desk).isNotEmpty);
-    expect(sent<CreateSession>(desk).single.config!.toJson(), {
-      'modelId': 'deep',
+    await tester.show(find.text('Medium'));
+    expect(tester.widget<Slider>(find.byType(Slider)).max, 1);
+    await tester.tapOn(find.byTooltip('不设上限'));
+    expect(task.config.options, {'effort': 'persistent'});
+    await tester.tapOn(find.byTooltip('不设上限'));
+    expect(task.config.options, {'effort': 'medium'});
+  });
+
+  testWidgets('勾过常用的模型排在外面，其余收进其他模型，正在用的始终看得到', (tester) async {
+    final desk = await start(tester);
+    desk.runtimes = [
+      Runtime.fromJson({
+        ...runtime('claude').toJson(),
+        'favoriteModelIds': ['big'],
+      }),
+    ];
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    await tester.tapOn(find.text('SMALL'));
+    final sheet = find.byType(BottomSheet);
+    Finder row(String text) => find.descendant(of: sheet, matching: find.text(text));
+    expect(row('SMALL'), findsOneWidget);
+    expect(row('BIG'), findsOneWidget);
+    expect(row('DEEP'), findsNothing);
+    await tester.tapOn(row('其他模型（2）'));
+    await tester.tapOn(row('WIDE'));
+    expect(task.config.modelId, 'wide');
+  });
+
+  testWidgets('上次的模型或取值已经没有时用默认的，其余照旧', (tester) async {
+    final desk = await start(tester);
+    final computers = await launch(tester, [desk]);
+    final computer = computers.all.single;
+    remember(computer, 'claude', {
+      'modelId': 'gone',
       'options': {'effort': 'max'},
       'permissionMode': 'approval-required',
       'planMode': true,
     });
-    expect(task.runtime!.id, 'claude');
+    final task = await open(tester, computer);
+    // 这个 Agent 不支持计划模式。
+    expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'approval-required'});
+    remember(computer, 'claude', {
+      'modelId': 'deep',
+      'options': {'effort': 'max', 'fast': 'gone', 'other': true},
+    });
+    expect(task.config.toJson(), {
+      'modelId': 'deep',
+      'options': {'effort': 'max'},
+    });
   });
 
   testWidgets('计划模式和权限一起选，保留原来的权限；不支持的 Agent 不列出', (tester) async {
@@ -351,11 +374,11 @@ void main() {
     await tester.pump();
     await tester.tapOn(find.text('让 Agent 自己判断'));
     await tester.tapOn(find.text('只看不改'));
-    expect(task.config.toJson(), {'permissionMode': 'auto', 'planMode': true});
+    expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'auto', 'planMode': true});
     expect(find.text('先给方案，你同意后再动手'), findsOneWidget);
     await tester.tapOn(find.text('只看不改'));
     await tester.tapOn(find.text('每一步都问我'));
-    expect(task.config.toJson(), {'permissionMode': 'approval-required'});
+    expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'approval-required'});
 
     task.pickRuntime('codex');
     await tester.pump();
@@ -364,16 +387,11 @@ void main() {
     expect(find.text('只看不改'), findsNothing);
   });
 
-  testWidgets('不知道默认权限时，不沿用上次放开的权限', (tester) async {
+  testWidgets('不知道默认权限时写明沿用电脑上的设置', (tester) async {
     final desk = await start(tester);
-    desk
-      ..runtimes = [runtime('claude', defaultMode: null)]
-      ..sessions = [
-        past('last', 1, config: {'permissionMode': 'auto'}),
-      ];
+    desk.runtimes = [runtime('claude', defaultMode: null)];
     final computers = await launch(tester, [desk]);
-    final task = await open(tester, computers.all.single);
-    expect(task.config.toJson(), isEmpty);
+    await open(tester, computers.all.single);
     await tester.show(find.text('沿用你在电脑上给这个 Agent 设好的方式'));
   });
 
@@ -410,7 +428,6 @@ void main() {
         runtime('codex', status: 'discovering'),
         runtime('grok', status: 'not-logged-in'),
       ]
-      ..sessions = [past('last', 1, runtimeId: 'codex')]
       ..answer = (request) {
         if (request.command case RefreshRuntime(:final runtimeId)) {
           void reply() => desk.send(Response(requestId: request.requestId, result: runtime(runtimeId)));
@@ -421,6 +438,7 @@ void main() {
         return null;
       };
     final computers = await launch(tester, [desk]);
+    remember(computers.all.single, 'codex');
     final task = await open(tester, computers.all.single);
     await tester.waitFor(() => finish != null);
     expect(task.runtime, isNull);

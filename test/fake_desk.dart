@@ -231,6 +231,15 @@ class FakeDesk {
     return PartnerList(partners: next);
   }
 
+  Runtime _favor(String id, List<String> modelIds) {
+    final next = Runtime.fromJson({
+      ...runtimes.firstWhere((item) => item.id == id).toJson(),
+      'favoriteModelIds': modelIds,
+    });
+    runtimes = [for (final item in runtimes) item.id == id ? next : item];
+    return next;
+  }
+
   void changeSessions(List<Session> next) {
     sessions = next;
     send(const ListChanged(list: ListChangedList.sessions));
@@ -289,6 +298,7 @@ class FakeDesk {
             heartbeat: heartbeat,
             topics: topics,
             partners: partners != null,
+            favoriteModels: true,
           ),
         ),
       );
@@ -333,6 +343,7 @@ class FakeDesk {
         ],
       ),
       ListRuntimes() => ListRuntimesResult(runtimes: runtimes),
+      SetFavoriteModels(:final runtimeId, :final modelIds) => _favor(runtimeId, modelIds),
       ListPartners() => PartnerList(partners: partners!),
       SavePartner(:final partner) => _changePartners([...partners!.where((item) => item.id != partner.id), partner]),
       RemovePartner(:final partnerId) => _changePartners([...partners!.where((item) => item.id != partnerId)]),
