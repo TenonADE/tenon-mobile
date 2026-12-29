@@ -567,6 +567,8 @@ class SendNotice extends StatelessWidget {
   }
 
   static String _describe(Strings strings, ActionFailure failure) {
+    if (failure.storage) return strings.queueStorage;
+    if (failure.queued) return strings.queueSteerFailed;
     if (failure.unconfirmed) return strings.sendUnconfirmed;
     final reason = switch (failure.error!) {
       // 正在回复的这一轮没有派活的工具，中途加不上。

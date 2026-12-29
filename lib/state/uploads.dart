@@ -19,7 +19,12 @@ final _pictureName = RegExp(r'\.(png|apng|jpe?g|gif|webp|heic|heif|avif|bmp|tiff
 
 /// 要随消息发出的一个照片或文件。
 class UploadFile {
-  UploadFile(this.name, this.bytes) : id = newUuid(), image = _pictureName.hasMatch(name);
+  UploadFile(this.name, this.bytes) : progress = 0, id = newUuid(), image = _pictureName.hasMatch(name);
+
+  /// 已上传的附件只需要电脑上的 ID。重启后没有本地缩略图，用文件名显示。
+  UploadFile.uploaded(this.id, this.name) : image = false, bytes = Uint8List(0), progress = null;
+
+  Map<String, String> toJson() => {'id': id, 'name': name};
 
   final String id;
   final bool image;
@@ -30,7 +35,7 @@ class UploadFile {
   bool _prepared = false;
 
   /// 传了多少，传完是 null。
-  double? progress = 0;
+  double? progress;
 
   /// 电脑没有收下，等用户重试或移除。断线不算，连上后接着传。
   bool failed = false;

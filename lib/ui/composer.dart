@@ -21,6 +21,7 @@ import 'item_rows.dart';
 import 'line_icon.dart';
 import 'mention_field.dart';
 import 'model_picker.dart';
+import 'queue_tray.dart';
 import 'quota_bar.dart';
 import 'runtime_info.dart';
 import 'theme.dart';
@@ -64,6 +65,7 @@ class Composer extends StatelessWidget {
     required this.cramped,
     required this.onSend,
     this.sendLabel,
+    this.chat,
     this.stop,
     this.onAgent,
     this.noAgent = '',
@@ -86,6 +88,7 @@ class Composer extends StatelessWidget {
   /// 发送按钮现在做的事，不能发送时返回 null。
   final VoidCallback? Function() onSend;
   final String? sendLabel;
+  final Conversation? chat;
 
   /// 现在要代替发送的停止按钮。
   final Widget? Function()? stop;
@@ -105,88 +108,120 @@ class Composer extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final online = computer.usable;
-    return MentionField(
-      computer,
-      draft,
-      enabled: !sending,
-      onSend: onSend,
-      builder: (focus, mention) => CardBox(
-        radius: TenonRadius.xl,
-        padding: const EdgeInsets.all(SpaceTokens.space4),
-        color: colors.image == null ? colors['surface.tray'] : colors.glass,
-        child: Column(
-          children: [
-            CardBox(
-              lift: false,
-              child: Column(
-                children: [
-                  if (uploads.files.isNotEmpty) ...[
-                    if (!cramped) _Files(uploads, enabled: !sending),
-                    if (online && !uploads.supported)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            uploads.ordinary ? strings.attachOrdinary : strings.attachUpgrade,
-                            style: context.sizes.meta(colors.textSecondary),
-                          ),
-                        ),
-                      ),
-                  ],
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    child: TextField(
-                      controller: draft,
-                      focusNode: focus,
-                      readOnly: sending,
-                      minLines: 1,
-                      maxLines: cramped ? 2 : 5,
-                      style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
-                      decoration: InputDecoration(
-                        hintText: hint,
-                        hintStyle: TextStyle(color: colors.textTertiary),
-                        hintMaxLines: 1,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-                    child: Row(
-                      children: [
-                        _AddButton(uploads, mention: mention, enabled: online && !sending),
-                        if (cramped && uploads.files.isNotEmpty)
-                          Expanded(child: _Files(uploads, enabled: !sending, small: true)),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: choices.runtime == null && onAgent == null
-                                ? null
-                                : _ModelButton(choices, onAgent: onAgent, noAgent: noAgent, enabled: !locked),
-                          ),
-                        ),
-                        stop?.call() ??
-                            _RoundAction(
-                              label: sendLabel ?? strings.send,
-                              color: colors.accent,
-                              iconColor: colors.accentText,
-                              onPressed: onSend(),
-                              // 断线时没在发送，连上后才核对。
-                              child: sending && online ? const Spinner() : const LineIcon(LineIcons.arrowUp, size: 20),
+    final conversation = chat;
+    final queued = conversation != null && conversation.box.items.any((item) => !item.direct);
+    final view = View.of(context);
+    final height = MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio;
+    final compact = cramped || queued && height < 320;
+    void queue() {
+      if (onSend() != null) conversation!.send(queue: true);
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (queued && !compact) QueueTray(conversation, height: height),
+        MentionField(
+          computer,
+          draft,
+          enabled: !sending,
+          chat: conversation,
+          onQueue: conversation?.running == true ? queue : null,
+          onSend: onSend,
+          builder: (focus, mention) => CardBox(
+            radius: TenonRadius.xl,
+            padding: const EdgeInsets.all(SpaceTokens.space4),
+            color: colors.image == null ? colors['surface.tray'] : colors.glass,
+            child: Column(
+              children: [
+                CardBox(
+                  lift: false,
+                  child: Column(
+                    children: [
+                      if (uploads.files.isNotEmpty) ...[
+                        if (!cramped) _Files(uploads, enabled: !sending),
+                        if (online && !uploads.supported)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                uploads.ordinary ? strings.attachOrdinary : strings.attachUpgrade,
+                                style: context.sizes.meta(colors.textSecondary),
+                              ),
                             ),
+                          ),
                       ],
-                    ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        child: TextField(
+                          controller: draft,
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: TextInputAction.newline,
+                          focusNode: focus,
+                          readOnly: sending,
+                          minLines: 1,
+                          maxLines: compact
+                              ? (queued ? 1 : 2)
+                              : queued && view.viewInsets.bottom > 0
+                              ? 2
+                              : 5,
+                          style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
+                          decoration: InputDecoration(
+                            hintText: hint,
+                            hintStyle: TextStyle(color: colors.textTertiary),
+                            hintMaxLines: 1,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                            border: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                        child: Row(
+                          children: [
+                            _AddButton(uploads, mention: mention, enabled: online && !sending),
+                            if (compact && queued) QueueTray(conversation),
+                            if (cramped && uploads.files.isNotEmpty)
+                              Expanded(child: _Files(uploads, enabled: !sending, small: true)),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: choices.runtime == null && onAgent == null
+                                    ? null
+                                    : _ModelButton(choices, onAgent: onAgent, noAgent: noAgent, enabled: !locked),
+                              ),
+                            ),
+                            stop?.call() ??
+                                _RoundAction(
+                                  label: sendLabel ?? strings.send,
+                                  color: colors.accent,
+                                  iconColor: colors.accentText,
+                                  onPressed: onSend(),
+                                  onLongPress: conversation?.sendMode == SendMode.steer && onSend() != null
+                                      ? () => showActionSheet(context, strings.send, [
+                                          SheetItem(strings.steer, icon: LineIcons.arrowUp, onTap: onSend()),
+                                          SheetItem(strings.queueAction, icon: LineIcons.clock, onTap: queue),
+                                        ])
+                                      : null,
+                                  // 断线时没在发送，连上后才核对。
+                                  child: sending && online
+                                      ? const Spinner()
+                                      : const LineIcon(LineIcons.arrowUp, size: 20),
+                                ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                ?rim,
+              ],
             ),
-            ?rim,
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -224,67 +259,75 @@ class ChatComposer extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final Conversation(:running, :stopping, :sending, :timeline, :draft, :uploads) = conversation;
-    final online = computer.usable;
-    // 不支持插话时先写着，这一轮结束后再发。没读到能力时先当作能。
-    final steers = runtime?.capabilities.steer ?? true;
-    final wait = running && !steers;
-    final choices = _ChatChoices(computer, conversation, session, runtime);
-    return Composer(
-      computer,
-      choices,
-      draft: draft,
-      uploads: uploads,
-      hint: !online
-          ? strings.inputHintOffline
-          : timeline?.openBatch != null
-          ? strings.inputHintBatch
-          : wait
-          ? strings.inputHintWait
-          : running
-          ? strings.inputHintRunning
-          : strings.inputHint,
-      sending: sending,
-      cramped: cramped,
-      onSend: () => online && !wait && conversation.canSend ? onSend : null,
-      sendLabel: running ? strings.steer : null,
-      // 没写字时是停止，写了字是发送。现在发不出去时也留着停止。
-      stop: () => running && !sending && (wait || draft.text.isEmpty && uploads.files.isEmpty)
-          ? _RoundAction(
-              label: strings.stop,
-              color: colors.textPrimary,
-              iconColor: colors.raised,
-              onPressed: online && !stopping ? conversation.stop : null,
-              child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 20, filled: true),
-            )
-          : null,
-      rim: typing
-          ? null
-          : LayoutBuilder(
-              builder: (context, constraints) => Row(
-                children: [
-                  const SizedBox(width: 4),
-                  // 放不下时用量先省去文字，权限的名称要看得到。
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: constraints.maxWidth - 4 - _UsageButton.minWidth),
-                    child: PermissionButton(choices),
-                  ),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: _UsageButton(
-                        timeline?.context,
-                        runtime,
-                        // 有的 Agent 不报告上下文和额度，有请求记录时也要能打开。
-                        measured:
-                            timeline?.usage != null && computer.client.supports((features) => features.usageHistory),
-                        onPressed: () => UsageSheet.show(context, computer, conversation, session),
+    return ListenableBuilder(
+      listenable: conversation.draft,
+      builder: (context, _) {
+        final Conversation(:running, :stopping, :sending, :timeline, :draft, :uploads) = conversation;
+        final online = computer.usable;
+        final choices = _ChatChoices(computer, conversation, session, runtime);
+        return Composer(
+          computer,
+          choices,
+          draft: draft,
+          chat: conversation,
+          uploads: uploads,
+          hint: !online
+              ? strings.inputHintOffline
+              : timeline?.openBatch != null
+              ? strings.inputHintBatch
+              : running && !conversation.steers
+              ? strings.inputHintWait
+              : running
+              ? strings.inputHintRunning
+              : strings.inputHint,
+          sending: sending,
+          cramped: cramped,
+          onSend: () => online && conversation.canSend ? onSend : null,
+          sendLabel: switch (conversation.sendMode) {
+            SendMode.send => null,
+            SendMode.steer => strings.steer,
+            SendMode.queue => strings.queueAction,
+          },
+          // 没写字时是停止，写了字是发送。
+          stop: () => running && !sending && draft.text.isEmpty && uploads.files.isEmpty && !conversation.canSend
+              ? _RoundAction(
+                  label: strings.stop,
+                  color: colors.textPrimary,
+                  iconColor: colors.raised,
+                  onPressed: online && !stopping ? conversation.stop : null,
+                  child: stopping && online ? const Spinner() : const LineIcon(LineIcons.stop, size: 20, filled: true),
+                )
+              : null,
+          rim: typing
+              ? null
+              : LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    children: [
+                      const SizedBox(width: 4),
+                      // 放不下时用量先省去文字，权限的名称要看得到。
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: constraints.maxWidth - 4 - _UsageButton.minWidth),
+                        child: PermissionButton(choices),
                       ),
-                    ),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: _UsageButton(
+                            timeline?.context,
+                            runtime,
+                            // 有的 Agent 不报告上下文和额度，有请求记录时也要能打开。
+                            measured:
+                                timeline?.usage != null &&
+                                computer.client.supports((features) => features.usageHistory),
+                            onPressed: () => UsageSheet.show(context, computer, conversation, session),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
+                ),
+        );
+      },
     );
   }
 }
@@ -334,6 +377,7 @@ class _RoundAction extends StatelessWidget {
     required this.label,
     required this.color,
     required this.iconColor,
+    this.onLongPress,
     required this.onPressed,
     required this.child,
   });
@@ -341,6 +385,7 @@ class _RoundAction extends StatelessWidget {
   final String label;
   final Color color;
   final Color iconColor;
+  final VoidCallback? onLongPress;
   final VoidCallback? onPressed;
   final Widget child;
 
@@ -349,6 +394,7 @@ class _RoundAction extends StatelessWidget {
     decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: context.colors.shadow1),
     child: IconButton(
       onPressed: onPressed,
+      onLongPress: onLongPress,
       tooltip: label,
       style: IconButton.styleFrom(
         fixedSize: const Size.square(44),

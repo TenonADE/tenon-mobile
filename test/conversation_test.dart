@@ -111,8 +111,9 @@ void main() {
     conversation.send();
     await settle();
     await fail<SteerTurn>('TurnNotActive');
+    await receive(ended(2, 't1'));
     expect((link().request<SendTurn>().command as SendTurn).text, '再快点');
-    expect(link().request<SendTurn>().requestId, isNot(link().request<SteerTurn>().requestId));
+    expect(link().request<SendTurn>().requestId, link().request<SteerTurn>().requestId);
   });
 
   test('被拒绝时保留输入并说明原因，不自动重发', () async {
@@ -361,6 +362,7 @@ void main() {
         'answers': json,
       });
       await fail<SteerTurn>('TurnNotActive');
+      await receive(ended(2, 't1'));
       expect((link().request<SendTurn>().command as SendTurn).answers!.toJson(), json);
     });
 
@@ -476,8 +478,111 @@ void main() {
       await settle();
       conversation.close();
       await fail<SteerTurn>('TurnNotActive');
+      await receive(ended(2, 't1'));
       expect((link().request<SendTurn>().command as SendTurn).config, picked);
     });
+  });
+
+  test('离开对话后继续按顺序发，响应先到时等新一轮，重复推进也只发一条', () async {
+    await open(running: 'a');
+    for (final text in ['一', '二', '三']) {
+      conversation.draft.text = text;
+      await conversation.send(queue: true);
+    }
+    conversation.close();
+    await receive(ended(2, 'a'));
+    conversation.pump();
+    conversation.pump();
+    expect(sent<SendTurn>(), hasLength(1));
+    link().reply<SendTurn>(turn('b', ExecutionStatus.running));
+    await settle();
+    expect(sent<SendTurn>(), hasLength(1));
+    await receive(started(3, 'b'));
+    await receive(ended(4, 'b'));
+    await receive(started(5, 'c'));
+    await receive(ended(6, 'c'));
+    expect(sent<SendTurn>(), hasLength(2));
+    link().reply<SendTurn>(turn('c', ExecutionStatus.running));
+    await settle();
+    expect(sent<SendTurn>().map((r) => (r.command as SendTurn).text), ['一', '二', '三']);
+    link().reply<SendTurn>(turn('d', ExecutionStatus.running));
+    await settle();
+    expect(conversation.box.items, isEmpty);
+    expect(conversation.live, isFalse);
+  });
+
+  for (final status in [EndStatus.failed, EndStatus.cancelled]) {
+    test('上一轮 $status 时暂停，继续后只发一条', () async {
+      await open(running: 'a');
+      conversation.draft.text = '/compact now';
+      await conversation.send();
+      await receive(ended(2, 'a', status: status));
+      expect(sent<SteerTurn>(), isEmpty);
+      expect(sent<SendTurn>(), isEmpty);
+      expect(conversation.box.paused, isTrue);
+      conversation.pump(resume: true);
+      conversation.pump(resume: true);
+      expect(sent<SendTurn>(), hasLength(1));
+    });
+  }
+
+  test('后来的提问卡先处理，回答排到前面，原来的消息不跳过新卡片', () async {
+    await open(running: 'a');
+    conversation.draft.text = '先排队';
+    await conversation.send(queue: true);
+    final question = batch('q');
+    await receive(added(2, question));
+    conversation.pick(question, 0, (_) => const BatchPick(choice: 1));
+    await conversation.send(queue: true);
+    await receive(ended(3, 'a'));
+    expect((sent<SendTurn>().single.command as SendTurn).answers!.itemId, 'q');
+    link().reply<SendTurn>(turn('b', ExecutionStatus.running));
+    await receive(started(4, 'b'));
+    await receive(ended(5, 'b'));
+    expect(sent<SendTurn>(), hasLength(1));
+    await receive(updated(6, batch('q', status: QuestionBatchItemStatus.answered)));
+    expect((sent<SendTurn>().last.command as SendTurn).text, '先排队');
+  });
+
+  test('重连补推之前不根据断线前的结束状态发送，补齐后只确认一次', () async {
+    await open(running: 'a');
+    conversation.draft.text = '排队';
+    await conversation.send(queue: true);
+    final id = conversation.box.items.single.id;
+    await reconnect();
+    link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 3));
+    await receive(ended(2, 'a'));
+    expect(sent<SendTurn>(), isEmpty);
+    await receive(started(3, 'b'));
+    expect(sent<SendTurn>(), isEmpty);
+    await receive(ended(4, 'b'));
+    expect(sent<SendTurn>().single.requestId, id);
+    await reconnect();
+    link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 4));
+    await settle();
+    expect(sent<SendTurn>().map((request) => request.requestId), [id, id]);
+    link().reply<SendTurn>(turn('c', ExecutionStatus.running));
+    await receive(started(5, 'c'));
+    await receive(ended(6, 'c'));
+    expect(conversation.box.items, isEmpty);
+    expect(sent<SendTurn>(), hasLength(2));
+  });
+
+  test('插话核对不明时保留新草稿，暂停其余消息', () async {
+    await open(running: 'a');
+    conversation.draft.text = '先排队';
+    await conversation.send(queue: true);
+    conversation.draft.text = '插话';
+    conversation.send();
+    await settle();
+    conversation.draft.text = '另写的';
+    await fail<SteerTurn>('SteerUnconfirmed');
+    await receive(ended(2, 'a'));
+    expect(conversation.draft.text, '插话\n另写的');
+    expect(conversation.failure!.unconfirmed, isTrue);
+    expect(conversation.box.items.single.text, '先排队');
+    expect(conversation.box.paused, isTrue);
+    expect(sent<SendTurn>(), isEmpty);
   });
 
   test('停止当前这一轮，结束前不重复发', () async {

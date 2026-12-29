@@ -247,23 +247,16 @@ void main() {
       return desk;
     }
 
-    VoidCallback? onSend(WidgetTester tester) => tester
-        .widget<IconButton>(find.ancestor(of: findLine(LineIcons.arrowUp), matching: find.byType(IconButton)))
-        .onPressed;
-
-    testWidgets('Agent 不支持插话时说明等这一轮结束，先写的留着，结束后直接发送', (tester) async {
+    testWidgets('Agent 不支持插话时点发送排队，正常结束后自动发', (tester) async {
       final desk = await running(tester, [runtime('r')]);
-      await tester.openChat([desk], find.text('等这一轮结束再发，可以先写'));
+      await tester.openChat([desk], find.text('排队发送，这一轮结束后自动发出'));
       await tester.enterText(find.byType(TextField), '再快点');
-      await tester.pump();
+      await tester.tapOn(find.byTooltip('排队'));
       expect(find.byTooltip('停止'), findsOneWidget);
-
-      await tester.waitFor(() => desk.credited.contains('s'));
+      expect(find.byTooltip('放回输入框修改'), findsOneWidget);
+      expect(find.text('马上说'), findsNothing);
+      expect(desk.commands.whereType<SendTurn>(), isEmpty);
       desk.emit(ended(2, 't'));
-      await tester.waitFor(() => find.byTooltip('停止').evaluate().isEmpty);
-      expect(onSend(tester), isNotNull);
-      expect(find.text('再快点'), findsOneWidget);
-      await tester.tapOn(find.byTooltip('发送'));
       await tester.waitFor(() => desk.commands.any((command) => command is SendTurn));
       expect(desk.commands.whereType<SendTurn>().single.text, '再快点');
       expect(desk.commands.whereType<SteerTurn>(), isEmpty);
@@ -293,7 +286,7 @@ void main() {
           },
         ),
       ];
-      await tester.openChat([desk, other], find.text('等这一轮结束再发，可以先写'));
+      await tester.openChat([desk, other], find.text('排队发送，这一轮结束后自动发出'));
     });
 
     testWidgets('提问卡和离线的提示优先', (tester) async {

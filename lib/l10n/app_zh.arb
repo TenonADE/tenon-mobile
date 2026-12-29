@@ -784,11 +784,56 @@
       }
     }
   },
+  "queueTitle": "排队的内容",
+  "queueSteering": "正在插话",
+  "queueSending": "正在发送",
+  "queueUnconfirmed": "连上后继续发送",
+  "queueNow": "马上说",
+  "queueSend": "现在发送",
+  "queueEdit": "放回输入框修改",
+  "queuePaused": "上一轮没有做完，排队的内容先停在这里。",
+  "queueResume": "继续发送",
+  "queueSteerFailed": "没能插话，已改为排队",
+  "commandMenu": "命令",
+  "commandTenon": "Tenon",
+  "commandPlugin": "插件",
+  "commandRuntime": "{name} 自带",
+  "commandSkill": "技能",
+  "commandAssistant": "Agent",
+  "commandNew": "开始一个新对话",
+  "commandStop": "停止这一轮",
+  "commandBuiltinCompact": "压缩前面的对话，腾出上下文",
+  "commandBuiltinContext": "看上下文用了多少、被什么占着",
+  "commandBuiltinUsage": "看花费和套餐额度",
+  "commandBuiltinInit": "读一遍项目，生成给 Agent 看的说明文件",
+  "commandBuiltinCodeReview": "检查当前改动或 PR 里的错误",
+  "commandBuiltinSecurityReview": "检查当前分支改动的安全问题",
+  "commandBuiltinSimplify": "精简改过的代码，不改变行为",
+  "commandLoading": "正在读取 Agent 的命令…",
+  "commandIncomplete": "暂时没能读取 Agent 的命令，稍后重新打开菜单再试",
+  "commandNone": "没有可用的命令",
+  "queueAction": "排队",
+  "queueStorage": "无法保存排队的内容，请检查设备存储空间。",
+  "queueAnswers": "{count} 个回答",
+  "@queueAnswers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@commandRuntime": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "inputHint": "接着说点什么",
   "inputHintOffline": "连上后才能发送，可以先写",
   "openOffline": "连上后才能看到这个对话的内容。",
   "inputHintRunning": "想到什么直接说，Agent 马上调整",
-  "inputHintWait": "等这一轮结束再发，可以先写",
+  "inputHintWait": "排队发送，这一轮结束后自动发出",
   "send": "发送",
   "steer": "插话",
   "stop": "停止",

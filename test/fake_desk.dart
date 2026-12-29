@@ -345,6 +345,8 @@ class FakeDesk {
             heartbeat: heartbeat,
             topics: topics,
             partners: partners != null,
+            inputCommands: true,
+            steerReferences: true,
             favoriteModels: true,
             logExport: logExport,
             usageHistory: usageHistory,
