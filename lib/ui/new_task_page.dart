@@ -26,7 +26,7 @@ import 'wall.dart';
 
 /// 新对话，和电脑首页同一套结构：中间是问候，底部是对话里的那个输入区，下沿多了电脑和项目。
 class NewTaskPage extends StatefulWidget {
-  const NewTaskPage(this.computers, {super.key, this.computer, this.projectId, this.group});
+  const NewTaskPage(this.computers, {super.key, this.computer, this.projectId, this.group, this.main});
 
   final Computers computers;
 
@@ -38,6 +38,7 @@ class NewTaskPage extends StatefulWidget {
 
   /// 建好后加入的对话分组。
   final Group? group;
+  final Session? main;
 
   @override
   State<NewTaskPage> createState() => _NewTaskPageState();
@@ -63,7 +64,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
   /// 建好了，还没进入。
   Session? _created;
 
-  NewTask get _task => _computer.newTask;
+  NewTask get _task => widget.main == null ? _computer.newTask : _computer.newTopic(widget.main!);
 
   Listenable get _changes => Listenable.merge([widget.computers, _task]);
 
@@ -95,7 +96,14 @@ class _NewTaskPageState extends State<NewTaskPage> {
 
   /// 建好后进入会话。用户已经离开就不打扰，分栏时去了用量或设置就等回来再进。
   Future<void> _enter(Future<Session?> starting) async {
-    _created = await starting;
+    final created = await starting;
+    if (widget.main != null) {
+      if (created != null && mounted && ModalRoute.of(context)!.isCurrent && !AppShell.coveredOf(context)) {
+        SessionPage.open(context, _computer, created, replace: true);
+      }
+      return;
+    }
+    _created = created;
     if (mounted && ModalRoute.of(context)!.isCurrent) _show();
   }
 
@@ -106,7 +114,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
     SessionPage.open(AppShell.of(context).context, _computer, created);
   }
 
-  void _start() => _enter(_task.start(group: widget.group != null && _joins ? widget.group : null));
+  void _start() {
+    if (_task.starting == null) _enter(_task.start(group: widget.group != null && _joins ? widget.group : null));
+  }
 
   /// 写好的内容带到新选的电脑，照片和文件重新传。那边已经写了别的就各留各的。
   void _move(Computer next) {
@@ -200,7 +210,10 @@ class _NewTaskPageState extends State<NewTaskPage> {
         fit: BoxFit.scaleDown,
         child: Semantics(
           header: true,
-          child: Text(Strings.of(context).greeting(_time), style: context.sizes.page(context.colors.textPrimary)),
+          child: Text(
+            widget.main == null ? Strings.of(context).greeting(_time) : Strings.of(context).mentionNewTopic,
+            style: context.sizes.page(context.colors.textPrimary),
+          ),
         ),
       ),
     ),
@@ -211,6 +224,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
     final colors = context.colors;
     final NewTask(:text, :uploads, :failure, :interrupted, :loadError, :runtime, :checking) = _task;
     final starting = _task.starting != null;
+    final main = _task.main;
+    final remote = main?.remote != null;
     final choices = _NewChoices(_task, _changes);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -219,7 +234,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
         if (_computer.outdated)
           _Notice(strings.pagingUpgrade(_computer.host.name), colors.waitingSurface)
         else if (!_computer.usable)
-          CardBox(child: ConnectionNotice(_computer, page: 'new_chat')),
+          CardBox(child: ConnectionNotice(_computer, page: 'new_chat'))
+        else if (main != null && !_task.supportsTopic)
+          _Notice(strings.topicUpgrade, colors.waitingSurface),
         if (_task.uncheckable)
           _Notice(strings.newTaskUnchecked, colors.waitingSurface, onTap: _task.stopWaiting)
         else if (interrupted)
@@ -228,11 +245,11 @@ class _NewTaskPageState extends State<NewTaskPage> {
           _Notice(strings.newTaskUnconfirmed, colors.errorSurface)
         else if (failure != null)
           _Notice(strings.newTaskFailed(_describe(strings, failure)), colors.errorSurface),
-        if (loadError != null)
+        if (!remote && loadError != null)
           _Notice(strings.assistantsFailed('$loadError'), colors.errorSurface)
-        else if (runtime == null && !checking)
+        else if (!remote && runtime == null && !checking)
           _Notice(strings.noUsableAssistant, colors.waitingSurface, onTap: _chooseAgent),
-        if (_computer.usable && _computer.sessions != null && _task.projects.isEmpty && !_task.scratch)
+        if (main == null && _computer.usable && _computer.sessions != null && _task.projects.isEmpty && !_task.scratch)
           switch (addProjectProblem(strings, _computer)) {
             null => _Notice(strings.noProjectsHint, colors.waitingSurface, onTap: starting ? null : _addProject),
             final problem => _Notice(strings.noProjectsBlocked(problem), colors.waitingSurface),
@@ -248,10 +265,11 @@ class _NewTaskPageState extends State<NewTaskPage> {
             draft: text,
             uploads: uploads,
             hint: _computer.usable ? strings.newTaskHint : strings.inputHintOffline,
+            task: _task,
             sending: starting,
             cramped: cramped,
             onSend: () => _task.ready ? _start : null,
-            onAgent: _chooseAgent,
+            onAgent: remote ? null : _chooseAgent,
             noAgent: checking ? strings.loadingAssistants : strings.notChosen,
             locked: starting,
             rim: tight
@@ -264,7 +282,18 @@ class _NewTaskPageState extends State<NewTaskPage> {
                       alignment: WrapAlignment.spaceBetween,
                       children: [
                         if (runtime != null) PermissionButton(choices, enabled: !starting),
-                        _place(strings, enabled: !starting),
+                        if (main == null)
+                          _place(strings, enabled: !starting)
+                        else
+                          TextButton(
+                            onPressed: () => Navigator.maybePop(context),
+                            child: Text(
+                              main.title ?? strings.untitledTask,
+                              style: context.sizes.meta(colors.textSecondary),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -395,6 +424,9 @@ class _NewChoices extends ComposerChoices {
 
   @override
   void configure(SessionConfig config) => task.configure(config);
+
+  @override
+  bool get showUnattended => task.main == null;
 
   @override
   bool get unattended => task.unattended;

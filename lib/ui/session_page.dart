@@ -24,6 +24,7 @@ import 'line_icon.dart';
 import 'needs_you_row.dart';
 import 'plan_steps.dart';
 import 'request_rows.dart';
+import 'session_links.dart';
 import 'tall_row.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
@@ -83,6 +84,29 @@ class SessionPage extends StatefulWidget {
       navigator.pushReplacement(route);
     } else {
       navigator.push(route);
+    }
+  }
+
+  /// 用页面接结果，发起操作的回复可能已经滚出屏幕。
+  static Future<void> branch(BuildContext context, Command command) async {
+    final page = context.findAncestorStateOfType<_SessionPageState>()!;
+    if (!page._onTop) return;
+    final SessionPage(:computer, :session) = page.widget;
+    try {
+      final created = await computer.branch(session.id, command);
+      if (created == null || !page.mounted || !page._onTop) return;
+      open(page.context, computer, created, replace: command is OpenTopic && command.archivePrevious == true);
+    } on Exception catch (error) {
+      if (!page.mounted || !page._onTop) return;
+      final s = Strings.of(page.context);
+      final topic = command is OpenTopic;
+      final reason = switch (error) {
+        RequestFailed(error: CommandError(code: 'SessionBusy')) => topic ? s.topicBusy : s.reasonBusy,
+        RequestFailed(error: CommandError(:final message)) => message,
+        _ => '$error',
+      };
+      ScaffoldMessenger.of(page.context)
+          .showSnackBar(SnackBar(content: Text('${topic ? s.topicOpenFailed : s.branchFailed} · $reason')));
     }
   }
 
@@ -312,11 +336,12 @@ class _Header extends StatelessWidget {
     final colors = context.colors;
     final session = computer._latest(this.session);
     final project = computer._projectOf(session);
-    final parent = computer._parent(session);
+    final topicOf = session.topicOf;
+    final parent = topicOf == null ? computer._parent(session) : computer.find(topicOf, on: computer)?.session;
     final isAgent = computer._isAgent(session);
     final title = session.kind == SessionKind.subagent
         ? this.title ?? session.title ?? strings.subagentName
-        : session.title ?? this.title ?? strings.untitledTask;
+        : session.title ?? this.title ?? (session.topicOf == null ? strings.untitledTask : strings.mentionNewTopic);
     final where = project == null
         ? Text(computer.host.name)
         : WhereLine(project: project.name, branch: computer.branchOf(session), computer: computer);
@@ -371,12 +396,14 @@ class _Header extends StatelessWidget {
                           children: [
                             Row(
                               children: [
-                                if (parent != null) ...[
+                                if (parent != null || topicOf != null) ...[
                                   Flexible(
                                     child: InkWell(
-                                      onTap: () => SessionPage.open(context, computer, parent, replace: true),
+                                      onTap: () => topicOf == null
+                                          ? SessionPage.open(context, computer, parent!, replace: true)
+                                          : SessionLink.open(context, computer, topicOf, parent),
                                       child: Text(
-                                        computer._parentName(context, parent),
+                                        parent == null ? 'Domo' : computer._parentName(context, parent),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: context.sizes.ui(colors.textSecondary),

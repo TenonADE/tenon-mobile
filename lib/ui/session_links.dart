@@ -44,17 +44,17 @@ class SessionLink extends StatelessWidget {
   final MessageInput? draft;
   final bool locked;
 
-  Future<void> _open(BuildContext context, Computer? host, Session? session) async {
+  static Future<void> open(BuildContext context, Computer? host, String id, Session? session) async {
     if (session == null && host != null && host.usable) {
       // 已归档的对话不在侧栏里，点开时再查。
       try {
         final result = await host.client.request<ListSessionsResult>(const ListSessions(includeArchived: true));
-        session = result.sessions.where((s) => s.id == ref.id).firstOrNull;
+        session = result.sessions.where((s) => s.id == id).firstOrNull;
       } on Exception {
         // 取不到时和已经移除的对话一样提示。
       }
     }
-    if (!context.mounted) return;
+    if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return;
     if (host != null && session != null) {
       SessionPage.open(context, host, session);
     } else {
@@ -77,7 +77,7 @@ class SessionLink extends StatelessWidget {
         children: [
           Flexible(
             child: InkWell(
-              onTap: () => _open(context, host, session),
+              onTap: () => open(context, host, ref.id, session),
               child: Container(
                 // 输入框里和移除按钮同高，消息里不撑高气泡。
                 constraints: BoxConstraints(minHeight: draft == null ? context.sizes.stepRow : 44),
