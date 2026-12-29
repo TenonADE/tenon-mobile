@@ -13,6 +13,8 @@ import 'app_shell.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'message_hits.dart';
+import 'new_task_page.dart';
+import 'project_face.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'tall_row.dart';
@@ -52,6 +54,7 @@ class _SessionListPageState extends State<SessionListPage> {
   static const _few = 6;
   static const _step = 20;
   int _shown = _few;
+  int _projectsShown = _few;
 
   /// 搜到消息之前已经列出的对话。之后才读到的补在最下面，不推开正在看的。
   Set<String> _early = const {};
@@ -79,7 +82,7 @@ class _SessionListPageState extends State<SessionListPage> {
   void _onTyped() {
     final before = _typed;
     _typed = _query.value;
-    if (_typed.text != before.text) _shown = _few;
+    if (_typed.text != before.text) _shown = _projectsShown = _few;
     _messages.search(_typed.text);
     if (_typed.text.isNotEmpty || before.text.isEmpty || before.composing.isValid) return;
     if (AppShell.of(context).split) AppShell.of(context).closeList();
@@ -234,6 +237,37 @@ class _SessionListPageState extends State<SessionListPage> {
     return _messages.searched ? strings.searchNothing : strings.searchNothingInTitles;
   }
 
+  /// 和桌面一样，名称匹配排在只匹配路径的前面，同类保持电脑和项目的顺序。
+  List<Widget> _projects(Strings strings) {
+    final shown = widget.computers.shown;
+    final names = <Widget>[];
+    final paths = <Widget>[];
+    for (final computer in shown) {
+      if (!computer.usable) continue;
+      for (final project in computer.newTask.projects) {
+        if (!matchesAll(_query.text, '${project.name} ${project.path}')) continue;
+        final rows = matchesAll(_query.text, project.name) ? names : paths;
+        rows.add(
+          TallRow(
+            x: 16,
+            avatar: ProjectFace(project, image: computer.imageOf(project), size: context.sizes.avatar),
+            name: project.name,
+            below: shown.length == 1 ? Text(project.path) : WhereLine(project: project.path, computer: computer),
+            onTap: () =>
+                AppShell.open(context, NewTaskPage(widget.computers, computer: computer, projectId: project.id)),
+          ),
+        );
+      }
+    }
+    final hidden = names.length + paths.length - _projectsShown;
+    return [
+      if (names.isNotEmpty || paths.isNotEmpty) _Heading(strings.projects),
+      ...names.followedBy(paths).take(_projectsShown),
+      if (hidden > 0)
+        _MoreRow(strings.showMore(min(hidden, _step)), onTap: () => setState(() => _projectsShown += _step)),
+    ];
+  }
+
   /// 标题和项目在前，接着是消息内容。没有输入时列出全部对话，不含已归档的。
   List<Widget> _results(Strings strings, List<_Item> tasks, List<_Item> archived) {
     if (_query.text.trim().isEmpty) return [for (final task in tasks) _Row(task)];
@@ -243,10 +277,16 @@ class _SessionListPageState extends State<SessionListPage> {
     final early = found.where((row) => _early.contains(row.session.id)).toList();
     // 那台电脑的消息先接上，免得又插到它们前面。
     final late = found.where((row) => !_early.contains(row.session.id) && !_messages.searching(row.computer)).toList();
+    final projects = _projects(strings);
+    final visible = early.take(_shown);
     final hidden = early.length - _shown;
     return [
-      for (final row in early.take(_shown)) _Row(row),
+      for (final row in visible)
+        if (!(row.session.archived ?? false)) _Row(row),
       if (hidden > 0) _MoreRow(strings.showMore(min(hidden, _step)), onTap: () => setState(() => _shown += _step)),
+      ...projects,
+      for (final row in visible)
+        if (row.session.archived ?? false) _Row(row),
       if (hits.isNotEmpty) _Heading(strings.searchMessages),
       for (final (index, hit) in hits.indexed) ...[
         MessageHitRow(
@@ -261,7 +301,7 @@ class _SessionListPageState extends State<SessionListPage> {
       if (_messages.canLoadEarlier) _MoreRow(strings.searchEarlier, onTap: _messages.loadEarlier),
       if (late.isNotEmpty) _Heading(strings.tasks),
       for (final row in late) _Row(row),
-      if (_messages.busy && found.length + hits.length > 0)
+      if (_messages.busy && (found.isNotEmpty || projects.isNotEmpty || hits.isNotEmpty))
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(

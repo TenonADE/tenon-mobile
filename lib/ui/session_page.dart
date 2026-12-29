@@ -9,7 +9,6 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/needs_you.dart';
-import '../state/timeline.dart';
 import 'app_shell.dart';
 import 'card.dart';
 import 'composer.dart';
@@ -99,15 +98,7 @@ class _SessionPageState extends State<SessionPage> {
   late final InsideNeeds _inside;
   late final AppLifecycleListener _lifecycle;
 
-  /// 搜到的消息，和已经找到它的那份内容。
   late MessageMatch? _found = widget.found;
-  Timeline? _foundIn;
-
-  /// 用户已经翻动过，或者停在末尾。这之前内容整份换新时，要重新找到那条，不能落到末尾。
-  bool _moved = false;
-
-  /// 还没找到时不显示消息流，免得把末尾的新回复算成看过。
-  bool get _finding => _found != null && !_moved && _foundIn != _conversation.timeline;
 
   @override
   void initState() {
@@ -116,8 +107,6 @@ class _SessionPageState extends State<SessionPage> {
     _conversation.open(offline: widget.computer.status != ConnectionStatus.open);
     _inside = InsideNeeds(AppShell.of(context).widget.computers, widget.computer.all, widget.session.id);
     _changes.addListener(_checkSeen);
-    _conversation.addListener(_seek);
-    _seek();
     _lifecycle = AppLifecycleListener(onResume: _checkSeen);
   }
 
@@ -135,35 +124,15 @@ class _SessionPageState extends State<SessionPage> {
     _all.remove(this);
     _lifecycle.dispose();
     _changes.removeListener(_checkSeen);
-    _conversation.removeListener(_seek);
     _inside.dispose();
     _conversation.close(page: true);
     super.dispose();
   }
 
-  void _find(MessageMatch found) {
-    setState(() {
-      _found = found;
-      _foundIn = null;
-      _moved = false;
-    });
-    _seek();
-  }
-
-  /// 搜到的消息可能很早，一页页往前取到有它为止。断线时等补齐再找，手里的内容可能马上整份换掉。
-  void _seek() {
-    final timeline = _conversation.timeline;
-    if (!_finding || !_conversation.live || timeline == null) return;
-    final loaded = timeline.rows.any((row) => row.entries.any((entry) => entry.value.id == _found!.itemId));
-    if (!loaded && timeline.before != null) {
-      _conversation.loadOlder(limit: 200);
-      return;
-    }
-    setState(() {
-      _foundIn = timeline;
-      _timeline = GlobalKey();
-    });
-  }
+  void _find(MessageMatch found) => setState(() {
+    _found = found;
+    _timeline = GlobalKey();
+  });
 
   /// 排版后再看，新内容可能把末尾推出画面。
   void _checkSeen() => SchedulerBinding.instance
@@ -172,9 +141,7 @@ class _SessionPageState extends State<SessionPage> {
 
   /// App 在前台、这一页在最上面、内容正好到摘要说的这一步，而且停在末尾，才算看过这个结果。
   void _markSeen() {
-    if (!mounted) return;
-    if (_timeline.currentState?.atEnd ?? false) _moved = true;
-    if (!_onTop) return;
+    if (!mounted || !_onTop) return;
     final appState = WidgetsBinding.instance.lifecycleState;
     if (appState != null && appState != AppLifecycleState.resumed) return;
     final activity = widget.computer.activityOf(widget.session.id);
@@ -235,10 +202,8 @@ class _SessionPageState extends State<SessionPage> {
       listenable: Listenable.merge([_conversation, _inside]),
       builder: (context, _) => switch (_conversation.timeline) {
         null => const Center(child: CircularProgressIndicator()),
-        _ when _finding => Center(child: OlderNote(_conversation.older, _conversation.loadOlder)),
         final timeline => NotificationListener<Notification>(
           onNotification: (notification) {
-            if (notification is UserScrollNotification && notification.depth == 0) _moved = true;
             if (notification is ScrollEndNotification || notification is ScrollMetricsNotification) _checkSeen();
             return false;
           },
@@ -311,7 +276,6 @@ class _SessionPageState extends State<SessionPage> {
             typing: typing,
             cramped: cramped,
             onSend: () {
-              _moved = true;
               _timeline.currentState?.follow();
               _conversation.send();
             },

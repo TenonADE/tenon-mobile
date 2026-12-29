@@ -26,15 +26,19 @@ class FoundMark extends SingleChildRenderObjectWidget {
 
   final String word;
 
+  RegExp get pattern => RegExp(RegExp.escape(word), caseSensitive: false, unicode: true);
+
+  static Color highlight(TenonColors colors) => colors.link.withValues(alpha: 0.3);
+
   @override
-  RenderFoundMark createRenderObject(BuildContext context) => RenderFoundMark(word, context.colors);
+  RenderFoundMark createRenderObject(BuildContext context) => RenderFoundMark(pattern, context.colors);
 
   @override
   void updateRenderObject(BuildContext context, RenderFoundMark renderObject) => renderObject.colors = context.colors;
 }
 
 class RenderFoundMark extends RenderProxyBox {
-  RenderFoundMark(String word, this._colors) : _word = RegExp(RegExp.escape(word), caseSensitive: false, unicode: true);
+  RenderFoundMark(this._word, this._colors);
 
   final RegExp _word;
   TenonColors _colors;
@@ -79,9 +83,9 @@ class RenderFoundMark extends RenderProxyBox {
     );
     super.paint(context, offset);
     final (:boxes, :scrolls) = _find();
-    // 横向滚动时这里不重画，标记会留在原地，所以不标。
+    // 横向滚动时这里不重画，标记会留在原地，代码里的标记由 CodeBlock 随文字一起画。
     if (scrolls) return;
-    final paint = Paint()..color = _colors.link.withValues(alpha: 0.3);
+    final paint = Paint()..color = FoundMark.highlight(_colors);
     for (final box in boxes) {
       context.canvas.drawRect(box.shift(offset), paint);
     }

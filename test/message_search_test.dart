@@ -7,6 +7,7 @@ import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/message_search.dart';
 import 'package:tenon_mobile/ui/found_mark.dart';
 import 'package:tenon_mobile/ui/message_hits.dart';
+import 'package:tenon_mobile/ui/new_task_page.dart';
 import 'package:tenon_mobile/ui/session_list_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_mobile/ui/tall_row.dart';
@@ -229,6 +230,40 @@ void main() {
     expect(rows(tester), ['部署乙']);
   });
 
+  testWidgets('搜索空项目按名称优先、路径其次，只列选中电脑的前六个，点开选好项目', (tester) async {
+    final hidden = await start(tester);
+    final shown = await start(tester, name: '客厅的 Mac');
+    hidden.projects = const [Project(id: 'h', deviceId: 'host', name: '部署隐藏', path: '/hidden')];
+    shown
+      ..projects = [
+        const Project(id: 'tmp', deviceId: 'host', name: '部署临时', path: '/tmp', kind: ProjectKind.scratch),
+        for (var i = 0; i < 6; i++) Project(id: 'p$i', deviceId: 'host', name: '空目录$i', path: '/部署/Repo$i'),
+        const Project(id: 'named', deviceId: 'host', name: '部署工具', path: '/tools'),
+      ]
+      ..sessions = [
+        session('a', title: '部署流程'),
+        session('x', title: '部署记录', more: {'archived': true}),
+      ]
+      ..search = (_) async => _found([match('a', 'i', '先部署', '部署')]);
+    final computers = await launch(tester, [hidden, shown], size: const Size(390, 1400));
+    computers.view.computer = computers.all.last.host.id;
+    await tester.pump();
+    expect(rows(tester), ['部署流程']);
+    await type(tester, '部署记录');
+    await tester.show(find.text('已归档'));
+    await type(tester, '部署');
+    await tester.show(find.byType(MessageHitRow));
+    await tester.show(find.text('已归档'));
+    expect(rows(tester), ['部署流程', '部署工具', for (var i = 0; i < 5; i++) '空目录$i', '部署记录', '部署流程']);
+    await tester.tapOn(find.text('再显示 1 个'));
+    expect(find.text('/部署/Repo5'), findsOneWidget);
+    await type(tester, '空目录 repo5');
+    expect(rows(tester), ['空目录5']);
+    await tester.tapOn(find.text('空目录5'));
+    expect(find.byType(NewTaskPage), findsOneWidget);
+    expect(computers.all.last.newTask.project?.id, 'p5');
+  });
+
   testWidgets('标题很多时先列 6 条；能加载更早的，也能在一个对话里继续找', (tester) async {
     final desk = await start(tester);
     desk
@@ -326,6 +361,83 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expectMarked(tester);
       expect(computers.all.single.unseen('s'), isTrue);
+    });
+
+    testWidgets('普通打开后上翻，整份换新补取原位置，找不到也不标已读', (tester) async {
+      final fake = await desk(tester, count: 50);
+      final computers = await launch(tester, [fake]);
+      await tester.tapOn(find.text('长对话'));
+      await tester.show(inChat('第 49 条'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.drag(find.byType(TimelineView), const Offset(0, 900));
+      await tester.pump(const Duration(seconds: 1));
+      final reading = inChat('第 ').hitTestable().first;
+      final text = tester.widget<Text>(reading);
+      final line = inChat(text.data ?? text.textSpan!.toPlainText());
+      final before = tester.getTopLeft(line);
+      final conversation = computers.all.single.conversation('s');
+      await unread(tester, fake, computers);
+      Future<void> replace(Finder expected) async {
+        final old = conversation.timeline;
+        fake.emit(const SnapshotRequired(sessionId: 's', seq: 2));
+        await tester.waitFor(() => conversation.timeline != old && expected.evaluate().isNotEmpty);
+        await tester.pump(const Duration(seconds: 1));
+        expect(computers.all.single.unseen('s'), isTrue);
+      }
+
+      fake.items['s']!.addAll([for (var i = 50; i < 310; i++) user('u$i', '第 $i 条')]);
+      await replace(line);
+      expect(tester.getTopLeft(line).dy, closeTo(before.dy, 2));
+      expect(fake.commands.whereType<GetSnapshot>().where((command) => command.before != null), hasLength(2));
+      fake.items['s'] = [user('u49', '第 49 条'), user('new', '还没看过')];
+      await replace(inChat('第 49 条'));
+      expect(inChat('第 49 条').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('从命中处翻到别处再换快照，停在新位置；回到底部后继续跟随', (tester) async {
+      final fake = await desk(tester, count: 150);
+      final computers = await launch(tester, [fake]);
+      await unread(tester, fake, computers);
+      await type(tester, '部署');
+      await tester.tapOn(find.byType(MessageHitRow));
+      await tester.show(find.byType(FoundMark));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.drag(find.byType(TimelineView), const Offset(0, -1200));
+      await tester.pump(const Duration(seconds: 1));
+      final conversation = computers.all.single.conversation('s');
+      final text = tester.widget<Text>(inChat('第 ').hitTestable().first);
+      final line = inChat(text.data ?? text.textSpan!.toPlainText());
+      final before = tester.getTopLeft(line);
+      final old = conversation.timeline;
+      fake.emit(const SnapshotRequired(sessionId: 's', seq: 2));
+      await tester.waitFor(() => conversation.timeline != old && line.evaluate().isNotEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getTopLeft(line).dy, closeTo(before.dy, 2));
+      expect(computers.all.single.unseen('s'), isTrue);
+      await tester.tapOn(find.byTooltip('回到底部'));
+      await tester.waitFor(() => !computers.all.single.unseen('s'));
+      fake.items['s']!.add(user('new', '最后一条'));
+      fake.emit(const SnapshotRequired(sessionId: 's', seq: 2));
+      await tester.show(inChat('最后一条').hitTestable());
+      expect(find.byTooltip('回到底部'), findsNothing);
+    });
+
+    testWidgets('长代码块深处的命中自动展开、定位并在代码正文里标记', (tester) async {
+      final fake = await desk(tester, count: 40, at: 5);
+      final code = [for (var i = 0; i < 80; i++) i == 70 ? 'print("部署");' : 'print($i);'].join('\n');
+      fake.items['s']![5] = agent('u5', '```dart\n$code\n```', status: ItemStatus.completed);
+      await launch(tester, [fake]);
+      await type(tester, '部署');
+      await tester.tapOn(find.byType(MessageHitRow));
+      await tester.show(find.byType(FoundMark));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byTooltip('收起代码'), findsOneWidget);
+      final mark = tester.renderObject<RenderFoundMark>(find.byType(FoundMark));
+      final hit = MatrixUtils.transformRect(mark.getTransformTo(null), mark.hit!);
+      expect(hit.top, inInclusiveRange(100, 600));
+      final body = tester.widget<Text>(inChat('print("部署");'));
+      final spans = (body.textSpan! as TextSpan).children!.whereType<TextSpan>();
+      expect(spans.where((span) => span.style?.backgroundColor != null).map((span) => span.text).join(), '部署');
     });
 
     testWidgets('往前取失败时能重试，这期间不标已读', (tester) async {
