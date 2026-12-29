@@ -8,6 +8,7 @@ import '../l10n/strings.dart';
 import '../state/tasks.dart';
 import 'app_shell.dart';
 import 'connection_notice.dart';
+import 'fold.dart';
 import 'line_icon.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -242,11 +243,7 @@ class RowFrame extends StatelessWidget {
                   child: Padding(
                     // 对准上一层图标的中心，第一层没有就贴着边。
                     padding: EdgeInsets.only(left: (x - context.sizes.indent + half - 9).clamp(0, half - 4)),
-                    child: LineIcon(
-                      open! ? LineIcons.caretDown : LineIcons.caretRight,
-                      size: 18,
-                      color: colors.textTertiary,
-                    ),
+                    child: FoldCaret(open!, size: 18, color: colors.textTertiary),
                   ),
                 ),
               ),

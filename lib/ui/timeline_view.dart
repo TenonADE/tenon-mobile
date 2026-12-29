@@ -7,6 +7,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/conversation.dart';
 import '../state/timeline.dart';
+import 'fold.dart';
 import 'fork_mark.dart';
 import 'edge_fade.dart';
 import 'found_mark.dart';
@@ -62,7 +63,7 @@ class TimelineView extends StatefulWidget {
   State<TimelineView> createState() => TimelineViewState();
 }
 
-class TimelineViewState extends State<TimelineView> {
+class TimelineViewState extends State<TimelineView> with SingleTickerProviderStateMixin {
   final _scroll = ScrollController(keepScrollOffset: false);
 
   /// 展开的内容。搜到的那条可能收着，一开始就展开。
@@ -88,8 +89,9 @@ class TimelineViewState extends State<TimelineView> {
   /// 第一次排版后才知道有没有满一屏，在此之前不显示。
   bool _placed = false;
 
-  /// 这一帧的高度变化来自展开或收起，不是新内容。
+  /// 高度正在变是因为展开或收起，不是新内容。
   bool _toggled = false;
+  late final _toggling = AnimationController(vsync: this);
 
   /// 要用户处理的卡片里不在画面里的，和各在哪一边，滚出画面时提示。
   var _away = <String, AxisDirection>{};
@@ -141,6 +143,7 @@ class TimelineViewState extends State<TimelineView> {
   @override
   void dispose() {
     _scroll.dispose();
+    _toggling.dispose();
     super.dispose();
   }
 
@@ -226,7 +229,13 @@ class TimelineViewState extends State<TimelineView> {
     }
     setState(() => _expanded.remove(id) || _expanded.add(id));
     _toggled = true;
-    SchedulerBinding.instance.endOfFrame.then((_) => _toggled = false);
+    _toggling.duration = foldTime(this.context);
+    // 连着点几处时，前一次的不会完成，等最后一次。
+    _toggling.forward(from: 0).then((_) => SchedulerBinding.instance.endOfFrame).then((_) {
+      if (!mounted || _toggling.isAnimating) return;
+      _toggled = false;
+      if (_scroll.hasClients && !_scroll.position.isScrollingNotifier.value) _onResize(_scroll.position);
+    });
   }
 
   /// 回到底部并继续跟随。
@@ -448,7 +457,8 @@ class TimelineViewState extends State<TimelineView> {
       _reveal(_targetRow!);
     } else if (_asked case final asked? when first && !_startsInView(asked.id)) {
       _reveal(asked.id);
-    } else if (metrics.extentAfter < 1) {
+    } else if (metrics.extentAfter < 1 && !_toggled) {
+      // 刚开始展开时还贴着底，这时跟随会改成往上长。
       _reachedBottom();
     }
   }

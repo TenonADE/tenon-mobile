@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/strings.dart';
 import '../state/reply.dart';
 import '../state/timeline.dart';
+import 'fold.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'request_rows.dart';
@@ -287,11 +288,13 @@ class AnsweredRow extends StatelessWidget {
             style: context.sizes.meta(colors.textSecondary),
           ),
         ),
-        if (open)
-          Padding(
+        Fold(
+          open: open,
+          builder: (_) => Padding(
             padding: const EdgeInsets.only(left: 31, bottom: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: children),
           ),
+        ),
       ],
     );
   }

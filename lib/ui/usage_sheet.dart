@@ -12,8 +12,8 @@ import '../state/conversation.dart';
 import '../state/timeline.dart';
 import '../state/usage.dart';
 import 'choose.dart';
+import 'fold.dart';
 import 'item_rows.dart';
-import 'line_icon.dart';
 import 'quota_bar.dart';
 import 'requests_page.dart';
 import 'runtime_info.dart';
@@ -214,14 +214,17 @@ class _DisclosureState extends State<_Disclosure> {
               child: Row(
                 spacing: SpaceTokens.space4,
                 children: [
-                  LineIcon(_open ? LineIcons.caretDown : LineIcons.caretRight, size: 16, color: color),
+                  FoldCaret(_open, size: 16, color: color),
                   Expanded(child: Text(widget.title, style: _meta(context, color))),
                 ],
               ),
             ),
           ),
         ),
-        if (_open) Padding(padding: const EdgeInsets.only(left: 20), child: widget.builder(context)),
+        Fold(
+          open: _open,
+          builder: (context) => Padding(padding: const EdgeInsets.only(left: 20), child: widget.builder(context)),
+        ),
       ],
     );
   }

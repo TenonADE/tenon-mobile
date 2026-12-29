@@ -3,6 +3,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import 'files_page.dart';
+import 'fold.dart';
 import 'git_page.dart';
 import 'line_icon.dart';
 import 'request_rows.dart';
@@ -65,7 +66,13 @@ class ChangesCard extends StatelessWidget {
                 ?fileButton(context, path, line: tool?.locations.where((l) => l.path == path).firstOrNull?.line),
             ],
           ),
-          if (open) ...[for (final patch in patches) DiffView(patch, header: false), ?gitButton(context, path)],
+          Fold(
+            open: open,
+            builder: (context) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final patch in patches) DiffView(patch, header: false), ?gitButton(context, path)],
+            ),
+          ),
         ],
       );
     }
@@ -95,8 +102,13 @@ class ChangesCard extends StatelessWidget {
                   style: sizes.meta(colors.textSecondary),
                 ),
               ),
-            if (all)
-              for (final path in files.keys.skip(_preview)) file(path),
+            Fold(
+              open: all,
+              builder: (_) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final path in files.keys.skip(_preview)) file(path)],
+              ),
+            ),
           ],
         ),
       ),

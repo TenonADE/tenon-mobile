@@ -6,6 +6,7 @@ import '../state/computer.dart';
 import '../state/usage.dart';
 import 'brief.dart';
 import 'card.dart';
+import 'fold.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'request_rows.dart';
@@ -90,7 +91,6 @@ class ContextCard extends StatelessWidget {
     final title = failed ? s.contextRefreshFailed : s.contextRefreshDone;
     Widget card(String label, VoidCallback? jump) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: SpaceTokens.space8,
       children: [
         Row(
           children: [
@@ -115,11 +115,17 @@ class ContextCard extends StatelessWidget {
               IconButton(
                 tooltip: open ? s.showLess : s.handoffShow,
                 onPressed: () => view.toggle(context, item.id),
-                icon: LineIcon(open ? LineIcons.caretUp : LineIcons.caretDown, size: context.sizes.icon),
+                icon: FoldCaret(open, flip: true, size: context.sizes.icon),
               ),
           ],
         ),
-        if (open) ContextSections(SessionScope.maybeOf(context)?.computer, sections),
+        Fold(
+          open: open,
+          builder: (context) => Padding(
+            padding: const EdgeInsets.only(top: SpaceTokens.space8),
+            child: ContextSections(SessionScope.maybeOf(context)?.computer, sections),
+          ),
+        ),
       ],
     );
     if (item case HandoffItem(:final fromSessionId)) {

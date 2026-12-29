@@ -15,6 +15,7 @@ import 'changes_card.dart';
 import 'choose.dart';
 import 'delegation_brief.dart';
 import 'feedback_page.dart';
+import 'fold.dart';
 import 'found_mark.dart';
 import 'handoff_entries.dart';
 import 'harness_mark.dart';
@@ -702,7 +703,10 @@ class _ErrorCard extends StatelessWidget {
                     id: detailsId,
                     title: Text(strings.turnDetails, style: context.sizes.meta(colors.textSecondary)),
                   ),
-                  if (context.findAncestorStateOfType<TimelineViewState>()!.isOpen(detailsId!)) CodeBox(raw!),
+                  Fold(
+                    open: context.findAncestorStateOfType<TimelineViewState>()!.isOpen(detailsId!),
+                    builder: (_) => CodeBox(raw!),
+                  ),
                 ],
               ],
             ),

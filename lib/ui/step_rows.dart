@@ -15,6 +15,7 @@ import '../state/timeline.dart';
 import 'brief.dart';
 import 'choose.dart';
 import 'files_page.dart';
+import 'fold.dart';
 import 'found_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
@@ -173,8 +174,15 @@ class StepsRow extends StatelessWidget {
                 ),
           trailing: live?.trailing ?? [?_took(timeline.elapsedOf(steps))],
         ),
-        if (open)
-          for (final step in steps) FoundMark.wrap(context, step, _Step(step, timeline, rail: step != steps.last)),
+        Fold(
+          open: open,
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final step in steps) FoundMark.wrap(context, step, _Step(step, timeline, rail: step != steps.last)),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -561,11 +569,13 @@ class _Step extends StatelessWidget {
               _Running(step, timeline.sinceOf([step])),
           ],
         ),
-        if (sections.isNotEmpty && open)
-          Padding(
+        Fold(
+          open: sections.isNotEmpty && open,
+          builder: (_) => Padding(
             padding: const EdgeInsets.only(left: _chipSize + SpaceTokens.space8, bottom: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: sections),
           ),
+        ),
       ],
     );
     if (!rail) return column;
@@ -733,7 +743,10 @@ class _Block extends StatelessWidget {
                   title: Text(strings.fullCommand(lines), style: context.sizes.meta(colors.textTertiary)),
                 ),
               ),
-            if (!folded || _isOpen(context, foldId)) text(command, first: !folded, output: false),
+            Fold(
+              open: !folded || _isOpen(context, foldId),
+              builder: (_) => text(command, first: !folded, output: false),
+            ),
           ],
         ),
       for (final (index, output) in outputs.indexed)
@@ -957,11 +970,7 @@ class FoldRow extends StatelessWidget {
                       children: [
                         Flexible(child: title),
                         if (id != null || onTap != null)
-                          LineIcon(
-                            open ? LineIcons.caretDown : LineIcons.caretRight,
-                            size: _caretSize,
-                            color: context.colors.textTertiary,
-                          ),
+                          FoldCaret(open, size: _caretSize, color: context.colors.textTertiary),
                       ],
                     ),
                   ),
