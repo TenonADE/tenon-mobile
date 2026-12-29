@@ -400,10 +400,10 @@ class Computer extends ChangeNotifier {
 
   @override
   void dispose() {
+    live = false;
     for (final chat in _conversations.values) {
       chat.followQueue(listed: false);
     }
-    live = false;
     client.close();
     super.dispose();
   }

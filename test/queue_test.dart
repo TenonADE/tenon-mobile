@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -136,6 +137,32 @@ void main() {
     chat.remove(chat.box.items.single);
     await tester.pump();
     expect(await tester.runAsync(there.outdated), isTrue);
+  });
+
+  testWidgets('开着的对话已归档时照常发送，断线后也核对', (tester) async {
+    final (desk, computers) = await start(tester);
+    final computer = computers.all.single;
+    final chat = computer.conversation('s');
+    desk.emit(ended(2, 'a'));
+    await tester.waitFor(() => !chat.running);
+    desk.changeSessions([session('other')]);
+    await tester.waitFor(() => computer.sessions!.length == 1);
+    final requests = <String>[];
+    desk.answer = (request) {
+      if (request.command is! SendTurn) return null;
+      requests.add(request.requestId);
+      if (requests.length > 1) {
+        return Response(requestId: request.requestId, result: turn('b', ExecutionStatus.running));
+      }
+      Future.microtask(desk.host.sockets.last.close);
+      return const Pong();
+    };
+    chat.draft.text = '接着说';
+    expect(chat.canSend, isTrue);
+    unawaited(chat.send());
+    await tester.waitFor(() => requests.length == 2 && !chat.sending);
+    expect(requests.toSet(), hasLength(1));
+    expect(chat.draft.text, isEmpty);
   });
 
   testWidgets('后台不发，归档或移除电脑保留原队列，只有原电脑和对话恢复才推进', (tester) async {

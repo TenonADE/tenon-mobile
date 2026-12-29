@@ -82,7 +82,10 @@ class Conversation extends ChangeNotifier {
   }
 
   bool get steers => runtime?.capabilities.steer ?? true;
-  bool get _available => computer == null || computer!.live && session?.readOnly == false;
+
+  /// 已归档的不在列表里，用户正开着时仍能发，发出后电脑会自动恢复它。
+  bool get _available => computer == null || computer!.live && _following && !(session?.readOnly ?? false);
+  bool get _following => _listed || _viewers > 0;
 
   final DaemonClient _client;
   bool get ordinary => _client.ordinary;
@@ -209,7 +212,7 @@ class Conversation extends ChangeNotifier {
     _listed = listed;
     if (!listed) _retry?.cancel();
     if (_viewers == 0 && (!listed || box.items.isEmpty)) _detach();
-    if (!listed || box.items.isEmpty) return;
+    if (!_following || box.items.isEmpty) return;
     if (_unsubscribe == null) _subscribe(DaemonClient.pageSize);
     pump();
   }
@@ -359,7 +362,6 @@ class Conversation extends ChangeNotifier {
 
   bool get canSend =>
       !sending &&
-      _listed &&
       timeline != null &&
       uploads.ready &&
       uploads.files.length <= maxUploads &&
@@ -452,7 +454,7 @@ class Conversation extends ChangeNotifier {
       unawaited(reply.confirm());
     }
     if (older == OlderPage.loading) unawaited(_fetchOlder());
-    if (interrupted && _listed && _available && !_delivering && _supported(_outgoing!)) {
+    if (interrupted && _available && !_delivering && _supported(_outgoing!)) {
       await _deliver(_outgoing!);
     } else {
       pump();
@@ -478,12 +480,7 @@ class Conversation extends ChangeNotifier {
   }
 
   bool get _ready =>
-      live &&
-      (_unsubscribe == null || _caughtUp) &&
-      _listed &&
-      !_client.paused &&
-      _client.transport != null &&
-      _available;
+      live && (_unsubscribe == null || _caughtUp) && !_client.paused && _client.transport != null && _available;
 
   bool _supported(Queued item) =>
       (item.files.isEmpty || uploads.supported) && (item.partners.isEmpty || _client.supports((f) => f.partners));
@@ -496,6 +493,7 @@ class Conversation extends ChangeNotifier {
       if (_supported(item)) unawaited(_deliver(item));
       return;
     }
+    if (!_listed && !resume) return;
     if (resume && (running || _awaitTurn != null)) {
       box.paused = false;
       unawaited(_save());
@@ -612,7 +610,7 @@ class Conversation extends ChangeNotifier {
         item.sent = null;
         return;
       }
-      if (!_listed || _client.paused || !_supported(item)) {
+      if (!_following || _client.paused || !_supported(item)) {
         interrupted = true;
         return;
       }
