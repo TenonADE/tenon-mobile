@@ -3,6 +3,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import 'line_icon.dart';
+import 'request_rows.dart';
 import 'step_rows.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
