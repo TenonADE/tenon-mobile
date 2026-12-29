@@ -22,6 +22,7 @@ class ChangesCard extends StatelessWidget {
     final sizes = context.sizes;
     final colors = context.colors;
     final view = context.findAncestorStateOfType<TimelineViewState>()!;
+    final directory = RequestScope.of(context).directory;
     final id = 'changes:$turnId';
     final all = view.isOpen(id);
     final files = <String, List<DiffContent>>{};
@@ -47,7 +48,7 @@ class ChangesCard extends StatelessWidget {
           FoldRow(
             id: key,
             leading: LineIcon(LineIcons.fileText, size: sizes.icon, color: colors.textTertiary),
-            title: Text(path, style: sizes.code(colors.textBody)),
+            title: Text(displayPath(path, directory), style: sizes.code(colors.textBody)),
             trailing: [DiffCount(patches)],
           ),
           if (open)

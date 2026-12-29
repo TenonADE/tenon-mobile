@@ -179,6 +179,7 @@ class FakeDesk {
 
   /// 为 false 时模拟不能改名称和图标的旧版电脑。
   bool displaySettings = true;
+  PeerFeatures settings = const PeerFeatures();
 
   /// 为 false 时模拟不能改项目头像的旧版电脑。
   bool projectAvatars = true;
@@ -296,7 +297,17 @@ class FakeDesk {
       usage: usage[sessionId],
       items: all.sublist(start),
       before: start == 0 ? null : all[start].toJson()['id']! as String,
-      outsideItems: start == 0 ? null : all.take(start).where(isWaiting).toList(),
+      outsideItems: start == 0
+          ? null
+          : all
+                .take(start)
+                .where(
+                  (item) =>
+                      isWaiting(item) ||
+                      item is DelegationItem &&
+                          (item.status == ItemStatus.running || item.status == ItemStatus.pending),
+                )
+                .toList(),
     );
   }
 
@@ -339,7 +350,15 @@ class FakeDesk {
             displaySettings: displaySettings,
             projectAvatars: projectAvatars,
             plugins: relayTier != RelayTier.ordinary,
-            questionBatches: true,
+            questionBatches: settings.questionBatches ?? true,
+            agentApproval: settings.agentApproval,
+            assistSettings: settings.assistSettings,
+            inputSuggestions: settings.inputSuggestions,
+            instructionSettings: settings.instructionSettings,
+            questionCards: settings.questionCards,
+            proxySettings: settings.proxySettings,
+            contextRefresh: settings.contextRefresh,
+            backgroundTasks: true,
             sessionActivity: reportsActivity,
             snapshotPaging: paging,
             sessionImages: sessionImages && relayTier != RelayTier.ordinary,
@@ -411,6 +430,7 @@ class FakeDesk {
       GetSnapshot(:final sessionId, :final limit) => _snapshot(sessionId, limit!),
       Subscribe(:final sessionId) => Subscribed(streamId: sessionId, highWater: 1),
       UpdateSession(:final sessionId) => sessions.firstWhere((session) => session.id == sessionId),
+      GetGlobalDelegationTools() => const GlobalDelegationTools(enabled: true),
       UpdateProject(:final projectId) => projects.firstWhere((project) => project.id == projectId),
       ListUsageRequests(:final cursor, :final limit) => _usagePage(int.parse(cursor ?? '0'), limit!),
       ReadLogs() => logs ?? const LogData(data: '', truncated: false),

@@ -15,9 +15,13 @@ abstract final class ObjectIcons {
 
   static String asset(String name) => '$_root/$name.png';
 
-  /// 项目可选的图标，按类别分组。只解析一次，之后同步返回。
-  static Future<List<ObjectGroup>> projects(BuildContext context) {
+  /// 按用途列出可选图标，项目另按类别分组。
+  static Future<List<ObjectGroup>> groups(BuildContext context, {required bool computer}) {
     final language = Localizations.localeOf(context).languageCode == 'zh' ? 'zh' : 'en';
+    List<({String name, String label})> items(Object? list) => [
+      for (final item in (list! as List).cast<Map<String, Object?>>())
+        (name: item['name']! as String, label: item[language]! as String),
+    ];
     return DefaultAssetBundle.of(context)
         .loadStructuredData(
           '$_root/manifest.json',
@@ -25,14 +29,11 @@ abstract final class ObjectIcons {
         )
         .then(
           (json) => [
-            for (final group in (json['projects']! as List).cast<Map<String, Object?>>())
-              (
-                label: group[language]! as String,
-                items: [
-                  for (final item in (group['items']! as List).cast<Map<String, Object?>>())
-                    (name: item['name']! as String, label: item[language]! as String),
-                ],
-              ),
+            if (computer)
+              (label: '', items: items(json['computers']))
+            else
+              for (final group in (json['projects']! as List).cast<Map<String, Object?>>())
+                (label: group[language]! as String, items: items(group['items'])),
           ],
         );
   }

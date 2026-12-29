@@ -10,6 +10,7 @@ import 'package:tenon_mobile/connection/dial.dart' show Transport;
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/state/timeline.dart';
+import 'package:tenon_mobile/ui/background_bar.dart';
 import 'package:tenon_mobile/ui/brief.dart';
 import 'package:tenon_mobile/ui/delegation_brief.dart';
 import 'package:tenon_mobile/ui/card.dart';
@@ -57,6 +58,141 @@ WallPainter _wall(WidgetTester tester) =>
         as WallPainter;
 
 void main() {
+  Session active(List<BackgroundTask> tasks) => session(
+    's',
+    title: '主对话',
+    more: {'background': true, if (tasks.isNotEmpty) 'backgroundTasks': tasks.map((task) => task.toJson()).toList()},
+  );
+  final since = DateTime.now().millisecondsSinceEpoch - 8000;
+  final build = BackgroundTask(
+    id: 'b',
+    kind: BackgroundTaskKind.command,
+    name: '构建客户端',
+    startedAt: since,
+    stoppable: true,
+  );
+  final child = BackgroundTask(
+    id: 'a',
+    kind: BackgroundTaskKind.subagent,
+    name: '检查代码',
+    startedAt: since - 1000,
+    stoppable: true,
+    childSessionId: 'c',
+  );
+  Finder bar(String text) => find.descendant(of: find.byType(BackgroundBar), matching: find.text(text));
+
+  testWidgets('后台任务展开按开始时间排列，停止失败恢复，成功等清单移除，子对话可进入', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..sessions.add(session('c', parent: 's'))
+      ..entities['s'] = [
+        active([build, child]),
+        turn('t', ExecutionStatus.running),
+      ]
+      ..items['c'] = [agent('report', '检查中')];
+    final header = bar('2 项在后台运行');
+    await tester.openChat([desk], header);
+    expect(bar('检查代码'), findsNothing);
+    await tester.tapOn(header);
+    expect(tester.getTopLeft(bar('检查代码')).dy, lessThan(tester.getTopLeft(bar('构建客户端')).dy));
+    final stop = find.byTooltip('停止 构建客户端');
+    expect(tester.getSize(stop), const Size.square(44));
+    desk.answer = (request) => request.command is StopBackgroundTask
+        ? Error(
+            requestId: request.requestId,
+            error: const CommandError(code: 'Failed', message: '命令无法停止'),
+          )
+        : null;
+    await tester.tap(stop);
+    await tester.pump();
+    expect(bar('正在停止'), findsOneWidget);
+    await tester.show(find.textContaining('命令无法停止'));
+    expect(bar('正在停止'), findsNothing);
+    desk.answer = null;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapOn(stop);
+    await tester.waitFor(() => desk.commands.whereType<StopBackgroundTask>().length == 2);
+    expect(desk.commands.whereType<StopBackgroundTask>().map((c) => c.taskId), ['b', 'b']);
+    expect(desk.commands.whereType<CancelTurn>(), isEmpty);
+    expect(bar('正在停止'), findsOneWidget);
+    desk.emit(SessionUpdated(sessionId: 's', seq: 2, session: active([child])));
+    await tester.waitFor(() => header.evaluate().isEmpty);
+    expect(bar('构建客户端'), findsNothing);
+    await tester.tapOn(bar('检查代码'));
+    await tester.show(find.text('检查中'));
+  });
+
+  testWidgets('后台任务合并分页外委派，排队和等输入显示状态，已回报移除', (tester) async {
+    final desk = await start(tester);
+    desk.items['s'] = [_delegation(state: 'queued'), for (var i = 0; i < 55; i++) user('u$i', '消息 $i')];
+    await tester.openChat([desk], bar('跑测试'));
+    await tester.waitFor(() => desk.credited.contains('s'));
+    expect(bar('排队中'), findsOneWidget);
+    expect(find.byTooltip('停止 跑测试'), findsNothing);
+    desk.emit(
+      ItemUpdated(
+        sessionId: 's',
+        seq: 2,
+        item: _delegation(state: 'awaiting_input'),
+      ),
+    );
+    await tester.show(bar('等待输入'));
+    desk.emit(
+      ItemUpdated(
+        sessionId: 's',
+        seq: 3,
+        item: _delegation(state: 'reported'),
+      ),
+    );
+    await tester.waitFor(() => bar('跑测试').evaluate().isEmpty);
+  });
+
+  testWidgets('后台任务里的委派可进入，不能单停的命令没有按钮，离线收成项数', (tester) async {
+    final desk = await start(tester);
+    final fixed = BackgroundTask(
+      id: 'x',
+      kind: BackgroundTaskKind.command,
+      name: '启动预览',
+      startedAt: since,
+      stoppable: false,
+    );
+    desk
+      ..sessions.add(session('c', title: '子对话'))
+      ..entities['s'] = [
+        active([fixed]),
+      ]
+      ..items['s'] = [
+        _delegation(more: {'childSessionId': 'c'}),
+      ]
+      ..items['c'] = [agent('report', '子对话的回复')];
+    final header = bar('2 项在后台运行');
+    await tester.openChat([desk], header);
+    await tester.tapOn(header);
+    expect(find.byTooltip('停止 启动预览'), findsNothing);
+    expect(find.byTooltip('停止 跑测试'), findsNothing);
+    await tester.tapOn(bar('跑测试'));
+    await tester.show(find.text('子对话的回复'));
+    Navigator.of(tester.element(find.text('子对话的回复'))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    desk.cut();
+    await tester.show(bar('上次同步时，2 项还在运行'));
+    expect(bar('启动预览'), findsNothing);
+  });
+
+  testWidgets('后台任务旧版只有标志，断线时单项只显示最后同步的名称', (tester) async {
+    final desk = await start(tester);
+    desk.entities['s'] = [active([])];
+    await tester.openChat([desk], bar('后台还在运行'));
+    await tester.waitFor(() => desk.credited.contains('s'));
+    desk.emit(SessionUpdated(sessionId: 's', seq: 2, session: active([build])));
+    await tester.show(find.byTooltip('停止 构建客户端'));
+    desk.cut();
+    await tester.show(bar('上次同步时，构建客户端还在运行'));
+    expect(find.byTooltip('停止 构建客户端'), findsNothing);
+  });
+
   testWidgets('背景上铺压印，换浓淡时跟着换，纯色和图片背景不显示', (tester) async {
     final desk = await start(tester);
     desk.items['s'] = [user('u', '你好'), agent('a', '在')];
@@ -1065,7 +1201,7 @@ void main() {
       expect(find.textContaining('独立工作区'), findsNothing);
       await tester.tapOn(find.byTooltip('展开'));
       expect(find.textContaining('独立工作区 · /w'), findsOneWidget);
-      await tester.tapOn(find.text('跑测试'));
+      await tester.tapOn(find.descendant(of: find.byType(DelegationBrief), matching: find.text('跑测试')));
       expect(find.text('跑测试的对话'), findsOneWidget);
     });
 
@@ -1162,7 +1298,10 @@ void main() {
         final visible = state == 'reported' ? findsOneWidget : findsNothing;
         expect(find.text('需要你决定'), visible);
         expect(find.text('是否切换方案'), visible);
-        if (state != 'reported') expect(find.text(state == 'running' ? '进行中' : '等待输入'), findsOneWidget);
+        if (state != 'reported') {
+          final status = find.text(state == 'running' ? '进行中' : '等待输入');
+          expect(find.descendant(of: find.byType(DelegationBrief), matching: status), findsOneWidget);
+        }
       });
     }
 

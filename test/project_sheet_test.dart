@@ -76,10 +76,8 @@ void main() {
 
   Future<Map<String, Object?>> save(WidgetTester tester, FakeDesk desk) async {
     await tester.tap(find.text('保存'));
-    await tester.waitFor(() => updates(desk).isNotEmpty);
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('编辑项目'), findsNothing);
+    // 电脑回复后才关闭。
+    await tester.waitFor(() => updates(desk).isNotEmpty && find.text('编辑项目').evaluate().isEmpty);
     return updates(desk).single;
   }
 
