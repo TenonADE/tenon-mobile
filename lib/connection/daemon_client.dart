@@ -51,6 +51,7 @@ class DaemonClient {
   /// 只声明实际用到的能力。
   static const features = PeerFeatures(
     sessionManagement: true,
+    sessionImport: true,
     sessionCollaboration: true,
     questionBatches: true,
     sessionActivity: true,

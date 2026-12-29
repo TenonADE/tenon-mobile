@@ -317,6 +317,163 @@ void main() {
     expect(at.difference(DateTime.now()).inMinutes, inInclusiveRange(57, 60));
   });
 
+  testWidgets('撤销整组稍后提醒，逐条恢复原来的提醒时间或空值', (tester) async {
+    final desk = await start(tester);
+    final group = chats('g', '出差');
+    desk.sessions = [
+      session('a', title: '订机票', more: group),
+      session('b', title: '订酒店', more: {...group, 'snoozedUntil': 1}),
+    ];
+    await launch(tester, [desk]);
+    await hold(tester, '出差');
+    await tester.tapOn(inSheet('全部稍后提醒'));
+    await tester.tapOn(inSheet('明天早上'));
+    await tester.show(find.text('撤销'));
+    await tester.tapOn(find.text('撤销'));
+    await tester.waitFor(() => updates(desk).length == 4);
+    expect(
+      updates(desk).skip(2),
+      unorderedEquals([
+        {'sessionId': 'a', 'snoozedUntil': null},
+        {'sessionId': 'b', 'snoozedUntil': 1},
+      ]),
+    );
+  });
+
+  const external = ImportableSession(
+    runtimeId: 'codex',
+    nativeSessionId: 'native',
+    title: '检查 Flutter 布局',
+    updatedAt: 2,
+    cwd: '/work/next',
+    worktree: true,
+    branch: 'feat/layout',
+  );
+
+  testWidgets('导入只发给长按的电脑和项目，能搜索、按 Agent 筛选，连点只导入和打开一次', (tester) async {
+    final other = await start(tester);
+    other.projects = [project('app')];
+    final desk = await start(tester, name: '客厅');
+    desk
+      ..projects = [project('server'), const Project(id: 'app', deviceId: 'host', name: '手机端', path: '/work/main')]
+      ..settings = const PeerFeatures(sessionImport: true)
+      ..runtimes = [runtime('codex'), runtime('claude')]
+      ..answer = (request) {
+        if (request.command is ListImportableSessions) {
+          return Response(
+            requestId: request.requestId,
+            result: const ListImportableSessionsResult(
+              sessions: [
+                external,
+                ImportableSession(
+                  runtimeId: 'claude',
+                  nativeSessionId: 'native',
+                  title: '整理布局',
+                  updatedAt: 1,
+                  cwd: '/work/main',
+                  worktree: false,
+                ),
+              ],
+              failedRuntimeIds: ['grok'],
+            ),
+          );
+        }
+        if (request.command is ImportSession) {
+          final imported = session('imported', title: external.title, projectId: 'wt', more: {'runtimeId': 'codex'});
+          desk.changeSessions([imported]);
+          return Response(requestId: request.requestId, result: imported);
+        }
+        return null;
+      };
+    final computers = await launch(tester, [other, desk]);
+    await hold(tester, '手机端');
+    await tester.tapOn(inSheet('导入对话…'));
+    await tester.show(find.text('Codex · next · feat/layout'));
+    expect(find.text('没能读取 Grok 的对话。'), findsOneWidget);
+    expect(find.text('请先在终端里退出这个对话，避免两边同时写入。'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '布局 FLUTTER');
+    await tester.pump();
+    expect(find.text('整理布局'), findsNothing);
+    expect(find.text(external.title), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    await tester.tapOn(find.text('全部 Agent'));
+    await tester.tapOn(find.text('Codex'));
+    expect(find.text('整理布局'), findsNothing);
+    await tester.tap(find.text(external.title));
+    await tester.tap(find.text(external.title));
+    await tester.show(find.byType(SessionPage));
+    final page = tester.widget<SessionPage>(find.byType(SessionPage));
+    expect(page.computer, same(computers.all.singleWhere((c) => c.host.name == '客厅')));
+    expect(page.session.id, 'imported');
+    expect(desk.commands.whereType<ListImportableSessions>().single.projectId, 'app');
+    expect(desk.commands.whereType<ImportSession>().single.toJson(), {
+      'type': 'ImportSession',
+      'projectId': 'app',
+      'runtimeId': 'codex',
+      'nativeSessionId': 'native',
+    });
+    expect(other.commands.whereType<ListImportableSessions>(), isEmpty);
+    expect(other.commands.whereType<ImportSession>(), isEmpty);
+  });
+
+  testWidgets('导入时区分读取失败、没有对话和导入失败，失败不打开对话', (tester) async {
+    final desk = await start(tester);
+    List<ImportableSession>? list;
+    desk
+      ..settings = const PeerFeatures(sessionImport: true)
+      ..answer = (request) {
+        if (request.command is ListImportableSessions && list != null) {
+          return Response(
+            requestId: request.requestId,
+            result: ListImportableSessionsResult(sessions: list, failedRuntimeIds: const []),
+          );
+        }
+        if (request.command is ListImportableSessions || request.command is ImportSession) {
+          return Error(
+            requestId: request.requestId,
+            error: const CommandError(code: 'NotFound', message: '对话不存在'),
+          );
+        }
+        return null;
+      };
+    await launch(tester, [desk]);
+    Future<void> open() async {
+      await hold(tester, 'tenon');
+      await tester.tapOn(inSheet('导入对话…'));
+    }
+
+    for (final hint in ['读取对话失败', '没有可导入的对话']) {
+      await open();
+      await tester.show(find.text(hint));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      list = [];
+    }
+    list = [external];
+    await open();
+    await tester.tapOn(find.text(external.title));
+    await tester.show(find.textContaining('导入对话失败'));
+    expect(find.byType(SessionPage), findsNothing);
+    expect(find.text(external.title), findsOneWidget);
+  });
+
+  for (final basic in [false, true]) {
+    final reason = basic ? '基础中继' : '旧版电脑';
+    testWidgets('$reason 隐藏导入入口并说明原因', (tester) async {
+      final desk = await start(tester);
+      if (basic) {
+        desk.relayTier = RelayTier.ordinary;
+        desk.settings = const PeerFeatures(sessionImport: true);
+      }
+      await launch(tester, [desk]);
+      await hold(tester, 'tenon');
+      expect(inSheet('导入对话…'), findsNothing);
+      expect(find.textContaining(basic ? '基础中继不能导入对话' : '更新后才能导入对话'), findsOneWidget);
+      expect(desk.commands.whereType<ListImportableSessions>(), isEmpty);
+    });
+  }
+
   testWidgets('长按分组：改名、归档、解散；项目分组的新建和改名', (tester) async {
     final desk = await start(tester);
     Map<String, Object?> group(String id, String name) => {
@@ -1270,7 +1427,7 @@ void main() {
     await tester.tapOn(find.text('停止并归档'));
     await tester.waitFor(() => updates(desk).length == 3);
     expect(updates(desk).last, {'sessionId': 'a', 'archived': true, 'stopBackground': true});
-    expect(find.byType(SnackBar), findsNothing);
+    await tester.show(find.text('撤销'));
   });
 
   testWidgets('归档一组时只有后台还在运行的要确认，命令在子 Agent 里的写明在哪里', (tester) async {

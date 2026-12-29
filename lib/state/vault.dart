@@ -204,6 +204,11 @@ class Vault {
     ),
   );
 
+  Future<Map<String, Map<String, Object>>> partnerDrafts() => _byHost('partner-drafts');
+
+  Future<void> savePartnerDrafts(Map<String, Map<String, Object>> drafts) =>
+      _write('partner-drafts', jsonEncode(drafts));
+
   /// 各台电脑上看过的结果，见 `Seen`。
   Future<Map<String, Map<String, String>>> seen() => _byHost(_seen);
 

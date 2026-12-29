@@ -11,6 +11,7 @@ import '../state/tasks.dart';
 import 'action_sheet.dart';
 import 'app_shell.dart';
 import 'confirm.dart';
+import 'import_sheet.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'project_sheet.dart';
@@ -166,22 +167,30 @@ class TaskMenus {
 
   /// 项目的菜单，“无项目”没有。同一仓库的几个 worktree 合在一行，各自编辑和移除，一起换分组，新建对话在代表它们的那个里。
   ///
-  /// 离线或电脑版本太旧时只有新建对话和编辑，点开后说明为什么不能用。
+  /// 不能导入时隐藏入口，基础中继和旧版在菜单里说明原因。
   VoidCallback? folder(Computers computers, Folder folder) {
     final Folder(:computer, :projects) = folder;
     if (projects.isEmpty) return null;
     final many = projects.length > 1;
+    final main = projects.first;
+    final problem = importProblem(_strings, computer);
     final items = [
       SheetItem(
         _strings.newChatInProject,
         icon: LineIcons.notePencil,
-        onTap: () => AppShell.open(context, NewTaskPage(computers, computer: computer, projectId: folder.project!.id)),
+        onTap: () => AppShell.open(context, NewTaskPage(computers, computer: computer, projectId: main.id)),
       ),
       for (final project in projects)
         SheetItem(
           many ? _strings.editOne(project.name) : _strings.editProject,
           icon: LineIcons.pencilSimple,
           onTap: () => showProjectSheet(context, computer, project),
+        ),
+      if (problem == null)
+        SheetItem(
+          _strings.importChat,
+          icon: LineIcons.downloadSimple,
+          onTap: () => showImportSheet(context, computer, main),
         ),
       if (computer.organizable)
         _groupItem(
@@ -200,7 +209,8 @@ class TaskMenus {
             onTap: () => _remove(computer, project),
           ),
     ];
-    return () => showActionSheet(context, folder.project!.name, items);
+    return () =>
+        showActionSheet(context, main.name, items, detail: computer.status == ConnectionStatus.open ? problem : null);
   }
 
   void projectGroup(Computers computers, ProjectGroup group) {
@@ -276,14 +286,11 @@ class TaskMenus {
     final done = <Task>[];
     // 归档后不再记得看过哪些，草稿也会删掉，撤销时要补上。
     final family = {...tasks.expand(_family)};
-    final drafts = [
+    final drafts = {for (final task in family) task: task.computer.draftOf(task.session.id)};
+    final seen = {
       for (final task in family)
-        if (task.computer.draftOf(task.session.id) case final draft?) (task.computer, task.session.id, draft),
-    ];
-    final seen = [
-      for (final task in family)
-        if (!task.computer.unseen(task.session.id)) (task.computer, task.computer.activityOf(task.session.id)),
-    ];
+        if (!task.computer.unseen(task.session.id)) task: task.computer.activityOf(task.session.id),
+    };
     Future<void> send(Task task) async {
       try {
         await _update(
@@ -301,32 +308,21 @@ class TaskMenus {
     }
 
     await _apply([for (final task in tasks) send(task)], busy: _strings.archiveBusy);
-    if (done.isEmpty || !context.mounted || !AppShell.splitOf(context)) return running;
+    if (done.isEmpty || !context.mounted) return running;
     final shell = AppShell.of(context);
-    final viewed = shell.archived({for (final task in done.expand(_family)) task.session.id});
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_strings.archivedTasks),
-        persist: false,
-        action: SnackBarAction(
-          label: _strings.undo,
-          onPressed: () async {
-            for (final (computer, activity) in seen) {
-              computer.markSeen(activity);
-            }
-            final restored = await _apply([
-              for (final task in done) _update(task, UpdateSession(sessionId: task.session.id, archived: false)),
-            ]);
-            if (restored) {
-              for (final (computer, id, draft) in drafts) {
-                computer.restoreDraft(id, draft);
-              }
-            }
-            if (restored && viewed != null && shell.mounted) shell.reopen(viewed);
-          },
-        ),
-      ),
-    );
+    final viewed = shell.split ? shell.archived({for (final task in done.expand(_family)) task.session.id}) : null;
+    _undo(_strings.archivedTasks, done, () async {
+      Future<void> restore(Task task) async {
+        await _update(task, UpdateSession(sessionId: task.session.id, archived: false));
+        for (final member in _family(task)) {
+          member.computer.markSeen(seen[member]);
+          if (drafts[member] case final draft?) member.computer.restoreDraft(member.session.id, draft);
+        }
+      }
+
+      final all = await _apply([for (final task in done) restore(task)]);
+      if (all && viewed != null && shell.mounted) shell.reopen(viewed);
+    });
     return running;
   }
 
@@ -411,10 +407,40 @@ class TaskMenus {
   Future<void> _pin(Task task, PinScope? scope) =>
       _update(task, UpdateSession(sessionId: task.session.id, pin: Nullable(scope)));
 
-  Future<void> _snooze(List<Task> tasks, DateTime? at) => _apply([
-    for (final task in tasks)
-      _update(task, UpdateSession(sessionId: task.session.id, snoozedUntil: Nullable(at?.millisecondsSinceEpoch))),
-  ]);
+  Future<void> _snooze(List<Task> tasks, DateTime? at) async {
+    Future<void> set(Task task, int? until) =>
+        _update(task, UpdateSession(sessionId: task.session.id, snoozedUntil: Nullable(until)));
+    final before = {
+      for (final task in tasks)
+        task: task.computer.sessions?.where((s) => s.id == task.session.id).firstOrNull?.snoozedUntil,
+    };
+    final done = await _apply([for (final task in tasks) set(task, at?.millisecondsSinceEpoch)]);
+    if (!done || at == null || !context.mounted) return;
+    _undo(_strings.snoozeDone(snoozeText(_strings, at, DateTime.now())), tasks, () {
+      _apply([for (final task in tasks) set(task, before[task])]);
+    });
+  }
+
+  void _undo(String title, List<Task> tasks, VoidCallback undo) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title),
+            Text(
+              tasks.map((task) => titleOf(_strings, task)).join(_strings.listSeparator),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+        persist: false,
+        action: SnackBarAction(label: _strings.undo, onPressed: undo),
+      ),
+    );
+  }
 
   static Future<void> _update(Task task, UpdateSession command) => task.computer.client.request<Session>(command);
 

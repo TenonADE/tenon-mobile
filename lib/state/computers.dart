@@ -48,6 +48,7 @@ class Computers extends ChangeNotifier {
     this.vault,
     this._identity,
     this._drafts,
+    this._partnerDrafts,
     this._seen,
     this._choices,
     this.view,
@@ -67,6 +68,7 @@ class Computers extends ChangeNotifier {
       vault,
       await vault.identity(),
       await Drafts.load(vault),
+      await vault.partnerDrafts(),
       await Seen.load(vault),
       await LastChoices.load(vault),
       await ViewSettings.load(vault),
@@ -80,6 +82,24 @@ class Computers extends ChangeNotifier {
   final Drafts _drafts;
   final Seen _seen;
   final LastChoices _choices;
+
+  /// 按电脑和搭档保留没保存的内容。空键留给新建页。
+  final Map<String, Map<String, Object>> _partnerDrafts;
+
+  Partner? partnerDraft(Computer computer, String? id) {
+    final saved = _partnerDrafts[computer.host.id]?[id ?? ''];
+    return saved == null ? null : Partner.fromJson(saved);
+  }
+
+  void setPartnerDraft(Computer computer, String? id, Partner? draft) {
+    final drafts = _partnerDrafts[computer.host.id] ??= {};
+    if (draft == null) {
+      if (drafts.remove(id ?? '') == null) return;
+    } else {
+      drafts[id ?? ''] = draft.toJson();
+    }
+    unawaited(vault.savePartnerDrafts(_partnerDrafts));
+  }
 
   /// 任务页的显示设置，改动时也会通知。
   final ViewSettings view;
@@ -211,6 +231,7 @@ class Computers extends ChangeNotifier {
     computer.dispose();
     _drafts.forget(computer.host.id);
     _seen.forget(computer.host.id);
+    if (_partnerDrafts.remove(computer.host.id) != null) await vault.savePartnerDrafts(_partnerDrafts);
     if (view.computer == computer.host.id) view.computer = null;
     notifyListeners();
     await _save();
