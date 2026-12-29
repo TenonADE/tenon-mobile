@@ -225,11 +225,13 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
       PluginViewItemTone.success => colors.success,
       _ => colors.textSecondary,
     };
+    final menu = available && target.session.id != widget.session.id && TaskMenus.editable(target)
+        ? () => TaskMenus(context, tasks).task(target, nested: false)
+        : null;
     return InkWell(
       onTap: !available ? null : () => SessionPage.open(context, target.computer, target.session),
-      onLongPress: available && target.session.id != widget.session.id && TaskMenus.editable(target)
-          ? () => TaskMenus(context, tasks).task(target, nested: false)
-          : null,
+      onLongPress: menu,
+      onSecondaryTap: menu,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
         child: Row(

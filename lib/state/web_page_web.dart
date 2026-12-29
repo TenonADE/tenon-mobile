@@ -13,6 +13,8 @@ import 'package:web/web.dart' as web;
 ///
 /// 网页里没有系统的等宽字体，不加载时代码和改动对不齐。取不到就用普通字体。
 Future<void> prepareWebPage() async {
+  // 接鼠标时让 Flutter 显示菜单，避免浏览器菜单盖住它。
+  if (web.window.matchMedia('(any-pointer: fine)').matches) await BrowserContextMenu.disableContextMenu();
   // 返回手势改由 [setCanGoBack] 接管，不再往浏览器历史里放记录。
   if (_takesBack) ui_web.urlStrategy = null;
   // 只在浏览器不能自己识别二维码时加载，例如 Safari。

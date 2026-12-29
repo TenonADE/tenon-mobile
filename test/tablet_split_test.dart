@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -243,6 +244,26 @@ void main() {
     await shortcut(tester, LogicalKeyboardKey.bracketLeft, apple: true);
     expect(find.byType(HomePage), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('右键和触屏长按同一对话，菜单项一致，都不打开对话', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [session('s', title: '写周报')];
+    await launch(tester, desk);
+    final row = _inList('写周报');
+    Future<List<String>> menu() async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(SessionPage), findsNothing);
+      return find.descendant(of: find.byType(BottomSheet), matching: find.byType(Text)).evaluate().map(_plain).toList();
+    }
+
+    await tester.longPress(row);
+    final items = await menu();
+    await back(tester);
+    await tester.tap(row, kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    expect(await menu(), items);
+  });
 
   testWidgets('宽大于高，且宽至少 760、高至少 480 才分栏，键盘弹出不改变', (tester) async {
     final desk = await start(tester);

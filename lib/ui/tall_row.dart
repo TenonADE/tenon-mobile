@@ -182,7 +182,7 @@ class TallRow extends StatelessWidget {
             button: true,
             expanded: open,
             label: toggleLabel,
-            child: InkWell(onTap: toggle, onLongPress: onLongPress),
+            child: InkWell(onTap: toggle, onLongPress: onLongPress, onSecondaryTap: onLongPress),
           ),
         ),
       ],
