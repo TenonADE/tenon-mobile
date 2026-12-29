@@ -8,6 +8,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/feedback.dart';
+import 'android_update.dart';
 import 'app_shell.dart';
 import 'appearance_page.dart';
 import 'computer_settings_page.dart';
@@ -79,6 +80,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ],
             ),
+            if (widget.computers.updates case final updates?) AndroidUpdateSection(updates),
             Section(
               divided: true,
               title: strings.computers,
