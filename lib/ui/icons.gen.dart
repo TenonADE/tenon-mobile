@@ -54,6 +54,7 @@ abstract final class LineIcons {
   static const caretUpDown = LineIconData('M8 9.5l4-4 4 4M8 14.5l4 4 4-4', '', '');
   static const chartBar = LineIconData('M8.3 3.5H15.7A4.8 4.8 0 0 1 20.5 8.3V15.7A4.8 4.8 0 0 1 15.7 20.5H8.3A4.8 4.8 0 0 1 3.5 15.7V8.3A4.8 4.8 0 0 1 8.3 3.5ZM8 16v-3M12 16V8M16 16v-5.5', '', 'M8.3 3.5H15.7A4.8 4.8 0 0 1 20.5 8.3V15.7A4.8 4.8 0 0 1 15.7 20.5H8.3A4.8 4.8 0 0 1 3.5 15.7V8.3A4.8 4.8 0 0 1 8.3 3.5Z');
   static const chatCircle = LineIconData('M12 4a8 8 0 1 1-3.7 15.1L4.5 20l.9-3.7A8 8 0 0 1 12 4z', '', 'M12 4a8 8 0 1 1-3.7 15.1L4.5 20l.9-3.7A8 8 0 0 1 12 4z');
+  static const chatPlus = LineIconData('M12 4a8 8 0 1 1-3.7 15.1L4.5 20l.9-3.7A8 8 0 0 1 12 4zM12 9.2v5.6M9.2 12h5.6', '', 'M12 4a8 8 0 1 1-3.7 15.1L4.5 20l.9-3.7A8 8 0 0 1 12 4z');
   static const chatText = LineIconData('M12 4a8 8 0 1 1-3.7 15.1L4.5 20l.9-3.7A8 8 0 0 1 12 4zM8.8 10.4h6.4M8.8 13.7h3.8', '', 'M12 4a8 8 0 1 1-3.7 15.1L4.5 20l.9-3.7A8 8 0 0 1 12 4z');
   static const chats = LineIconData('M9.5 3.5a6.5 6.5 0 0 1 0 13 6.5 6.5 0 0 1-2.9-.7l-3.3.9.9-3.3A6.5 6.5 0 0 1 9.5 3.5zM18.8 9.6a6 6 0 0 1 1 7.4l.8 3.2-3.1-.8a6 6 0 0 1-6 0', '', 'M9.5 3.5a6.5 6.5 0 0 1 0 13 6.5 6.5 0 0 1-2.9-.7l-3.3.9.9-3.3A6.5 6.5 0 0 1 9.5 3.5z');
   static const checkCircle = LineIconData('M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12ZM8.3 12.3l2.6 2.6 5-5.4', '', 'M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12Z');

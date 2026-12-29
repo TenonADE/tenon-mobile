@@ -889,7 +889,7 @@ Widget? _branchButton(BuildContext context, SessionScope scope, String itemId) {
     tooltip: topic ? strings.topicFromHere : strings.branchHere,
     padding: EdgeInsets.zero,
     icon: LineIcon(
-      topic ? LineIcons.chats : LineIcons.arrowsSplit,
+      topic ? LineIcons.chatPlus : LineIcons.arrowsSplit,
       size: context.sizes.icon,
       color: context.colors.textSecondary,
     ),

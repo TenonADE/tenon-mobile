@@ -588,11 +588,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final toggle = children.isEmpty ? null : () => _toggle(session.id);
     final dim = !_view.activity && computer.showOffline;
     void enter() => SessionPage.open(context, computer, session);
-    final menu = TaskMenus.editable(task)
-        ? () => _menus.task(task, nested: nested)
-        : task.isAgent
-        ? () => DomoPage.settings(context, computer, session)
-        : null;
+    final menu = task.isAgent || TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
     final mark = status == TaskStatus.idle ? null : StatusMark(status);
     final pin = pinned ? RowMark(LineIcons.pushPin, label: strings.pinned, filled: true) : null;
     final selected = AppShell.viewing(context, computer, session.id);

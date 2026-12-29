@@ -27,8 +27,8 @@ class TaskMenus {
   final Tasks tasks;
   final Strings _strings;
 
-  /// 能改名和归档。原生子 Agent 只读，电脑离线时都不能改。
-  static bool editable(Task task) => task.computer.manageable && !task.session.readOnly;
+  /// 能改名和归档。Domo 不归档，原生子 Agent 只读，电脑离线时都不能改。
+  static bool editable(Task task) => !task.isAgent && task.computer.manageable && !task.session.readOnly;
 
   /// 能稍后提醒。[nested] 是挂在别的对话下面的，它跟着上级走，不能单独移动。Domo 派出的置顶后才在列表里。
   static bool snoozable(Task task, {required bool nested}) =>
@@ -40,19 +40,32 @@ class TaskMenus {
 
   void task(Task task, {required bool nested}) {
     final Task(:computer, :session, :pin) = task;
-    final movable = !nested && !task.isAgent && !task.isTopic;
     final title = titleOf(_strings, task);
+    if (task.isAgent) {
+      showActionSheet(context, title, [
+        if (computer.canOpenTopic(session))
+          SheetItem(
+            _strings.topicOpen,
+            icon: LineIcons.chatPlus,
+            onTap: () => AppShell.open(
+              context,
+              NewTaskPage(AppShell.of(context).widget.computers, computer: computer, main: session),
+            ),
+          ),
+        SheetItem(
+          _strings.domoTitle,
+          icon: LineIcons.gearSix,
+          onTap: () => DomoPage.settings(context, computer, session),
+        ),
+      ]);
+      return;
+    }
+    final movable = !nested && !task.isTopic;
     showActionSheet(
       context,
       title,
       detail: session.delegatedFrom == null || nested ? null : dispatchedBy(_strings, task),
       [
-        if (task.isAgent)
-          SheetItem(
-            _strings.domoTitle,
-            icon: LineIcons.gearSix,
-            onTap: () => DomoPage.settings(context, computer, session),
-          ),
         SheetItem(
           _strings.rename,
           icon: LineIcons.pencilSimple,

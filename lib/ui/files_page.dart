@@ -83,7 +83,7 @@ class SessionPanelMenu extends StatelessWidget {
         if (computer.canOpenTopic(session))
           SheetItem(
             strings.topicOpen,
-            icon: LineIcons.chats,
+            icon: LineIcons.chatPlus,
             onTap: () => AppShell.open(
               context,
               NewTaskPage(AppShell.of(context).widget.computers, computer: computer, main: session),
