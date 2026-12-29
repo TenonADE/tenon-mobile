@@ -115,6 +115,30 @@ class Timeline {
   bool hasTurn(String id) => activeTurnId == id || _ends.containsKey(id);
 
   int? get activeSince => _times[activeTurnId]?.start;
+
+  /// 消息流末尾还没做完的一段步骤，由它显示这一轮正在做什么。返回这一行的 ID。
+  String? get liveSteps => switch (rows.lastOrNull) {
+    TimelineRow(:final id, entries: [..., Entry(value: ToolItem(:final turnId) || ReasoningItem(:final turnId))])
+        when turnId == activeTurnId =>
+      id,
+    _ => null,
+  };
+
+  /// 这一轮最后一个还没结束的条目，派出的任务不算。
+  SessionItem? get activeItem => _items
+      .where(
+        (item) =>
+            item.turnId == activeTurnId &&
+            switch (item) {
+              ToolItem(:final status) ||
+              ReasoningItem(:final status) ||
+              AgentMessageItem(:final status) ||
+              SubagentItem(:final status) ||
+              CompactionItem(:final status) => status == ItemStatus.running,
+              _ => false,
+            },
+      )
+      .lastOrNull;
   int? endedAt(String id) => _times[id]?.end;
 
   String? _latestRunId;

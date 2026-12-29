@@ -83,6 +83,21 @@ void main() {
     expect(timeline.rows.map((row) => row.entries.length), [1, 3, 1, 1]);
   });
 
+  test('末尾的步骤在两步之间仍算没做完，开始回复或这一轮结束后不算', () {
+    final timeline = Timeline(snapshot(0, [user('u', '看看'), command('c1', 'ls')], running: 't'));
+    expect(timeline.liveSteps, 'c1');
+    expect(timeline.activeItem, isNull);
+    timeline.apply(added(1, command('c2', 'pwd', status: ItemStatus.running)));
+    expect(timeline.liveSteps, 'c1');
+    expect(timeline.activeItem?.id, 'c2');
+    timeline.apply(added(2, agent('a', '好')));
+    expect(timeline.liveSteps, isNull);
+    timeline.apply(added(3, command('c3', 'date')));
+    expect(timeline.liveSteps, 'c3');
+    timeline.apply(ended(4, 't'));
+    expect(timeline.liveSteps, isNull);
+  });
+
   test('轮次开始和结束，以及快照里的轮次状态', () {
     final timeline = Timeline(snapshot(1, const [], running: 't1'));
     expect(timeline.activeTurnId, 't1');

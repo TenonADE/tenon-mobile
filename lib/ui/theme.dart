@@ -169,6 +169,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get successSurface => this['status.success-surface'];
   Color get interrupted => this['status.interrupted'];
   Color get starting => this['status.starting'];
+  Color get tool => this['status.tool'];
   Color get background => this['status.background'];
   Color get unread => this['status.unread'];
 
@@ -472,6 +473,7 @@ const _light = <String, Color>{
   'status.caution': LightTokens.statusCaution,
   'status.normal': LightTokens.statusNormal,
   'status.running': LightTokens.statusRunning,
+  'status.tool': LightTokens.statusTool,
   'status.background': LightTokens.statusBackground,
   'status.error': LightTokens.statusError,
   'status.error-solid': LightTokens.statusErrorSolid,
@@ -518,6 +520,7 @@ const _dark = <String, Color>{
   'status.caution': DarkTokens.statusCaution,
   'status.normal': DarkTokens.statusNormal,
   'status.running': DarkTokens.statusRunning,
+  'status.tool': DarkTokens.statusTool,
   'status.background': DarkTokens.statusBackground,
   'status.error': DarkTokens.statusError,
   'status.error-solid': DarkTokens.statusErrorSolid,

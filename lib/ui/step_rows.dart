@@ -20,6 +20,7 @@ import 'item_rows.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
 import 'request_rows.dart';
+import 'run_mark.dart';
 import 'runtime_info.dart';
 import 'session_page.dart';
 import 'session_picture.dart';
@@ -113,24 +114,25 @@ class StepsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final current = steps.where(_isRunning).lastOrNull;
+    // 两步之间没有正在做的，但这一段还会继续。
+    final live = current != null || timeline.liveSteps == id ? _LiveStep(current, steps, timeline) : null;
     if (steps.length == 1) {
       final step = steps.single;
       return FoundMark.wrap(
         context,
         step,
-        _Step(step, timeline, standalone: true, summary: _editedText(context, step)),
+        _Step(step, timeline, standalone: true, summary: _editedText(context, step), live: live),
       );
     }
     final strings = Strings.of(context);
     final colors = context.colors;
-    final current = steps.where(_isRunning).lastOrNull;
-    final awaiting = current != null && timeline.awaiting(current);
     final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed && !timeline.denied(step)).length;
     final failures = failed > 0 ? strings.stepsFailed(failed) : null;
     final tools = steps.whereType<ToolItem>();
-    // 正在做的一步，或者唯一的一次工具调用，写成文字。
-    final step = current ?? tools.singleOrNull;
-    final groups = step == null ? stepGroups(strings, steps) : const <StepGroup>[];
+    // 只有一次工具调用时写成文字。
+    final step = tools.singleOrNull;
+    final groups = live == null && step == null ? stepGroups(strings, steps) : const <StepGroup>[];
     final foldId = 'steps:$id';
     final open = _isOpen(context, foldId);
     return Column(
@@ -139,22 +141,21 @@ class StepsRow extends StatelessWidget {
         FoldRow(
           id: foldId,
           step: true,
-          leading: groups.isEmpty ? ToolChip(_kindOf(step ?? tools.lastOrNull ?? steps.last)) : null,
-          title: groups.isNotEmpty
+          leading:
+              live?.mark(context) ??
+              (groups.isEmpty ? ToolChip(_kindOf(step ?? tools.lastOrNull ?? steps.last)) : null),
+          title: live != null
+              ? Text.rich(live.title(context), maxLines: 1, overflow: TextOverflow.ellipsis)
+              : groups.isNotEmpty
               ? _StepGroups(groups, failures)
               : Text.rich(
                   TextSpan(
                     children: [
                       if (step != null) ...[
-                        if (awaiting)
-                          TextSpan(
-                            text: '${strings.stepAwaiting} ',
-                            style: TextStyle(color: colors.waiting),
-                          ),
                         if (_editedText(context, step) case final edited?)
                           edited
                         else ...[
-                          if (!awaiting && _tenonLabel(strings, step) == null)
+                          if (_tenonLabel(strings, step) == null)
                             TextSpan(text: '${strings.stepKind(_kindOf(step).value)} '),
                           TextSpan(text: _stepTitle(strings, step, _tenonView(context, step, timeline))),
                         ],
@@ -167,12 +168,7 @@ class StepsRow extends StatelessWidget {
                   overflow: open ? null : TextOverflow.ellipsis,
                   style: context.sizes.steps(colors.textSecondary),
                 ),
-          trailing: [
-            if (current == null)
-              ?_took(timeline.elapsedOf(steps))
-            else if (!awaiting)
-              _Running(current, timeline.sinceOf(steps)),
-          ],
+          trailing: live?.trailing ?? [?_took(timeline.elapsedOf(steps))],
         ),
         if (open)
           for (final step in steps) FoundMark.wrap(context, step, _Step(step, timeline, rail: step != steps.last)),
@@ -180,6 +176,83 @@ class StepsRow extends StatelessWidget {
     );
   }
 }
+
+/// 过程行还没做完时怎么写：[step] 是正在做的一步，两步之间为 null。[steps] 是整段。
+class _LiveStep {
+  const _LiveStep(this.step, this.steps, this.timeline);
+
+  final SessionItem? step;
+  final List<SessionItem> steps;
+  final Timeline timeline;
+
+  bool get _awaiting => switch (step) {
+    final step? => timeline.awaiting(step),
+    null => false,
+  };
+
+  Widget mark(BuildContext context) => SizedBox.square(
+    dimension: _chipSize,
+    child: Center(
+      child: RunMark(
+        !RequestScope.of(context).live
+            ? RunState.stale
+            : _awaiting
+            ? RunState.waiting
+            : runState(step),
+      ),
+    ),
+  );
+
+  TextSpan title(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final verb = context.sizes.steps(colors.textPrimary, weight: FontWeight.w600);
+    final step = this.step;
+    if (step == null) return TextSpan(text: strings.working, style: verb);
+    final named = _tenonLabel(strings, step) != null;
+    final title = _stepTitle(strings, step, _tenonView(context, step, timeline));
+    final kind = _kindOf(step);
+    return TextSpan(
+      children: [
+        if (_awaiting)
+          TextSpan(
+            text: '${strings.stepAwaiting} ',
+            style: context.sizes.steps(colors.waiting, weight: FontWeight.w600),
+          )
+        else if (!named)
+          TextSpan(text: '${strings.stepDoing(kind.value)} ', style: verb),
+        if (step is ToolItem)
+          TextSpan(
+            text: title,
+            style: named && !_awaiting
+                ? verb
+                : const {ToolKind.search, ToolKind.other}.contains(kind)
+                ? context.sizes.steps(colors.textSecondary)
+                : context.sizes.code(colors.textSecondary),
+          ),
+      ],
+    );
+  }
+
+  List<Widget> get trailing => [if (!_awaiting) _Running(step, timeline.sinceOf(steps))];
+}
+
+/// 正在做的一步是哪种状态，两步之间算思考。
+RunState runState(SessionItem? step) => switch (step) {
+  ToolItem(title: 'wait_agent') || SubagentItem() => RunState.agent,
+  ToolItem() => RunState.tool,
+  _ => RunState.thinking,
+};
+
+/// 没有写在过程行里时，这一轮正在做什么。
+String activityText(Strings strings, SessionItem? item) => switch (item) {
+  ToolItem() => _tenonLabel(strings, item) ?? '${strings.stepDoing(item.kind.value)} ${stepDetail(strings, item)}',
+  ReasoningItem() => strings.stepDoing(ToolKind.think.value),
+  AgentMessageItem() => strings.replying,
+  SubagentItem() => strings.subagentWorking,
+  CompactionItem(:final status) => strings.compaction(status.value),
+  _ => strings.working,
+};
 
 /// 一行动作胶囊。放不下时依次省掉增减行数、失败数和“其他”，再放不下就整体缩小。
 class _StepGroups extends StatelessWidget {
@@ -370,9 +443,12 @@ String stepDetail(Strings strings, SessionItem step) {
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.step, this.timeline, {this.rail = false, this.standalone = false, this.summary});
+  const _Step(this.step, this.timeline, {this.rail = false, this.standalone = false, this.summary, this.live});
 
   final TextSpan? summary;
+
+  /// 单独成行又没做完时，标题、图标和用时用它的。
+  final _LiveStep? live;
 
   final SessionItem step;
   final Timeline timeline;
@@ -395,6 +471,7 @@ class _Step extends StatelessWidget {
     final view = _tenonView(context, step, timeline);
     final sections = view?.sections ?? _sections(context, step);
     final open = _isOpen(context, step.id);
+    final live = this.live;
     final titleOnly = standalone && sections.isEmpty;
     // 展开后正文里就有全文时，标题不重复。组内没有详情的步骤直接显示全文。
     final repeats = step is ToolItem ? step.command != null : _thought((step as ReasoningItem).text).repeats;
@@ -406,7 +483,9 @@ class _Step extends StatelessWidget {
             !const {ToolKind.execute, ToolKind.search, ToolKind.fetch, ToolKind.delete}.contains(kind)
         ? _pathsOf(step).singleOrNull
         : null;
-    final title = summary != null && !open
+    final title = live != null
+        ? live.title(context)
+        : summary != null && !open
         ? TextSpan(style: context.sizes.steps(colors.textSecondary), children: [summary!])
         : standalone && step is ReasoningItem
         ? TextSpan(
@@ -441,7 +520,7 @@ class _Step extends StatelessWidget {
           id: sections.isEmpty ? null : step.id,
           onTap: titleOnly ? null : view?.jump,
           compact: !standalone,
-          leading: ToolChip(kind, failed: failed),
+          leading: live?.mark(context) ?? ToolChip(kind, failed: failed),
           step: true,
           title: titleOnly
               ? _titleOnly(step.id, title, open, view?.jump)
@@ -471,7 +550,9 @@ class _Step extends StatelessWidget {
                 line: step.locations.where((l) => l.path == file).firstOrNull?.line,
                 compact: true,
               ),
-            if (!_isRunning(step))
+            if (live != null)
+              ...live.trailing
+            else if (!_isRunning(step))
               ?_took(timeline.elapsedOf([step]))
             else if (!awaiting)
               _Running(step, timeline.sinceOf([step])),
@@ -700,11 +781,11 @@ class _Block extends StatelessWidget {
   }
 }
 
-/// 没结束的一步：正在执行并计时，或者只知道上次同步时还没结束。
+/// 没结束的一步的用时，两步之间 [step] 为 null。断线时只知道上次同步时还没结束。
 class _Running extends StatelessWidget {
   const _Running(this.step, this.since);
 
-  final SessionItem step;
+  final SessionItem? step;
 
   /// 从什么时候开始计时，合并的几步从整段算起。
   final int? since;
@@ -716,22 +797,14 @@ class _Running extends StatelessWidget {
     if (!RequestScope.of(context).live) {
       return LineIcon(LineIcons.cloudSlash, size: 16, color: colors.textTertiary, semanticLabel: strings.workingStale);
     }
-    if (_statusOf(step) == ItemStatus.pending) {
+    if (step case final step? when _statusOf(step) == ItemStatus.pending) {
       return Text(strings.itemStatus('pending'), style: context.sizes.meta(colors.textTertiary));
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
-      children: [
-        if (since case final since?)
-          Flexible(
-            child: StreamBuilder(
-              stream: Stream<void>.periodic(const Duration(seconds: 1)),
-              builder: (_, _) => _took(DateTime.now().millisecondsSinceEpoch - since) ?? const SizedBox(),
-            ),
-          ),
-        const Spinner(),
-      ],
+    final since = this.since;
+    if (since == null) return const SizedBox();
+    return StreamBuilder(
+      stream: Stream<void>.periodic(const Duration(seconds: 1)),
+      builder: (_, _) => _took(DateTime.now().millisecondsSinceEpoch - since) ?? const SizedBox(),
     );
   }
 }
