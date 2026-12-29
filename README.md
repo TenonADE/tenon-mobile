@@ -70,7 +70,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/home_page.dart` | 首页：顶上的选电脑、搜索、用量和设置，以及新建按钮。分栏时在左栏，只留选电脑和搜索 |
 | `lib/ui/sessions_page.dart` | 侧栏的内容：标题、视图切换和对话列表 |
 | `lib/ui/needs_you_row.dart` | “需要你”里的一行，以及对话页返回键旁别的对话的件数 |
-| `lib/ui/new_task_page.dart` | 新对话页，和电脑首页同一套结构：中间是问候，底部是 `Composer`，下沿是权限、电脑和项目 |
+| `lib/ui/new_task_page.dart` | 新对话页，和电脑首页同一套结构：中间是问候，底部是 `Composer`，下沿是权限，以及一起选的电脑和项目 |
 | `lib/ui/computer_settings_page.dart` | 单台电脑的连接信息、名称和图标、搭档、Agent 和电脑设置。自动辅助、提问卡、系统代理、协作与审批和上下文整理在 `computer_options.dart` |
 | `lib/ui/partner_page.dart` | 新建和编辑搭档，从电脑页的“搭档”一组进入 |
 | `lib/ui/task_row.dart` | 按项目时的单行：缩进、箭头、连线和行尾状态，以及各种行共用的选中底和按压范围 |

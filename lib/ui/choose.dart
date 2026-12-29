@@ -13,12 +13,13 @@ import 'theme.dart';
 /// 选择列表里的一项。[onTap] 为 null 时不能选，[detail] 说明原因。
 typedef Option = ({String title, String? detail, bool selected, bool danger, VoidCallback? onTap});
 
-/// 从底部打开选择列表，[listenable] 变化时重新取 [options]。[footer] 接在最后，用分隔线隔开。
+/// 从底部打开选择列表，[listenable] 变化时重新取 [options]。[header] 放在标题前面，[footer] 接在最后，用分隔线隔开。
 Future<void> choose(
   BuildContext context,
   String title,
   List<Option> Function() options, {
   required Listenable listenable,
+  List<Widget> Function()? header,
   Widget Function()? footer,
 }) => showModalBottomSheet(
   context: context,
@@ -33,15 +34,10 @@ Future<void> choose(
             shrinkWrap: true,
             padding: const EdgeInsets.symmetric(vertical: 12),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                child: Text(title, style: context.sizes.meta(context.colors.textTertiary, weight: FontWeight.w600)),
-              ),
+              ...?header?.call(),
+              OptionTitle(title),
               for (final option in options()) OptionRow(option),
-              if (footer != null) ...[
-                Divider(height: 9, thickness: 1, indent: 20, endIndent: 20, color: context.colors.borderSubtle),
-                footer(),
-              ],
+              if (footer != null) ...[const OptionDivider(), footer()],
             ],
           );
         },
@@ -50,12 +46,34 @@ Future<void> choose(
   ),
 );
 
-/// 选择列表里的一行，点了就收起列表。[close] 为 false 时不收起。
+/// 选择列表里一组的标题。
+class OptionTitle extends StatelessWidget {
+  const OptionTitle(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+    child: Text(title, style: context.sizes.meta(context.colors.textTertiary, weight: FontWeight.w600)),
+  );
+}
+
+class OptionDivider extends StatelessWidget {
+  const OptionDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      Divider(height: 9, thickness: 1, indent: 20, endIndent: 20, color: context.colors.borderSubtle);
+}
+
+/// 选择列表里的一行，点了就收起列表。[close] 为 false 时不收起。[leading] 是彩色图标，代替 [icon]。
 class OptionRow extends StatelessWidget {
-  const OptionRow(this.option, {super.key, this.icon, this.close = true});
+  const OptionRow(this.option, {super.key, this.icon, this.leading, this.close = true});
 
   final Option option;
   final LineIconData? icon;
+  final Widget? leading;
   final bool close;
 
   @override
@@ -78,6 +96,7 @@ class OptionRow extends StatelessWidget {
           child: Row(
             spacing: 12,
             children: [
+              ?leading,
               if (icon case final icon?)
                 LineIcon(icon, size: context.sizes.iconToolbar, color: danger ? colors.error : colors.textSecondary),
               Expanded(
