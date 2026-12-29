@@ -1,13 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/session_images.dart';
+import 'attachment_preview.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'request_rows.dart';
-import 'round_button.dart';
 import 'theme.dart';
 
 /// 回复和工具详情共用。网址必须点过才请求，路径始终交给对话所在的电脑。
@@ -41,8 +40,7 @@ class _ThumbnailState extends State<_Thumbnail> {
   Uint8List? _bytes;
   String? _version;
   bool _busy = false;
-  bool _failed = false;
-  bool _changed = false;
+  Object? _error;
 
   @override
   void initState() {
@@ -54,7 +52,7 @@ class _ThumbnailState extends State<_Thumbnail> {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _failed = false;
+      _error = null;
     });
     try {
       final picture = widget.picture;
@@ -78,8 +76,7 @@ class _ThumbnailState extends State<_Thumbnail> {
         }
       }
     } catch (error) {
-      _failed = true;
-      _changed = error is RequestFailed && error.isCode('ImageChanged');
+      _error = error;
       _bytes = null;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -87,54 +84,10 @@ class _ThumbnailState extends State<_Thumbnail> {
   }
 
   void _show(Uint8List data) {
-    final title = widget.picture.name;
-    Navigator.of(context, rootNavigator: true).push<void>(
-      MaterialPageRoute(
-        builder: (context) => Scaffold(
-          backgroundColor: context.colors.app,
-          body: SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  child: Row(
-                    spacing: 12,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.sizes.ui(context.colors.textPrimary),
-                        ),
-                      ),
-                      RoundButton(
-                        LineIcons.x,
-                        label: Strings.of(context).imageClose,
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: InteractiveViewer(
-                    maxScale: 8,
-                    child: SizedBox.expand(
-                      child: Image.memory(
-                        data,
-                        fit: BoxFit.contain,
-                        semanticLabel: title,
-                        errorBuilder: (context, _, _) => Center(child: Text(Strings.of(context).imageFailed)),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    final picture = widget.picture;
+    final path = picture.path ?? picture.url?.pathSegments.lastOrNull;
+    final name = path == null || path.isEmpty ? picture.name : path;
+    openPreview(context, [(name: name, load: () async => data)]);
   }
 
   @override
@@ -144,8 +97,9 @@ class _ThumbnailState extends State<_Thumbnail> {
     final picture = widget.picture;
     final bytes = _bytes;
     final note = context.sizes.meta(colors.textSecondary);
-    final error = '${_changed ? strings.imageChanged : strings.imageFailed} · ${strings.retry}';
-    final label = _failed
+    final failed = _error != null;
+    final error = '${failed ? readProblem(strings, _error!, image: true) : strings.imageFailed} · ${strings.retry}';
+    final label = failed
         ? error
         : picture.url != null && bytes == null
         ? strings.imageExternal(picture.url!.host)
@@ -200,7 +154,7 @@ class _ThumbnailState extends State<_Thumbnail> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               spacing: 6,
                               children: [
-                                LineIcon(_failed ? LineIcons.imageBroken : LineIcons.image, color: colors.textTertiary),
+                                LineIcon(failed ? LineIcons.imageBroken : LineIcons.image, color: colors.textTertiary),
                                 Text(
                                   label,
                                   maxLines: 3,
