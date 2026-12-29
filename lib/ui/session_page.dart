@@ -229,13 +229,7 @@ class _SessionPageState extends State<SessionPage> {
       spacing: 6,
       children: [
         if (widget.computer.status != ConnectionStatus.open)
-          CardBox(child: ConnectionNotice(widget.computer, page: 'chat'))
-        // 基础中继省略附件，带正文的消息连占位符也没有。
-        else if (_conversation.ordinary && !typing)
-          CardBox(
-            padding: EdgeInsets.all(context.sizes.icon / 2),
-            child: Text(Strings.of(context).attachmentRelay, style: context.sizes.meta(context.colors.textSecondary)),
-          ),
+          CardBox(child: ConnectionNotice(widget.computer, page: 'chat')),
         if (_conversation.interrupted || _conversation.failure != null)
           CardBox(
             child: SendNotice(

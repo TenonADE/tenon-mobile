@@ -401,7 +401,11 @@ class _UserMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final references = (item.references?.length ?? 0) + (item.remoteReferences?.length ?? 0);
-    final notes = [if (references > 0) strings.references(references)];
+    final notes = [
+      if (references > 0) strings.references(references),
+      // 基础中继不传附件，只有附件的消息由电脑换成这个占位符。
+      if (item.text == '[附件]' && RequestScope.of(context).conversation.ordinary) strings.attachmentRelay,
+    ];
     return Bubble(
       spokenText(item),
       id: '${item.id}/text',

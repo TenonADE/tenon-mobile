@@ -231,6 +231,56 @@ void main() {
     expect(desk.commands.whereType<ReadAttachment>(), hasLength(1));
   });
 
+  testWidgets('读取文件时滚到别处，读完照常保存', (tester) async {
+    final desk = await _desk(tester);
+    const archive = Attachment(id: 'a', name: 'archive.zip', mimeType: 'application/zip', size: 3);
+    desk.items['s'] = [
+      for (var i = 0; i < 30; i++) agent('$i', '第 $i 条\n\n第二行\n\n第三行'),
+      _message('a', [archive]),
+    ];
+    Request? held;
+    desk.answer = (request) {
+      if (request.command is! ReadAttachment) return null;
+      held = request;
+      return const Pong();
+    };
+    await tester.openChat([desk], find.text('archive.zip'));
+    await tester.tap(find.text('archive.zip'));
+    await tester.waitFor(() => held != null);
+    final list = tester.state<ScrollableState>(
+      find.descendant(of: find.bySubtype<CustomScrollView>(), matching: find.byType(Scrollable)).first,
+    );
+    list.position.jumpTo(list.position.minScrollExtent);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('archive.zip').hitTestable(), findsNothing);
+    desk.send(
+      Response(
+        requestId: held!.requestId,
+        result: AttachmentData(attachment: archive, offset: 0, data: base64Encode([0, 1, 2])),
+      ),
+    );
+    await tester.waitFor(() => picker.saved.isNotEmpty);
+    expect(picker.saved.single.$1, 'archive.zip');
+  });
+
+  testWidgets('断线时没读到的缩略图，连上后重新读取', (tester) async {
+    final desk = await _desk(tester);
+    final bytes = (await rootBundle.load('assets/domo/wood/ram/body.webp')).buffer.asUint8List();
+    final file = Attachment(id: 'a', name: 'a.webp', mimeType: 'image/webp', size: bytes.length);
+    desk.items['s'] = [
+      _message('a', [file]),
+    ];
+    desk.answer = (request) => request.command is ReadAttachment ? const Pong() : null;
+    await tester.openChat([desk], mark('查看图片 a.webp'));
+    await tester.waitFor(() => desk.commands.whereType<ReadAttachment>().isNotEmpty);
+    final restore = desk.cut();
+    await tester.show(find.textContaining('电脑已离线，连上后再试'));
+    _serve(desk, [file], bytes);
+    restore();
+    await tester.show(find.descendant(of: mark('查看图片 a.webp'), matching: find.byType(RawImage)));
+  });
+
   testWidgets('附件被清理时说明原因，重试重新取，错位分段不能保存', (tester) async {
     final desk = await _desk(tester);
     desk.items['s'] = [

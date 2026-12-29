@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/picture.dart';
 import '../state/session_images.dart';
@@ -122,9 +123,13 @@ class _FileTileState extends State<_FileTile> {
       _busy = true;
       _error = null;
     });
+    // 滚动会重建这一行，保存跟着对话页走，离开对话才作废。
+    final page = ModalRoute.of(context)!;
+    final name = widget.file.name;
     try {
       final bytes = await widget.preview.load();
-      if (mounted && ModalRoute.isCurrentOf(context) == true) await exportFile(context, widget.file.name, bytes);
+      final host = page.subtreeContext;
+      if (page.isCurrent && host != null && host.mounted) await exportFile(host, name, bytes);
     } catch (error) {
       _error = error;
     } finally {
@@ -202,6 +207,11 @@ class _ThumbnailState extends State<_Thumbnail> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // 断线时没读到的，连上后重新读。
+    if (RequestScope.of(context).live && _error is Disconnected) {
+      _error = null;
+      _load();
+    }
     if (_started) return;
     _scroll?.removeListener(_schedule);
     _scroll = Scrollable.maybeOf(context)?.position;
