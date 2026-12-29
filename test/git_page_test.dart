@@ -186,16 +186,7 @@ void main() {
     }))!;
     desk
       ..pluginPanels = problem != 'old'
-      ..sessions = [
-        session(
-          's',
-          title: '主对话',
-          projectId: project,
-          more: {
-            if (problem == 'remote') 'remote': {'peerId': 'other'},
-          },
-        ),
-      ]
+      ..sessions = [session('s', title: '主对话', projectId: project, more: {})]
       ..runtimes = [runtime('r')]
       ..entities['s'] = [turn('t', ExecutionStatus.completed)]
       ..items['s'] = [
