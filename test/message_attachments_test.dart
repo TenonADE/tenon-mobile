@@ -272,9 +272,12 @@ void main() {
       _message('a', [file]),
     ];
     desk.answer = (request) => request.command is ReadAttachment ? const Pong() : null;
-    await tester.openChat([desk], mark('查看图片 a.webp'));
+    final computers = await tester.openChat([desk], mark('查看图片 a.webp'));
     await tester.waitFor(() => desk.commands.whereType<ReadAttachment>().isNotEmpty);
     final restore = desk.cut();
+    await tester.waitFor(() => computers.all.single.buffering);
+    expect(find.textContaining('电脑已离线，连上后再试'), findsNothing);
+    await tester.waitOffline();
     await tester.show(find.textContaining('电脑已离线，连上后再试'));
     _serve(desk, [file], bytes);
     restore();

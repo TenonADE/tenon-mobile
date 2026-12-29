@@ -12,7 +12,7 @@ class ContentCache {
 
   final Vault _vault;
   final String _name;
-  static const _version = 1;
+  static const _version = 2;
 
   /// 按打开顺序排列，后台订阅更新内容不改变顺序。
   final pages = <String, Snapshot?>{};

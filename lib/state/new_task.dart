@@ -119,6 +119,7 @@ class NewTask extends ChangeNotifier {
   Runtime? get runtime {
     if (_peerId case final peer?) {
       final r = _computer.remoteAgent(peer, _runtimeId!);
+      if (_computer.buffering || _computer.refreshingRemotes) return r?.runtime;
       return _computer.canRun(r) ? r!.runtime : null;
     }
     if (_runtimeId == null) {
@@ -168,6 +169,7 @@ class NewTask extends ChangeNotifier {
   /// 都定下来了，可以创建。
   bool get ready =>
       _computer.usable &&
+      (_peerId == null || !_computer.refreshingRemotes) &&
       starting == null &&
       (main == null ? scratch || project != null : supportsTopic && !main!.readOnly) &&
       (runtime != null || main?.remote != null) &&

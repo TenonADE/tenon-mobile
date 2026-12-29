@@ -247,7 +247,7 @@ class _SessionPageState extends State<SessionPage> {
             stepId: _stepId,
             inside: insideRows(context, _inside),
             older: _conversation.older,
-            loadOlder: _conversation.loadOlder,
+            loadOlder: _conversation.timeline == null ? null : _conversation.loadOlder,
           ),
         ),
       },
@@ -518,6 +518,7 @@ class SessionScope extends StatelessWidget {
     builder: (context, child) => RequestScope(
       conversation: conversation,
       online: computer.usable && conversation.timeline != null,
+      buffering: computer.buffering,
       live: conversation.showLive,
       where: _where(Strings.of(context)),
       nameOf: computer.nameOf,

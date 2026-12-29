@@ -81,6 +81,29 @@ void main() {
     });
   });
 
+  test('未同步时返回前台只重新缓冲提示，读到新列表前不恢复运行标记', () async {
+    desk.sessions = [session('s')];
+    desk.activities = [activity('s', status: ExecutionStatus.running)];
+    final computer = await computers.pair(desk.host.link());
+    await until(() => computer.live);
+    computer.client.close();
+    fakeAsync((clock) {
+      computer.client.onStatus(ConnectionStatus.reconnecting, null);
+      clock.elapse(const Duration(seconds: 5));
+      expect(computers.tasks().find('s')!.status, TaskStatus.stale);
+      computers.pause();
+      computers.resume();
+      expect(computer.showOffline, isFalse);
+      expect(computers.tasks().find('s')!.status, TaskStatus.stale);
+      expect(computer.conversation('s').showLive, isFalse);
+      clock.elapse(const Duration(seconds: 5));
+      expect(computer.showOffline, isTrue);
+    });
+    computer.client.start();
+    await until(() => computer.live);
+    expect(computers.tasks().find('s')!.status, TaskStatus.running);
+  });
+
   testWidgets('冷启动展示缓存，收到真实快照前不标已读、不发队列、不清草稿', (tester) async {
     tester.usePhone();
     final answer = desk.host.onMessage;
@@ -98,7 +121,7 @@ void main() {
         ]
         ..runtimes = [runtime('r', harness: 'codex')]
         ..entities['s'] = [turn('t', ExecutionStatus.running)]
-        ..items['s'] = [agent('a', '上次的')];
+        ..items['s'] = [for (var i = 0; i < 51; i++) user('u$i', '历史消息'), agent('a', '上次的')];
       final computer = await computers.pair(desk.host.link());
       await until(() => computer.live && computer.projects.isNotEmpty && computer.runtimes.isNotEmpty);
       final chat = computer.conversation('s')..open(opened: computer.sessions!.first);
@@ -131,6 +154,7 @@ void main() {
     await tester.tapOn(find.text('上次的标题'));
     await tester.show(find.text('上次的消息'));
     expect(chat.timeline, isNull);
+    expect(chat.displayTimeline!.before, 'u2');
     expect(chat.draft.text, '未提交');
     expect(chat.box.items.single.text, '待发');
     expect(chat.canSend, isFalse);
@@ -150,6 +174,8 @@ void main() {
     });
     await tester.waitFor(() => computer.live && held != null);
     expect(computer.sessions!.single.title, '新标题');
+    await chat.loadOlder();
+    expect(desk.commands.whereType<GetSnapshot>().single.before, isNull);
     expect(computer.unseen('s'), isTrue);
     expect(desk.commands.whereType<SendTurn>(), isEmpty);
     expect(chat.draft.text, '未提交');

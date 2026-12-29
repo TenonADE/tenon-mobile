@@ -24,11 +24,12 @@ class HandoffHint extends StatelessWidget {
     final peer = chat.handoff.remote?.peerId;
     final agent = runtimeDisplayName(next, computer.runtimes);
     final name = peer == null ? agent : s.handoffRemoteName(computer.remoteName(peer) ?? s.otherComputer, agent);
-    final problem = !computer.usable || !chat.live
+    final online = computer.usable && chat.live;
+    final problem = !computer.buffering && (!computer.usable || !chat.showLive)
         ? s.attachmentOffline
         : !chat.switchSupported
         ? s.handoffOld
-        : !chat.targetAvailable && !chat.switching
+        : online && !computer.refreshingRemotes && !chat.targetAvailable && !chat.switching
         ? remoteProblem(s, computer) ?? s.remoteMissing
         : chat.switchBusy && !chat.switching
         ? s.handoffBusy(name)
@@ -68,7 +69,7 @@ class HandoffHint extends StatelessWidget {
               style: style,
             ),
           ),
-          if (!chat.inPlace && computer.usable && chat.live && chat.switchSupported)
+          if (!chat.inPlace && online && chat.switchSupported)
             TextButton(onPressed: chat.sending ? null : () => _preview(context), child: Text(s.handoffPreview)),
           TextButton(
             onPressed: chat.sending ? null : chat.keepAgent,

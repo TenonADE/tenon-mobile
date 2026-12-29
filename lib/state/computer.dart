@@ -239,7 +239,6 @@ class Computer extends ChangeNotifier {
       _grace = null;
       _offline = false;
     } else if (!_offline) {
-      _stale = false;
       _grace ??= Timer(const Duration(seconds: 5), () {
         _grace = null;
         _offline = true;
@@ -263,6 +262,9 @@ class Computer extends ChangeNotifier {
   List<RemoteRuntime> remotes = const [];
   String? remoteError;
   int _remoteRead = 0;
+
+  /// 重连时旧目录只供展示，等新目录返回再允许使用远端 Agent。
+  bool refreshingRemotes = false;
   bool get supportsRemotes => usable && client.remoteRun;
 
   Future<void> loadRemotes() async {
@@ -279,6 +281,7 @@ class Computer extends ChangeNotifier {
       if (read != _remoteRead) return;
       remoteError = '$error';
     }
+    refreshingRemotes = false;
     notifyListeners();
   }
 
@@ -287,6 +290,7 @@ class Computer extends ChangeNotifier {
 
   bool canRun(RemoteRuntime? r) =>
       supportsRemotes &&
+      !refreshingRemotes &&
       remoteError == null &&
       r != null &&
       r.access == PeerAccess.full &&
@@ -670,7 +674,8 @@ class Computer extends ChangeNotifier {
       if (!switched || client.supports((f) => f.plugins)) unawaited(_readPlugins());
       // 按连接订阅的 Agent 目录在切换连接途径后也必须重新订阅，才能继续收到 RuntimeUpdated。
       unawaited(_readRuntimes());
-      remotes = const [];
+      refreshingRemotes = supportsRemotes;
+      if (!refreshingRemotes) remotes = const [];
       remoteError = null;
       unawaited(loadRemotes());
       unawaited(_readPartners());

@@ -226,6 +226,35 @@ void main() {
     expect(find.text('开话题'), findsNothing);
   });
 
+  testWidgets('短断线保留 Domo 上下文提醒，不能整理', (tester) async {
+    final desk = await _desk(tester, _main);
+    desk.settings = const PeerFeatures(contextRefresh: true);
+    desk.answer = (request) => request.command is GetContextStatus
+        ? Response(
+            requestId: request.requestId,
+            result: const ContextStatus(sessionId: 's', canRefresh: true, suggestRefresh: true, autoRefresh: false),
+          )
+        : null;
+    final computers = await tester.openChat([desk], find.text('上下文快满了'));
+    desk.cut();
+    await tester.waitFor(() => computers.all.single.buffering);
+    expect(find.text('上下文快满了'), findsOneWidget);
+    expect(find.text('连上电脑后才能整理'), findsNothing);
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, '整理上下文')).onPressed, isNull);
+    await tester.waitOffline();
+    expect(find.text('连上电脑后才能整理'), findsOneWidget);
+  });
+
+  testWidgets('短断线保留话题上下文提醒，不能续开', (tester) async {
+    final desk = await _desk(tester, session('s', more: {'topicOf': 'main'}));
+    desk.usage['s'] = _usage(80);
+    final computers = await tester.openChat([desk], find.text('这个话题的上下文快满了'));
+    desk.cut();
+    await tester.waitFor(() => computers.all.single.buffering);
+    expect(find.text('连上电脑后才能提交。'), findsNothing);
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, '开新话题')).onPressed, isNull);
+  });
+
   testWidgets('Domo 按电脑建议提醒，子 Agent 结束后才能整理，整理后重读', (tester) async {
     final desk = await _desk(tester, _main);
     const child = SubagentItem(id: 'sub', turnId: 't', status: ItemStatus.running, childSessionId: 'child', task: '检查');

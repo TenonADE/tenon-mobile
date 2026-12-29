@@ -178,7 +178,8 @@ class Conversation extends ChangeNotifier {
   bool live = false;
 
   /// 短暂掉线期间保留显示。发送和推进队列仍须看真实订阅。
-  bool get showLive => live || computer?.buffering == true || _resuming && computer?.usable == true;
+  bool get showLive =>
+      live || (computer?.buffering == true && computer!.showRunning) || (_resuming && computer?.usable == true);
   bool _resuming = false;
 
   // 首屏可以先显示，但队列必须等订阅补齐才能用最近一轮的结果。

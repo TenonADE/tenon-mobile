@@ -268,6 +268,19 @@ void main() {
       expect(writers(Timeline(page(const {}))), [null, null]);
     });
 
+    test('缓存尾页保留真实起点，不能把本人消息认成委派方', () {
+      final full = page(delegated);
+      final session = full.entities.single as Session;
+      final tail = Timeline(Timeline(full).recent(session, 1));
+      expect(tail.assignerOf(tail.item('c')! as UserMessageItem), isNull);
+      expect(tail.before, 'c');
+      expect(tail.paged, isTrue);
+      final partial = Timeline(page(delegated, before: 'a')).recent(session, 50);
+      expect(partial.before, 'a');
+      expect(writers(Timeline(partial)), [null, null]);
+      expect(writers(Timeline(Timeline(full).recent(session, 50))), ['main', null]);
+    });
+
     test('子 Agent 的会话里都是上级写的', () {
       expect(writers(Timeline(page(const {'kind': 'subagent', 'readOnly': true, 'parentSessionId': 'main'}))), [
         'main',

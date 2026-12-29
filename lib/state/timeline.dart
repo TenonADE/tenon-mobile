@@ -329,7 +329,7 @@ class Timeline {
 
   List<TimelineRow> get rows => _rows ??= _group();
 
-  /// 只截取已合并增量的最后一页。缓存没有翻页位置，真实订阅重新取快照。
+  /// 缓存保留是否到达开头。截掉前面的条目时，起点改为留下的第一条。
   Snapshot recent(Session session, int limit) {
     final items = [
       for (final entry in _entries.values.skip(max(0, _entries.length - limit)))
@@ -362,6 +362,7 @@ class Timeline {
     return Snapshot(
       sessionId: session.id,
       cursor: _cursor,
+      before: items.length < _entries.length ? items.first.id : before,
       entities: [session, ...turns],
       items: items,
       truncatedItems: [

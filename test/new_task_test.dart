@@ -766,7 +766,19 @@ void main() {
     await tester.tapOn(find.text('工作站 · Codex'));
     expect(task.remote?.peerId, 'peer');
     await dismiss(tester);
-    expect(find.text('SMALL · 工作站'), findsOneWidget);
+    final model = find.text('SMALL · 工作站');
+    expect(model, findsOneWidget);
+    task.text.text = '继续';
+    final restore = desk.cut();
+    await tester.waitFor(() => computers.all.single.buffering);
+    expect(model, findsOneWidget);
+    expect(task.ready, isFalse);
+    desk.answer = (request) => request.command is ListRemoteRuntimes ? const Pong() : null;
+    restore();
+    await tester.waitFor(() => computers.all.single.live);
+    expect(model, findsOneWidget);
+    expect(find.textContaining('暂时不可用'), findsNothing);
+    expect(task.ready, isFalse);
   });
 
   testWidgets('没有能用的 Agent 时提供安装链接，登录命令可以复制', (tester) async {

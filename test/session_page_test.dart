@@ -1205,6 +1205,21 @@ void main() {
       expect(find.text('跑测试的对话'), findsOneWidget);
     });
 
+    testWidgets('短断线不提示委派的目标电脑离线', (tester) async {
+      final desk = await start(tester);
+      final other = await start(tester, name: '机房的 Mac');
+      desk.items['s'] = [
+        _delegation(more: {'targetPeerId': other.host.peerId, 'childSessionId': 'child'}),
+      ];
+      other.sessions = [session('child')];
+      final computers = await tester.openChat([desk, other], find.text('跑测试'));
+      other.cut();
+      await tester.waitFor(() => computers.all.last.buffering);
+      expect(find.text('暂时连不上那台电脑'), findsNothing);
+      await tester.waitOffline();
+      expect(find.text('暂时连不上那台电脑'), findsOneWidget);
+    });
+
     testWidgets('委派给搭档时只写搭档名，本机省略电脑名', (tester) async {
       final desk = await start(tester);
       desk

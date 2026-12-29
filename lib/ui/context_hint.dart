@@ -129,13 +129,14 @@ class _ContextHintState extends State<ContextHint> {
     final s = Strings.of(context);
     final colors = context.colors;
     final sizes = context.sizes;
+    final online = computer.usable && (topic || chat.live);
     final blocked = switch (topic) {
-      true when !computer.usable => s.submitOffline,
+      true when !computer.usable && !computer.buffering => s.submitOffline,
       true when !computer.client.supports((f) => f.topics) => s.topicUpgrade,
       true when computer.branching(session.id) => s.topicStarting,
       true when chat.running || chat.sending || timeline?.pendingRequests == true => s.topicBusy,
       false when _refreshing => null,
-      false when !chat.live || !computer.usable => s.contextOffline,
+      false when !computer.buffering && (!chat.showLive || !computer.usable) => s.contextOffline,
       false when chat.running || chat.sending => s.contextReplying,
       false when timeline?.pendingRequests == true => s.contextWaiting,
       false when subagentBusy => s.contextSubagent,
@@ -148,7 +149,7 @@ class _ContextHintState extends State<ContextHint> {
         padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space8),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      onPressed: blocked == null && !_refreshing ? onTap : null,
+      onPressed: online && blocked == null && !_refreshing ? onTap : null,
       child: Text(label),
     );
     void open(bool archive) => SessionPage.branch(

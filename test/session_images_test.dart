@@ -148,6 +148,21 @@ void main() {
     }
   });
 
+  testWidgets('短断线期间回复图片不显示离线，恢复后重新读取缩略图', (tester) async {
+    final desk = await _desk(tester);
+    final answer = desk.answer;
+    desk.items['s'] = [agent('reply', '![界面预览](./sample.png)')];
+    desk.answer = (request) => request.command is ReadSessionImage ? const Pong() : null;
+    final computers = await tester.openChat([desk], find.byType(SessionPicture));
+    await tester.waitFor(() => desk.commands.whereType<ReadSessionImage>().isNotEmpty);
+    final restore = desk.cut();
+    await tester.waitFor(() => computers.all.single.buffering);
+    expect(find.textContaining('电脑已离线'), findsNothing);
+    desk.answer = answer;
+    restore();
+    await tester.show(find.descendant(of: find.byType(SessionPicture), matching: find.byType(Image)));
+  });
+
   testWidgets('手机回复先取缩略图，点开才按原版本分段取原图，关掉仍在同一对话', (tester) async {
     final desk = await _desk(tester);
     desk.items['s'] = [agent('reply', '![界面预览](./hello%20world.png)\n\n[头像](avatar.webp)')];
