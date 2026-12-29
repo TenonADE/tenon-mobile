@@ -36,6 +36,7 @@ class DaemonClient {
     required this.onListChanged,
     required this.onActivities,
     required this.onRoutes,
+    this.onDevice,
     this.onRuntimeUpdated,
     this.onPartners,
     this.retryDelays = const [
@@ -64,6 +65,13 @@ class DaemonClient {
     plugins: true,
     pluginPanels: true,
     displaySettings: true,
+    agentApproval: true,
+    assistSettings: true,
+    inputSuggestions: true,
+    instructionSettings: true,
+    questionCards: true,
+    proxySettings: true,
+    contextRefresh: true,
     projectAvatars: true,
     projectRemoval: true,
     projectDirectories: true,
@@ -123,6 +131,7 @@ class DaemonClient {
   /// 状态变化时调用。换到更优的途径后会再次以 `open` 调用，按连接订阅的列表要重新读取。
   final void Function(ConnectionStatus status, Device? device) onStatus;
   final void Function(ListChangedList list) onListChanged;
+  final void Function(Device device)? onDevice;
 
   /// 会话活动摘要，来自读取的列表和之后的推送。按到达顺序同步调用，紧跟在列表后面的推送不会被旧值盖掉。
   final void Function(List<ActivitySummary> activities) onActivities;
@@ -505,6 +514,9 @@ class DaemonClient {
         onListChanged(list);
       case ActivityUpdated(:final activity):
         onActivities([activity]);
+      // 按收帧顺序应用改名响应和其他设备的推送。
+      case Response(result: final Device device) || DeviceUpdated(:final device):
+        onDevice?.call(device);
       case HostRoutes():
         onRoutes(message);
       case RuntimeUpdated(:final runtime):

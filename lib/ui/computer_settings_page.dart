@@ -9,6 +9,7 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import 'app_shell.dart';
 import 'away_page.dart';
+import 'computer_options.dart';
 import 'confirm.dart';
 import 'connection_notice.dart';
 import 'harness_mark.dart';
@@ -16,6 +17,7 @@ import 'line_icon.dart';
 import 'partner_page.dart';
 import 'partner_row.dart';
 import 'place_icon.dart';
+import 'project_sheet.dart';
 import 'quota_bar.dart';
 import 'runtime_detail_page.dart';
 import 'runtime_info.dart';
@@ -23,7 +25,7 @@ import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 单台电脑设置页（第 2 级）：连接诊断信息、搭档、Agent 列表（含刷新）与移除电脑。
+/// 单台电脑设置页（第 2 级）：连接信息、搭档、Agent 和这台电脑上的设置。
 class ComputerSettingsPage extends StatefulWidget {
   const ComputerSettingsPage(this.computers, this.computer, {super.key});
 
@@ -91,96 +93,105 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
               children: [
                 PageBar(computer.host.name),
                 Expanded(
-                  child: ListView(
+                  child: SingleChildScrollView(
                     padding: EdgeInsets.only(
                       top: SpaceTokens.space4,
                       bottom: MediaQuery.paddingOf(context).bottom + SpaceTokens.space24,
                     ),
-                    children: [
-                      Section(
-                        title: strings.connectionInfo,
-                        divided: true,
-                        children: [
-                          _ConnectionCard(computer),
-                          SettingRow(
-                            strings.awayTitle,
-                            icon: LineIcons.globe,
-                            onTap: () => AppShell.open(context, AwayPage(computer)),
-                          ),
-                        ],
-                      ),
-                      // 电脑的版本太旧时没有搭档。
-                      if (computer.partners case final partners? when online)
+                    child: Column(
+                      children: [
                         Section(
-                          title: strings.partners,
+                          title: strings.connectionInfo,
                           divided: true,
                           children: [
-                            if (partners.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.all(SpaceTokens.space16),
-                                child: Text(strings.partnersEmpty, style: context.sizes.meta(colors.textSecondary)),
+                            _ConnectionCard(computer),
+                            if (online && computer.client.supports((f) => f.displaySettings))
+                              SettingRow(
+                                strings.computerEdit,
+                                icon: LineIcons.pencilSimple,
+                                onTap: () => showComputerSheet(context, computer),
                               ),
-                            for (final partner in partners)
-                              PartnerRow(
-                                partner,
-                                runtime: computer.runtimeById(partner.runtimeId),
-                                onTap: () => _openPartner(partner),
-                                trailing: LineIcon(
-                                  LineIcons.caretRight,
-                                  size: context.sizes.icon,
-                                  color: colors.textTertiary,
-                                ),
-                              ),
-                            SettingRow(strings.partnerNew, icon: LineIcons.plus, onTap: _openPartner),
+                            SettingRow(
+                              strings.awayTitle,
+                              icon: LineIcons.globe,
+                              onTap: () => AppShell.open(context, AwayPage(computer)),
+                            ),
                           ],
                         ),
-                      Section(
-                        title: strings.assistants,
-                        divided: true,
-                        trailing: online
-                            ? TextButton(
-                                onPressed: _refreshing ? null : _refreshAll,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  spacing: SpaceTokens.space8,
-                                  children: [
-                                    if (_refreshing)
-                                      SizedBox.square(
-                                        dimension: context.sizes.icon,
-                                        child: const CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    else
-                                      LineIcon(LineIcons.arrowsClockwise, size: context.sizes.icon),
-                                    Text(strings.refresh),
-                                  ],
+                        // 电脑的版本太旧时没有搭档。
+                        if (computer.partners case final partners? when online)
+                          Section(
+                            title: strings.partners,
+                            divided: true,
+                            children: [
+                              if (partners.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.all(SpaceTokens.space16),
+                                  child: Text(strings.partnersEmpty, style: context.sizes.meta(colors.textSecondary)),
                                 ),
+                              for (final partner in partners)
+                                PartnerRow(
+                                  partner,
+                                  runtime: computer.runtimeById(partner.runtimeId),
+                                  onTap: () => _openPartner(partner),
+                                  trailing: LineIcon(
+                                    LineIcons.caretRight,
+                                    size: context.sizes.icon,
+                                    color: colors.textTertiary,
+                                  ),
+                                ),
+                              SettingRow(strings.partnerNew, icon: LineIcons.plus, onTap: _openPartner),
+                            ],
+                          ),
+                        Section(
+                          title: strings.assistants,
+                          divided: true,
+                          trailing: online
+                              ? TextButton(
+                                  onPressed: _refreshing ? null : _refreshAll,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    spacing: SpaceTokens.space8,
+                                    children: [
+                                      if (_refreshing)
+                                        SizedBox.square(
+                                          dimension: context.sizes.icon,
+                                          child: const CircularProgressIndicator(strokeWidth: 2),
+                                        )
+                                      else
+                                        LineIcon(LineIcons.arrowsClockwise, size: context.sizes.icon),
+                                      Text(strings.refresh),
+                                    ],
+                                  ),
+                                )
+                              : null,
+                          children: [
+                            if (!online)
+                              Padding(
+                                padding: const EdgeInsets.all(SpaceTokens.space16),
+                                child: Text(strings.assistantsOffline, style: context.sizes.meta(colors.textSecondary)),
                               )
-                            : null,
-                        children: [
-                          if (!online)
-                            Padding(
-                              padding: const EdgeInsets.all(SpaceTokens.space16),
-                              child: Text(strings.assistantsOffline, style: context.sizes.meta(colors.textSecondary)),
-                            )
-                          else if (runtimes.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.all(SpaceTokens.space16),
-                              child: Text(strings.noAssistants, style: context.sizes.meta(colors.textSecondary)),
-                            )
-                          else
-                            for (final runtime in runtimes)
-                              _RuntimeRow(
-                                runtime,
-                                allRuntimes: runtimes,
-                                onTap: () => AppShell.open(
-                                  context,
-                                  RuntimeDetailPage(computer, runtime.id, initialRuntime: runtime),
+                            else if (runtimes.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.all(SpaceTokens.space16),
+                                child: Text(strings.noAssistants, style: context.sizes.meta(colors.textSecondary)),
+                              )
+                            else
+                              for (final runtime in runtimes)
+                                _RuntimeRow(
+                                  runtime,
+                                  allRuntimes: runtimes,
+                                  onTap: () => AppShell.open(
+                                    context,
+                                    RuntimeDetailPage(computer, runtime.id, initialRuntime: runtime),
+                                  ),
                                 ),
-                              ),
-                        ],
-                      ),
-                      Section(children: [RemoveRow(strings.removeThisComputer, onTap: _remove)]),
-                    ],
+                          ],
+                        ),
+                        if (online) ComputerOptions(computer, key: ValueKey((computer, computer.client.transport))),
+                        Section(children: [RemoveRow(strings.removeThisComputer, onTap: _remove)]),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -227,6 +238,8 @@ class _ConnectionCard extends StatelessWidget {
                     Expanded(child: Text(state, style: context.sizes.ui(colors.textPrimary))),
                   ],
                 ),
+                if (status != ConnectionStatus.open)
+                  Text(strings.computerEditOffline, style: context.sizes.meta(colors.textSecondary)),
                 if (reason != null) Text(reason, style: detail.copyWith(color: colors.textSecondary)),
                 if (host.addresses.isNotEmpty) Text(host.addresses.join('\n'), style: detail),
                 if (host.relay case HostRelay(:final url)) Text(strings.relayAddress(url), style: detail),
