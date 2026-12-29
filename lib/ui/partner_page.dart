@@ -9,6 +9,7 @@ import '../state/computer.dart';
 import '../state/model_config.dart';
 import '../state/new_task.dart';
 import 'choose.dart';
+import 'confirm.dart';
 import 'model_picker.dart';
 import 'runtime_info.dart';
 import 'section.dart';
@@ -137,49 +138,29 @@ class _PartnerPageState extends State<PartnerPage> {
 
   Future<void> _delete() async {
     final strings = Strings.of(context);
-    final confirmed = await _confirm(
+    final confirmed = await showConfirm(
+      context,
       title: strings.partnerDeleteTitle(widget.partner!.name),
       body: strings.partnerDeleteBody,
-      keep: MaterialLocalizations.of(context).cancelButtonLabel,
       action: strings.partnerDeleteAction,
+      danger: true,
     );
-    if (confirmed && mounted) await _submit(_computer.removePartner(_id));
+    if (confirmed == true && mounted) await _submit(_computer.removePartner(_id));
   }
 
   /// 有没保存的内容时，先问要不要丢掉。
   Future<void> _leave() async {
     final strings = Strings.of(context);
-    final confirmed = await _confirm(
+    final confirmed = await showConfirm(
+      context,
       title: strings.partnerLeaveTitle,
       body: strings.partnerLeaveBody,
-      keep: strings.partnerLeaveKeep,
+      decline: strings.partnerLeaveKeep,
       action: strings.partnerLeaveAction,
+      danger: true,
     );
-    if (confirmed && mounted) Navigator.pop(context);
+    if (confirmed == true && mounted) Navigator.pop(context);
   }
-
-  Future<bool> _confirm({
-    required String title,
-    required String body,
-    required String keep,
-    required String action,
-  }) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: Text(body),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(keep)),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: TextButton.styleFrom(foregroundColor: context.colors.error),
-              child: Text(action),
-            ),
-          ],
-        ),
-      ) ??
-      false;
 
   /// 成功后离开，没成功时留下填好的内容和原因。
   Future<void> _submit(Future<void> request) async {

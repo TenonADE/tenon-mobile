@@ -339,8 +339,6 @@ ThemeData themeOf(Brightness brightness, TenonColors colors, TenonSizes sizes) {
     dialogTheme: DialogThemeData(
       backgroundColor: colors.raised,
       shape: const RoundedRectangleBorder(borderRadius: TenonRadius.xl),
-      titleTextStyle: sizes.title(colors.textPrimary),
-      contentTextStyle: sizes.ui(colors.textSecondary),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: colors.app,

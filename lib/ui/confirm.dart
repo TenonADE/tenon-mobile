@@ -19,7 +19,40 @@ Future<bool?> showConfirm(
   bool danger = false,
 }) => showDialog<bool>(
   context: context,
-  builder: (context) {
+  builder: (context) => CompactDialog(
+    title: title,
+    decline: decline,
+    action: action,
+    danger: danger,
+    onDecline: () => Navigator.pop(context, false),
+    onAction: () => Navigator.pop(context, true),
+    child: Text(body, style: context.sizes.meta(context.colors.textSecondary).copyWith(height: 1.55)),
+  ),
+);
+
+/// 小卡片样式的弹框，标题、内容和并排的两个按钮。
+class CompactDialog extends StatelessWidget {
+  const CompactDialog({
+    super.key,
+    required this.title,
+    required this.child,
+    required this.action,
+    required this.onDecline,
+    required this.onAction,
+    this.decline,
+    this.danger = false,
+  });
+
+  final String title;
+  final Widget child;
+  final String action;
+  final String? decline;
+  final bool danger;
+  final VoidCallback onDecline;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
     const padding = EdgeInsets.symmetric(horizontal: 12);
     return Dialog(
@@ -33,14 +66,14 @@ Future<bool?> showConfirm(
           children: [
             Text(title, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
             const SizedBox(height: 8),
-            Text(body, style: context.sizes.meta(colors.textSecondary).copyWith(height: 1.55)),
+            child,
             const SizedBox(height: 14),
             Row(
               spacing: 10,
               children: [
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => Navigator.pop(context, false),
+                    onPressed: onDecline,
                     style: FilledButton.styleFrom(
                       padding: padding,
                       backgroundColor: colors.field,
@@ -51,7 +84,7 @@ Future<bool?> showConfirm(
                 ),
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
+                    onPressed: onAction,
                     style: FilledButton.styleFrom(
                       padding: padding,
                       backgroundColor: danger ? colors.errorSolid : null,
@@ -66,8 +99,8 @@ Future<bool?> showConfirm(
         ),
       ),
     );
-  },
-);
+  }
+}
 
 /// 配对失效的电脑：重新配对，或者移除。
 Future<void> resolveUnpaired(BuildContext context, Computers computers, Computer computer) async {

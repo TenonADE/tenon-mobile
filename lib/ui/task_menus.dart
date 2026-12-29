@@ -10,11 +10,11 @@ import '../state/computers.dart';
 import '../state/tasks.dart';
 import 'action_sheet.dart';
 import 'app_shell.dart';
+import 'confirm.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'project_sheet.dart';
 import 'snooze.dart';
-import 'theme.dart';
 
 /// 对话列表里长按弹出的菜单和左滑的操作。[context] 要用整页的，行可能随列表更新消失。
 class TaskMenus {
@@ -417,30 +417,8 @@ class TaskMenus {
   }
 
   /// [danger] 是停掉、移除这类不能撤销的。
-  Future<bool> _confirm(String title, String body, String action, {bool danger = false}) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        scrollable: true,
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: danger
-                ? FilledButton.styleFrom(backgroundColor: context.colors.errorSolid, foregroundColor: Colors.white)
-                : null,
-            child: Text(action),
-          ),
-        ],
-      ),
-    );
-    return confirmed ?? false;
-  }
+  Future<bool> _confirm(String title, String body, String action, {bool danger = false}) async =>
+      await showConfirm(context, title: title, body: body, action: action, danger: danger) == true;
 
   /// 输入名字，没改或取消时不调用 [onSave]。
   Future<void> _rename(String title, String label, String? current, void Function(String name) onSave) async {
@@ -513,21 +491,17 @@ class _NameDialogState extends State<_NameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: TextField(
+  Widget build(BuildContext context) => CompactDialog(
+    title: widget.title,
+    action: Strings.of(context).save,
+    onDecline: () => Navigator.pop(context),
+    onAction: _save,
+    child: TextField(
       controller: _text,
       autofocus: true,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _save(),
       decoration: InputDecoration(labelText: widget.label),
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-      ),
-      TextButton(onPressed: _save, child: Text(Strings.of(context).save)),
-    ],
   );
 }
