@@ -15,6 +15,7 @@ import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'project_sheet.dart';
 import 'snooze.dart';
+import 'theme.dart';
 
 /// 对话列表里长按弹出的菜单和左滑的操作。[context] 要用整页的，行可能随列表更新消失。
 class TaskMenus {
@@ -515,6 +516,7 @@ class _NameDialogState extends State<_NameDialog> {
       autofocus: true,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _save(),
+      style: context.sizes.input(context.sizes.ui(context.colors.textPrimary)),
       decoration: InputDecoration(labelText: widget.label),
     ),
   );

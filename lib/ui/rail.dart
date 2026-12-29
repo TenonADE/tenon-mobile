@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/strings.dart';
 import '../state/needs_you.dart';
 import 'app_shell.dart';
+import 'count_badge.dart';
 import 'line_icon.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -57,7 +58,12 @@ class Rail extends StatelessWidget {
                   clipBehavior: Clip.none,
                   children: [
                     entry(ShellPart.chats, LineIcons.chats, strings.tasks),
-                    if (needs > 0) Positioned(top: 0, right: 0, child: IgnorePointer(child: _Badge(needs))),
+                    if (needs > 0)
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: IgnorePointer(child: CountBadge(needs, label: strings.needsCount(needs))),
+                      ),
                   ],
                 ),
                 entry(ShellPart.usage, LineIcons.chartBar, strings.usageStatistics),
@@ -79,31 +85,4 @@ class Rail extends StatelessWidget {
     foregroundColor: color,
     backgroundColor: background,
   );
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge(this.count);
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Semantics(
-      label: Strings.of(context).needsCount(count),
-      excludeSemantics: true,
-      child: Container(
-        height: 16,
-        constraints: const BoxConstraints(minWidth: 16),
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(borderRadius: TenonRadius.full, color: colors.waiting),
-        child: Text(
-          count > 99 ? '99+' : '$count',
-          textScaler: TextScaler.noScaling,
-          style: context.sizes.micro(colors.sidebar, weight: FontWeight.w600),
-        ),
-      ),
-    );
-  }
 }

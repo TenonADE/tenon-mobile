@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
@@ -161,7 +159,7 @@ class SettingRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         color: selected ? colors.selected : null,
-        constraints: BoxConstraints(minHeight: max(44, context.sizes.row)),
+        constraints: BoxConstraints(minHeight: context.sizes.row),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
           child: Column(
@@ -226,7 +224,7 @@ class RemoveRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: max(44, context.sizes.row)),
+        constraints: BoxConstraints(minHeight: context.sizes.row),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
           child: Row(

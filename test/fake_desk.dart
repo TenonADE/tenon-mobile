@@ -514,9 +514,12 @@ extension RealSockets on WidgetTester {
     expect(finder, findsOneWidget);
   }
 
-  /// 点一下，等页面切换的动画放完。
+  /// 等审批卡片停稳再点一下，等页面切换的动画放完。
   Future<void> tapOn(Finder finder) async {
     await show(finder);
+    // 刚显示的下一帧还可能移位。
+    await pump();
+    await pump(const Duration(milliseconds: 320));
     await tap(finder);
     await pump();
     await pump(const Duration(seconds: 1));
