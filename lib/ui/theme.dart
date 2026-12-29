@@ -331,6 +331,11 @@ ThemeData tenonTheme(Appearance appearance, Brightness brightness) =>
 ThemeData themeOf(Brightness brightness, TenonColors colors, TenonSizes sizes) {
   const pill = StadiumBorder();
   final label = sizes.ui(colors.textBody, weight: FontWeight.w600);
+  final dark = brightness == Brightness.dark;
+  // 模态弹框与底部弹层共用高对比深幕遮罩与强浮空阴影（零模糊）。
+  final barrier = dark ? const Color(0xB804070B) : const Color(0x8A0F172A);
+  final shadow = dark ? const Color(0xE6000000) : const Color(0x660F172A);
+  final border = BorderSide(color: colors['border.strong']);
   return ThemeData(
     brightness: brightness,
     scaffoldBackgroundColor: colors.app,
@@ -352,13 +357,26 @@ ThemeData themeOf(Brightness brightness, TenonColors colors, TenonSizes sizes) {
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: colors.link),
     dialogTheme: DialogThemeData(
-      backgroundColor: colors.raised,
-      shape: const RoundedRectangleBorder(borderRadius: TenonRadius.xl),
+      backgroundColor: colors['surface.popover'],
+      surfaceTintColor: Colors.transparent,
+      barrierColor: barrier,
+      elevation: 18,
+      shadowColor: shadow,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: TenonRadius.xl, side: border),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: colors.app,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(RadiusTokens.radiusXl)),
+      backgroundColor: colors['surface.popover'],
+      modalBackgroundColor: colors['surface.popover'],
+      surfaceTintColor: Colors.transparent,
+      modalBarrierColor: barrier,
+      elevation: 16,
+      modalElevation: 16,
+      shadowColor: shadow,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(RadiusTokens.radiusXl)),
+        side: border,
       ),
     ),
     snackBarTheme: SnackBarThemeData(

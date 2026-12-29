@@ -812,7 +812,7 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Material(color: context.colors.raised, borderRadius: TenonRadius.lg, clipBehavior: Clip.antiAlias, child: child);
+      Material(color: context.colors['surface.sunken'], borderRadius: TenonRadius.lg, clipBehavior: Clip.antiAlias, child: child);
 }
 
 /// 前面带名称的一行输入框。

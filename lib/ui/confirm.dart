@@ -58,48 +58,77 @@ class CompactDialog extends StatelessWidget {
     return Dialog(
       insetPadding: const EdgeInsets.all(32),
       constraints: const BoxConstraints(maxWidth: 320),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            child,
-            const SizedBox(height: 14),
-            Row(
-              spacing: 10,
-              children: [
-                Expanded(
-                  child: FilledButton(
-                    onPressed: onDecline,
-                    style: FilledButton.styleFrom(
-                      padding: padding,
-                      backgroundColor: colors.field,
-                      foregroundColor: colors.textPrimary,
+      child: CustomPaint(
+        foregroundPainter: _TopHighlight(colors['border.highlight']),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              child,
+              const SizedBox(height: 14),
+              Row(
+                spacing: 10,
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: onDecline,
+                      style: FilledButton.styleFrom(
+                        padding: padding,
+                        backgroundColor: colors.field,
+                        foregroundColor: colors.textPrimary,
+                      ),
+                      child: Text(decline ?? MaterialLocalizations.of(context).cancelButtonLabel),
                     ),
-                    child: Text(decline ?? MaterialLocalizations.of(context).cancelButtonLabel),
                   ),
-                ),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: onAction,
-                    style: FilledButton.styleFrom(
-                      padding: padding,
-                      backgroundColor: danger ? colors.errorSolid : null,
-                      foregroundColor: danger ? Colors.white : null,
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: onAction,
+                      style: FilledButton.styleFrom(
+                        padding: padding,
+                        backgroundColor: danger ? colors.errorSolid : null,
+                        foregroundColor: danger ? Colors.white : null,
+                      ),
+                      child: Text(action),
                     ),
-                    child: Text(action),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// 弹框顶部 1px 内高光，紧贴外描边内侧，与桌面弹框保持同一质感（零模糊）。
+class _TopHighlight extends CustomPainter {
+  const _TopHighlight(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final inner = TenonRadius.xl.toRRect(Offset.zero & size).deflate(1);
+    canvas
+      ..save()
+      ..clipRRect(inner)
+      ..drawPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(inner.outerRect.inflate(1))
+          ..addRRect(inner.shift(const Offset(0, 1))),
+        Paint()..color = color,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_TopHighlight old) => old.color != color;
 }
 
 /// 配对失效的电脑：重新配对，或者移除。
