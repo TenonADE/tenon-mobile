@@ -14,6 +14,7 @@ import 'package:tenon_mobile/ui/brief.dart';
 import 'package:tenon_mobile/ui/delegation_brief.dart';
 import 'package:tenon_mobile/ui/card.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
+import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
 import 'package:tenon_mobile/ui/wall.dart';
@@ -477,7 +478,7 @@ void main() {
       expect(find.text('来自插件 任务面板'), findsOneWidget);
       expect(find.text('“跑测试”请求批准'), findsOneWidget);
       // 写给 Agent 的原文不显示。
-      expect(find.byType(LongText), findsNWidgets(2));
+      expect(find.descendant(of: find.byType(ReplyCard), matching: find.byType(LongText)), findsNWidgets(2));
       expect(find.textContaining('secret-id', findRichText: true), findsNothing);
 
       await tester.tapOn(find.text('来自“登录重构”'));
@@ -513,7 +514,12 @@ void main() {
       await tester.openChat([desk], find.text('把文案改短'));
       expect(find.byType(Bubble), findsOneWidget);
       expect(find.descendant(of: find.byType(Bubble), matching: find.text('按钮大一点')), findsOneWidget);
-      await tester.tapOn(find.text('来自“管家”'));
+      await tester.tapOn(find.text('把文案改短'));
+      expect(find.text('改文案'), findsOneWidget);
+      final source = find.ancestor(of: find.text('来自“管家”'), matching: find.byType(InkWell)).first;
+      expect(tester.getSize(source).height, greaterThanOrEqualTo(44));
+      expect(find.descendant(of: source, matching: findLine(LineIcons.caretRight)), findsOneWidget);
+      await tester.tapOn(find.descendant(of: source, matching: findLine(LineIcons.chatText)));
       expect(find.text('管家'), findsOneWidget);
     });
 
@@ -580,6 +586,7 @@ void main() {
       ];
       await tester.openChat([desk], find.text('甲'));
       expect(find.text('来自其他对话'), findsNWidgets(2));
+      expect(find.ancestor(of: find.text('来自其他对话'), matching: find.byType(InkWell)), findsNothing);
       for (final text in ['来自其他电脑上的对话', '来自插件', '委派的任务请求批准']) {
         expect(find.text(text), findsOneWidget);
       }

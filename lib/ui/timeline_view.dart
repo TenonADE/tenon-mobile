@@ -141,7 +141,17 @@ class TimelineViewState extends State<TimelineView> {
     while (row != null && row.parent is! RenderSliverMultiBoxAdaptor) {
       row = row.parent;
     }
-    if (row != null && row.parent == _upperList) _splitAbove(row as RenderBox);
+    // 长消息的开关在正文末尾。开头已经滚出画面时，收起后从这条消息重新排起。
+    final item = context.findAncestorWidgetOfExactType<ItemRow>()?.row;
+    if (isOpen(id) &&
+        item != null &&
+        item.entries.first.value is UserMessageItem &&
+        row is RenderBox &&
+        row.localToGlobal(Offset.zero, ancestor: this.context.findRenderObject()).dy < widget.inset) {
+      _reveal(item.id);
+    } else if (row != null && row.parent == _upperList) {
+      _splitAbove(row as RenderBox);
+    }
     setState(() => _expanded.remove(id) || _expanded.add(id));
     _toggled = true;
     SchedulerBinding.instance.endOfFrame.then((_) => _toggled = false);

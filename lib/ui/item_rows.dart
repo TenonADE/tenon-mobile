@@ -339,23 +339,32 @@ class _Incoming extends StatelessWidget {
   }
 
   Widget _card(BuildContext context, LineIconData icon, String source, {bool body = true, VoidCallback? onTap}) =>
-      InkWell(
-        borderRadius: TenonRadius.md,
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 4,
-          children: [
-            Row(
-              spacing: 8,
-              children: [
-                Expanded(child: InfoLine(icon, source)),
-                if (onTap != null) LineIcon(LineIcons.caretRight, size: 16, color: context.colors.textTertiary),
-              ],
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          if (onTap == null)
+            InfoLine(icon, source)
+          else
+            Semantics(
+              button: true,
+              child: InkWell(
+                borderRadius: TenonRadius.md,
+                onTap: onTap,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(child: InfoLine(icon, source)),
+                      LineIcon(LineIcons.caretRight, size: 16, color: context.colors.textTertiary),
+                    ],
+                  ),
+                ),
+              ),
             ),
-            if (body) LongText('${item.id}/text', item.text),
-          ],
-        ),
+          if (body) LongText('${item.id}/text', item.text),
+        ],
       );
 }
 
@@ -375,6 +384,7 @@ class _UserMessage extends StatelessWidget {
     ];
     return Bubble(
       spokenText(item),
+      id: '${item.id}/text',
       partners: item.partners ?? const [],
       notes: notes,
       canCopy: !timeline.incomplete(item),
@@ -392,9 +402,18 @@ String? messageTime(int? at) {
 
 /// 靠右的我的消息，右下收成小角。[partners] 是其中 @ 的搭档，[notes] 是写在前面的说明。
 class Bubble extends StatelessWidget {
-  const Bubble(this.text, {super.key, this.partners = const [], this.notes = const [], this.time, this.canCopy = true});
+  const Bubble(
+    this.text, {
+    super.key,
+    this.id,
+    this.partners = const [],
+    this.notes = const [],
+    this.time,
+    this.canCopy = true,
+  });
 
   final String text;
+  final String? id;
   final List<PartnerRef> partners;
   final List<String> notes;
   final String? time;
@@ -441,9 +460,16 @@ class Bubble extends StatelessWidget {
                   children: [
                     for (final note in notes) Text(note, style: context.sizes.meta(colors.mineSecondary)),
                     if (text.isNotEmpty)
-                      Text.rich(
-                        TextSpan(children: markMentions(text, partners, mentionStyle(colors.mineLink))),
-                        style: context.sizes.body(colors.textPrimary),
+                      LongText(
+                        id,
+                        text,
+                        span: TextSpan(children: markMentions(text, partners, mentionStyle(colors.mineLink))),
+                        tags: partners.isEmpty
+                            ? null
+                            : Text(
+                                partners.map((partner) => '@${partner.name}').join(' '),
+                                style: context.sizes.meta(colors.mineLink, weight: FontWeight.w600),
+                              ),
                       ),
                   ],
                 ),

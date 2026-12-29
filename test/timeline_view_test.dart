@@ -148,6 +148,64 @@ void main() {
     }
   });
 
+  testWidgets('按气泡宽度折行，短消息和刚好 12 行的没有按钮，长消息保留引用、附件、搭档和时间，复制全文', (tester) async {
+    tester.usePhone();
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    final text = '${'文' * 220} @小林';
+    final item = UserMessageItem.fromJson({
+      ...user('u', text).toJson(),
+      'startedAt': DateTime.now().copyWith(hour: 14, minute: 21).millisecondsSinceEpoch,
+      'references': ['other'],
+      'attachments': [const Attachment(id: 'a', name: '说明.txt', mimeType: 'text/plain', size: 5).toJson()],
+      'partners': [const PartnerRef(id: 'p', name: '小林').toJson()],
+    });
+    await show(tester, Timeline(snapshot(0, [user('s', '好的'), user('n', '${'行\n' * 11}末行'), item])));
+    await tester.pumpAndSettle();
+    expect(find.text('展开全部'), findsOneWidget);
+    expect(tester.widget<Text>(find.text(text)).maxLines, 8);
+    for (final label in ['引用了 1 个对话', '说明.txt', '@小林', '14:21']) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('复制').last);
+    await tester.pump();
+    expect(copied, text);
+    await tester.tap(find.text('展开全部'));
+    await tester.pumpAndSettle();
+    expect(find.text('@小林').hitTestable(), findsOneWidget);
+    final full = tester.widget<Text>(find.text(text));
+    expect(full.maxLines, isNull);
+    final mention = (full.textSpan! as TextSpan).children!.whereType<TextSpan>().singleWhere((s) => s.text == '@小林');
+    expect(mention.style?.color, TenonColors.light.mineLink);
+    expect(find.text('收起'), findsOneWidget);
+  });
+
+  testWidgets('长气泡滚走再回来仍展开，在正文底部收起后能看到这条消息', (tester) async {
+    tester.usePhone();
+    final text = List.filled(90, '长消息').join('\n');
+    final timeline = Timeline(snapshot(0, [user('u', text), for (var i = 0; i < 30; i++) user('u$i', '后续消息 $i')]));
+    await show(tester, timeline);
+    final scroll = Scrollable.of(tester.element(find.text('后续消息 29'))).position;
+    scroll.jumpTo(scroll.minScrollExtent);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('展开全部'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.text(text)).height, greaterThan(1500));
+    await tester.tap(find.byTooltip('回到底部'));
+    await tester.pumpAndSettle();
+    expect(find.text(text), findsNothing);
+    await tester.scrollUntilVisible(find.text('收起'), -350, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text(text)).dy, lessThan(-1000));
+    await tester.tap(find.text('收起'));
+    await tester.pumpAndSettle();
+    expect(find.text(text).hitTestable(), findsOneWidget);
+    expect(find.text('展开全部').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('自己的消息由上往下渐变、右下收小角，回复只在最后一段左下收小角', (tester) async {
     tester.usePhone();
     await show(
