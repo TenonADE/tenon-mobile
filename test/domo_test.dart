@@ -467,4 +467,90 @@ void main() {
     await t.tapOn(find.text('Tenon 附加的内容'));
     await t.show(find.textContaining('数字是估算'));
   });
+
+  testWidgets('旧版电脑禁用删除 Domo 并提示升级', (t) async {
+    final desk = await start(t);
+    desk.sessionDeletion = false;
+    await launch(t, [desk]);
+    await settings(t);
+    final deleteBtn = find.text('删除“管家”…');
+    await t.ensureVisible(deleteBtn);
+    await t.pumpAndSettle();
+    expect(find.textContaining('版本较旧，暂不支持删除 Domo'), findsOneWidget);
+    final button = t.widget<OutlinedButton>(find.ancestor(of: deleteBtn, matching: find.byType(OutlinedButton)));
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('删除 Domo 弹窗展示统计、进行中提示与必选复选框，确认后级联清理并退出设置页', (t) async {
+    final desk = await start(t);
+    final topic = session('t1', title: '讨论话题', projectId: 'tmp', more: {'topicOf': 's', 'canDelegate': false});
+    final pinnedTask = session(
+      'task1',
+      title: '置顶任务',
+      pinned: true,
+      more: {
+        'delegatedFrom': {'sessionId': 's', 'delegationId': 'd1'},
+      },
+    );
+    final forked = session(
+      'fork1',
+      title: '独立分叉',
+      more: {
+        'forkedFrom': {
+          'sessionId': 'task1',
+          'at': {'kind': 'turn', 'id': 'turn1'},
+          'throughSeq': 1,
+          'method': 'native',
+          'replayedTokens': 0,
+        },
+      },
+    );
+    desk.sessions = [agent(), topic, pinnedTask, forked];
+    desk.activities = [activity('task1', status: ExecutionStatus.running)];
+    final computers = await launch(t, [desk]);
+    await settings(t);
+
+    final trigger = find.text('删除“管家”…');
+    await t.ensureVisible(trigger);
+    await t.tapOn(trigger);
+    await t.show(find.text('将会永久删除（不可恢复）'));
+
+    expect(find.textContaining('1 个话题 · 1 个本机任务'), findsOneWidget);
+    expect(find.textContaining('当前有 1 个对话或后台命令正在运行'), findsOneWidget);
+    expect(find.textContaining('1 个话题和 1 个本机派出的任务'), findsOneWidget);
+    expect(find.textContaining('Agent 原生对话记录与配置'), findsOneWidget);
+
+    // 未勾选复选框时，“永久删除”按钮禁用。
+    final confirmFinder = find.ancestor(of: find.text('永久删除'), matching: find.byType(FilledButton));
+    expect(t.widget<FilledButton>(confirmFinder).onPressed, isNull);
+
+    // 勾选复选框后可点击，确认后发送 DeleteSession 并退出设置页与主对话。
+    await t.tapOn(find.textContaining('我知道删除后无法恢复'));
+    await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(confirmFinder).onPressed, isNotNull);
+
+    await t.tapOn(find.text('永久删除'));
+    await t.waitFor(() => desk.commands.whereType<DeleteSession>().isNotEmpty);
+    await t.pumpAndSettle();
+
+    expect(find.byType(DomoPage), findsNothing);
+    expect(find.byType(SessionPage), findsNothing);
+    final remaining = computers.all.single.sessions!.map((s) => s.id).toList();
+    expect(remaining, ['fork1']);
+  });
+
+  testWidgets('收到远端 SessionsDeleted 推送时立刻退出被删 Domo 对话并清理缓存', (t) async {
+    final desk = await start(t);
+    final computers = await launch(t, [desk]);
+    await t.tapOn(find.text('管家'));
+    await t.show(find.byType(SessionPage));
+
+    desk.sessions = [];
+    desk.send(const SessionsDeleted(sessionIds: ['s']));
+    await t.waitFor(() => computers.all.single.sessions!.isEmpty);
+    await t.pump();
+
+    expect(find.byType(SessionPage), findsNothing);
+    expect(computers.all.single.sessions, isEmpty);
+  });
 }

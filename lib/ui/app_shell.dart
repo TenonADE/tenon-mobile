@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -86,6 +88,40 @@ class AppShellState extends State<AppShell> {
 
   bool _split = false;
   SessionListPage? _list;
+  StreamSubscription<(Computer, Set<String>)>? _deletedSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _deletedSub = widget.computers.deletedSessions.listen((event) {
+      if (!mounted) return;
+      _onSessionsDeleted(event.$1, event.$2);
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_deletedSub?.cancel());
+    super.dispose();
+  }
+
+  /// 会话被永久删除后，自动移除导航栈上所有涉及它们的页面，确保用户安全切离。
+  void _onSessionsDeleted(Computer target, Set<String> ids) {
+    bool matches(Route<dynamic>? route) => switch (route) {
+      ShellRoute(
+        page: SessionPage(:final computer, :final session) ||
+            DomoPage(:final computer, session: final session?) ||
+            DomoTasksPage(:final computer, :final session) ||
+            SessionPanelPage(:final computer, :final session),
+      ) =>
+        computer == target && ids.contains(session.id),
+      _ => false,
+    };
+    final pages = _routes.skip(1).takeWhile((route) => route is! ShellRoute || route.part == null).toList();
+    for (final route in pages.reversed) {
+      if (matches(route)) navigator.removeRoute(route);
+    }
+  }
 
   /// 跑完后刚看过、还没离开的对话，留在“待查看”里。
   String? reviewing;

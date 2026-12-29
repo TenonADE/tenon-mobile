@@ -18,6 +18,7 @@ import 'app_shell.dart';
 import 'avatar_set.dart';
 import 'choose.dart';
 import 'computer_options.dart';
+import 'delete_domo_dialog.dart';
 import 'domo_avatar.dart';
 import 'domo_avatar_picker.dart';
 import 'domo_projects.dart';
@@ -256,12 +257,14 @@ class _DomoPageState extends State<DomoPage> {
   }
 
   void _keep() {
-    if (_new || _left) return;
-    _computers.setRoleDraft(_computer, _id!, _dirty ? _role.text : null, base: _baseRole);
+    final id = _id;
+    if (id == null || _left || _computer.find(id, on: _computer) == null) return;
+    _computers.setRoleDraft(_computer, id, _dirty ? _role.text : null, base: _baseRole);
   }
 
   void _leave() {
-    if (_left || _new) return;
+    final id = _id;
+    if (_left || id == null || _computer.find(id, on: _computer) == null) return;
     _saveName();
     _keep();
     _left = true;
@@ -835,6 +838,14 @@ class _DomoPageState extends State<DomoPage> {
                         ),
                       _instructions(s, over),
                       if (!_new) _extras(s, blocked),
+                      if (!_new && _session != null)
+                        DeleteDomoSection(
+                          computers: _computers,
+                          computer: _computer,
+                          session: _session!,
+                          online: _online,
+                          onDeleted: () => _left = true,
+                        ),
                     ],
                   ),
                 ),

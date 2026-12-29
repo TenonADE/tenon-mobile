@@ -1679,6 +1679,113 @@
       }
     }
   },
+  "domoDeleteTitle": "删除 Domo",
+  "domoDeleteDesc": "永久删除此 Domo 在 Tenon 里的主对话、记忆、话题和本机派出的任务，无法恢复。",
+  "domoDeleteButton": "删除“{name}”…",
+  "@domoDeleteButton": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "domoDeleteOffline": "这台电脑当前离线，连上后才能删除。",
+  "domoDeleteOutdated": "那台电脑上的 Tenon 版本较旧，暂不支持删除 Domo。请先更新它。",
+  "domoDeleteConfirmSubtitle": "请确认你要永久移除以下 Domo 及其在 Tenon 中的全部记录。",
+  "domoDeleteStatsBoth": "{topics} 个话题 · {tasks} 个本机任务",
+  "@domoDeleteStatsBoth": {
+    "placeholders": {
+      "topics": {
+        "type": "int"
+      },
+      "tasks": {
+        "type": "int"
+      }
+    }
+  },
+  "domoDeleteStatsTopics": "{topics} 个话题",
+  "@domoDeleteStatsTopics": {
+    "placeholders": {
+      "topics": {
+        "type": "int"
+      }
+    }
+  },
+  "domoDeleteStatsTasks": "{tasks} 个本机任务",
+  "@domoDeleteStatsTasks": {
+    "placeholders": {
+      "tasks": {
+        "type": "int"
+      }
+    }
+  },
+  "domoDeleteStatsNone": "无话题和本机任务",
+  "domoDeleteRunningNotice": "当前有 {count} 个对话或后台命令正在运行，删除前会先停止它们。",
+  "@domoDeleteRunningNotice": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "domoDeleteWillRemove": "将会永久删除（不可恢复）",
+  "domoDeleteRemoveCore": "主对话、私有记忆、任务账本与专属工作目录",
+  "domoDeleteRemoveBoth": "{topics} 个话题和 {tasks} 个本机派出的任务",
+  "@domoDeleteRemoveBoth": {
+    "placeholders": {
+      "topics": {
+        "type": "int"
+      },
+      "tasks": {
+        "type": "int"
+      }
+    }
+  },
+  "domoDeleteRemoveTopics": "{topics} 个话题",
+  "@domoDeleteRemoveTopics": {
+    "placeholders": {
+      "topics": {
+        "type": "int"
+      }
+    }
+  },
+  "domoDeleteRemoveTasks": "{tasks} 个本机派出的任务",
+  "@domoDeleteRemoveTasks": {
+    "placeholders": {
+      "tasks": {
+        "type": "int"
+      }
+    }
+  },
+  "domoDeleteWillKeep": "不会受影响",
+  "domoDeleteKeepNative": "Agent 原生对话记录与配置",
+  "domoDeleteKeepCode": "项目代码与工作树",
+  "domoDeleteKeepCodeAndRemote": "项目代码与工作树，以及另一台电脑上的 {count} 个任务",
+  "@domoDeleteKeepCodeAndRemote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "domoDeleteAck": "我知道删除后无法恢复，仍要永久删除“{name}”",
+  "@domoDeleteAck": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "domoDeleteAction": "永久删除",
+  "domoDeleting": "正在删除…",
+  "domoDeleteFailed": "删除失败：{reason}",
+  "@domoDeleteFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "childTasks": "“{name}”的子对话",
   "@childTasks": {
     "placeholders": {

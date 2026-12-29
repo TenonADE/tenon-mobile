@@ -93,6 +93,7 @@ class Computer extends ChangeNotifier {
         ListChangedList.sessions => _sessions.run(),
         ListChangedList.remoteRuntimes => loadRemotes(),
       },
+      onSessionsDeleted: _onSessionsDeleted,
       onActivities: (activities) {
         cache.changed();
         for (final activity in activities) {
@@ -351,7 +352,47 @@ class Computer extends ChangeNotifier {
   /// 关闭过上下文提醒的话题，本次打开应用期间不再提醒。
   final quietTopics = <String>{};
   final _branching = <String>{};
+  final _deleted = StreamController<Set<String>>.broadcast();
+  Stream<Set<String>> get deletedSessions => _deleted.stream;
   Completer<void>? _reconnected;
+
+  /// 永久删除一个 Domo 及其名下话题和本机任务。
+  Future<List<String>> deleteSession(String sessionId) async {
+    final result = await client.request<SessionDeleted>(DeleteSession(sessionId: sessionId));
+    _onSessionsDeleted(result.sessionIds);
+    return result.sessionIds;
+  }
+
+  /// 收到删除响应或 SessionsDeleted 推送后，原子清理被删会话的所有本地缓存并通知页面切离。
+  void _onSessionsDeleted(List<String> sessionIds) {
+    if (sessionIds.isEmpty) return;
+    final dropped = sessionIds.toSet();
+    if (sessions case final list?) {
+      final remaining = [
+        for (final session in list)
+          if (!dropped.contains(session.id)) session,
+      ];
+      sessions = remaining;
+      _indexSessions(remaining);
+    }
+    for (final id in dropped) {
+      _activities.remove(id);
+      _cachedActivities?.remove(id);
+      cache.pages.remove(id);
+      quietTopics.remove(id);
+      _usages.remove(id);
+      _topics.remove(id);
+      final chat = _conversations.remove(id);
+      if (chat != null) {
+        chat.followQueue(listed: false);
+        chat.close();
+      }
+    }
+    _drafts.dropSessions(host.id, dropped, topicPrefix: _topicPrefix);
+    cache.changed();
+    notifyListeners();
+    if (!_deleted.isClosed) _deleted.add(dropped);
+  }
 
   bool branching(String id) => _branching.contains(id);
 
@@ -562,6 +603,8 @@ class Computer extends ChangeNotifier {
   }
 
   /// 会话页的状态。离开页面后仍保留，没发出去的内容不会丢。
+  Conversation? openConversation(String sessionId) => _conversations[sessionId];
+
   Conversation conversation(String sessionId) => _conversations[sessionId] ??= Conversation(
     client,
     sessionId,
@@ -626,6 +669,7 @@ class Computer extends ChangeNotifier {
       chat.followQueue(listed: false);
     }
     client.close();
+    unawaited(_deleted.close());
     super.dispose();
   }
 
