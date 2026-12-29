@@ -112,11 +112,13 @@ class ListRow extends StatelessWidget {
         ],
       );
     }
+    // 展开箭头单独可点，这样的行不低于 44。
+    final height = toggle == null ? context.sizes.row : max(44.0, context.sizes.row);
     return RowFrame(
       x: x,
-      height: context.sizes.row,
-      arrowHeight: context.sizes.row,
-      padding: subtitle == null ? EdgeInsets.zero : const EdgeInsets.only(top: 10, bottom: 8),
+      height: height,
+      arrowHeight: height,
+      padding: subtitle == null ? EdgeInsets.zero : const EdgeInsets.only(top: 8, bottom: 6),
       open: open,
       toggle: toggle,
       toggleLabel: toggleLabel,
@@ -206,6 +208,7 @@ class RowFrame extends StatelessWidget {
       ),
     );
     if (toggle case final toggle?) {
+      final half = context.sizes.icon / 2;
       row = Stack(
         children: [
           row,
@@ -226,7 +229,8 @@ class RowFrame extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
-                    padding: EdgeInsets.only(left: (x - 27).clamp(0, 6)),
+                    // 对准上一层图标的中心，第一层没有就贴着边。
+                    padding: EdgeInsets.only(left: (x - context.sizes.indent + half - 9).clamp(0, half - 4)),
                     child: LineIcon(
                       open! ? LineIcons.caretDown : LineIcons.caretRight,
                       size: 18,

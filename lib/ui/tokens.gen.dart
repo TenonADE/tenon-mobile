@@ -190,26 +190,26 @@ final class TypeToken {
 }
 
 abstract final class TypeTokens {
-  static const page = TypeToken([28.0, 30.0, 34.0], 700, 1.25);
-  static const title = TypeToken([16.0, 17.0, 19.0], 600, 1.35);
-  static const body = TypeToken([15.0, 16.0, 18.0], 400, 1.65);
-  static const ui = TypeToken([15.0, 16.0, 18.0], 400, 1.4);
-  static const meta = TypeToken([12.0, 13.0, 15.0], 400, 1.4);
-  static const code = TypeToken([12.0, 13.0, 15.0], 400, 1.65);
+  static const page = TypeToken([24.0, 26.0, 30.0], 700, 1.25);
+  static const title = TypeToken([15.0, 16.0, 18.0], 600, 1.35);
+  static const body = TypeToken([14.0, 15.0, 17.0], 400, 1.5);
+  static const ui = TypeToken([14.0, 15.0, 17.0], 400, 1.4);
+  static const meta = TypeToken([11.0, 12.0, 14.0], 400, 1.4);
+  static const code = TypeToken([11.0, 12.0, 14.0], 400, 1.5);
   static const micro = TypeToken([10.0, 11.0, 12.0], 600, 1.3);
 }
 
 /// 手机的尺寸，依次是小、标准、大。
 abstract final class SizeTokens {
-  static const row = <double>[42.0, 44.0, 50.0];
-  static const rowTall = <double>[60.0, 64.0, 72.0];
-  static const rowMedium = <double>[54.0, 58.0, 64.0];
-  static const avatar = <double>[44.0, 46.0, 52.0];
-  static const avatarMedium = <double>[38.0, 40.0, 44.0];
-  static const icon = <double>[20.0, 20.0, 22.0];
+  static const row = <double>[38.0, 40.0, 46.0];
+  static const rowTall = <double>[54.0, 58.0, 66.0];
+  static const rowMedium = <double>[48.0, 52.0, 58.0];
+  static const avatar = <double>[40.0, 42.0, 48.0];
+  static const avatarMedium = <double>[34.0, 36.0, 40.0];
+  static const icon = <double>[18.0, 18.0, 20.0];
   static const iconToolbar = <double>[22.0, 22.0, 24.0];
   static const iconNav = <double>[24.0, 24.0, 26.0];
-  static const indent = <double>[30.0, 30.0, 33.0];
+  static const indent = <double>[27.0, 27.0, 30.0];
   static const button = <double>[42.0, 44.0, 48.0];
   static const stepRow = <double>[28.0, 30.0, 34.0];
 }

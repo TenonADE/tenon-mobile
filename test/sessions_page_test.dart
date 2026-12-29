@@ -1361,6 +1361,29 @@ void main() {
     }
   });
 
+  testWidgets('单行列表按规范的行高，带展开箭头的行不低于 44', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [
+      session('a', title: '写周报'),
+      session('b', title: '发版'),
+      session(
+        'c',
+        title: '查日志',
+        more: {
+          'delegatedFrom': {'sessionId': 'b', 'delegationId': 'd'},
+        },
+      ),
+    ];
+    await launch(tester, [desk]);
+    await tester.show(find.text('写周报'));
+    double height(String title) =>
+        tester.getSize(find.ancestor(of: find.text(title), matching: find.byType(ListRow))).height;
+    expect(height('写周报'), tester.element(find.text('写周报')).sizes.row);
+    expect(height('写周报'), lessThan(44));
+    expect(height('发版'), 44);
+    expect(tester.getSize(find.bySemanticsLabel('“发版”的子对话')).height, 44);
+  });
+
   testWidgets('点话题数和右侧小箭头只展开或收起，点 Domo 名字进入对话', (tester) async {
     final desk = await start(tester);
     desk
