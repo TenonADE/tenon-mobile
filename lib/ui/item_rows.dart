@@ -81,7 +81,7 @@ class ItemRow extends StatelessWidget {
                     ),
                 ],
               ),
-      PlanItem() => _Plan(item, timeline),
+      PlanItem() => FoundMark.wrap(context, item, _Plan(item, timeline)),
       ErrorItem(:final message) => _ErrorCard(message, errorCode: 'session_error'),
       NoticeItem(:final text) => InfoLine(LineIcons.info, text, maxLines: null),
       ApprovalItem() => ApprovalCard(
@@ -181,6 +181,19 @@ class InfoLine extends StatelessWidget {
 String? _pluginName(BuildContext context, String id) =>
     SessionScope.of(context).computer.pluginName(id, Localizations.localeOf(context).languageCode);
 
+String subagentTitle(Strings strings, SubagentItem item) {
+  final SubagentItem(:status, :task, :reason) = item;
+  final result = status == ItemStatus.completed
+      ? firstLine(item.result ?? '').replaceAll(RegExp(r'^[#*\s]+|\*+$'), '')
+      : '';
+  final summary = [
+    if (item.taskPending != true) firstLine(task),
+    result,
+    firstLine(reason ?? ''),
+  ].where((s) => s.isNotEmpty).firstOrNull;
+  return item.agentName ?? summary ?? strings.subagentName;
+}
+
 /// 点开原生子 Agent 的只读执行详情，也能在里面处理审批和提问。
 class _Subagent extends StatelessWidget {
   const _Subagent(this.item);
@@ -190,16 +203,8 @@ class _Subagent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final SubagentItem(:childSessionId, :status, :task, :reason) = item;
-    final result = status == ItemStatus.completed
-        ? firstLine(item.result ?? '').replaceAll(RegExp(r'^[#*\s]+|\*+$'), '')
-        : '';
-    final summary = [
-      if (item.taskPending != true) firstLine(task),
-      result,
-      firstLine(reason ?? ''),
-    ].where((s) => s.isNotEmpty).firstOrNull;
-    final title = item.agentName ?? summary ?? strings.subagentName;
+    final SubagentItem(:childSessionId, :status) = item;
+    final title = subagentTitle(strings, item);
     final computer = SessionScope.of(context).computer;
     final running = status == ItemStatus.running || status == ItemStatus.pending;
     final live = RequestScope.of(context).live;

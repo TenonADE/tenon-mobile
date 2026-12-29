@@ -241,9 +241,13 @@ void main() {
     expect(sent.payload, list);
   });
 
-  testWidgets('没有目录时不显示入口', (tester) async {
+  testWidgets('没有目录时仍能打开概览，不显示文件入口', (tester) async {
     await chat(tester, problem: 'missing');
-    expect(find.byTooltip('更多'), findsNothing);
+    await tester.tapOn(find.byTooltip('更多'));
+    expect(find.text('文件'), findsNothing);
+    await tester.tapOn(find.text('概览'));
+    expect(find.text('信息'), findsOneWidget);
+    expect(find.text('任务'), findsNothing);
   });
 
   testWidgets('过程行和汇总的箭头不切换展开，保留工具行号', (tester) async {

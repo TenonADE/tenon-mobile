@@ -270,6 +270,16 @@ class Timeline {
   bool isIncoming(UserMessageItem item) =>
       item.origin != null || item.replyFrom != null || wakeOf(item) != null || assignerOf(item) != null;
 
+  /// 计划和工具状态会原位变化，概览只监听相关条目。
+  Iterable<Entry> get overviewEntries => _outside.values
+      .followedBy(_entries.values)
+      .where(
+        (entry) => switch (entry.value) {
+          PlanItem() || ToolItem() || DelegationItem() || SubagentItem() => true,
+          _ => false,
+        },
+      );
+
   /// 最近一轮里的计划。
   Iterable<Entry> get plans => _outside.values
       .followedBy(_entries.values)

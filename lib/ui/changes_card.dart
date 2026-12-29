@@ -12,6 +12,22 @@ import 'timeline_view.dart';
 import 'tokens.gen.dart';
 
 /// 同一路径的补丁按发生顺序展开，文件按增删总数排序，同数保留首次出现顺序。
+Map<String, List<DiffContent>> fileChanges(Iterable<DiffContent> diffs) {
+  final files = <String, List<DiffContent>>{};
+  final totals = <String, int>{};
+  for (final diff in diffs) {
+    (files[diff.path] ??= []).add(diff);
+    totals[diff.path] = (totals[diff.path] ?? 0) + diff.additions + diff.deletions;
+  }
+  final order = files.keys.indexed.toList()
+    ..sort((a, b) {
+      final byLines = totals[b.$2]!.compareTo(totals[a.$2]!);
+      return byLines == 0 ? a.$1.compareTo(b.$1) : byLines;
+    });
+
+  return {for (final (_, path) in order) path: files[path]!};
+}
+
 class ChangesCard extends StatelessWidget {
   const ChangesCard(this.turnId, this.diffs, {super.key});
 
@@ -28,17 +44,7 @@ class ChangesCard extends StatelessWidget {
     final directory = RequestScope.of(context).directory;
     final id = 'changes:$turnId';
     final all = view.isOpen(id);
-    final files = <String, List<DiffContent>>{};
-    final totals = <String, int>{};
-    for (final diff in diffs) {
-      (files[diff.path] ??= []).add(diff);
-      totals[diff.path] = (totals[diff.path] ?? 0) + diff.additions + diff.deletions;
-    }
-    final order = files.keys.indexed.toList()
-      ..sort((a, b) {
-        final byLines = totals[b.$2]!.compareTo(totals[a.$2]!);
-        return byLines == 0 ? a.$1.compareTo(b.$1) : byLines;
-      });
+    final files = fileChanges(diffs);
 
     Widget file(String path) {
       final key = '$id/file:$path';
@@ -59,10 +65,7 @@ class ChangesCard extends StatelessWidget {
                 ?fileButton(context, path, line: tool?.locations.where((l) => l.path == path).firstOrNull?.line),
             ],
           ),
-          if (open) ...[
-            for (final patch in patches) DiffView(patch, header: false),
-            ?gitButton(context, path),
-          ],
+          if (open) ...[for (final patch in patches) DiffView(patch, header: false), ?gitButton(context, path)],
         ],
       );
     }
@@ -83,7 +86,7 @@ class ChangesCard extends StatelessWidget {
                 DiffCount(diffs),
               ],
             ),
-            for (final (_, path) in order.take(_preview)) file(path),
+            for (final path in files.keys.take(_preview)) file(path),
             if (files.length > _preview)
               FoldRow(
                 id: id,
@@ -93,7 +96,7 @@ class ChangesCard extends StatelessWidget {
                 ),
               ),
             if (all)
-              for (final (_, path) in order.skip(_preview)) file(path),
+              for (final path in files.keys.skip(_preview)) file(path),
           ],
         ),
       ),

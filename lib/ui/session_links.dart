@@ -44,7 +44,7 @@ class SessionLink extends StatelessWidget {
   final MessageInput? draft;
   final bool locked;
 
-  static Future<void> open(BuildContext context, Computer? host, String id, Session? session) async {
+  static Future<void> open(BuildContext context, Computer? host, String id, Session? session, {String? title}) async {
     if (session == null && host != null && host.usable) {
       // 已归档的对话不在侧栏里，点开时再查。
       try {
@@ -56,7 +56,7 @@ class SessionLink extends StatelessWidget {
     }
     if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return;
     if (host != null && session != null) {
-      SessionPage.open(context, host, session);
+      SessionPage.open(context, host, session, title: title);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Strings.of(context).mentionMissing)));
     }

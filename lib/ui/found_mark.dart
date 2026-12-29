@@ -15,6 +15,7 @@ class FoundMark extends SingleChildRenderObjectWidget {
   /// 消息流要停在 [item] 时标出 [child]，其余原样返回。
   static Widget wrap(BuildContext context, SessionItem item, Widget child) {
     final view = context.findAncestorStateOfType<TimelineViewState>();
+    if (view?.widget.stepId == item.id) return FoundMark._('', key: view!.foundKey, child: child);
     return switch (view?.widget.found) {
       final found? when found.itemId == item.id => FoundMark._(found.word, key: view!.foundKey, child: child),
       _ => child,
@@ -54,6 +55,7 @@ class RenderFoundMark extends RenderProxyBox {
 
   /// 折行时有几块。[scrolls] 表示在横向滚动的代码或表格里。
   ({List<Rect> boxes, bool scrolls}) _find() {
+    if (_word.pattern.isEmpty) return (boxes: const [], scrolls: false);
     ({List<Rect> boxes, bool scrolls})? found;
     void visit(RenderObject object, bool scrolls) {
       if (found != null) return;

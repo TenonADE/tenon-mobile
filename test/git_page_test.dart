@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/ui/changes_card.dart';
+import 'package:tenon_mobile/ui/found_mark.dart';
 import 'package:tenon_mobile/ui/git_page.dart';
+import 'package:tenon_mobile/ui/overview_sheet.dart';
 import 'package:tenon_mobile/ui/session_panel_page.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -172,6 +174,7 @@ void main() {
     bool split = false,
     String path = _path,
     String project = 'p',
+    bool repository = true,
   }) async {
     tester.usePhone();
     tester.view
@@ -186,6 +189,13 @@ void main() {
     }))!;
     desk
       ..pluginPanels = problem != 'old'
+      ..projects = [
+        for (final project in desk.projects)
+          Project.fromJson({
+            ...project.toJson(),
+            if (repository && project.id == 'p') 'repository': {'id': 'r', 'root': '/tenon', 'worktree': false},
+          }),
+      ]
       ..sessions = [session('s', title: '主对话', projectId: project, more: {})]
       ..runtimes = [runtime('r')]
       ..entities['s'] = [turn('t', ExecutionStatus.completed)]
@@ -285,6 +295,30 @@ void main() {
     await tester.waitFor(() => web.posts.any((p) => p['type'] == 'sent' && p['id'] == 4));
     expect(desk.commands.whereType<PluginPanelMessage>().single.streamId, 'git-1');
   });
+
+  testWidgets('平板右栏从概览定位 Git 文件', (tester) async {
+    await chat(tester, split: true);
+    await tester.tapOn(find.byTooltip('更多'));
+    expect(tester.getTopLeft(find.text('概览')).dy, lessThan(tester.getTopLeft(find.text('Git')).dy));
+    await tester.tapOn(find.text('概览'));
+    final sheet = find.byType(OverviewSheet);
+    expect(tester.getTopLeft(sheet).dx, greaterThanOrEqualTo(320));
+    await tester.tapOn(find.descendant(of: sheet, matching: find.text('src/main.ts')));
+    expect((await init(tester))['target'], _target.toJson());
+    expect(tester.getTopLeft(find.byType(SessionPanelPage)).dx, 320);
+  });
+
+  for (final (reason, problem, repository) in [('连接不支持面板', 'old', true), ('项目不是 Git 仓库', null, false)]) {
+    testWidgets('$reason时，概览回到改动步骤', (tester) async {
+      await chat(tester, problem: problem, repository: repository);
+      await tester.tapOn(find.byTooltip('更多'));
+      await tester.tapOn(find.text('概览'));
+      await tester.tapOn(find.descendant(of: find.byType(OverviewSheet), matching: find.text('src/main.ts')));
+      await tester.pump();
+      expect(find.byType(FoundMark).hitTestable(), findsOneWidget);
+      expect(desk.commands.whereType<OpenPluginPanel>(), isEmpty);
+    });
+  }
 
   testWidgets('展开汇总后保留文件箭头，定位 Git，系统和顶栏返回均先交给网页', (tester) async {
     await chat(tester);

@@ -15,6 +15,7 @@ import '../state/timeline.dart';
 import 'brief.dart';
 import 'choose.dart';
 import 'files_page.dart';
+import 'found_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
@@ -43,7 +44,11 @@ class StepsRow extends StatelessWidget {
     if (steps.length == 1) {
       final step = steps.single;
       final file = step is ToolItem && step.status == ItemStatus.completed && _fileKinds.contains(step.kind);
-      return _Step(step, timeline, standalone: true, summary: file ? _summary(context, null).text : null);
+      return FoundMark.wrap(
+        context,
+        step,
+        _Step(step, timeline, standalone: true, summary: file ? _summary(context, null).text : null),
+      );
     }
     final strings = Strings.of(context);
     final colors = context.colors;
@@ -117,7 +122,7 @@ class StepsRow extends StatelessWidget {
           ],
         ),
         if (open)
-          for (final step in steps) _Step(step, timeline, rail: step != steps.last),
+          for (final step in steps) FoundMark.wrap(context, step, _Step(step, timeline, rail: step != steps.last)),
       ],
     );
   }

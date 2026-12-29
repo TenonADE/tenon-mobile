@@ -25,6 +25,12 @@ const _tabular = [FontFeature.tabularFigures()];
 TextStyle _meta(BuildContext context, Color color, {FontWeight? weight}) =>
     context.sizes.meta(color, weight: weight).copyWith(fontFeatures: _tabular);
 
+/// 镜像对话的额度由运行 Agent 的那台电脑提供。
+Runtime? usageRuntime(Computer computer, Session session) {
+  final remote = session.remote;
+  return (remote == null ? computer : computer.peer(remote.peerId))?.runtimeById(session.runtimeId);
+}
+
 /// 用量明细：先给上下文和额度的结论，再是 token 合计和最近的请求。Agent 没有报告的数据不显示。
 class UsageSheet extends StatefulWidget {
   const UsageSheet(this.computer, this.conversation, this.session, {super.key});
@@ -53,14 +59,6 @@ class _UsageSheetState extends State<UsageSheet> {
 
   /// 旧版电脑没有请求历史，只显示上下文和额度。
   bool get _supported => widget.computer.client.supports((features) => features.usageHistory);
-
-  /// 对话用的 Agent。镜像对话的 Agent 在另一台电脑上。
-  Runtime? get _runtime {
-    final Computer(:sessions, :peer) = widget.computer;
-    final Session(:remote, :runtimeId) =
-        sessions?.where((item) => item.id == widget.session.id).firstOrNull ?? widget.session;
-    return (remote == null ? widget.computer : peer(remote.peerId))?.runtimeById(runtimeId);
-  }
 
   @override
   void initState() {
@@ -97,7 +95,7 @@ class _UsageSheetState extends State<UsageSheet> {
             listenable: Listenable.merge([_changes, _history]),
             builder: (context, _) {
               final timeline = widget.conversation.timeline;
-              final runtime = _runtime;
+              final runtime = usageRuntime(widget.computer, widget.conversation.session ?? widget.session);
               final windows = runtime?.quota?.windows ?? const [];
               final records = _supported ? _history.records : const <UsageRecord>[];
               final cost = _supported ? timeline?.usage?.costUsd : null;
@@ -416,7 +414,7 @@ class InjectedState extends State<Injected> {
 }
 
 /// 电脑给的额度名称是英文，前面可能带额度池，例如 `codex · 5 hours`。逐段翻译，不认识的保留原文。
-String _quotaLabel(Strings strings, String label) => label
+String quotaLabel(Strings strings, String label) => label
     .split(' · ')
     .map(
       (part) =>
@@ -470,7 +468,7 @@ class _Quota extends StatelessWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_quotaLabel(strings, window.label), style: _meta(context, colors.textPrimary)),
+                        Text(quotaLabel(strings, window.label), style: _meta(context, colors.textPrimary)),
                         if (!roomy)
                           if (rest(window) case final rest?) Text(rest, style: _meta(context, colors.textTertiary)),
                       ],
