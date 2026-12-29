@@ -92,6 +92,8 @@ class MarkdownText extends StatelessWidget {
     );
     final local = images && RequestScope.of(context).conversation.images.supported;
     final blocks = splitMarkdownBlocks(text);
+    // `[文字][1]` 的地址常写在文末，每块都带上才认得出来。
+    final targets = _linkTarget.allMatches(text).map((match) => match[0]).join('\n');
     final child = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,7 +101,7 @@ class MarkdownText extends StatelessWidget {
       children: [
         for (final (index, block) in blocks.indexed)
           _Block(
-            block,
+            targets.isEmpty || !block.contains('[') ? block : '$targets\n\n$block',
             key: ValueKey((index, images, local)),
             id: id == null ? null : '$id/$index',
             live: live,
@@ -114,6 +116,7 @@ class MarkdownText extends StatelessWidget {
   }
 
   static const _spacing = 8.0;
+  static final _linkTarget = RegExp(r'^ {0,3}\[[^\]\n]+\]:[ \t]*\S+.*$', multiLine: true);
 }
 
 /// 在代码围栏之外的空行处断开，规则和桌面端一致。流式输出时只有最后一块重新解析，前面的不动。
