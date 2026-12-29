@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -13,30 +15,49 @@ import 'tokens.gen.dart';
 
 typedef DomoDeleteImpact = ({int topics, int localTasks, int remoteTasks, int runningCount});
 
-/// 统计删除指定 Domo 的本机级联范围、跨机任务数与进行中对话/后台命令数。
-DomoDeleteImpact domoDeleteImpact(Computers computers, Computer computer, String domoId) {
-  final list = computer.sessions ?? const <Session>[];
-  final byId = {for (final session in list) session.id: session};
+/// 统计删除指定 Domo 的本机级联范围（含已归档）、跨机任务数与进行中对话/后台命令数。
+DomoDeleteImpact domoDeleteImpact(
+  Computers computers,
+  Computer computer,
+  String domoId, {
+  Iterable<Session> extraSessions = const [],
+}) {
+  // 按会话 ID 去重合并同机内存会话与已归档列表，优先保留内存里更新的会话对象。
+  final byId = <String, Session>{
+    for (final session in computer.sessions ?? const <Session>[]) session.id: session,
+  };
+  for (final session in extraSessions) {
+    byId.putIfAbsent(session.id, () => session);
+  }
   if (!byId.containsKey(domoId)) {
     return (topics: 0, localTasks: 0, remoteTasks: 0, runningCount: 0);
   }
 
-  // 递归收集本机下属会话：Domo 主对话、话题、本机委派任务（含置顶）与原生子 Agent，不含 fork 出的独立对话。
+  String? parentOf(Session session) =>
+      session.parentSessionId ??
+      session.topicOf ??
+      (session.delegatedFrom?.peerId == null ? session.delegatedFrom?.sessionId : null);
+
+  // 递归收集本机下属会话：Domo 主对话、话题、本机委派任务（含置顶和已归档）与原生子 Agent，不含 fork 出的独立对话。
   final localIds = <String>{domoId};
   var grew = true;
   while (grew) {
     grew = false;
-    for (final session in list) {
+    for (final session in byId.values) {
       if (localIds.contains(session.id)) continue;
-      final parentId =
-          session.parentSessionId ??
-          session.topicOf ??
-          (session.delegatedFrom?.peerId == null ? session.delegatedFrom?.sessionId : null);
+      final parentId = parentOf(session);
       if (parentId != null && localIds.contains(parentId)) {
         localIds.add(session.id);
         grew = true;
       }
     }
+  }
+
+  bool isArchived(Session session) {
+    if (session.archived == true) return true;
+    final parentId = parentOf(session);
+    final parent = parentId == null ? null : byId[parentId];
+    return parent != null && isArchived(parent);
   }
 
   var topics = 0;
@@ -55,7 +76,8 @@ DomoDeleteImpact domoDeleteImpact(Computers computers, Computer computer, String
     }
 
     final chat = computer.openConversation(id);
-    if (session.kind != SessionKind.subagent) {
+    // 已归档会话不计入进行中数量。
+    if (session.kind != SessionKind.subagent && !isArchived(session)) {
       final running =
           computer.activityOf(id)?.status == ExecutionStatus.running || (chat?.running ?? false) || (chat?.sending ?? false);
       if (running) runningCount++;
@@ -204,6 +226,25 @@ class _DeleteDomoDialog extends StatefulWidget {
 class _DeleteDomoDialogState extends State<_DeleteDomoDialog> {
   bool _confirmed = false;
   bool _busy = false;
+  List<Session> _extraSessions = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadArchived());
+  }
+
+  /// 拉取该电脑含已归档会话的完整列表，确保弹窗实时统计已归档话题与本机任务。
+  Future<void> _loadArchived() async {
+    final computer = widget.computer;
+    if (computer.status != ConnectionStatus.open || !computer.client.supports((f) => f.sessionManagement)) return;
+    try {
+      final result = await computer.client.request<ListSessionsResult>(const ListSessions(includeArchived: true));
+      if (mounted) setState(() => _extraSessions = result.sessions);
+    } on Exception {
+      // 拉取失败时退回已有内存列表统计，不阻断删除。
+    }
+  }
 
   Future<void> _submit() async {
     if (!_confirmed || _busy) return;
@@ -225,7 +266,12 @@ class _DeleteDomoDialogState extends State<_DeleteDomoDialog> {
     final s = Strings.of(context);
     final colors = context.colors;
     final sunken = colors['surface.sunken'];
-    final impact = domoDeleteImpact(widget.computers, widget.computer, widget.session.id);
+    final impact = domoDeleteImpact(
+      widget.computers,
+      widget.computer,
+      widget.session.id,
+      extraSessions: _extraSessions,
+    );
 
     final statsText = impact.topics > 0 && impact.localTasks > 0
         ? s.domoDeleteStatsBoth(impact.topics, impact.localTasks)

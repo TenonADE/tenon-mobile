@@ -553,4 +553,29 @@ void main() {
     expect(find.byType(SessionPage), findsNothing);
     expect(computers.all.single.sessions, isEmpty);
   });
+
+  testWidgets('归档唯一话题后打开删除确认框，仍准确显示该已归档话题计数且不计入运行中', (t) async {
+    final desk = await start(t);
+    final archivedTopic = session(
+      't-archived',
+      title: '已归档话题',
+      projectId: 'tmp',
+      more: {'topicOf': 's', 'canDelegate': false, 'archived': true, 'background': true},
+    );
+    desk.sessions = [agent(), archivedTopic];
+    final computers = await launch(t, [desk]);
+    // 确认普通列表里不含已归档话题。
+    expect(computers.all.single.sessions!.map((s) => s.id), ['s']);
+
+    await settings(t);
+    final trigger = find.text('删除“管家”…');
+    await t.ensureVisible(trigger);
+    await t.tapOn(trigger);
+    await t.show(find.text('• 1 个话题'));
+    expect(find.text('书房的 Mac · 1 个话题'), findsOneWidget);
+
+    expect(find.textContaining('无话题和本机任务'), findsNothing);
+    expect(find.textContaining('当前有'), findsNothing);
+    expect(desk.commands.whereType<ListSessions>().any((c) => c.includeArchived == true), isTrue);
+  });
 }
