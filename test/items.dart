@@ -26,6 +26,38 @@ Snapshot snapshot(
   truncatedItems: truncated,
 );
 
+/// 会话 `s` 的一次模型请求。
+UsageRecord usageRecord({
+  int at = 1,
+  int input = 0,
+  int? read,
+  int? write,
+  int? output,
+  int? took,
+  int? first,
+  int? calls,
+  bool? subagent,
+  String? model,
+  String turnId = 't',
+}) => UsageRecord(
+  sessionId: 's',
+  runtimeId: 'r',
+  runId: 'r',
+  turnId: turnId,
+  request: UsageRequest(
+    at: at,
+    model: model,
+    inputTokens: input,
+    cacheReadTokens: read,
+    cacheWriteTokens: write,
+    outputTokens: output,
+    durationMs: took,
+    firstTokenMs: first,
+    calls: calls,
+    subagent: subagent,
+  ),
+);
+
 ApprovalItem approval(String id, {String tool = 'tool', bool pending = true}) => ApprovalItem.fromJson({
   'type': 'approval',
   'id': id,

@@ -17,6 +17,7 @@ import 'last_choices.dart';
 import 'message_input.dart';
 import 'new_task.dart';
 import 'seen.dart';
+import 'usage.dart';
 import 'vault.dart';
 import 'web_page.dart';
 
@@ -191,6 +192,7 @@ class Computer extends ChangeNotifier {
   final _avatars = <String, Uint8List>{};
   final _readingAvatars = <String>{};
   final _conversations = <String, Conversation>{};
+  final _usages = <String, UsageHistory>{};
 
   /// 新建页的状态。离开页面后仍保留。
   late final newTask = NewTask(this, _drafts.controller(host.id, _newTask));
@@ -213,6 +215,7 @@ class Computer extends ChangeNotifier {
     // 会话归档或项目移除后不再列出，草稿一并删除。
     final listed = {for (final session in result.sessions) session.id};
     _conversations.removeWhere((id, conversation) => !listed.contains(id) && !conversation.inUse);
+    _usages.removeWhere((id, _) => !listed.contains(id));
     _drafts.prune(host.id, (id) => id == _newTask || listed.contains(id));
     if (reportsActivity) _seen.listed(host.id, [for (final id in listed) ?_activities[id]]);
     unawaited(_readAvatars());
@@ -355,6 +358,9 @@ class Computer extends ChangeNotifier {
     draft: _drafts.controller(host.id, sessionId),
     onConfigured: (config) => _remember(sessionId, config),
   );
+
+  /// 会话的模型请求，读过的留着，再打开时先显示。
+  UsageHistory usageOf(String sessionId) => _usages[sessionId] ??= UsageHistory(client, sessionId);
 
   /// 普通对话里改了模型或权限，新对话也跟着用。话题、派出的任务、Domo 和在其他电脑上跑的不算。
   void _remember(String sessionId, SessionConfig config) {

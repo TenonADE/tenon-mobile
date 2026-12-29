@@ -32,12 +32,14 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览、重试与全屏缩放 |
 | `lib/state/uploads.dart` | 一个输入框里要带的照片和文件：分段上传、断线续传、重试和移除 |
 | `lib/ui/composer.dart` | 对话和新对话共用的输入区 `Composer`：附件、正文、加号、模型、发送；已有对话的 `ChatComposer` 另有停止，下沿是权限和用量 |
+| `lib/ui/usage_sheet.dart` | 点输入区的用量按钮弹出的明细：上下文、额度、token 合计和最近的请求 |
 | `lib/ui/model_picker.dart` | 选模型、思考深度和其他选项 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
 | `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版存在 Cache Storage |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及往前翻页、发送、插话、停止和断线后的核对 |
 | `lib/state/new_task.dart` | 在一台电脑上新建对话：第一条消息、附件、默认选择、创建和断线后的核对 |
+| `lib/state/usage.dart` | 一个会话的模型请求：读取、合计、命中率和输出速度，算法和桌面端 `lib/usage.ts` 一致 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
 | `lib/ui/app_shell.dart` | 首页外面的一层，里面有自己的 `Navigator`。首页打开的对话、新建和设置各页都用 `AppShell.open` 或 `SessionPage.open`；确认框在外层，盖住时对话不算看过。平板横屏的分栏也在这里：同一个 `Navigator` 装右栏，首页、搜索、已归档和设置首页移到左栏，旋转时各页不重建。分栏时整个窗口的背景由它画，右栏各页透明，滑动时才带上自己那一块 |
@@ -322,6 +324,15 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 带附件的消息发送途中断线，又只连上基础中继时核对不了：保留原请求，换到能传附件的途径后自动核对，用户也可以不等，内容留在输入框里。
 - 基础中继不能传附件，也不能新开自动批准。没有协商到 `attachments` 的旧版电脑，点照片或文件时提示升级。
 - 没发出的附件只在内存里，App 重启后不保留。
+
+用量明细（`usage_sheet.dart`）的内容、算法和文案与桌面端一致，规则见 `../docs/decisions.md`：
+
+- 请求历史由 `UsageHistory` 用 `ListUsageRequests` 读取，打开明细时才读，读过的留在 `Computer.usageOf`。开着时有新用量、一轮开始或结束、重连后再读，只读到已有的最新一条。
+- 没有协商到 `usageHistory` 的旧版电脑只显示上下文和额度。
+- 上下文和额度都没有、但有请求记录的 Agent（例如 Grok），用量按钮显示柱状图标。
+- 整块图都能点，按手指所在的一列算，也可以左右滑。选中的按记录认，不按位置，有新请求时不变，快被挤出最近 24 次时图停在它那里。`_RequestsState` 里的 `current` 就是选中的 `UsageRecord`。
+- 选中那次的说明按最长的一条留高度，换着看时抽屉不跳动。读屏时每一列是一个按钮，读出同样的说明。
+- 小屏或大字号放不下时，token 用量改成每项一行，额度的恢复时间换到下一行。
 
 移除电脑只删除手机上的记录。撤销配对的命令只能在电脑本机使用，手机不能撤销自己。
 
