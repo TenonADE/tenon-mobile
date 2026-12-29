@@ -137,8 +137,10 @@ void main() {
     await tester.enterText(input, '/new');
     desk.emit(ended(2, 't'));
     await tester.waitFor(() => !chat.running);
+    final before = sent<ListRuntimes>(desk).length;
     await tester.tapOn(find.text('/new').last);
-    await tester.pumpAndSettle();
+    // 新建页的请求排在后面，它到了，前面多发的也一定到了。
+    await tester.waitFor(() => sent<ListRuntimes>(desk).length > before);
     expect(chat.draft.text, isEmpty);
     expect(sent<SuggestInput>(desk), isEmpty);
   });
