@@ -79,7 +79,7 @@ class _UsagePageState extends State<UsagePage> {
   void _failed() {
     if (!mounted || _error) return;
     _timeout?.cancel();
-    _hosts?.dispose();
+    _hosts?.detach(_surface.post);
     _hosts = null;
     _loaded = false;
     _surface.dispose();
@@ -105,9 +105,10 @@ class _UsagePageState extends State<UsagePage> {
         });
       case 'ready':
         _timeout?.cancel();
-        _hosts?.dispose();
+        _hosts?.detach(_surface.post);
         final locale = Localizations.localeOf(context).languageCode;
-        _hosts = UsageHosts(_surface.post, locale == 'zh' ? OpenPluginPanelLocale.zh : OpenPluginPanelLocale.en);
+        _hosts = widget.computers.usage
+          ..attach(_surface.post, locale == 'zh' ? OpenPluginPanelLocale.zh : OpenPluginPanelLocale.en);
         _sync();
       case 'close':
         Navigator.pop(context);
@@ -137,7 +138,7 @@ class _UsagePageState extends State<UsagePage> {
     _timeout?.cancel();
     widget.computers.removeListener(_sync);
     _lifecycle.dispose();
-    _hosts?.dispose();
+    _hosts?.detach(_surface.post);
     if (!_error) _surface.dispose();
     super.dispose();
   }

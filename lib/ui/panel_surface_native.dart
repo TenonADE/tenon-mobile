@@ -65,10 +65,17 @@ class PanelSurface {
     // 旧版 WebKit 没有 DecompressionStream，仍按原批次交付，处理完再补额度。
     if (message['payload'] case {'type': 'batch', 'data': final String data, 'id': final int id} when _inflate) {
       try {
-        final rows = utf8.decode(gzip.decode(base64Decode(data)));
+        final more = (message['payload'] as Map)['more'] as List<String>?;
+        String unpack(String value) => utf8.decode(gzip.decode(base64Decode(value)));
         message = {
           ...message,
-          'payload': {'type': 'batch', 'id': id, 'plain': true, 'data': rows},
+          'payload': {
+            'type': 'batch',
+            'id': id,
+            'plain': true,
+            'data': unpack(data),
+            'more': ?more?.map(unpack).toList(),
+          },
         };
       } on FormatException {
         message = {
