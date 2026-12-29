@@ -13,12 +13,18 @@ extension ContextRatio on ContextUsage {
 /// 一个条目。内容变化时只通知显示它的那一行。
 typedef Entry = ValueNotifier<SessionItem>;
 
-/// 消息流里的一行：单个条目、连续步骤或同轮相邻的回复。
+typedef TurnOutcome = ({String turnId, EndStatus status, TurnError? error, String? reason});
+
+/// 一轮结束后，改动和异常说明跟在这一轮的最后一行下面。
+typedef TurnResult = ({String turnId, List<DiffContent> diffs, TurnOutcome? end});
+
+/// 消息流里的一行：单个条目、连续步骤、同轮相邻的回复或这一轮的结果。
 class TimelineRow {
-  TimelineRow(this.id, this.entries, {this.earlier = false});
+  TimelineRow(this.id, this.entries, {this.earlier = false, this.result});
 
   final String id;
   final List<Entry> entries;
+  final TurnResult? result;
 
   /// 来自打开时没加载的更早内容，因为等用户处理才提到末尾。
   final bool earlier;
@@ -40,18 +46,13 @@ class Timeline {
       Session(:final delegatedFrom?) => (sessionId: delegatedFrom.sessionId, peerId: delegatedFrom.peerId),
       _ => null,
     };
-    for (final Turn(:id, :runId, :status, :error, :reason) in snapshot.entities.whereType<Turn>()) {
+    for (final Turn(:id, :runId, :status) in snapshot.entities.whereType<Turn>()) {
       _latestRunId = runId;
       _status = status;
-      switch (status) {
-        case ExecutionStatus.running:
-          activeTurnId = id;
-        case ExecutionStatus.completed:
-          lastEnd = (turnId: id, status: EndStatus.completed, error: null, reason: null);
-        case ExecutionStatus.failed:
-          lastEnd = (turnId: id, status: EndStatus.failed, error: error, reason: reason);
-        case ExecutionStatus.cancelled:
-          lastEnd = (turnId: id, status: EndStatus.cancelled, error: null, reason: null);
+      if (status == ExecutionStatus.running) {
+        activeTurnId = id;
+      } else {
+        lastEnd = _ends[id];
       }
     }
     if (snapshot.usage?.runId == _latestRunId) usage = snapshot.usage;
@@ -95,10 +96,19 @@ class Timeline {
   String? activeTurnId;
 
   /// 最近结束的一轮的结果。
-  ({String turnId, EndStatus status, TurnError? error, String? reason})? lastEnd;
+  TurnOutcome? lastEnd;
 
   /// 手里各轮的结果，还在进行的没有。
-  final _ends = <String, EndStatus>{};
+  final _ends = <String, TurnOutcome>{};
+  final _remoteRuns = <String, ({String peerId, String runtimeId})>{};
+  final _runIds = <String, String>{};
+
+  ({String peerId, String runtimeId})? remoteOf(String turnId) => _remoteRuns[_runIds[turnId]];
+
+  void _rememberRun(Run run) {
+    if (run.peerId case final peerId?) _remoteRuns[run.id] = (peerId: peerId, runtimeId: run.runtimeId);
+  }
+
   final _times = <String, ({int? start, int? end})>{};
 
   int? get activeSince => _times[activeTurnId]?.start;
@@ -250,7 +260,7 @@ class Timeline {
   }
 
   /// 计划所在的一轮的结果，还在进行时为 null。
-  EndStatus? endOf(PlanItem plan) => _ends[plan.turnId];
+  EndStatus? endOf(PlanItem plan) => _ends[plan.turnId]?.status;
 
   /// 计划的各步。这一轮出错或中断后 Agent 不会再改，正在做的那一步改成这一轮的结果。
   List<PlanStep> stepsOf(PlanItem plan) => switch (endOf(plan)) {
@@ -290,6 +300,8 @@ class Timeline {
     usage = newer.usage;
     background = newer.background;
     _ends.addAll(newer._ends);
+    _remoteRuns.addAll(newer._remoteRuns);
+    _runIds.addAll(newer._runIds);
     _times.addAll(newer._times);
     if (newer._entries.keys.every((id) => _entries.containsKey(id) && !newer._truncated.contains(id))) {
       _status = newer._status;
@@ -303,7 +315,9 @@ class Timeline {
     if (event.seq <= _cursor) return false;
     _cursor = event.seq;
     switch (event) {
-      case RunStarted(:final run) when run.id != _latestRunId:
+      case RunStarted(:final run):
+        _rememberRun(run);
+        if (run.id == _latestRunId) return false;
         final hadUsage = usage != null;
         usage = null;
         _latestRunId = null;
@@ -315,6 +329,8 @@ class Timeline {
         if (turn.runId != _latestRunId) usage = null;
         _latestRunId = turn.runId;
         activeTurnId = turn.id;
+        _runIds[turn.id] = turn.runId;
+        _rows = null;
         _times[turn.id] = (start: turn.startedAt, end: null);
         _status = ExecutionStatus.running;
         _updatedAt = turn.startedAt ?? _updatedAt;
@@ -325,8 +341,8 @@ class Timeline {
         // 电脑中途退出的一轮没有结束时间，摘要的时间也不变。
         _updatedAt = endedAt ?? _updatedAt;
         if (activeTurnId == turnId) activeTurnId = null;
-        lastEnd = (turnId: turnId, status: status, error: error, reason: reason);
-        _ends[turnId] = status;
+        _rows = null;
+        lastEnd = _ends[turnId] = (turnId: turnId, status: status, error: error, reason: reason);
         _times[turnId] = (start: _times[turnId]?.start, end: endedAt);
         return true;
       case SessionCreated(:final session) || SessionUpdated(:final session):
@@ -382,10 +398,15 @@ class Timeline {
       // 审批可能早于它的工具，翻到审批那一页时工具已经在这一段里。
       if (!_entries.containsKey(item.id)) _keepOutside(item.id, entry);
     }
-    for (final Turn(:id, :origin, :status, :startedAt, :endedAt) in page.entities.whereType<Turn>()) {
+    page.entities.whereType<Run>().forEach(_rememberRun);
+    for (final turn in page.entities.whereType<Turn>()) {
+      final Turn(:id, :origin, :status, :startedAt, :endedAt) = turn;
+      _runIds[id] ??= turn.runId;
       // 手里的更新，不用页里的盖掉。
       _times[id] ??= (start: startedAt, end: endedAt);
-      if (id != activeTurnId && status != ExecutionStatus.running) _ends[id] ??= EndStatus.fromJson(status.value);
+      if (id != activeTurnId && status != ExecutionStatus.running) {
+        _ends[id] ??= (turnId: id, status: EndStatus.fromJson(status.value), error: turn.error, reason: turn.reason);
+      }
       if (origin?.kind == 'plugin') _pluginTurns[id] = origin!.pluginId;
     }
     _rows = null;
@@ -403,7 +424,8 @@ class Timeline {
         _visible(before) != _visible(item) ||
         _delegateId(before) != _delegateId(item) ||
         isWaiting(before) != isWaiting(item) ||
-        _groupKind(before) != _groupKind(item);
+        _groupKind(before) != _groupKind(item) ||
+        (item.turnId != activeTurnId && (_hasChanges(item) || _hasChanges(before) || item is ErrorItem));
     if (changed) _rows = null;
     entry.value = item;
     return changed;
@@ -416,6 +438,9 @@ class Timeline {
     {'status': 'pending' || 'running'} => false,
     _ => true,
   };
+
+  static bool _hasChanges(SessionItem item) =>
+      item is ToolItem && item.status == ItemStatus.completed && item.content.any((part) => part is DiffContent);
 
   bool _raised(SessionItem item) => _earlier.contains(item.id) && isWaiting(item);
 
@@ -434,12 +459,32 @@ class Timeline {
     };
     final delegated = {for (final item in _items.whereType<DelegationItem>()) item.delegation.id};
     final rows = <TimelineRow>[];
+    final tails = <String, int>{};
+    final edits = <String, List<DiffContent>>{};
+    final failures = <String, TurnOutcome>{};
+    String? turnId;
     List<Entry>? group;
     for (final entry in _entries.values) {
       final item = entry.value;
       final raised = _raised(item);
       if (raised || _pageStarts.contains(item.id)) group = null;
       if (raised || !_visible(item) || asked.contains(item.id) || delegated.contains(_delegateId(item))) continue;
+      turnId = item.turnId ?? turnId;
+      if (turnId != null && turnId != activeTurnId) {
+        if (item is ToolItem && _hasChanges(item)) {
+          (edits[turnId] ??= []).addAll(item.content.whereType<DiffContent>());
+        }
+        // 同一条报错只在轮末写一次，其他错误条目保留。
+        final end = failures[turnId] ?? _ends[turnId];
+        if (item is ErrorItem &&
+            item.turnId != null &&
+            end?.status == EndStatus.failed &&
+            (end!.reason ?? item.message) == item.message) {
+          failures[turnId] = (turnId: turnId, status: end.status, error: end.error, reason: item.message);
+          tails.putIfAbsent(turnId, () => rows.length);
+          continue;
+        }
+      }
       final kind = _groupKind(item);
       if (group != null && group.first.value.turnId == item.turnId && _groupKind(group.first.value) == kind) {
         group.add(entry);
@@ -448,9 +493,23 @@ class Timeline {
         rows.add(row);
         group = kind == null ? null : row.entries;
       }
+      if (turnId != null &&
+          (item.turnId != null ||
+              (item is! TopicResultItem && item is! HandoffToItem && tails[turnId] == rows.length - 1))) {
+        tails[turnId] = rows.length;
+      }
+    }
+    final results = <int, List<TimelineRow>>{};
+    for (final MapEntry(key: id, value: at) in tails.entries) {
+      if (id == activeTurnId) continue;
+      final diffs = edits[id] ?? const <DiffContent>[];
+      final end = failures[id] ?? _ends[id];
+      if (diffs.isEmpty && (end == null || end.status == EndStatus.completed)) continue;
+      (results[at] ??= []).add(TimelineRow('result:$id', const [], result: (turnId: id, diffs: diffs, end: end)));
     }
     return [
-      ...rows,
+      ...?results[0],
+      for (final (index, row) in rows.indexed) ...[row, ...?results[index + 1]],
       for (final entry in _outside.values.followedBy(_entries.values))
         if (_raised(entry.value)) TimelineRow(entry.value.id, [entry], earlier: true),
     ];

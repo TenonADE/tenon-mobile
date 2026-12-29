@@ -27,6 +27,8 @@ import 'tokens.gen.dart';
 
 part 'tenon_tools.dart';
 
+const _fileKinds = [ToolKind.edit, ToolKind.delete, ToolKind.move];
+
 /// 连续的思考和工具调用。多于一步时合成一行摘要，点开后逐条列出。
 class StepsRow extends StatelessWidget {
   const StepsRow(this.id, this.steps, this.timeline, {super.key});
@@ -37,13 +39,18 @@ class StepsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (steps.length == 1) return _Step(steps.single, timeline, standalone: true);
+    if (steps.length == 1) {
+      final step = steps.single;
+      final file = step is ToolItem && step.status == ItemStatus.completed && _fileKinds.contains(step.kind);
+      return _Step(step, timeline, standalone: true, summary: file ? _summary(context, null).text : null);
+    }
     final strings = Strings.of(context);
     final colors = context.colors;
     final current = steps.where(_isRunning).lastOrNull;
     final awaiting = current != null && timeline.awaiting(current);
     final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed && !timeline.denied(step)).length;
     final failures = failed > 0 ? strings.stepsFailed(failed) : null;
+    final summary = _summary(context, current == null ? failures : null);
     final foldId = 'steps:$id';
     final open = _isOpen(context, foldId);
     // 思考只在没有别的步骤时才有图标。
@@ -70,16 +77,17 @@ class StepsRow extends StatelessWidget {
             ),
           ),
           title: current == null
-              ? Text(
-                  [_summary(strings), ?failures].join(' · '),
-                  // 失败数写在最后，多留一行免得被截掉。
-                  maxLines: open ? null : (failures == null ? 1 : 2),
-                  overflow: open ? null : TextOverflow.ellipsis,
+              ? Text.rich(
+                  summary.text,
+                  // 文件名和增减数在窄屏上可以换行。
+                  maxLines: open || summary.files ? null : (failures == null ? 1 : 2),
+                  overflow: open || summary.files ? null : TextOverflow.ellipsis,
                   style: style,
                 )
               : Wrap(
-                  spacing: 9,
+                  spacing: SpaceTokens.space8,
                   children: [
+                    if (summary.files) Text.rich(summary.text, style: style),
                     Text.rich(
                       TextSpan(
                         children: [
@@ -113,30 +121,62 @@ class StepsRow extends StatelessWidget {
     );
   }
 
-  String _summary(Strings strings) {
-    // 改同一个文件几次只算一个文件，没有路径的各算一次。
-    final counts = <ToolKind, Set<String>>{};
-    // Tenon 自己的工具写出前两种，其余和别的工具一起计数。
+  ({TextSpan text, bool files}) _summary(BuildContext context, String? failures) {
+    final strings = Strings.of(context);
+    final counts = <ToolKind, int>{};
+    final files = <ToolKind, List<ToolItem>>{};
+    final reads = <String>{};
     final named = <String, int>{};
-    for (final step in steps.whereType<ToolItem>()) {
+    for (final step in steps.whereType<ToolItem>().where((step) => !_isRunning(step))) {
       final label = _tenonLabel(strings, step);
       if (label != null && (named.containsKey(label) || named.length < 2)) {
         named[label] = (named[label] ?? 0) + 1;
         continue;
       }
-      final kind = switch (step.kind) {
-        ToolKind.think || ToolKind.switchMode => ToolKind.other,
-        final kind => kind,
-      };
-      final byFile = const {ToolKind.read, ToolKind.edit, ToolKind.delete, ToolKind.move}.contains(kind);
-      final paths = byFile ? _pathsOf(step) : const <String>[];
-      (counts[kind] ??= {}).addAll(paths.isEmpty ? [step.id] : paths);
+      final kind = label != null || step.kind == ToolKind.switchMode ? ToolKind.other : step.kind;
+      if (_fileKinds.contains(kind)) {
+        if (step.status == ItemStatus.completed) (files[kind] ??= []).add(step);
+      } else if (kind == ToolKind.read) {
+        final paths = _pathsOf(step);
+        if (paths.isEmpty) counts[kind] = (counts[kind] ?? 0) + 1;
+        reads.addAll(paths);
+      } else if (kind != ToolKind.think) {
+        counts[kind] = (counts[kind] ?? 0) + 1;
+      }
     }
-    if (counts.isEmpty && named.isEmpty) return strings.stepsThought;
-    return [
-      for (final MapEntry(:key, :value) in named.entries) value > 1 ? strings.stepTimes(key, value) : key,
-      for (final MapEntry(:key, :value) in counts.entries) strings.stepCount(key.value, value.length),
-    ].join(' · ');
+    final parts = <TextSpan>[];
+    void add(String text, [List<DiffContent> diffs = const []]) {
+      if (parts.isNotEmpty) parts.add(const TextSpan(text: ' · '));
+      parts.add(TextSpan(text: text));
+      if (diffs.isNotEmpty) parts.add(_diffCount(context, diffs, prefix: ' '));
+    }
+
+    void count(ToolKind kind) {
+      final n = (counts[kind] ?? 0) + (kind == ToolKind.read ? reads.length : 0);
+      if (n > 0) add(strings.stepCount(kind.value, n));
+    }
+
+    count(ToolKind.execute);
+    for (final kind in _fileKinds) {
+      final done = files[kind];
+      if (done == null) continue;
+      final paths = done.expand(_pathsOf).toSet();
+      final names = paths.take(2).map((path) => path.split('/').last).join(strings.listSeparator);
+      final label = paths.length > 2 ? strings.moreFiles(paths.length - 2, names) : names;
+      add(label.isEmpty ? strings.stepCount(kind.value, done.length) : strings.stepFiles(label, kind.value), [
+        for (final step in done) ...step.content.whereType<DiffContent>(),
+      ]);
+    }
+    count(ToolKind.read);
+    count(ToolKind.search);
+    count(ToolKind.fetch);
+    for (final MapEntry(:key, :value) in named.entries) {
+      add(value > 1 ? strings.stepTimes(key, value) : key);
+    }
+    count(ToolKind.other);
+    if (failures != null) add(failures);
+    if (parts.isEmpty) add(strings.stepsThought);
+    return (text: TextSpan(children: parts), files: files.isNotEmpty);
   }
 }
 
@@ -183,8 +223,10 @@ String stepDetail(Strings strings, SessionItem step) {
   if (kind == ToolKind.execute) return commandTitle(unwrapShell(command ?? title));
   if (kind == ToolKind.search || kind == ToolKind.fetch) {
     // 标题常常只有工具名，输入里有查询词或网址时用它。
-    if (rawInput case {'pattern': final String text} || {'query': final String text} || {'url': final String text}) {
-      return text;
+    if (rawInput is Map) {
+      for (final key in const ['pattern', 'query', 'url', 'keyword', 'command']) {
+        if (_string(rawInput[key]) case final text?) return text;
+      }
     }
     return title;
   }
@@ -193,7 +235,9 @@ String stepDetail(Strings strings, SessionItem step) {
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.step, this.timeline, {this.rail = false, this.standalone = false});
+  const _Step(this.step, this.timeline, {this.rail = false, this.standalone = false, this.summary});
+
+  final TextSpan? summary;
 
   final SessionItem step;
   final Timeline timeline;
@@ -228,7 +272,9 @@ class _Step extends StatelessWidget {
           onTap: view?.jump,
           compact: !standalone,
           leading: ToolChip(kind, failed: failed),
-          title: standalone && step is ReasoningItem
+          title: summary != null && !open
+              ? Text.rich(summary!, style: context.sizes.meta(colors.textSecondary))
+              : standalone && step is ReasoningItem
               ? Text(
                   [strings.stepKind(kind.value), if (detail.isNotEmpty) detail].join(' · '),
                   maxLines: full ? null : 1,
@@ -261,7 +307,10 @@ class _Step extends StatelessWidget {
                   overflow: full ? null : TextOverflow.ellipsis,
                 ),
           trailing: [
-            if (diffs.isNotEmpty) DiffCount(diffs),
+            if (diffs.isNotEmpty &&
+                (summary == null || open) &&
+                (!standalone || !failed && status != ItemStatus.cancelled))
+              DiffCount(diffs),
             if (failed)
               DecoratedBox(
                 decoration: BoxDecoration(color: colors.errorSurface, borderRadius: TenonRadius.full),
@@ -313,15 +362,15 @@ class _Step extends StatelessWidget {
     final path = locations.singleOrNull?.path;
     final own = tenonToolName(step) != null;
     if (own && step.outputTruncated == true) return [];
+    final markdown = content.whereType<MarkdownContent>().map((item) => item.text).where((text) => text.isNotEmpty);
     final outputs = [
-      if (!own &&
-          (ordinary || const {ToolKind.search, ToolKind.fetch, ToolKind.other}.contains(kind)) &&
-          rawInput != null)
-        const JsonEncoder.withIndent('  ').convert(rawInput),
-      if (output != null && output.isNotEmpty) preview(output),
-      for (final item in content)
-        if (item case MarkdownContent(:final text)) preview(text),
+      if (output != null && output.isNotEmpty && (kind == ToolKind.execute || markdown.isEmpty)) preview(output),
+      for (final text in markdown) preview(text),
     ];
+    // 搜索词和网址在标题里。第三方工具和基础中继保留输入，放到可读结果后面。
+    if (!own && rawInput != null && (ordinary || kind == ToolKind.other)) {
+      outputs.add(const JsonEncoder.withIndent('  ').convert(rawInput));
+    }
     return [
       if (images &&
           kind == ToolKind.read &&
@@ -663,66 +712,70 @@ class CodeBox extends StatelessWidget {
   }
 }
 
+TextSpan _diffCount(BuildContext context, List<DiffContent> diffs, {String prefix = ''}) {
+  final colors = context.colors;
+  int sum(int Function(DiffContent) count) => diffs.fold(0, (total, diff) => total + count(diff));
+  final plus = sum((diff) => diff.additions);
+  final minus = sum((diff) => diff.deletions);
+  return TextSpan(
+    style: context.sizes.code(colors.textTertiary),
+    children: [
+      if (plus > 0)
+        TextSpan(
+          text: '$prefix+$plus',
+          style: TextStyle(color: colors.success),
+        ),
+      if (minus > 0)
+        TextSpan(
+          text: "${plus > 0 ? ' ' : prefix}−$minus",
+          style: TextStyle(color: colors.error),
+        ),
+    ],
+  );
+}
+
 class DiffCount extends StatelessWidget {
   const DiffCount(this.diffs, {super.key});
 
   final List<DiffContent> diffs;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    int sum(int Function(DiffContent) count) => diffs.fold(0, (total, diff) => total + count(diff));
-    return Text.rich(
-      TextSpan(
-        style: context.sizes.code(colors.textTertiary),
-        children: [
-          TextSpan(
-            text: '+${sum((diff) => diff.additions)} ',
-            style: TextStyle(color: colors.success),
-          ),
-          TextSpan(
-            text: '−${sum((diff) => diff.deletions)}',
-            style: TextStyle(color: colors.error),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Text.rich(_diffCount(context, diffs));
 }
 
-/// 一个文件的改动。[full] 用于审批，显示收到的全部行，并标出新文件。
+/// 一个文件的补丁。审批标出新文件，汇总卡已有路径和行数。
 class DiffView extends StatelessWidget {
-  const DiffView(this.diff, {super.key, this.full = false, this.count = true});
-
-  static const _limit = 200;
+  const DiffView(this.diff, {super.key, this.full = false, this.count = true, this.header = true});
 
   final DiffContent diff;
   final bool full;
-
-  /// 写不写增减行数。
   final bool count;
+  final bool header;
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final all = diffLines(diff);
-    final lines = full ? all : all.take(_limit).toList();
+    final lines = diffLines(diff);
     final note = context.sizes.meta(colors.textTertiary);
+    final body = [
+      if (lines.isNotEmpty) _DiffLines(lines, full: full),
+      if (diff.truncated) Text(strings.diffTruncated, style: note),
+    ];
+    if (!header) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: body);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
+      spacing: SpaceTokens.space4,
       children: [
         Row(
-          spacing: 8,
+          spacing: SpaceTokens.space8,
           children: [
             Expanded(child: Text(diff.path, style: note)),
             if (full && diff.oldText == '') Text(strings.newFile, style: note),
             if (count) DiffCount([diff]),
           ],
         ),
-        if (lines.isNotEmpty) _DiffLines(lines),
-        if (diff.truncated || lines.length < all.length) Text(strings.diffTruncated, style: note),
+        ...body,
       ],
     );
   }
@@ -730,7 +783,9 @@ class DiffView extends StatelessWidget {
 
 /// 每行带行号，新增和删除的整行铺底色。
 class _DiffLines extends StatelessWidget {
-  const _DiffLines(this.lines);
+  const _DiffLines(this.lines, {required this.full});
+
+  final bool full;
 
   final List<DiffLine> lines;
 
@@ -739,6 +794,25 @@ class _DiffLines extends StatelessWidget {
     final colors = context.colors;
     final style = context.sizes.code(colors.textPrimary);
     final digits = lines.map((line) => '${line.number ?? ''}'.length).reduce(max);
+    final height = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    // 短补丁直接排版，长补丁按可见区分段排版，保留横向滚动和整行底色。
+    const page = 16;
+    if (full || lines.length <= page) return _block(context, lines, digits, height);
+    return SizedBox(
+      height: height * 12,
+      child: ListView.builder(
+        primary: false,
+        padding: EdgeInsets.zero,
+        itemCount: (lines.length / page).ceil(),
+        itemBuilder: (context, index) =>
+            _block(context, lines.sublist(index * page, min(lines.length, (index + 1) * page)), digits, height),
+      ),
+    );
+  }
+
+  Widget _block(BuildContext context, List<DiffLine> lines, int digits, double height) {
+    final colors = context.colors;
+    final style = context.sizes.code(colors.textPrimary);
     return LayoutBuilder(
       builder: (context, constraints) => Container(
         width: double.infinity,
@@ -756,9 +830,9 @@ class _DiffLines extends StatelessWidget {
                     '-' => colors.errorSurface,
                     _ => null,
                   },
-              ], height: MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!),
+              ], height: height),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: _Stripes.top),
+                padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space12, vertical: _Stripes.top),
                 child: Text.rich(
                   TextSpan(
                     style: style,
@@ -791,7 +865,7 @@ class _DiffLines extends StatelessWidget {
 class _Stripes extends CustomPainter {
   const _Stripes(this.stripes, {required this.height});
 
-  static const top = 8.0;
+  static const top = SpaceTokens.space8;
 
   final List<Color?> stripes;
   final double height;

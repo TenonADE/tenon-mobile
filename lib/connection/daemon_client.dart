@@ -50,7 +50,7 @@ class DaemonClient {
   /// 只声明实际用到的能力。
   static const features = PeerFeatures(
     sessionManagement: true,
-    sessionCollaboration: true,
+    sessionCollaboration: true, // 派活授权和取消委派共用这项协商。
     questionBatches: true,
     sessionActivity: true,
     snapshotPaging: true,

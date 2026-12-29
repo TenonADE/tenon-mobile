@@ -467,7 +467,7 @@ class TimelineViewState extends State<TimelineView> {
 
   /// 画在回复卡片里的行。我的消息、等用户处理的、换 Agent 的分界和分叉的地方直接放在背景上。
   bool _inCard(TimelineRow row) => switch (row.entries.firstOrNull?.value) {
-    null => row.id == _statusId && widget.timeline.activeTurnId == null,
+    null => row.result != null || row.id == _statusId && widget.timeline.activeTurnId == null,
     final UserMessageItem item => widget.timeline.isIncoming(item),
     HandoffItem() || HandoffToItem() => false,
     final item => !isWaiting(item),
@@ -498,7 +498,7 @@ class TimelineViewState extends State<TimelineView> {
     TimelineRow? above;
     for (final row in _rows) {
       final own = row.entries.isEmpty
-          ? widget.timeline.activeTurnId ?? widget.timeline.lastEnd?.turnId
+          ? row.result?.turnId ?? widget.timeline.activeTurnId ?? widget.timeline.lastEnd?.turnId
           : row.entries.first.value.turnId;
       starts.add(above == null || (own ?? turnId) != turnId || !_shares(above) || !_shares(row));
       turnId = own ?? turnId;
@@ -529,6 +529,8 @@ class TimelineViewState extends State<TimelineView> {
         ? ForkMark(widget.timeline.forkedFrom!)
         : row.id == _statusId
         ? TurnStatus(widget.timeline)
+        : row.result != null
+        ? TurnResultRow(row.result!, widget.timeline)
         : entry == null
         ? KeyedSubtree(
             key: _insideKeys[row.id] ??= GlobalKey(),

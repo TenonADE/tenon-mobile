@@ -153,7 +153,7 @@ _ToolView? _tenonView(BuildContext context, SessionItem item, Timeline timeline)
       if (topic &&
           done &&
           timeline.rows.any((row) {
-            final entry = row.entries.first.value;
+            final entry = row.entries.firstOrNull?.value;
             return entry is TopicResultItem &&
                 entry.turnId == item.turnId &&
                 entry.topicSessionId == RequestScope.of(context).conversation.sessionId;
