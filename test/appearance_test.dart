@@ -79,6 +79,9 @@ void main() {
             ('淡底', colors.link, colors.tint),
             ('选中', colors.textPrimary, Color.alphaBlend(colors.selected, colors.raised)),
             ('卡片', colors.link, colors.raised),
+            ('弹框', colors.link, colors['surface.popover']),
+            ('弹框正文', colors.textTertiary, colors['surface.popover']),
+            ('内嵌卡', colors.textTertiary, colors['surface.sunken']),
             ('侧栏', colors.link, colors.sidebar),
             ('底色', colors.link, colors.app),
             ('正文', colors.textTertiary, colors.raised),
@@ -93,6 +96,33 @@ void main() {
           }
         }
       }
+    }
+  });
+
+  test('深浅主题的弹框和底部弹层使用浮起底色、描边、深幕遮罩和强阴影', () {
+    for (final (mode, colors, expectedBarrier) in [
+      (Brightness.light, TenonColors.light, const Color(0x8A0F172A)),
+      (Brightness.dark, TenonColors.dark, const Color(0xB804070B)),
+    ]) {
+      final theme = themeOf(mode, colors, const TenonSizes(TextStep.standard));
+      final dialog = theme.dialogTheme;
+      expect(dialog.backgroundColor, colors['surface.popover']);
+      expect(dialog.surfaceTintColor, Colors.transparent);
+      expect(dialog.barrierColor, expectedBarrier);
+      expect(dialog.elevation, greaterThanOrEqualTo(16));
+      expect(dialog.shadowColor, isNotNull);
+      final dialogShape = dialog.shape! as RoundedRectangleBorder;
+      expect(dialogShape.side.color, colors['border.strong']);
+
+      final sheet = theme.bottomSheetTheme;
+      expect(sheet.backgroundColor, colors['surface.popover']);
+      expect(sheet.modalBackgroundColor, colors['surface.popover']);
+      expect(sheet.surfaceTintColor, Colors.transparent);
+      expect(sheet.modalBarrierColor, expectedBarrier);
+      expect(sheet.modalElevation, greaterThanOrEqualTo(16));
+      expect(sheet.shadowColor, isNotNull);
+      final sheetShape = sheet.shape! as RoundedRectangleBorder;
+      expect(sheetShape.side.color, colors['border.strong']);
     }
   });
 
