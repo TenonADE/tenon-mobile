@@ -239,6 +239,19 @@ class Computer extends ChangeNotifier {
   /// 现在能用三种置顶、稍后提醒和分组。旧版只有全局置顶，不能试发，它会返回成功但不保存。
   bool get organizable => manageable && client.supports((features) => features.sessionOrganization);
 
+  /// 现在能浏览它的文件夹、添加项目。基础中继和旧版不行。
+  bool get browsable => manageable && client.supports((features) => features.projectDirectories);
+
+  /// 把一个文件夹添加为项目。已经添加过时返回现有的那个。
+  Future<Project> addProject(String path) async {
+    final project = await client.request<Project>(AddProject(path: path));
+    if (projects.every((item) => item.id != project.id)) {
+      projects = [...projects, project];
+      notifyListeners();
+    }
+    return project;
+  }
+
   /// 项目或对话的分组，几个成员同组时重复给出。
   Iterable<SavedGroup> groupsIn(UpdateGroupList list) => switch (list) {
     UpdateGroupList.projects => projects.map((project) => project.group),

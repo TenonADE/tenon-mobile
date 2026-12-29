@@ -75,6 +75,7 @@ void main() {
       'displaySettings': true,
       'projectAvatars': true,
       'projectRemoval': true,
+      'projectDirectories': true,
       'sessionManagement': true,
       'sessionOrganization': true,
       'sessionCollaboration': true,
