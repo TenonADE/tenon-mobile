@@ -26,7 +26,7 @@ class _PairPageState extends State<PairPage> {
   final _link = TextEditingController();
   final _pasteFocus = FocusNode();
   bool _busy = false;
-  bool _keep = false;
+  bool _keep = true;
   PairingFailure? _failure;
 
   @override
@@ -49,6 +49,11 @@ class _PairPageState extends State<PairPage> {
 
   Future<void> _submit([String? scan]) async {
     if (_busy) return;
+    if (_keep && !widget.computers.vault.keeps) {
+      final keep = await _askToKeep();
+      if (!mounted || keep == null) return;
+      _keep = keep;
+    }
     setState(() {
       _busy = true;
       _failure = null;
@@ -83,6 +88,27 @@ class _PairPageState extends State<PairPage> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  /// 返回要不要保存，取消配对时为 null。
+  Future<bool?> _askToKeep() => showDialog<bool>(
+    context: context,
+    builder: (context) {
+      final strings = Strings.of(context);
+      return AlertDialog(
+        title: Text(strings.pairKeepAsk),
+        scrollable: true,
+        content: Text(strings.pairKeepAskBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(strings.pairKeepDecline)),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(strings.pairKeepAccept)),
+        ],
+      );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -199,6 +225,15 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _busy || _link.text.trim().isEmpty ? null : () => _submit(),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    disabledBackgroundColor: colors.raised,
+                  ),
+                  child: Text(_busy ? strings.pairBusy : strings.pairSubmit),
+                ),
                 if (widget.computers.vault case final vault when vault.askFirst) ...[
                   const SizedBox(height: 16),
                   if (vault.keeps)
@@ -217,15 +252,6 @@ class _PairPageState extends State<PairPage> {
                       ),
                     ),
                 ],
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _busy || _link.text.trim().isEmpty ? null : () => _submit(),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(44),
-                    disabledBackgroundColor: colors.raised,
-                  ),
-                  child: Text(_busy ? strings.pairBusy : strings.pairSubmit),
-                ),
               ],
             ),
           ),

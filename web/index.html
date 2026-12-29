@@ -7,7 +7,8 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="在手机、平板或浏览器里使用电脑上的 Tenon">
 
-
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1117">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Tenon">
@@ -17,8 +18,9 @@
   <title>Tenon</title>
   <link rel="manifest" href="manifest.json">
   <style>
-    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #fff; }
-    @media (prefers-color-scheme: dark) { #loading { background: #0d1117; } }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; }
+    html, #loading { background: #fff; }
+    @media (prefers-color-scheme: dark) { html, #loading { background: #0d1117; } }
   </style>
 </head>
 <body>

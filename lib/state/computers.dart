@@ -151,7 +151,7 @@ class Computers extends ChangeNotifier {
     return paired;
   }
 
-  /// 先用邀请尝试已知地址，再通过信令握手并打洞，失败后才允许中转。
+  /// 先用邀请尝试已知地址，再试中继的信令，最后试中继的业务通道。握手成功就算配对完成，不等打洞。
   ///
   /// 电脑收到首包就算用掉邀请。答复丢失后换到另一条路，会得到“已用过”，但电脑已经记住这台手机，
   /// 所以再用手机的身份连一次，能连上就是配对成功。
@@ -181,27 +181,14 @@ class Computers extends ChangeNotifier {
         }
       }
       if (relay == null) throw DialFailure.unreachable;
-      HostHello? verified;
-      final done = Completer<void>();
       try {
-        final socket = await dialRelayDirect(
-          reconnect,
-          relay,
-          done.future,
-          invitation: authenticate,
-          paired: (hello) => verified = hello,
-        );
-        socket.close();
-        return saved(verified!);
+        return saved(await pairOverSignal(authenticate, relay));
       } on ConnectionRejected {
         rethrow;
       } on Exception catch (error) {
         if (error == DialFailure.relayLimited) rethrow;
-        // 信令已经完成认证时，邀请已被本机消费，不重复发送。
-      } finally {
-        done.complete();
       }
-      final (hello, socket) = await dial(const [], verified == null ? authenticate : reconnect, relay: relay);
+      final (hello, socket) = await dial(const [], authenticate, relay: relay);
       socket.close();
       return saved(hello);
     }

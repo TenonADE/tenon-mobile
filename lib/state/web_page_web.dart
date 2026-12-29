@@ -33,3 +33,16 @@ void onSavedElsewhere(void Function() changed) =>
     web.window.addEventListener('storage', ((web.Event _) => changed()).toJS);
 
 void reloadPage() => web.window.location.reload();
+
+/// 系统状态栏和底部导航条的底色跟着 App 的深浅。
+///
+/// 引擎会另外追加一个 theme-color，浏览器只认最前面的，也就是 index.html 里的这两个。
+void setPageColor(Color color) {
+  final css = '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+  final metas = web.document.querySelectorAll('meta[name="theme-color"][media]');
+  for (var i = 0; i < metas.length; i++) {
+    (metas.item(i)! as web.HTMLMetaElement).content = css;
+  }
+  (web.document.documentElement! as web.HTMLElement).style.backgroundColor = css;
+  web.document.body!.style.backgroundColor = css;
+}
