@@ -468,6 +468,11 @@ class Timeline {
       final item = entry.value;
       final raised = _raised(item);
       if (raised || _pageStarts.contains(item.id)) group = null;
+      // 只回答了提问卡的消息不占行，但这一轮可能什么都没回就失败了，原因仍要写在这里。
+      if (item is UserMessageItem && !raised && !_visible(item)) {
+        turnId = item.turnId;
+        tails.putIfAbsent(turnId, () => rows.length);
+      }
       if (raised || !_visible(item) || asked.contains(item.id) || delegated.contains(_delegateId(item))) continue;
       turnId = item.turnId ?? turnId;
       if (turnId != null && turnId != activeTurnId) {

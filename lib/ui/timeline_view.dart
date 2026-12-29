@@ -78,7 +78,7 @@ class TimelineViewState extends State<TimelineView> {
   var _away = <String, AxisDirection>{};
 
   /// 末尾替别的会话显示的卡片，用来定位。同一个条目可能同时在它自己的会话页里。
-  final _insideKeys = <String, GlobalKey>{};
+  final _insideKeys = <String, GlobalKey>{}; // 也用于每轮的结果
 
   /// 每次移动分界线都换新的键，让两段从分界线处重新排版。
   var _upper = GlobalKey();
@@ -147,7 +147,9 @@ class TimelineViewState extends State<TimelineView> {
   /// 末尾替别的会话显示的卡片可能占满一屏，有它们时改看对话自己的最后一行露出来没有。
   bool get atEnd {
     if (!_placed) return false;
-    final last = widget.inside.isEmpty ? -1 : _rows.lastIndexWhere((row) => row.entries.isNotEmpty);
+    final last = widget.inside.isEmpty
+        ? -1
+        : _rows.lastIndexWhere((row) => row.entries.isNotEmpty || row.result != null);
     if (last < 0) return _scroll.position.extentAfter < 1;
     final bottom = _boundsOf(last)?.bottom;
     return bottom != null && bottom >= widget.inset + _peek && bottom <= context.size!.height;
@@ -530,7 +532,7 @@ class TimelineViewState extends State<TimelineView> {
         : row.id == _statusId
         ? TurnStatus(widget.timeline)
         : row.result != null
-        ? TurnResultRow(row.result!, widget.timeline)
+        ? KeyedSubtree(key: _insideKeys[row.id] ??= GlobalKey(), child: TurnResultRow(row.result!, widget.timeline))
         : entry == null
         ? KeyedSubtree(
             key: _insideKeys[row.id] ??= GlobalKey(),

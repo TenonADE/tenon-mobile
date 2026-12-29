@@ -1094,6 +1094,24 @@ void main() {
     expect(find.byType(TurnResultRow), findsOneWidget);
   });
 
+  testWidgets('只交了提问卡的回答就失败的一轮，开始新的一轮后仍显示原因', (tester) async {
+    const reply = UserMessageItem(
+      id: 'reply',
+      turnId: 't',
+      status: 'completed',
+      text: '回答',
+      answersTo: AnswersTo(itemId: 'q'),
+    );
+    final timeline = Timeline(snapshot(0, [user('first', '开始', turnId: 'before'), reply], running: 't'))
+      ..apply(const TurnEnded(sessionId: 's', seq: 1, turnId: 't', status: EndStatus.failed, reason: '额度用完'))
+      ..apply(started(2, 'next'))
+      ..apply(added(3, user('again', '再试', turnId: 'next')));
+    await show(tester, timeline);
+    final reason = find.textContaining('额度用完');
+    expect(reason, findsOneWidget);
+    expect(tester.getTopLeft(reason).dy, lessThan(tester.getTopLeft(find.text('再试')).dy));
+  });
+
   testWidgets('翻页和新轮次保留各轮失败原因，额度写本地恢复时间，同一报错只显示一次', (tester) async {
     final timeline = Timeline(snapshot(0, [user('later', '再试')], running: 't', before: 'later'));
     final retry = DateTime(2035, 2, 3, 9, 5).millisecondsSinceEpoch;

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/ui/changes_card.dart';
 import 'package:tenon_mobile/ui/count_badge.dart';
 import 'package:tenon_mobile/ui/request_rows.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
@@ -177,6 +178,53 @@ void main() {
       await tester.drag(view, const Offset(0, 120));
       await tester.pump();
       expect(state.atEnd, isTrue);
+    });
+
+    testWidgets('改动汇总还在画面外时，露出它上面的回复不算看过', (tester) async {
+      final (desk, _) = await open(tester);
+      await tester.waitFor(() => desk.credited.contains('s'));
+      desk
+        ..emit(
+          added(
+            2,
+            ToolItem(
+              id: 'edit',
+              turnId: 't',
+              kind: ToolKind.edit,
+              title: 'edit',
+              rawInput: null,
+              locations: const [],
+              status: ItemStatus.completed,
+              content: const [
+                DiffContent(
+                  path: 'a.dart',
+                  oldText: '',
+                  newText: '新',
+                  hunks: [],
+                  additions: 1,
+                  deletions: 0,
+                  truncated: false,
+                ),
+              ],
+            ),
+          ),
+        )
+        ..emit(ended(3, 't'));
+      final view = find.byType(TimelineView);
+      final state = tester.state<TimelineViewState>(view);
+      final changes = find.byType(ChangesCard);
+      await tester.show(changes);
+      await tester.waitFor(() {
+        state.follow();
+        return state.atEnd;
+      });
+      double bottom() => tester.getBottomLeft(changes).dy;
+      while (bottom() < tester.getBottomLeft(view).dy + 20) {
+        await tester.drag(view, const Offset(0, 60));
+        await tester.pump();
+      }
+      expect(find.text('已经派出去了').hitTestable(), findsOneWidget);
+      expect(state.atEnd, isFalse);
     });
 
     testWidgets('任务的提问卡能直接回答，那边没发的话写明会一起发出', (tester) async {
