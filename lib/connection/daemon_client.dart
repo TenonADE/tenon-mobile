@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -39,6 +40,7 @@ class DaemonClient {
     this.onDevice,
     this.onRuntimeUpdated,
     this.onPartners,
+    this.onPlugin,
     this.retryDelays = const [
       Duration(milliseconds: 250),
       Duration(milliseconds: 500),
@@ -65,6 +67,11 @@ class DaemonClient {
     directChannel: true,
     directAssist: true,
     plugins: true,
+    remoteRun: true,
+    remoteProjects: true,
+    projectPlugins: true,
+    builtinPlugins: true,
+    superAgentSettings: true,
     pluginPanels: true,
     displaySettings: true,
     agentApproval: true,
@@ -149,6 +156,8 @@ class DaemonClient {
 
   /// 电脑推送的全部搭档。
   final void Function(List<Partner> partners)? onPartners;
+  final void Function(PluginUpdated update)? onPlugin;
+  final viewChanged = ValueNotifier<PluginViewChanged?>(null);
 
   /// 直连第 n 次重试前的等待时间，超出后取最后一项。
   final List<Duration> retryDelays;
@@ -536,7 +545,12 @@ class DaemonClient {
         onRuntimeUpdated?.call(runtime);
       case PartnersUpdated(:final partners):
         onPartners?.call(partners);
-      case PluginPanelData() || StreamEnd() || PluginUpdated():
+      case PluginViewChanged():
+        viewChanged.value = message;
+      case PluginUpdated():
+        onPlugin?.call(message);
+        _panels?.receive(message);
+      case PluginPanelData() || StreamEnd():
         _panels?.receive(message);
       case StreamData(:final streamId, :final event):
         _deliver(streamId, event);

@@ -13,7 +13,9 @@ import 'app_shell.dart';
 import 'card.dart';
 import 'composer.dart';
 import 'connection_notice.dart';
+import 'domo_page.dart';
 import 'domo_tasks_page.dart';
+import 'round_button.dart';
 import 'feedback_page.dart';
 import 'harness_mark.dart';
 import 'home_page.dart';
@@ -407,7 +409,15 @@ class _Header extends StatelessWidget {
               ),
             ),
           ),
-          if (computer._isAgent(session)) DomoTasksButton(computer, session),
+          if (computer._isAgent(session)) ...[
+            RoundButton(
+              LineIcons.gearSix,
+              label: strings.domoTitle,
+              raised: true,
+              onPressed: () => AppShell.open(context, DomoPage(computer, session: session)),
+            ),
+            DomoTasksButton(computer, session),
+          ],
         ],
       ),
     );

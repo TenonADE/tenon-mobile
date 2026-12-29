@@ -177,6 +177,10 @@ class Vault {
 
   Future<void> saveDrafts(String json) => _write(_drafts, json);
 
+  Future<Map<String, Map<String, Object>>> roleDrafts() => _byHost('domo-roles');
+
+  Future<void> saveRoleDrafts(Map<String, Map<String, Object>> drafts) => _write('domo-roles', jsonEncode(drafts));
+
   Future<Map<String, Map<String, Object>>> partnerDrafts() => _byHost('partner-drafts');
 
   Future<void> savePartnerDrafts(Map<String, Map<String, Object>> drafts) =>

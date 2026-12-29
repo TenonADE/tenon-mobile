@@ -11,6 +11,7 @@ import '../state/tasks.dart';
 import 'action_sheet.dart';
 import 'app_shell.dart';
 import 'confirm.dart';
+import 'domo_page.dart';
 import 'import_sheet.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
@@ -46,6 +47,12 @@ class TaskMenus {
       title,
       detail: session.delegatedFrom == null || nested ? null : dispatchedBy(_strings, task),
       [
+        if (task.isAgent)
+          SheetItem(
+            _strings.domoTitle,
+            icon: LineIcons.gearSix,
+            onTap: () => DomoPage.settings(context, computer, session),
+          ),
         SheetItem(
           _strings.rename,
           icon: LineIcons.pencilSimple,

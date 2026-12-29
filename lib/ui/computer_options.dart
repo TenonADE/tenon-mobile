@@ -12,12 +12,15 @@ import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 只在电脑设置页打开且在线时读取。未返回的项不显示，保存后以电脑的回复为准。
+/// 在线时读取电脑设置，保存后以电脑的回复为准。
 class ComputerOptions extends StatefulWidget {
-  ComputerOptions(this.computer, {super.key})
+  ComputerOptions(this.computer, {super.key, this.tidyOnly = false})
     : transport = computer.status == ConnectionStatus.open ? computer.client.transport : null;
 
   final Computer computer;
+
+  /// Domo 设置里只展示这台电脑共用的自动整理。
+  final bool tidyOnly;
 
   /// 没连上时为空，不显示。每次换连接都重读，打开着的选项弹层仍能保存。
   final Transport? transport;
@@ -60,6 +63,8 @@ class _ComputerOptionsState extends State<ComputerOptions> {
   void _readAll() {
     if (widget.transport == null) return;
     final supports = _client.supports;
+    if (supports((f) => f.contextRefresh)) _read(const GetContextSettings());
+    if (widget.tidyOnly) return;
     // 全局委派是基础命令，没有单独的能力位。
     _read(const GetGlobalDelegationTools());
     if (supports((f) => f.agentApproval)) _read(const GetAgentApproval());
@@ -70,7 +75,6 @@ class _ComputerOptionsState extends State<ComputerOptions> {
       _read(const GetInstructionSettings());
     }
     if (supports((f) => f.proxySettings)) _read(const GetProxySettings());
-    if (supports((f) => f.contextRefresh)) _read(const GetContextSettings());
   }
 
   void _apply(CommandResult result) {
@@ -168,8 +172,17 @@ class _ComputerOptionsState extends State<ComputerOptions> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.transport == null) return const SizedBox.shrink();
     final s = Strings.of(context);
+    if (widget.tidyOnly) {
+      final percent = _percent;
+      return SettingRow(
+        s.domoTidy,
+        description: s.domoTidyDesc,
+        value: percent == null ? null : _threshold(s, percent),
+        onTap: percent == null || _saving.contains(SetContextSettings) ? null : () => _choosePercent(s, percent),
+      );
+    }
+    if (widget.transport == null) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

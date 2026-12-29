@@ -101,6 +101,14 @@ class Computer extends ChangeNotifier {
       onRoutes: _onRoutes,
       onRuntimeUpdated: _onRuntimeUpdated,
       onPartners: _setPartners,
+      onPlugin: (update) {
+        plugins = [
+          for (final p in plugins)
+            if (p.manifest.id != update.pluginId) p,
+          ?update.plugin,
+        ];
+        notifyListeners();
+      },
     )..start();
   }
 
@@ -174,11 +182,14 @@ class Computer extends ChangeNotifier {
   /// 这台电脑上的搭档，按创建顺序。为 null 表示还没读到，或电脑的版本太旧。
   List<Partner>? partners;
 
-  /// 能让会话成为 Domo 的插件。
-  Set<String> _coordinators = const {};
+  List<PluginInfo> plugins = const [];
+  String? pluginError;
 
-  /// 各插件的名称，按插件 ID 查。有中英文两种时是 `{zh, en}`。
-  Map<String, Object> _pluginNames = const {};
+  PluginInfo? plugin(String id) => plugins.where((p) => p.manifest.id == id).firstOrNull;
+
+  PluginInfo? get coordinator => plugins
+      .where((p) => p.manifest.contributes.coordinator == true && p.enabled && p.status == PluginInfoStatus.running)
+      .firstOrNull;
 
   /// 为 null 表示还没读到过列表。
   List<Session>? sessions;
@@ -270,10 +281,14 @@ class Computer extends ChangeNotifier {
   }.nonNulls;
 
   /// 会话绑定了协调插件，是 Domo。
-  bool coordinates(Session session) => session.plugins?.any((item) => _coordinators.contains(item.pluginId)) ?? false;
+  bool coordinates(Session session) =>
+      session.plugins?.any(
+        (item) => item.pluginId == 'super-agent' || plugin(item.pluginId)?.manifest.contributes.coordinator == true,
+      ) ??
+      false;
 
   /// 插件显示的名称，查不到时为 null。[language] 是界面语言。
-  String? pluginName(String id, String language) => switch (_pluginNames[id]) {
+  String? pluginName(String id, String language) => switch (plugin(id)?.manifest.name) {
     final Map<Object?, Object?> names => names[language] as String?,
     final name => name as String?,
   };
@@ -478,22 +493,32 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 读取插件的名称和协调插件列表。没读到时只影响来源的名称和 Domo 的位置。
+  /// 与面板共用同一份订阅，连接关闭时释放。
   Future<void> _readPlugins() async {
-    if (!client.supports((features) => features.plugins)) return;
+    if (!client.supports((f) => f.plugins)) return;
+    final transport = client.transport;
     try {
-      final plugins = await client.request<PluginList>(const ListPlugins());
-      _coordinators = {
-        for (final PluginInfo(:manifest) in plugins.plugins)
-          if (manifest.contributes.coordinator ?? false) manifest.id,
-      };
-      _pluginNames = {for (final PluginInfo(:manifest) in plugins.plugins) manifest.id: ?manifest.name};
-      notifyListeners();
+      final result = await (client.panels?.watch() ?? client.request<PluginList>(const ListPlugins(subscribe: true)));
+      if (client.transport != transport) return;
+      plugins = result.plugins;
+      pluginError = null;
     } on Disconnected {
-      // 重连后会重新读取。
+      return;
     } on Exception catch (error) {
-      debugPrint('读取插件失败: $error');
+      pluginError = '$error';
     }
+    notifyListeners();
+  }
+
+  /// 写命令的回复先更新当前列表，随后仍按列表推送同步。
+  void putSession(Session next) {
+    sessions = [
+      next,
+      for (final s in sessions ?? const <Session>[])
+        if (s.id != next.id) s,
+    ];
+    unawaited(_readAvatars());
+    notifyListeners();
   }
 
   /// 订阅并读取 Agent 列表。切换连接途径时也需在新连接上重新订阅。
