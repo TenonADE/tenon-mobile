@@ -154,6 +154,12 @@ class FakeDesk {
   /// 各会话最近一次报告的用量。
   final usage = <String, UsageUpdated>{};
 
+  /// 会话 `s` 的模型请求，从新到旧。
+  List<UsageRecord> requests = [];
+
+  /// 为 false 时模拟不能查请求历史的旧版电脑。
+  bool usageHistory = true;
+
   /// 为 false 时模拟没有活动摘要的旧版电脑。
   bool reportsActivity = true;
 
@@ -290,6 +296,11 @@ class FakeDesk {
     );
   }
 
+  UsageRequestPage _usagePage(int start, int limit) => UsageRequestPage(
+    requests: requests.skip(start).take(limit).toList(),
+    nextCursor: start + limit < requests.length ? '${start + limit}' : null,
+  );
+
   AttachmentUpload _upload(UploadAttachment chunk) {
     final UploadAttachment(:attachmentId, :name, :size, :offset, :data) = chunk;
     var received = _received[attachmentId] ?? 0;
@@ -332,6 +343,7 @@ class FakeDesk {
             partners: partners != null,
             favoriteModels: true,
             logExport: logExport,
+            usageHistory: usageHistory,
           ),
         ),
       );
@@ -394,6 +406,7 @@ class FakeDesk {
       Subscribe(:final sessionId) => Subscribed(streamId: sessionId, highWater: 1),
       UpdateSession(:final sessionId) => sessions.firstWhere((session) => session.id == sessionId),
       UpdateProject(:final projectId) => projects.firstWhere((project) => project.id == projectId),
+      ListUsageRequests(:final cursor, :final limit) => _usagePage(int.parse(cursor ?? '0'), limit!),
       ReadLogs() => logs ?? const LogData(data: '', truncated: false),
       _ => const Ok(),
     };

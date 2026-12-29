@@ -71,6 +71,7 @@ class DaemonClient {
     partners: true,
     favoriteModels: true,
     logExport: true,
+    usageHistory: true,
   );
 
   static const _relayDelays = [
