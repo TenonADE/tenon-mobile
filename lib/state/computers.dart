@@ -50,6 +50,7 @@ class Computers extends ChangeNotifier {
     this._drafts,
     this._partnerDrafts,
     this._roleDrafts,
+    this._terminals,
     this._seen,
     this._choices,
     this.view,
@@ -71,6 +72,7 @@ class Computers extends ChangeNotifier {
       await Drafts.load(vault),
       await vault.partnerDrafts(),
       await vault.roleDrafts(),
+      await vault.terminals(),
       await Seen.load(vault),
       await LastChoices.load(vault),
       await ViewSettings.load(vault),
@@ -84,6 +86,22 @@ class Computers extends ChangeNotifier {
   final Drafts _drafts;
   final Seen _seen;
   final LastChoices _choices;
+
+  final Map<String, Map<String, Object>> _terminals;
+
+  /// 只保存电脑发来的终端标识和选中项。输入、输出和标题都不落盘。
+  Object? terminals(Computer computer, String session) => _terminals[computer.host.id]?[session];
+
+  void saveTerminals(Computer computer, String session, List<String> ids, int active) {
+    if (!all.contains(computer)) return;
+    final tabs = _terminals[computer.host.id] ??= {};
+    if (ids.isEmpty) {
+      tabs.remove(session);
+    } else {
+      tabs[session] = {'ids': ids, 'active': active};
+    }
+    unawaited(vault.saveTerminals(_terminals));
+  }
 
   final Map<String, Map<String, Object>> _roleDrafts;
 
@@ -251,6 +269,7 @@ class Computers extends ChangeNotifier {
     all = [...all]..remove(computer);
     computer.dispose();
     _drafts.forget(computer.host.id);
+    if (_terminals.remove(computer.host.id) != null) await vault.saveTerminals(_terminals);
     if (_roleDrafts.remove(computer.host.id) != null) await vault.saveRoleDrafts(_roleDrafts);
     _seen.forget(computer.host.id);
     if (_partnerDrafts.remove(computer.host.id) != null) await vault.savePartnerDrafts(_partnerDrafts);

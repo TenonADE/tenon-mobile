@@ -11,6 +11,7 @@ import 'card.dart';
 import 'panel_surface_native.dart' if (dart.library.js_interop) 'panel_surface_web.dart';
 import 'panel_theme.dart';
 import 'section.dart';
+import 'terminal_page.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
@@ -22,6 +23,7 @@ class SessionPanelPage extends StatefulWidget {
     required this.pluginId,
     required this.title,
     required this.accepts,
+    this.terminal,
     this.target,
     this.acceptsState,
     this.closeOnBack = false,
@@ -33,6 +35,7 @@ class SessionPanelPage extends StatefulWidget {
   final String pluginId;
   final String Function(Strings) title;
   final bool Function(Map<String, Object?>) accepts;
+  final TerminalTabs? terminal;
   final PluginLink? target;
   final bool Function(Object?)? acceptsState;
   final bool closeOnBack;
@@ -81,7 +84,8 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
     final computer = widget.computer;
     final client = computer.client;
     final session = computer.sessions?.where((s) => s.id == widget.session.id).firstOrNull ?? widget.session;
-    final problem = panelProblem(computer.status, client, remote: session.remote != null);
+    // 远程执行时终端仍开在项目所在电脑。
+    final problem = panelProblem(computer.status, client, remote: widget.terminal == null && session.remote != null);
     final panels = problem == null ? client.panels : null;
     if (_panel?.panels == panels && (panels != null || _problem == problem)) return;
     _panel?.dispose();
@@ -94,8 +98,12 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
       viewId: widget.pluginId,
       sessionId: session.id,
       locale: _locale,
+      state: widget.terminal?.state,
     );
-    _panel = SessionPanel(panels, command, widget.accepts, _changed, (data) => _surface?.post(data));
+    _panel = SessionPanel(panels, command, widget.accepts, _changed, (data) {
+      if (widget.terminal?.update(data['payload']) == true) setState(() {});
+      _surface?.post(data);
+    });
     _timeout = Timer(const Duration(seconds: 30), _failed);
     unawaited(_panel!.start());
   }
@@ -121,6 +129,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
 
   void _clear() {
     _timeout?.cancel();
+    widget.terminal?.disconnected();
     _surface?.dispose();
     _surface = null;
     _view = null;
@@ -137,6 +146,9 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
 
   void _receive(Map<String, Object?> message) {
     if (!mounted || _surface == null) return;
+    if (widget.terminal case final terminal?) {
+      if (!terminal.receive(context, message, ready: _ready)) return;
+    }
     final fields = switch (message['type']) {
       'copy' || 'send' => 3,
       'update' => 2,
@@ -153,6 +165,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
           'environment': panelEnvironment(context),
           'target': ?widget.target?.toJson(),
           'state': ?_state,
+          if (widget.terminal != null) 'cwd': _panel!.cwd,
         });
       case {'type': 'ready'} when !_ready:
         _timeout?.cancel();
@@ -196,13 +209,14 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final title = widget.title(strings);
+    final inset = widget.terminal == null ? SpaceTokens.space8 : SpaceTokens.space4;
     final reason = switch (_problem) {
       PanelProblem.offline => strings.panelOffline,
       PanelProblem.ordinary => strings.panelOrdinary,
       PanelProblem.outdated => strings.panelOutdated,
       PanelProblem.disabled => strings.panelDisabled(title),
       PanelProblem.remote => strings.panelRemote,
-      PanelProblem.failed => strings.panelFailed,
+      PanelProblem.failed => widget.terminal?.failure(_panel?.endReason, strings) ?? strings.panelFailed,
       null => null,
     };
     return PopScope(
@@ -214,10 +228,13 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
         body: SafeArea(
           child: Column(
             children: [
-              PageBar(title),
+              PageBar(
+                widget.terminal?.title(strings) ?? title,
+                trailing: widget.terminal?.menu(context, _panel, _retry),
+              ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(SpaceTokens.space8, 0, SpaceTokens.space8, SpaceTokens.space8),
+                  padding: EdgeInsets.fromLTRB(inset, 0, inset, SpaceTokens.space8),
                   child: PageCard(
                     child: reason == null
                         ? _view ?? const Center(child: CircularProgressIndicator())
