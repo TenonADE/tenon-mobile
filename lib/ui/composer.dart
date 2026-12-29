@@ -468,8 +468,12 @@ class _ChatChoices extends ComposerChoices {
   @override
   String note(Strings strings) => conversation.running ? strings.permissionNextTurn : strings.permissionNext;
 
+  /// 要交接到新对话时不沿用，这时打开会批准原对话的请求。
   @override
-  bool get unattended => _latest.unattended == true;
+  bool get showUnattended => conversation.handoff.runtime == null || conversation.inPlace;
+
+  @override
+  bool get unattended => showUnattended && _latest.unattended == true;
 
   @override
   bool get ordinary => computer.client.ordinary;

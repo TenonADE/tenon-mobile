@@ -73,14 +73,20 @@ class NewTask extends ChangeNotifier {
   String? _runtimeId;
   String? _peerId;
 
-  /// 话题跟着主对话，不用上次选的远端 Agent。
+  /// 上次用的远端 Agent，现在能用才选它。话题跟着主对话，不用它。
+  /// 写了内容后就固定下来，之后连不上也不会悄悄换成本机的。
   RemoteRuntime? get _lastRemote {
     if (main != null) return null;
     final host = _computer.host.id;
     final peer = _computer.choices.peerOf(host);
     if (peer == null) return null;
     final r = _computer.remoteAgent(peer, _computer.choices.runtimeOf(host)!);
-    return _computer.canRun(r) ? r : null;
+    if (!_computer.canRun(r)) return null;
+    if (written) {
+      _runtimeId = r!.runtime.id;
+      _peerId = peer;
+    }
+    return r;
   }
 
   RemoteTarget? get remote {
@@ -182,12 +188,13 @@ class NewTask extends ChangeNotifier {
     if (id == runtime?.id && target?.peerId == remote?.peerId) return;
     if (main case final parent?) {
       final next = runtimes!.firstWhere((r) => r.id == id);
-      final mode = parent.config.permissionMode;
-      _pick(
-        id,
-        null,
-        withMode(_computer.choices.configOf(next), next.capabilities.permissionModes.contains(mode) ? mode : null),
+      final SessionConfig(:permissionMode, :planMode) = parent.config;
+      final RuntimeCapabilities(:permissionModes, planMode: plans) = next.capabilities;
+      final config = withMode(
+        _computer.choices.configOf(next),
+        permissionModes.contains(permissionMode) ? permissionMode : null,
       );
+      _pick(id, null, plans && planMode == true ? withPlan(config) : config);
     } else {
       _pick(id, target?.peerId, null);
     }

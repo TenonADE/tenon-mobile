@@ -308,6 +308,66 @@ void main() {
     expect(chat.draft.text, '继续');
   });
 
+  testWidgets('新对话默认用上次的远端 Agent，写了内容后它断开也不换成本机的', (t) async {
+    final desk = await start(t);
+    desk.settings = const PeerFeatures(remoteRun: true);
+    var agent = other('工作站');
+    desk.answer = (req) => req.command is ListRemoteRuntimes
+        ? Response(
+            requestId: req.requestId,
+            result: RemoteRuntimes(runtimes: [agent]),
+          )
+        : null;
+    final host = (await open(t, desk)).computer!;
+    await t.waitFor(() => host.remotes.isNotEmpty);
+    const place = RemoteTarget(peerId: '工作站');
+    host.choices.remember(host.host.id, 'r', const SessionConfig(), remote: place);
+    final task = host.newTask;
+    task.load();
+    await t.waitFor(() => task.runtimes != null);
+    task.text.text = '在工作站上做';
+    expect(task.ready, isTrue);
+    agent = other('工作站', enabled: false);
+    desk.send(const ListChanged(list: ListChangedList.remoteRuntimes));
+    await t.waitFor(() => !task.ready);
+    expect(task.remote?.peerId, '工作站');
+    task.pickRuntime('r');
+    expect([task.ready, task.remote], [true, null]);
+  });
+
+  testWidgets('话题换 Agent 沿用主对话的仅计划和权限', (t) async {
+    final desk = await start(t);
+    final main = session(
+      's',
+      more: {
+        'config': {'permissionMode': 'full-access', 'planMode': true},
+      },
+    );
+    desk
+      ..runtimes = [runtime('r'), runtime('codex', planMode: true)]
+      ..sessions = [main];
+    final topic = (await open(t, desk)).computer!.newTopic(main);
+    topic.load();
+    await t.waitFor(() => topic.runtimes != null);
+    topic.pickRuntime('codex');
+    expect([topic.config.permissionMode, topic.config.planMode], [PermissionMode.fullAccess, true]);
+  });
+
+  testWidgets('要交接到新对话时没有自动批准，不会批准原对话的请求', (t) async {
+    final desk = await start(t);
+    desk.sessions = [
+      session('s', title: '原对话', more: {'unattended': true}),
+    ];
+    final chat = await open(t, desk);
+    final icon = find.bySemanticsLabel(RegExp('自动批准'));
+    await t.show(icon);
+    chat.pickAgent(runtime('codex'));
+    await t.pumpAndSettle();
+    expect(icon, findsNothing);
+    chat.keepAgent();
+    await t.show(icon);
+  });
+
   testWidgets('正忙不能把换 Agent 的消息作为插话或排队发出，基础中继标明限制', (t) async {
     final desk = await start(t);
     desk.relayTier = RelayTier.ordinary;
