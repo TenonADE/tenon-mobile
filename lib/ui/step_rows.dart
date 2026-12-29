@@ -46,7 +46,10 @@ List<StepGroup> stepGroups(Strings strings, List<SessionItem> steps) {
     if (_tenonLabel(strings, step) case final label?) {
       named[label] = (named[label] ?? 0) + 1;
     } else {
-      final kind = step.kind == ToolKind.switchMode ? ToolKind.other : step.kind;
+      final kind = switch (step.kind) {
+        ToolKind.think || ToolKind.switchMode => ToolKind.other,
+        final kind => kind,
+      };
       // 失败和取消的编辑没有改动文件，只计入失败数。
       if (_fileKinds.contains(kind) && step.status != ItemStatus.completed) continue;
       (kinds[kind] ??= []).add(step);

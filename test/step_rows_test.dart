@@ -46,6 +46,7 @@ void main() {
       tool('other', title: 'mcp__tenon__delegate'),
       tool('other', title: 'mcp__tenon__delegate'),
       tool('switch_mode'),
+      tool('think'),
       tool('execute'),
       tool('execute', status: 'failed'),
       tool('execute', status: 'running'),
@@ -60,7 +61,7 @@ void main() {
         (StepAction.edit, 2, '编辑了 a.dart · 删除了 c.dart'),
         (StepAction.execute, 2, '运行了 2 条命令'),
         (StepAction.read, 4, '读取了 2 个文件 · 搜索了 1 次 · 打开了 1 个网页'),
-        (StepAction.other, 3, '委派任务 2 次 · 调用了 1 次其他工具'),
+        (StepAction.other, 4, '委派任务 2 次 · 调用了 2 次其他工具'),
       ],
     );
     expect(groups.first.diffs, hasLength(2));
