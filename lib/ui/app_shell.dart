@@ -517,6 +517,14 @@ class ShellRoute extends MaterialPageRoute<void> {
     _ => null,
   };
 
+  /// 盖上别的页面就算离开这个对话，弹层和图片不算。
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    super.didChangeNext(nextRoute);
+    if (nextRoute is! ShellRoute) return;
+    if (page case SessionPage(:final computer, :final session)) computer.conversation(session.id).leave();
+  }
+
   @override
   Duration get transitionDuration => instant ? Duration.zero : super.transitionDuration;
 

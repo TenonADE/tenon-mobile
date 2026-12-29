@@ -442,6 +442,44 @@ void main() {
     });
   });
 
+  group('选了模型', () {
+    final session = Session(
+      id: 's',
+      projectId: 'p',
+      runtimeId: 'r',
+      kind: SessionKind.main,
+      readOnly: false,
+      canDelegate: true,
+      config: const SessionConfig(modelId: 'old'),
+    );
+    const picked = SessionConfig(modelId: 'new');
+
+    test('没发送就离开，回来恢复原样，写的话还在', () async {
+      await open();
+      conversation.configure(session, picked);
+      conversation.draft.text = '还没发';
+      // 从“需要你”的弹层打开又关上，会话页还开着，不算离开。
+      conversation.open(limit: 1);
+      conversation.close();
+      expect(conversation.configOf(session), picked);
+      conversation.close();
+      expect(conversation.configOf(session), session.config);
+      expect(conversation.draft.text, '还没发');
+      expect(sent<SendTurn>(), isEmpty);
+    });
+
+    test('发出后马上离开，改成新一轮时仍用提交时选的', () async {
+      await open(running: 't1');
+      conversation.configure(session, picked);
+      conversation.draft.text = '再快点';
+      conversation.send();
+      await settle();
+      conversation.close();
+      await fail<SteerTurn>('TurnNotActive');
+      expect((link().request<SendTurn>().command as SendTurn).config, picked);
+    });
+  });
+
   test('停止当前这一轮，结束前不重复发', () async {
     await open(running: 't1');
     conversation.stop();
