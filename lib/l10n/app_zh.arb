@@ -958,6 +958,7 @@
       }
     }
   },
+  "insertSuggestion": "填入",
   "inputHint": "接着说点什么",
   "inputHintOffline": "连上后才能发送，可以先写",
   "openOffline": "连上后才能看到这个对话的内容。",
@@ -2139,7 +2140,7 @@
   "namingModelDesc": "选了其他 Agent 时，首条消息的一段会发给它。",
   "namingOffDesc": "只影响 Tenon 生成的标题，直接用首条消息的开头。Agent 自己起的标题照常显示。",
   "suggestionTitle": "输入建议",
-  "suggestionDesc": "一轮做完后，桌面端会在空输入框里提示下一句可以说什么，按 Tab 填入，不会自动发送。",
+  "suggestionDesc": "一轮做完后，空输入框里会提示下一句可以说什么。点“填入”或按 Tab，不会自动发送。",
   "suggestionAutoDesc": "Claude 用它自己给出的建议，其他 Agent 用自带的小模型生成。agy、Grok 和 Cursor 暂无建议，可以指定其他 Agent 和模型。",
   "suggestionModelDesc": "选了其他 Agent 时，最近的对话片段会发给它。",
   "suggestionOffDesc": "只影响 Tenon 生成的建议。Agent 自带的建议照常显示。",
