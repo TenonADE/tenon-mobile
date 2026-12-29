@@ -265,6 +265,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
             draft: text,
             uploads: uploads,
             hint: _computer.usable ? strings.newTaskHint : strings.inputHintOffline,
+            task: _task,
             sending: starting,
             cramped: cramped,
             onSend: () => _task.ready ? _start : null,

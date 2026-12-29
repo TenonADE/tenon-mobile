@@ -25,6 +25,9 @@ class NewTask extends ChangeNotifier {
 
   Session? get main => parent == null ? null : _computer.find(parent!.id, on: _computer)?.session ?? parent;
 
+  /// 查文件和命令用的项目，话题和主对话相同。
+  String? get projectId => main == null ? project?.id : main!.projectId;
+
   bool get supportsTopic => _computer.client.supports((f) => f.topics);
 
   /// 第一条消息。会话建好后转到会话的输入框，由会话发出。

@@ -11,6 +11,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/message_input.dart';
+import '../state/new_task.dart';
 import '../state/model_config.dart';
 import '../state/timeline.dart';
 import '../state/uploads.dart';
@@ -72,6 +73,7 @@ class Composer extends StatelessWidget {
     required this.onSend,
     this.sendLabel,
     this.chat,
+    this.task,
     this.stop,
     this.onAgent,
     this.noAgent = '',
@@ -97,6 +99,9 @@ class Composer extends StatelessWidget {
   final VoidCallback? Function() onSend;
   final String? sendLabel;
   final Conversation? chat;
+
+  /// 还没建好的对话，这时没有 [chat]。
+  final NewTask? task;
 
   /// 现在要代替发送的停止按钮。
   final Widget? Function()? stop;
@@ -152,6 +157,7 @@ class Composer extends StatelessWidget {
           draft,
           enabled: !sending,
           chat: conversation,
+          task: task,
           onQueue: conversation?.running == true ? queue : null,
           onSend: onSend,
           builder: (focus, mention) => CardBox(
@@ -896,42 +902,43 @@ class _PermissionSheetState extends State<_PermissionSheet> {
             ))
               OptionRow(option, icon: icon),
           if (choices.showUnattended) divider,
-          if (choices.showUnattended) MergeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
-              child: Row(
-                spacing: 12,
-                children: [
-                  LineIcon(LineIcons.shieldChecks, size: context.sizes.iconToolbar, color: colors.textSecondary),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
-                      children: [
-                        Text(strings.unattended, style: context.sizes.ui(colors.textPrimary)),
-                        Text(
-                          locked ? strings.unattendedOrdinary : choices.unattendedHint(strings),
-                          style: context.sizes.meta(colors.textSecondary),
-                        ),
-                        if (_failure case final failure?)
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(strings.changeFailed(failure), style: context.sizes.meta(colors.error)),
+          if (choices.showUnattended)
+            MergeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    LineIcon(LineIcons.shieldChecks, size: context.sizes.iconToolbar, color: colors.textSecondary),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 2,
+                        children: [
+                          Text(strings.unattended, style: context.sizes.ui(colors.textPrimary)),
+                          Text(
+                            locked ? strings.unattendedOrdinary : choices.unattendedHint(strings),
+                            style: context.sizes.meta(colors.textSecondary),
                           ),
-                      ],
+                          if (_failure case final failure?)
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(strings.changeFailed(failure), style: context.sizes.meta(colors.error)),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Switch(
-                    value: on,
-                    onChanged: switch (choices.onUnattended) {
-                      final change? when !locked && !_busy => (enabled) => _setUnattended(change, enabled),
-                      _ => null,
-                    },
-                  ),
-                ],
+                    Switch(
+                      value: on,
+                      onChanged: switch (choices.onUnattended) {
+                        final change? when !locked && !_busy => (enabled) => _setUnattended(change, enabled),
+                        _ => null,
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

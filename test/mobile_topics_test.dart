@@ -20,6 +20,8 @@ Future<FakeDesk> _desk(WidgetTester tester, Session source) async {
     }))!
     ..sessions = [source]
     ..coordinator = 'lead'
+    ..collaboration = true
+    ..fileSearch = true
     ..runtimes = [runtime('r')]
     ..entities['s'] = [turn('t', ExecutionStatus.completed)]
     ..items['s'] = [_reply];
@@ -58,6 +60,13 @@ void main() {
     await tester.show(find.text('新话题'));
     await tester.waitFor(() => computer.newTopic(_main).runtime != null);
     expect(desk.commands.whereType<OpenTopic>(), isEmpty);
+    // 命令和文件按主对话查，不用普通新对话选的项目和 Agent。
+    await tester.enterText(find.byType(TextField), '/');
+    await tester.waitFor(() => desk.commands.whereType<ListCommands>().isNotEmpty);
+    expect(desk.commands.whereType<ListCommands>().last.toJson(), {'type': 'ListCommands', 'sessionId': 's'});
+    await tester.enterText(find.byType(TextField), '@read');
+    await tester.waitFor(() => desk.commands.whereType<SearchFiles>().isNotEmpty);
+    expect(desk.commands.whereType<SearchFiles>().last.projectId, _main.projectId);
     await tester.enterText(find.byType(TextField), '先聊计划');
     await tester.tapOn(find.byTooltip('发送'));
     await tester.show(find.textContaining('暂时无法创建'));
