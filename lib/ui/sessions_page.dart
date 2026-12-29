@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart' show RelayTier;
@@ -14,10 +15,12 @@ import '../state/view_settings.dart';
 import 'app_shell.dart';
 import 'avatar_set.dart';
 import 'connection_notice.dart';
+import 'directory_sheet.dart';
 import 'edge_fade.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
 import 'needs_you_row.dart';
+import 'new_task_page.dart';
 import 'place_icon.dart';
 import 'project_face.dart';
 import 'section.dart';
@@ -108,6 +111,8 @@ class _SessionsPageState extends State<SessionsPage> {
     final activity = _view.activity;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final split = AppShell.splitOf(context);
+    // 一台的列表都还没读到。
+    final unread = _tasks.listed.isEmpty && _tasks.shown.every((computer) => computer.loading || computer.blocked);
     void show({required bool activity}) {
       if (_foot == _Foot.earlier) _foot = null;
       _view.activity = activity;
@@ -117,7 +122,7 @@ class _SessionsPageState extends State<SessionsPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 3, 16, 5),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -154,21 +159,21 @@ class _SessionsPageState extends State<SessionsPage> {
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                           child: ConnectionNotice(computer, list: true, page: 'chats'),
                         ),
-                    if (_tasks.listed.isEmpty) ...[
-                      // 都连不上时上面已经写了怎么处理。
-                      if (!_tasks.shown.every((computer) => computer.blocked))
-                        EmptyHint(
-                          strings.noTasks,
-                          split ? strings.noTasksHintSplit : strings.noTasksHint,
-                          loading: _tasks.shown.any((computer) => computer.loading),
-                        ),
-                    ] else ...[
-                      if (_tasks.agents.isNotEmpty) ...[
-                        for (final agent in _tasks.agents) ..._task(strings, agent, _start),
-                        _line,
-                      ],
-                      ...activity ? _byActivity(strings) : _byFolder(strings),
+                    if (_tasks.agents.isNotEmpty) ...[
+                      for (final agent in _tasks.agents) ..._task(strings, agent, _start),
+                      _line,
                     ],
+                    // 还没有对话时也列出电脑和项目，从那里添加项目、新建对话。
+                    if (!unread) ...activity ? _byActivity(strings) : _byFolder(strings),
+                    // 都连不上时上面已经写了怎么处理，列出的项目下面也写了还没有对话。
+                    if (_tasks.listed.isEmpty &&
+                        !_tasks.shown.every((computer) => computer.blocked) &&
+                        (unread || activity || _tasks.shown.every((computer) => computer.newTask.projects.isEmpty)))
+                      EmptyHint(
+                        strings.noTasks,
+                        split ? strings.noTasksHintSplit : strings.noTasksHint,
+                        loading: _tasks.shown.any((computer) => computer.loading),
+                      ),
                     ..._footer(strings),
                   ],
                 ),
@@ -237,7 +242,7 @@ class _SessionsPageState extends State<SessionsPage> {
       ],
       for (final task in _tasks.pinned) ..._task(strings, task, _start, note: folderName(strings, task), pinned: true),
       if (_tasks.spread case final groups when groups.isNotEmpty) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         for (final group in groups) ..._projectGroup(strings, group),
       ],
       for (final computer in _tasks.shown) ..._computer(strings, computer),
@@ -248,7 +253,7 @@ class _SessionsPageState extends State<SessionsPage> {
   List<Widget> _section(String title, List<Widget> rows, {Color? color}) => [
     if (rows.isNotEmpty) ...[
       Padding(
-        padding: const EdgeInsets.fromLTRB(_start, 12, _start, 4),
+        padding: const EdgeInsets.fromLTRB(_start, 8, _start, 4),
         child: Text(title, style: context.sizes.meta(color ?? context.colors.textSecondary, weight: FontWeight.w600)),
       ),
       ...rows,
@@ -317,7 +322,7 @@ class _SessionsPageState extends State<SessionsPage> {
         ),
     ];
     return [
-      if (rows.isNotEmpty) ...[const SizedBox(height: 12), _line, ...rows],
+      if (rows.isNotEmpty) ...[const SizedBox(height: 8), _line, ...rows],
     ];
   }
 
@@ -335,7 +340,7 @@ class _SessionsPageState extends State<SessionsPage> {
       for (final folder in folders) ...folder.all,
     ]);
     return [
-      const SizedBox(height: 12),
+      const SizedBox(height: 8),
       ListRow(
         x: _start,
         icon: alone
@@ -365,8 +370,22 @@ class _SessionsPageState extends State<SessionsPage> {
                   },
           ),
           if (!open && urgent != TaskStatus.idle) StatusMark(urgent),
+          IconButton(
+            onPressed: () => _addProject(computer),
+            tooltip: alone ? strings.addProject : strings.addProjectOn(computer.host.name),
+            // 图标和其他行的行尾对齐，点击范围向左伸。
+            alignment: Alignment.centerRight,
+            padding: EdgeInsets.zero,
+            icon: LineIcon(LineIcons.folderPlus, size: context.sizes.icon),
+            style: IconButton.styleFrom(
+              fixedSize: Size(44, max(44, context.sizes.row)),
+              foregroundColor: colors.textSecondary,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
         ],
         onTap: () => _view.toggle(key),
+        onLongPress: () => _menus.computer(widget.computers, computer),
       ),
       if (open) ...[
         for (final task in pins) ..._task(strings, task, _start, note: folderName(strings, task), pinned: true),
@@ -375,6 +394,13 @@ class _SessionsPageState extends State<SessionsPage> {
         ..._folders(strings, folders, _start),
       ],
     ];
+  }
+
+  /// 添加后接着在里面新建对话，和桌面一致。
+  Future<void> _addProject(Computer computer) async {
+    final project = await showDirectorySheet(context, computer);
+    if (project == null || !mounted) return;
+    AppShell.open(context, NewTaskPage(widget.computers, computer: computer, projectId: project.id));
   }
 
   /// 项目分组，先是成员在不同项目里的对话分组，然后是各个项目。
@@ -403,7 +429,7 @@ class _SessionsPageState extends State<SessionsPage> {
   List<Widget> _folders(Strings strings, List<Folder> folders, double x, {bool spread = false}) => [
     for (final folder in folders) ...[
       ..._folder(strings, folder, x, spread: spread),
-      if (folder != folders.last && !_view.folded(folder.key)) const SizedBox(height: 10),
+      if (folder != folders.last && !_view.folded(folder.key)) const SizedBox(height: 8),
     ],
   ];
 
@@ -423,7 +449,7 @@ class _SessionsPageState extends State<SessionsPage> {
         dim: computer.status != ConnectionStatus.open,
         trailing: [if (spread) RowNote(computer.host.name), if (!open && urgent != TaskStatus.idle) StatusMark(urgent)],
         onTap: () => _view.toggle(key),
-        onLongPress: _menus.folder(folder),
+        onLongPress: _menus.folder(widget.computers, folder),
       ),
       if (open) ...[
         for (final task in pins) ..._task(strings, task, inner, pinned: true),

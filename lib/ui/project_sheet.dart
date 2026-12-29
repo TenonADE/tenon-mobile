@@ -17,14 +17,19 @@ import 'place_icon.dart';
 import 'project_face.dart';
 import 'segments.dart';
 import 'theme.dart';
+import 'tokens.gen.dart';
 
-/// 从底部弹出，改一个项目的名称和头像。
-Future<void> showProjectSheet(BuildContext context, Computer computer, Project project) => showModalBottomSheet<void>(
+Future<void> showProjectSheet(BuildContext context, Computer computer, Project project) =>
+    _showDisplaySheet(context, computer, project);
+
+Future<void> showComputerSheet(BuildContext context, Computer computer) => _showDisplaySheet(context, computer, null);
+
+Future<void> _showDisplaySheet(BuildContext context, Computer computer, Project? project) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   constraints: const BoxConstraints(maxWidth: 640),
-  builder: (_) => _ProjectSheet(computer, project),
+  builder: (_) => _DisplaySheet(computer, project),
 );
 
 /// 头像样式。没改过头像时是空的文字。
@@ -36,19 +41,21 @@ const _emoji = '📊📝📚💰🛒📷🎨🎮🎵🌐📱🤖🧪🔧🚀🏠
 // ignore: valid_regexps
 final _emojiPattern = RegExp(r'[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]', unicode: true);
 
-class _ProjectSheet extends StatefulWidget {
-  const _ProjectSheet(this.computer, this.project);
+class _DisplaySheet extends StatefulWidget {
+  const _DisplaySheet(this.computer, this.project);
 
   final Computer computer;
-  final Project project;
+  final Project? project;
 
   @override
-  State<_ProjectSheet> createState() => _ProjectSheetState();
+  State<_DisplaySheet> createState() => _DisplaySheetState();
 }
 
-class _ProjectSheetState extends State<_ProjectSheet> {
-  late final Project _project = widget.project;
-  late final _name = TextEditingController(text: _project.name);
+class _DisplaySheetState extends State<_DisplaySheet> {
+  bool get _device => widget.project == null;
+  Project get _project => widget.project!;
+  late String _initialName = widget.project?.name ?? _computer.host.name;
+  late final _name = TextEditingController(text: _initialName);
   final _text = TextEditingController();
   final _otherEmoji = TextEditingController();
   late _Kind _kind;
@@ -61,7 +68,7 @@ class _ProjectSheetState extends State<_ProjectSheet> {
   int _encoding = 0;
 
   /// 打开时的头像，没变就不发。
-  late final (_Kind, String?) _before = _look;
+  late (_Kind, String?) _before;
   bool _busy = false;
   String? _failure;
   String? _imageFailure;
@@ -69,7 +76,7 @@ class _ProjectSheetState extends State<_ProjectSheet> {
   Computer get _computer => widget.computer;
 
   /// 旧版电脑会忽略 `avatar` 却回答成功，不能发。
-  bool get _rich => _computer.client.supports((features) => features.projectAvatars);
+  bool get _rich => !_device && _computer.client.supports((features) => features.projectAvatars);
 
   /// 头像样式和取值。图片只有新选的才有取值。
   (_Kind, String?) get _look => (
@@ -85,7 +92,21 @@ class _ProjectSheetState extends State<_ProjectSheet> {
   @override
   void initState() {
     super.initState();
-    switch ((_project.avatar, _project.icon)) {
+    _loadIcon();
+    if (_device) _computer.addListener(_syncDevice);
+  }
+
+  // 别处改名或换图标时，只更新用户还没改的那一项。
+  void _syncDevice() {
+    if (_name.text == _initialName) {
+      _initialName = _computer.host.name;
+      if (_name.text != _initialName) _name.text = _initialName;
+    }
+    if (_look == _before) _loadIcon();
+  }
+
+  void _loadIcon() {
+    switch ((widget.project?.avatar, _device ? _computer.icon : _project.icon)) {
       case (TextAvatar(:final text), _):
         _kind = _Kind.text;
         _text.text = text;
@@ -98,13 +119,15 @@ class _ProjectSheetState extends State<_ProjectSheet> {
         _kind = _Kind.icon;
         _icon = name;
       case (null, null):
-        _kind = _Kind.text;
+        _kind = _device ? _Kind.icon : _Kind.text;
+        _icon = null;
     }
-    _before;
+    _before = _look;
   }
 
   @override
   void dispose() {
+    if (_device) _computer.removeListener(_syncDevice);
     _name.dispose();
     _text.dispose();
     _otherEmoji.dispose();
@@ -114,11 +137,18 @@ class _ProjectSheetState extends State<_ProjectSheet> {
 
   void _pick(_Kind kind) => setState(() {
     _kind = kind;
-    if (kind == _Kind.icon) _icon ??= 'code';
+    if (!_device && kind == _Kind.icon) _icon ??= 'code';
     if (kind == _Kind.emoji) _emojiPicked ??= _emoji.characters.first;
   });
 
   void _reset() => setState(() {
+    if (_device) {
+      _name.clear();
+      _kind = _Kind.icon;
+      _icon = _emojiPicked = null;
+      _otherEmoji.clear();
+      return;
+    }
     _kind = _Kind.text;
     _text.clear();
     _dropPhoto();
@@ -168,15 +198,22 @@ class _ProjectSheetState extends State<_ProjectSheet> {
 
   /// 有没有可以保存的。换了图片要等压缩完。
   bool get _ready =>
+      _device ||
       _name.text.trim().isNotEmpty &&
-      (_kind != _Kind.image || (_photo == null ? _project.avatar is AvatarImage : _encoded != null));
+          (_kind != _Kind.image || (_photo == null ? _project.avatar is AvatarImage : _encoded != null));
 
   /// 只发改过的，没有要改的为 null。
-  UpdateProject? _update() {
+  Command? _update() {
     final name = _name.text.trim();
     final changed = _look != _before || _photo != null && _kind == _Kind.image;
     final reset = _kind == _Kind.text && _text.text.trim().isEmpty && changed;
-    if (name == _project.name && !changed) return null;
+    if (name == _initialName && !changed) return null;
+    if (_device) {
+      return UpdateDevice(
+        name: name == _initialName ? null : Nullable(name.isEmpty ? null : name),
+        icon: changed ? Nullable(_deviceIcon) : null,
+      );
+    }
     const none = Nullable<Never>(null);
     return UpdateProject(
       projectId: _project.id,
@@ -210,12 +247,21 @@ class _ProjectSheetState extends State<_ProjectSheet> {
       _failure = null;
     });
     try {
-      await _computer.client.request<Project>(update);
+      if (_device) {
+        await _computer.client.request<Device>(update);
+      } else {
+        await _computer.client.request<Project>(update);
+      }
       if (mounted) navigator.pop();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        if (_device) {
+          _name.text = _initialName = _computer.host.name;
+          _otherEmoji.clear();
+          _loadIcon();
+        }
         _failure = error is Disconnected ? strings.changeInterrupted : strings.changeFailed('$error');
       });
     }
@@ -229,11 +275,22 @@ class _ProjectSheetState extends State<_ProjectSheet> {
       final colors = context.colors;
       final name = _computer.host.name;
       final locked = _computer.status != ConnectionStatus.open
-          ? strings.editOffline(name)
+          ? (_device ? strings.computerEditOffline : strings.editOffline(name))
           : !_computer.client.supports((features) => features.displaySettings)
           ? strings.editUnsupported(name)
           : null;
       final enabled = locked == null && !_busy;
+      final titleStyle = context.sizes.title(colors.textPrimary);
+      // 放不下标题和两侧按钮时，标题移到下一行。
+      final stacked =
+          MediaQuery.sizeOf(context).width < MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) * 20;
+      final title = Text(
+        _device ? strings.computerEditTitle : strings.editProject,
+        textAlign: TextAlign.center,
+        maxLines: stacked ? null : 1,
+        overflow: stacked ? null : TextOverflow.ellipsis,
+        style: titleStyle,
+      );
       return Padding(
         padding: EdgeInsets.only(top: 8, bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: Column(
@@ -242,24 +299,27 @@ class _ProjectSheetState extends State<_ProjectSheet> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(
-                      MaterialLocalizations.of(context).cancelButtonLabel,
-                      style: const TextStyle(fontWeight: FontWeight.w400),
+                  Flexible(
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          MaterialLocalizations.of(context).cancelButtonLabel,
+                          style: const TextStyle(fontWeight: FontWeight.w400),
+                        ),
+                      ),
                     ),
                   ),
-                  Expanded(
-                    child: Text(
-                      strings.editProject,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.sizes.title(colors.textPrimary),
+                  if (!stacked) Expanded(flex: 3, child: title),
+                  Flexible(
+                    child: TextButton(
+                      onPressed: enabled && _ready ? _save : null,
+                      child: FittedBox(fit: BoxFit.scaleDown, child: Text(strings.save)),
                     ),
                   ),
-                  TextButton(onPressed: enabled && _ready ? _save : null, child: Text(strings.save)),
                 ],
               ),
             ),
@@ -268,6 +328,11 @@ class _ProjectSheetState extends State<_ProjectSheet> {
                 shrinkWrap: true,
                 padding: EdgeInsets.fromLTRB(12, 4, 12, MediaQuery.paddingOf(context).bottom + 12),
                 children: [
+                  if (stacked)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: SpaceTokens.space12),
+                      child: title,
+                    ),
                   if (locked ?? _failure case final text?)
                     Semantics(
                       liveRegion: true,
@@ -298,7 +363,10 @@ class _ProjectSheetState extends State<_ProjectSheet> {
                             _Card(
                               child: TextButton(
                                 onPressed: _reset,
-                                child: Text(strings.resetAvatar, style: const TextStyle(fontWeight: FontWeight.w400)),
+                                child: Text(
+                                  _device ? strings.computerReset : strings.resetAvatar,
+                                  style: const TextStyle(fontWeight: FontWeight.w400),
+                                ),
                               ),
                             ),
                           ],
@@ -315,8 +383,15 @@ class _ProjectSheetState extends State<_ProjectSheet> {
     },
   );
 
+  DisplayIcon? get _deviceIcon => _kind == _Kind.emoji
+      ? EmojiIcon(emoji: _emojiPicked!)
+      : _icon == null
+      ? null
+      : BuiltinIcon(name: _icon!);
+
   /// 照现在填的样子画头像。
   Widget _preview() {
+    if (_device) return PlaceIcon(_deviceIcon, fallback: 'server', size: context.sizes.avatar);
     const size = 92.0;
     if (_photo case (:final image, :final crop) when _kind == _Kind.image) {
       return SizedBox.square(
@@ -353,15 +428,17 @@ class _ProjectSheetState extends State<_ProjectSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Input(Strings.of(context).name, _name, hint: _project.name, maxLength: 200),
+          _Input(Strings.of(context).name, _name, hint: _device ? null : _project.name, maxLength: 200),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Text(
-              _project.path,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.sizes.code(colors.textTertiary),
-            ),
+            child: _device
+                ? Text(Strings.of(context).computerNameHint, style: context.sizes.meta(colors.textSecondary))
+                : Text(
+                    _project.path,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.sizes.code(colors.textTertiary),
+                  ),
           ),
         ],
       ),
@@ -390,7 +467,7 @@ class _ProjectSheetState extends State<_ProjectSheet> {
           ),
           // 切换样式时下面的内容不移位。
           ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 208),
+            constraints: _device ? const BoxConstraints() : const BoxConstraints(minHeight: 208),
             child: switch (shown) {
               _Kind.text => _textPanel(context),
               _Kind.icon => _iconPanel(context),
@@ -398,7 +475,7 @@ class _ProjectSheetState extends State<_ProjectSheet> {
               _Kind.image => _imagePanel(context),
             },
           ),
-          if (!_rich)
+          if (!_device && !_rich)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
               child: Text(strings.avatarOutdated, style: context.sizes.meta(colors.textSecondary)),
@@ -430,19 +507,27 @@ class _ProjectSheetState extends State<_ProjectSheet> {
   );
 
   Widget _iconPanel(BuildContext context) => FutureBuilder(
-    future: ObjectIcons.projects(context),
+    future: ObjectIcons.groups(context, computer: _device),
     builder: (context, groups) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (:label, :items) in groups.data ?? const <ObjectGroup>[]) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
-            child: Semantics(
-              header: true,
-              child: Text(label, style: context.sizes.meta(context.colors.textSecondary, weight: FontWeight.w600)),
+          if (label.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+              child: Semantics(
+                header: true,
+                child: Text(label, style: context.sizes.meta(context.colors.textSecondary, weight: FontWeight.w600)),
+              ),
             ),
-          ),
           _grid([
+            if (_device)
+              _Choice(
+                label: Strings.of(context).computerDefaultIcon,
+                selected: _icon == null,
+                onTap: () => setState(() => _icon = null),
+                child: LineIcon(LineIcons.arrowClockwise, size: context.sizes.iconToolbar),
+              ),
             for (final (:name, :label) in items)
               _Choice(
                 label: label,
@@ -651,7 +736,7 @@ class _Input extends StatelessWidget {
       maxLength: maxLength,
       autocorrect: false,
       textInputAction: TextInputAction.done,
-      style: context.sizes.ui(colors.textPrimary),
+      style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
       decoration: InputDecoration(
         prefixIcon: Padding(
           padding: EdgeInsets.only(left: filled ? 12 : 16, right: 10),

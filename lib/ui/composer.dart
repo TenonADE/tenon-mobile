@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -13,6 +12,7 @@ import '../state/message_input.dart';
 import '../state/model_config.dart';
 import '../state/timeline.dart';
 import '../state/uploads.dart';
+import '../state/usage.dart';
 import 'action_sheet.dart';
 import 'background_bar.dart';
 import 'card.dart';
@@ -26,6 +26,7 @@ import 'quota_bar.dart';
 import 'runtime_info.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
+import 'usage_sheet.dart';
 
 /// 输入区里可以改的几项，已有对话和新对话各实现一份。选择页开着时，[changes] 通知后按最新的显示。
 abstract class ComposerChoices {
@@ -145,7 +146,9 @@ class Composer extends StatelessWidget {
                       readOnly: sending,
                       minLines: 1,
                       maxLines: cramped ? 2 : 5,
-                      style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
+                      style: context.sizes.input(
+                        context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
+                      ),
                       decoration: InputDecoration(
                         hintText: hint,
                         hintStyle: TextStyle(color: colors.textTertiary),
@@ -276,7 +279,17 @@ class ChatComposer extends StatelessWidget {
                     child: PermissionButton(choices),
                   ),
                   Expanded(
-                    child: Align(alignment: Alignment.centerRight, child: _UsageButton(timeline?.context, runtime)),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _UsageButton(
+                        timeline?.context,
+                        runtime,
+                        // 有的 Agent 不报告上下文和额度，有请求记录时也要能打开。
+                        measured:
+                            timeline?.usage != null && computer.client.supports((features) => features.usageHistory),
+                        onPressed: () => UsageSheet.show(context, computer, conversation, session),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -799,10 +812,14 @@ class _PermissionSheetState extends State<_PermissionSheet> {
 
 /// 额度和上下文占用，点开看明细。没有数据的不显示。
 class _UsageButton extends StatelessWidget {
-  const _UsageButton(this.usage, this.runtime);
+  const _UsageButton(this.usage, this.runtime, {required this.measured, required this.onPressed});
 
   final ContextUsage? usage;
   final Runtime? runtime;
+
+  /// 电脑上有这个对话的请求记录。
+  final bool measured;
+  final VoidCallback onPressed;
 
   static const _gap = 5.0;
   static const _padding = 10.0;
@@ -816,24 +833,25 @@ class _UsageButton extends StatelessWidget {
     final colors = context.colors;
     final urgent = mostUrgentQuotaWindow(runtime?.quota?.windows ?? const []);
     final window = urgent?.usedRatio == null ? null : urgent;
-    if (window == null && usage == null) return const SizedBox(height: 44);
+    if (window == null && usage == null) {
+      return measured
+          ? IconButton(
+              onPressed: onPressed,
+              tooltip: strings.usageStatistics,
+              icon: LineIcon(LineIcons.chartBar, size: context.sizes.icon, color: colors.textSecondary),
+            )
+          : const SizedBox(height: 44);
+    }
     final style = context.sizes.meta(colors.textSecondary);
-    String percent(num ratio) => '${(ratio * 100).round()}%';
     final span = window == null ? null : quotaSpan(strings, window);
-    final quota = window == null ? null : percent(window.usedRatio!);
+    final quota = window == null ? null : formatPercent(window.usedRatio!);
     final occupied = switch (usage) {
       null => null,
-      final usage => percent(usage.ratio),
+      final usage => formatPercent(usage.ratio),
     };
     return InkWell(
       borderRadius: TenonRadius.md,
-      onTap: () => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        constraints: BoxConstraints(maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * 0.9),
-        builder: (_) => _UsageSheet(usage, runtime),
-      ),
+      onTap: onPressed,
       child: Semantics(
         label: [?span, ?quota, if (occupied != null) '${strings.contextUsage} $occupied'].join(' '),
         button: true,
@@ -880,60 +898,6 @@ class _UsageButton extends StatelessWidget {
     painter.dispose();
     // 两个图形、中间的空和各处间隔。
     return width + _Dial.size * 2 + 4 + _gap * 4;
-  }
-}
-
-/// 上下文和额度的明细。
-class _UsageSheet extends StatelessWidget {
-  const _UsageSheet(this.usage, this.runtime);
-
-  final ContextUsage? usage;
-  final Runtime? runtime;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = Strings.of(context);
-    final colors = context.colors;
-    Widget head(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-      child: Text(text, style: context.sizes.meta(colors.textTertiary, weight: FontWeight.w600)),
-    );
-    String count(int tokens) => NumberFormat.compact(locale: 'en').format(tokens);
-    return SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        children: [
-          if (usage case final usage?) ...[
-            head(strings.contextUsage),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: Column(
-                spacing: 8,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('${count(usage.used)} / ${count(usage.limit)}', style: context.sizes.ui(colors.textPrimary)),
-                      Text(
-                        strings.quotaUsed((usage.ratio * 100).round()),
-                        style: context.sizes.meta(quotaColor(colors, usage.ratio), weight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
-                  QuotaBar(ratio: usage.ratio),
-                ],
-              ),
-            ),
-          ],
-          if (runtime?.quota?.windows case final windows? when windows.isNotEmpty) ...[
-            head(strings.runtimeQuota),
-            for (final window in windows)
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: QuotaWindowRow(window)),
-          ],
-        ],
-      ),
-    );
   }
 }
 

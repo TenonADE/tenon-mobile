@@ -154,6 +154,12 @@ class FakeDesk {
   /// 各会话最近一次报告的用量。
   final usage = <String, UsageUpdated>{};
 
+  /// 会话 `s` 的模型请求，从新到旧。
+  List<UsageRecord> requests = [];
+
+  /// 为 false 时模拟不能查请求历史的旧版电脑。
+  bool usageHistory = true;
+
   /// 为 false 时模拟没有活动摘要的旧版电脑。
   bool reportsActivity = true;
 
@@ -172,6 +178,7 @@ class FakeDesk {
 
   /// 为 false 时模拟不能改名称和图标的旧版电脑。
   bool displaySettings = true;
+  PeerFeatures settings = const PeerFeatures();
 
   /// 为 false 时模拟不能改项目头像的旧版电脑。
   bool projectAvatars = true;
@@ -181,6 +188,9 @@ class FakeDesk {
 
   /// 这台电脑上的搭档，为 null 时模拟没有搭档的旧版电脑。
   List<Partner>? partners = [];
+
+  /// 为 false 时模拟不能浏览文件夹的旧版电脑。
+  bool projectDirectories = true;
 
   bool heartbeat = false;
   int pings = 0;
@@ -300,6 +310,11 @@ class FakeDesk {
     );
   }
 
+  UsageRequestPage _usagePage(int start, int limit) => UsageRequestPage(
+    requests: requests.skip(start).take(limit).toList(),
+    nextCursor: start + limit < requests.length ? '${start + limit}' : null,
+  );
+
   AttachmentUpload _upload(UploadAttachment chunk) {
     final UploadAttachment(:attachmentId, :name, :size, :offset, :data) = chunk;
     var received = _received[attachmentId] ?? 0;
@@ -329,10 +344,18 @@ class FakeDesk {
             sessionManagement: manages,
             sessionOrganization: organizes,
             projectRemoval: true,
+            projectDirectories: projectDirectories && relayTier != RelayTier.ordinary,
             displaySettings: displaySettings,
             projectAvatars: projectAvatars,
             plugins: relayTier != RelayTier.ordinary,
-            questionBatches: true,
+            questionBatches: settings.questionBatches ?? true,
+            agentApproval: settings.agentApproval,
+            assistSettings: settings.assistSettings,
+            inputSuggestions: settings.inputSuggestions,
+            instructionSettings: settings.instructionSettings,
+            questionCards: settings.questionCards,
+            proxySettings: settings.proxySettings,
+            contextRefresh: settings.contextRefresh,
             backgroundTasks: true,
             sessionActivity: reportsActivity,
             snapshotPaging: paging,
@@ -343,6 +366,7 @@ class FakeDesk {
             partners: partners != null,
             favoriteModels: true,
             logExport: logExport,
+            usageHistory: usageHistory,
           ),
         ),
       );
@@ -404,7 +428,9 @@ class FakeDesk {
       GetSnapshot(:final sessionId, :final limit) => _snapshot(sessionId, limit!),
       Subscribe(:final sessionId) => Subscribed(streamId: sessionId, highWater: 1),
       UpdateSession(:final sessionId) => sessions.firstWhere((session) => session.id == sessionId),
+      GetGlobalDelegationTools() => const GlobalDelegationTools(enabled: true),
       UpdateProject(:final projectId) => projects.firstWhere((project) => project.id == projectId),
+      ListUsageRequests(:final cursor, :final limit) => _usagePage(int.parse(cursor ?? '0'), limit!),
       ReadLogs() => logs ?? const LogData(data: '', truncated: false),
       _ => const Ok(),
     };
@@ -499,9 +525,12 @@ extension RealSockets on WidgetTester {
     expect(finder, findsOneWidget);
   }
 
-  /// 点一下，等页面切换的动画放完。
+  /// 等审批卡片停稳再点一下，等页面切换的动画放完。
   Future<void> tapOn(Finder finder) async {
     await show(finder);
+    // 刚显示的下一帧还可能移位。
+    await pump();
+    await pump(const Duration(milliseconds: 320));
     await tap(finder);
     await pump();
     await pump(const Duration(seconds: 1));

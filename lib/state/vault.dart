@@ -15,6 +15,7 @@ class PairedHost {
   const PairedHost({
     required this.deviceId,
     required this.name,
+    this.icon,
     required this.publicKey,
     required this.addresses,
     this.tailscaleAddress,
@@ -25,6 +26,7 @@ class PairedHost {
   factory PairedHost.fromJson(Map<String, Object?> json) => PairedHost(
     deviceId: json['deviceId']! as String,
     name: json['name']! as String,
+    icon: json['icon'] == null ? null : DisplayIcon.fromJson(json['icon']),
     publicKey: base64.decode(json['publicKey']! as String),
     addresses: (json['addresses']! as List).cast(),
     tailscaleAddress: json['tailscaleAddress'] as String?,
@@ -40,6 +42,7 @@ class PairedHost {
 
   final String deviceId;
   final String name;
+  final DisplayIcon? icon;
   final Uint8List publicKey;
   final List<String> addresses;
   final String? tailscaleAddress;
@@ -51,9 +54,10 @@ class PairedHost {
   /// 在本机列表里区分电脑。
   String get id => base64.encode(publicKey);
 
-  PairedHost renamed(String name) => PairedHost(
+  PairedHost renamed(String name, {Nullable<DisplayIcon>? icon}) => PairedHost(
     deviceId: deviceId,
     name: name,
+    icon: icon == null ? this.icon : icon.value,
     publicKey: publicKey,
     addresses: addresses,
     tailscaleAddress: tailscaleAddress,
@@ -65,6 +69,7 @@ class PairedHost {
       PairedHost(
         deviceId: deviceId,
         name: name,
+        icon: icon,
         publicKey: publicKey,
         addresses: addresses,
         tailscaleAddress: tailscaleAddress,
@@ -75,6 +80,7 @@ class PairedHost {
   Map<String, Object?> toJson() => {
     'deviceId': deviceId,
     'name': name,
+    'icon': ?icon?.toJson(),
     'publicKey': id,
     'addresses': addresses,
     'tailscaleAddress': ?tailscaleAddress,

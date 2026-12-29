@@ -157,7 +157,7 @@ void main() {
       if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
       return null;
     });
-    final text = '${'文' * 220} @小林';
+    final text = '${'文' * 260} @小林';
     final item = UserMessageItem.fromJson({
       ...user('u', text).toJson(),
       'startedAt': DateTime.now().copyWith(hour: 14, minute: 21).millisecondsSinceEpoch,
@@ -1398,8 +1398,11 @@ void main() {
 
     /// 画面里每条消息的位置。
     Map<String, Offset> positions(WidgetTester tester) => {
-      for (final element in find.textContaining(RegExp('^第 .* 条')).hitTestable().evaluate())
-        (element.widget as Text).textSpan!.toPlainText(): tester.getTopLeft(find.byWidget(element.widget)),
+      for (final element in find.textContaining(RegExp('^第 .* 条')).evaluate())
+        if ((Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio).contains(
+          tester.getCenter(find.byWidget(element.widget)),
+        ))
+          (element.widget as Text).textSpan!.toPlainText(): tester.getTopLeft(find.byWidget(element.widget)),
     };
 
     testWidgets('离开头不到一屏时才取，接上后正在看的内容不动', (tester) async {

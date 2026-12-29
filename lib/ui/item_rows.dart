@@ -7,6 +7,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/message_input.dart';
 import '../state/timeline.dart';
+import '../state/usage.dart';
 import 'app_shell.dart';
 import 'brief.dart';
 import 'card.dart';
@@ -23,6 +24,7 @@ import 'request_rows.dart';
 import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
+import 'timeline_view.dart';
 import 'tokens.gen.dart';
 import 'topic_rows.dart';
 import 'wall.dart';
@@ -54,15 +56,15 @@ class ItemRow extends StatelessWidget {
     return switch (item) {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
       UserMessageItem() => timeline.isIncoming(item) ? _Incoming(item, timeline) : _UserMessage(item, timeline),
-      AgentMessageItem(:final text) =>
+      AgentMessageItem() =>
         row.entries.length == 1
-            ? MarkdownText(text, images: true)
+            ? _reply(context, item)
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 12,
                 children: [
                   for (final entry in row.entries)
-                    MarkdownText((entry.value as AgentMessageItem).text, key: ValueKey(entry), images: true),
+                    _reply(context, entry.value as AgentMessageItem, key: ValueKey(entry)),
                 ],
               ),
       PlanItem() => _Plan(item, timeline),
@@ -107,6 +109,14 @@ class ItemRow extends StatelessWidget {
       TopicResultItem() => TopicResult(item, timeline),
     };
   }
+
+  static Widget _reply(BuildContext context, AgentMessageItem item, {Key? key}) => MarkdownText(
+    item.text,
+    key: key,
+    id: item.id,
+    live: context.findAncestorStateOfType<TimelineViewState>()?.isLive(item.turnId) ?? false,
+    images: true,
+  );
 }
 
 String firstLine(String text) => text.trim().split('\n').first;
@@ -486,7 +496,7 @@ String durationText(Strings strings, Duration elapsed) => elapsed.inMinutes == 0
     ? strings.childSeconds(elapsed.inSeconds)
     : strings.childMinutes(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0'));
 
-String _turnDuration(Strings strings, Duration elapsed) =>
+String elapsedText(Strings strings, Duration elapsed) =>
     elapsed.inHours == 0 ? durationText(strings, elapsed) : strings.turnHours(elapsed.inHours, elapsed.inMinutes % 60);
 
 String? turnCost(BuildContext context, Timeline timeline, String id) {
@@ -499,7 +509,7 @@ String? turnCost(BuildContext context, Timeline timeline, String id) {
     'claude' when timeline.before == null => strings.turnSessionTotal,
     _ => strings.turnTotal,
   };
-  return '$label \$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';
+  return '$label ${formatCost(usd)}';
 }
 
 /// 卡片外的操作行。图标留在卡片下方，透明点击区可向上借用卡片底部的留白。
@@ -533,7 +543,7 @@ class MessageWithFooter extends StatelessWidget {
     final strings = Strings.of(context);
     final label = [
       ?time,
-      if (elapsed case final duration?) strings.turnElapsed(_turnDuration(strings, duration)),
+      if (elapsed case final duration?) strings.turnElapsed(elapsedText(strings, duration)),
       ?cost,
     ].join(' · ');
     final line = Row(
@@ -600,7 +610,7 @@ class _Plan extends StatelessWidget {
       spacing: 8,
       children: [
         Text(strings.plan, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
-        if (item.text case final text? when text.isNotEmpty) MarkdownText(text),
+        if (item.text case final text? when text.isNotEmpty) MarkdownText(text, id: item.id),
         if (item.steps.isNotEmpty) PlanSteps(item, timeline, live: RequestScope.of(context).live),
       ],
     );
@@ -682,7 +692,7 @@ class TurnStatus extends StatelessWidget {
               builder: (context, _) {
                 final ms = start == null ? null : DateTime.now().millisecondsSinceEpoch - start;
                 final text = [
-                  if (ms != null && ms >= 0) _turnDuration(strings, Duration(milliseconds: ms)),
+                  if (ms != null && ms >= 0) elapsedText(strings, Duration(milliseconds: ms)),
                   strings.working,
                   ?cost,
                 ].join(' · ');

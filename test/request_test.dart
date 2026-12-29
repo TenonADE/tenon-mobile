@@ -117,6 +117,9 @@ void main() {
     }
   }
 
+  /// 卡片刚出现或移位后要等一会儿才接受点击。
+  Future<void> wait(WidgetTester tester) => tester.pump(const Duration(milliseconds: 320));
+
   Future<void> open(
     WidgetTester tester,
     List<SessionItem> items, {
@@ -163,12 +166,7 @@ void main() {
               nameOf: (_) => null,
               child: switch (conversation.timeline) {
                 null => const SizedBox(),
-                final timeline => TimelineView(
-                  timeline,
-                  asked: conversation.batchLocked ? null : timeline.openBatch,
-                  older: conversation.older,
-                  loadOlder: conversation.loadOlder,
-                ),
+                final timeline => TimelineView(timeline, older: conversation.older, loadOlder: conversation.loadOlder),
               },
             ),
           ),
@@ -184,6 +182,7 @@ void main() {
     await settle(tester);
     link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 1));
     await settle(tester);
+    await wait(tester);
   }
 
   Future<void> receive(WidgetTester tester, SessionEvent event) async {
@@ -202,6 +201,7 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, String text) async {
+    await wait(tester);
     await tester.tap(find.text(text));
     await settle(tester);
   }
@@ -216,10 +216,6 @@ void main() {
     link().receive(host);
     await settle(tester);
   }
-
-  /// 卡片移位后要等一会儿才接受点击，用的是真实时间。
-  Future<void> wait(WidgetTester tester) =>
-      tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 320)));
 
   bool enabled(WidgetTester tester, String label) =>
       tester.widget<ActionButton>(find.widgetWithText(ActionButton, label, skipOffstage: false)).onPressed != null;
@@ -370,11 +366,65 @@ void main() {
     testWidgets('处理完一条后，紧接着的点击不会落到下一条', (tester) async {
       await open(tester, [_approval('a'), _approval('b')]);
       await receive(tester, updated(2, _approval('a', more: {'status': 'expired'})));
-      await tap(tester, '本次允许');
+      await tester.tap(find.text('本次允许'), warnIfMissed: false);
+      await settle(tester);
       expect(sent<DecideApproval>(), isEmpty);
-      await wait(tester);
       await tap(tester, '本次允许');
       expect((sent<DecideApproval>().single.command as DecideApproval).approvalId, 'b');
+    });
+
+    testWidgets('刚出现和滚动后的卡片，停稳前点了不算', (tester) async {
+      await open(tester, [for (var i = 0; i < 40; i++) user('u$i', '第 $i 条')], height: 700);
+      Future<void> hit() async {
+        await tester.tap(find.text('本次允许'), warnIfMissed: false);
+        await settle(tester);
+        expect(sent<DecideApproval>(), isEmpty);
+      }
+
+      await receive(tester, added(2, _approval('a')));
+      await hit();
+      await wait(tester);
+      await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, 40));
+      await tester.pump();
+      await hit();
+      await tap(tester, '本次允许');
+      expect(sent<DecideApproval>(), hasLength(1));
+    });
+
+    testWidgets('按下后、松手前换了内容，这一下作废', (tester) async {
+      await open(tester, [command('tool', 'ls', status: ItemStatus.pending), _approval('a')]);
+      final press = await tester.startGesture(tester.getCenter(find.text('本次允许')));
+      await receive(tester, updated(2, command('tool', 'rm', status: ItemStatus.pending)));
+      await wait(tester);
+      await press.up();
+      await settle(tester);
+      expect(find.text('rm'), findsOneWidget);
+      expect(sent<DecideApproval>(), isEmpty);
+      await tap(tester, '本次允许');
+      expect(sent<DecideApproval>(), hasLength(1));
+    });
+
+    testWidgets('审批滚出画面时提示有几件，点提示回到它，处理后提示消失', (tester) async {
+      await open(tester, [
+        _approval('a'),
+        for (var i = 0; i < 30; i++) user('u$i', '第 $i 条'),
+        _question('q'),
+      ], height: 700);
+      final tip = find.ancestor(of: find.textContaining('件需要你'), matching: find.bySubtype<FilledButton>());
+      await tester.pumpAndSettle();
+      expect(find.text('选哪个？').hitTestable(), findsOneWidget);
+      expect(find.text('1 件需要你'), findsOneWidget);
+      await tester.tap(tip);
+      await tester.pumpAndSettle();
+      expect(find.text('要继续吗 a').hitTestable(), findsOneWidget);
+      // 现在看不到的是另一件。
+      expect(find.descendant(of: tip, matching: findLine(LineIcons.caretDown)), findsOneWidget);
+      await tester.drag(find.bySubtype<CustomScrollView>(), const Offset(0, -900));
+      await tester.pumpAndSettle();
+      expect(find.text('2 件需要你'), findsOneWidget);
+      await receive(tester, updated(2, _approval('a', more: {'status': 'expired'})));
+      await receive(tester, updated(3, _question('q', more: {'status': 'expired'})));
+      expect(tip, findsNothing);
     });
 
     testWidgets('提交时断线，重连后用同一个请求 ID 核对', (tester) async {

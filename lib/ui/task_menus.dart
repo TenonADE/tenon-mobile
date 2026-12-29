@@ -15,6 +15,7 @@ import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'project_sheet.dart';
 import 'snooze.dart';
+import 'theme.dart';
 
 /// 对话列表里长按弹出的菜单和左滑的操作。[context] 要用整页的，行可能随列表更新消失。
 class TaskMenus {
@@ -154,14 +155,28 @@ class TaskMenus {
     );
   }
 
-  /// 项目的菜单，“无项目”没有。同一仓库的几个 worktree 合在一行，各自编辑和移除，一起换分组。
+  /// 电脑那一行的菜单。移除在设置里。
+  void computer(Computers computers, Computer computer) => showActionSheet(context, computer.host.name, [
+    SheetItem(
+      _strings.newChatOnComputer,
+      icon: LineIcons.notePencil,
+      onTap: () => AppShell.open(context, NewTaskPage(computers, computer: computer)),
+    ),
+  ]);
+
+  /// 项目的菜单，“无项目”没有。同一仓库的几个 worktree 合在一行，各自编辑和移除，一起换分组，新建对话在代表它们的那个里。
   ///
-  /// 离线或电脑版本太旧时只有编辑，点开后说明为什么不能改。
-  VoidCallback? folder(Folder folder) {
+  /// 离线或电脑版本太旧时只有新建对话和编辑，点开后说明为什么不能用。
+  VoidCallback? folder(Computers computers, Folder folder) {
     final Folder(:computer, :projects) = folder;
     if (projects.isEmpty) return null;
     final many = projects.length > 1;
     final items = [
+      SheetItem(
+        _strings.newChatInProject,
+        icon: LineIcons.notePencil,
+        onTap: () => AppShell.open(context, NewTaskPage(computers, computer: computer, projectId: folder.project!.id)),
+      ),
       for (final project in projects)
         SheetItem(
           many ? _strings.editOne(project.name) : _strings.editProject,
@@ -501,6 +516,7 @@ class _NameDialogState extends State<_NameDialog> {
       autofocus: true,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _save(),
+      style: context.sizes.input(context.sizes.ui(context.colors.textPrimary)),
       decoration: InputDecoration(labelText: widget.label),
     ),
   );

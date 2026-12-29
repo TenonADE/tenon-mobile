@@ -13,12 +13,13 @@ import 'theme.dart';
 /// 选择列表里的一项。[onTap] 为 null 时不能选，[detail] 说明原因。
 typedef Option = ({String title, String? detail, bool selected, bool danger, VoidCallback? onTap});
 
-/// 从底部打开选择列表，[listenable] 变化时重新取 [options]。
+/// 从底部打开选择列表，[listenable] 变化时重新取 [options]。[footer] 接在最后，用分隔线隔开。
 Future<void> choose(
   BuildContext context,
   String title,
   List<Option> Function() options, {
   required Listenable listenable,
+  Widget Function()? footer,
 }) => showModalBottomSheet(
   context: context,
   isScrollControlled: true,
@@ -28,17 +29,20 @@ Future<void> choose(
       child: ListenableBuilder(
         listenable: listenable,
         builder: (context, _) {
-          final all = options();
-          return ListView.builder(
+          return ListView(
             shrinkWrap: true,
             padding: const EdgeInsets.symmetric(vertical: 12),
-            itemCount: all.length + 1,
-            itemBuilder: (_, index) => index == 0
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                    child: Text(title, style: context.sizes.meta(context.colors.textTertiary, weight: FontWeight.w600)),
-                  )
-                : OptionRow(all[index - 1]),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Text(title, style: context.sizes.meta(context.colors.textTertiary, weight: FontWeight.w600)),
+              ),
+              for (final option in options()) OptionRow(option),
+              if (footer != null) ...[
+                Divider(height: 9, thickness: 1, indent: 20, endIndent: 20, color: context.colors.borderSubtle),
+                footer(),
+              ],
+            ],
           );
         },
       ),

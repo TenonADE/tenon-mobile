@@ -17,6 +17,7 @@ import 'last_choices.dart';
 import 'message_input.dart';
 import 'new_task.dart';
 import 'seen.dart';
+import 'usage.dart';
 import 'vault.dart';
 import 'web_page.dart';
 
@@ -81,6 +82,10 @@ class Computer extends ChangeNotifier {
         };
       },
       onStatus: _onStatus,
+      onDevice: (device) {
+        _setDevice(device);
+        notifyListeners();
+      },
       onListChanged: (list) => switch (list) {
         ListChangedList.projects => _projects.run(),
         ListChangedList.sessions => _sessions.run(),
@@ -158,7 +163,7 @@ class Computer extends ChangeNotifier {
   List<Project> projects = const [];
 
   /// 用户给这台电脑选的图标。
-  DisplayIcon? icon;
+  DisplayIcon? get icon => host.icon;
 
   /// 连上时读到的 Agent。
   List<Runtime> runtimes = const [];
@@ -191,6 +196,7 @@ class Computer extends ChangeNotifier {
   final _avatars = <String, Uint8List>{};
   final _readingAvatars = <String>{};
   final _conversations = <String, Conversation>{};
+  final _usages = <String, UsageHistory>{};
 
   /// 新建页的状态。离开页面后仍保留。
   late final newTask = NewTask(this, _drafts.controller(host.id, _newTask));
@@ -213,6 +219,7 @@ class Computer extends ChangeNotifier {
     // 会话归档或项目移除后不再列出，草稿一并删除。
     final listed = {for (final session in result.sessions) session.id};
     _conversations.removeWhere((id, conversation) => !listed.contains(id) && !conversation.inUse);
+    _usages.removeWhere((id, _) => !listed.contains(id));
     _drafts.prune(host.id, (id) => id == _newTask || listed.contains(id));
     if (reportsActivity) _seen.listed(host.id, [for (final id in listed) ?_activities[id]]);
     unawaited(_readAvatars());
@@ -238,6 +245,19 @@ class Computer extends ChangeNotifier {
 
   /// 现在能用三种置顶、稍后提醒和分组。旧版只有全局置顶，不能试发，它会返回成功但不保存。
   bool get organizable => manageable && client.supports((features) => features.sessionOrganization);
+
+  /// 现在能浏览它的文件夹、添加项目。基础中继和旧版不行。
+  bool get browsable => manageable && client.supports((features) => features.projectDirectories);
+
+  /// 把一个文件夹添加为项目。已经添加过时返回现有的那个。
+  Future<Project> addProject(String path) async {
+    final project = await client.request<Project>(AddProject(path: path));
+    if (projects.every((item) => item.id != project.id)) {
+      projects = [...projects, project];
+      notifyListeners();
+    }
+    return project;
+  }
 
   /// 项目或对话的分组，几个成员同组时重复给出。
   Iterable<SavedGroup> groupsIn(UpdateGroupList list) => switch (list) {
@@ -343,6 +363,9 @@ class Computer extends ChangeNotifier {
     onConfigured: (config) => _remember(sessionId, config),
   );
 
+  /// 会话的模型请求，读过的留着，再打开时先显示。
+  UsageHistory usageOf(String sessionId) => _usages[sessionId] ??= UsageHistory(client, sessionId);
+
   /// 普通对话里改了模型或权限，新对话也跟着用。话题、派出的任务、Domo 和在其他电脑上跑的不算。
   void _remember(String sessionId, SessionConfig config) {
     final session = sessions?.where((item) => item.id == sessionId).firstOrNull;
@@ -398,16 +421,18 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _setDevice(Device device) {
+    if (device.name == host.name && mapEquals(device.icon?.toJson(), icon?.toJson())) return;
+    host = host.renamed(device.name, icon: Nullable(device.icon));
+    onHostChanged();
+  }
+
   void _onStatus(ConnectionStatus next, Device? device) {
     // 换了途径，请求没有中断，只有按连接订阅的列表要重读。
     final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
     if (next != ConnectionStatus.open) live = false;
-    if (device != null) icon = device.icon;
-    if (device != null && device.name != host.name) {
-      host = host.renamed(device.name);
-      onHostChanged();
-    }
+    if (device != null) _setDevice(device);
     if (next == ConnectionStatus.open) {
       // 先于会话列表，免得 Domo 先当成普通任务显示。
       if (!switched || client.supports((f) => f.plugins)) unawaited(_readPlugins());

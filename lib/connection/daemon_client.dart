@@ -36,6 +36,7 @@ class DaemonClient {
     required this.onListChanged,
     required this.onActivities,
     required this.onRoutes,
+    this.onDevice,
     this.onRuntimeUpdated,
     this.onPartners,
     this.retryDelays = const [
@@ -65,13 +66,22 @@ class DaemonClient {
     plugins: true,
     pluginPanels: true,
     displaySettings: true,
+    agentApproval: true,
+    assistSettings: true,
+    inputSuggestions: true,
+    instructionSettings: true,
+    questionCards: true,
+    proxySettings: true,
+    contextRefresh: true,
     projectAvatars: true,
     projectRemoval: true,
+    projectDirectories: true,
     sessionOrganization: true,
     topics: true,
     partners: true,
     favoriteModels: true,
     logExport: true,
+    usageHistory: true,
   );
 
   static const _relayDelays = [
@@ -122,6 +132,7 @@ class DaemonClient {
   /// 状态变化时调用。换到更优的途径后会再次以 `open` 调用，按连接订阅的列表要重新读取。
   final void Function(ConnectionStatus status, Device? device) onStatus;
   final void Function(ListChangedList list) onListChanged;
+  final void Function(Device device)? onDevice;
 
   /// 会话活动摘要，来自读取的列表和之后的推送。按到达顺序同步调用，紧跟在列表后面的推送不会被旧值盖掉。
   final void Function(List<ActivitySummary> activities) onActivities;
@@ -317,14 +328,17 @@ class DaemonClient {
   /// 落后太多时会再次调用 [onSnapshot]，之前的内容全部作废。电脑不支持分页时什么也收不到。返回取消订阅的函数。
   ///
   /// [onLive] 说明内容是不是最新的：断线后为 false，重连并补齐漏掉的事件后为 true。换途径时不变。
+  ///
+  /// 没读到时调用 [onFailed]，断线不算。重连后会自动重取，连着时要重新订阅。
   void Function() subscribe(
     String sessionId, {
     required void Function(Snapshot snapshot) onSnapshot,
     required void Function(SessionEvent event) onEvent,
     void Function(bool live)? onLive,
+    void Function(Exception error)? onFailed,
     int limit = pageSize,
   }) {
-    final subscription = _Subscription(sessionId, onSnapshot, onEvent, onLive, limit);
+    final subscription = _Subscription(sessionId, onSnapshot, onEvent, onLive, onFailed, limit);
     _subscriptions.add(subscription);
     if (_current != null) unawaited(_open(subscription));
     return () {
@@ -504,6 +518,9 @@ class DaemonClient {
         onListChanged(list);
       case ActivityUpdated(:final activity):
         onActivities([activity]);
+      // 按收帧顺序应用改名响应和其他设备的推送。
+      case Response(result: final Device device) || DeviceUpdated(:final device):
+        onDevice?.call(device);
       case HostRoutes():
         onRoutes(message);
       case RuntimeUpdated(:final runtime):
@@ -554,13 +571,16 @@ class DaemonClient {
       connection.send(Credit(streamId: streamId, credit: _creditWindow));
     } on Disconnected {
       // 重连后会重新订阅。
-    } on RequestFailed catch (error) {
+    } on Exception catch (error) {
+      if (!active()) return;
       // 电脑恢复了旧数据，上次的位置比它现有的还新：重取首屏。刚取的首屏不会这样，所以只重取一次。
-      if (resuming && error.isCode('InvalidCursor') && active()) {
+      if (resuming && error is RequestFailed && error.isCode('InvalidCursor')) {
         subscription.needsSnapshot = true;
         return _open(subscription);
       }
-      // 会话刚被删除，列表更新后会取消订阅；或电脑不支持分页，界面会提示升级。
+      subscription
+        ..live = false
+        ..onFailed?.call(error);
     }
   }
 
@@ -627,12 +647,13 @@ class _Dialer {
 }
 
 class _Subscription {
-  _Subscription(this.sessionId, this.onSnapshot, this.onEvent, this.onLive, this.limit);
+  _Subscription(this.sessionId, this.onSnapshot, this.onEvent, this.onLive, this.onFailed, this.limit);
 
   final String sessionId;
   final void Function(Snapshot) onSnapshot;
   final void Function(SessionEvent) onEvent;
   final void Function(bool)? onLive;
+  final void Function(Exception)? onFailed;
   final int limit;
 
   bool needsSnapshot = true;
