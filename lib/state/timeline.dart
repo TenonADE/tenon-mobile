@@ -13,7 +13,7 @@ extension ContextRatio on ContextUsage {
 /// 一个条目。内容变化时只通知显示它的那一行。
 typedef Entry = ValueNotifier<SessionItem>;
 
-/// 消息流里的一行：单个条目、连续步骤、同轮相邻的回复或已完成的子 Agent。
+/// 消息流里的一行：单个条目、连续步骤或同轮相邻的回复。
 class TimelineRow {
   TimelineRow(this.id, this.entries, {this.earlier = false});
 
@@ -412,6 +412,7 @@ class Timeline {
     final before = entry.value;
     final changed =
         _visible(before) != _visible(item) ||
+        _delegateId(before) != _delegateId(item) ||
         isWaiting(before) != isWaiting(item) ||
         _groupKind(before) != _groupKind(item);
     if (changed) _rows = null;
@@ -442,13 +443,14 @@ class Timeline {
       for (final question in _items.whereType<QuestionItem>())
         if (question.elicitation == null) question.parentItemId,
     };
+    final delegated = {for (final item in _items.whereType<DelegationItem>()) item.delegation.id};
     final rows = <TimelineRow>[];
     List<Entry>? group;
     for (final entry in _entries.values) {
       final item = entry.value;
       final raised = _raised(item);
       if (raised || _pageStarts.contains(item.id)) group = null;
-      if (raised || !_visible(item) || asked.contains(item.id)) continue;
+      if (raised || !_visible(item) || asked.contains(item.id) || delegated.contains(_delegateId(item))) continue;
       final kind = _groupKind(item);
       if (group != null && group.first.value.turnId == item.turnId && _groupKind(group.first.value) == kind) {
         group.add(entry);
@@ -465,6 +467,19 @@ class Timeline {
     ];
   }
 }
+
+/// Claude 是 mcp__tenon__delegate，Pi 和 Grok 可能是 tenon__delegate，Codex 是 tenon / delegate。
+final _tenonTool = RegExp(r'^(?:mcp__tenon__|tenon__|tenon / )([a-z_]+)$');
+
+String? tenonToolName(ToolItem item) => _tenonTool.firstMatch(item.title)?.group(1);
+
+/// 只隐藏已有委派卡片的调用。失败时仍要能查看这次调用的错误。
+String? _delegateId(SessionItem item) => switch (item) {
+  ToolItem(:final status, rawInput: {'delegationId': final String id})
+      when status != ItemStatus.failed && tenonToolName(item) == 'delegate' =>
+    id,
+  _ => null,
+};
 
 /// 用户自己写的话。回答提问卡的内容显示在卡上，这里只取另写的。
 String spokenText(UserMessageItem item) => switch (item.answersTo) {

@@ -7,18 +7,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/session_images.dart';
 import '../state/shell.dart';
 import '../state/timeline.dart';
+import 'brief.dart';
+import 'choose.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
 import 'request_rows.dart';
+import 'runtime_info.dart';
+import 'session_page.dart';
 import 'session_picture.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
 import 'tokens.gen.dart';
+
+part 'tenon_tools.dart';
 
 /// 连续的思考和工具调用。多于一步时合成一行摘要，点开后逐条列出。
 class StepsRow extends StatelessWidget {
@@ -83,7 +90,7 @@ class StepsRow extends StatelessWidget {
                             )
                           else if (_tenonLabel(strings, current) == null)
                             TextSpan(text: '${strings.stepKind(_kindOf(current).value)} '),
-                          TextSpan(text: stepDetail(strings, current)),
+                          TextSpan(text: _stepTitle(strings, current, _tenonView(context, current, timeline))),
                         ],
                       ),
                       maxLines: _maxLines(awaiting),
@@ -152,23 +159,6 @@ List<String> _pathsOf(ToolItem tool) {
   }.toList();
 }
 
-/// Claude 是 mcp__tenon__delegate，Pi 和 Grok 可能是 tenon__delegate，Codex 是 tenon / delegate。
-final _tenonTool = RegExp(r'^(?:mcp__tenon__|tenon__|tenon / )([a-z_]+)$');
-
-/// Tenon 自己的工具在界面上的说法，已经是完整的动作。同一个工具能做几件事时按 op 区分，其他工具返回 null。
-String? _tenonLabel(Strings strings, SessionItem step) {
-  if (step is! ToolItem) return null;
-  if (step.title == 'wait_agent') return strings.waitAgent;
-  final name = _tenonTool.firstMatch(step.title)?.group(1);
-  if (name == null) return null;
-  final byOp = switch (step.rawInput) {
-    {'op': final String op} => strings.tenonTool('${name}__$op'),
-    _ => '',
-  };
-  final label = byOp.isEmpty ? strings.tenonTool(name) : byOp;
-  return label.isEmpty ? null : label;
-}
-
 /// 思考的第一行作标题，其余是正文。[repeats] 表示第一行本身就是正文的开头，不是单独的标题。
 ({String title, String body, bool repeats}) _thought(String text) {
   final all = text.trim();
@@ -202,22 +192,6 @@ String stepDetail(Strings strings, SessionItem step) {
   return files.isEmpty ? title : files.join(', ');
 }
 
-/// 成功回执只写操作和 ID。保留这次实际提交的内容，不回查可能已再次修改的记忆。
-({bool update, String id, String body, String? project})? _memory(SessionItem item) {
-  if (item is! ToolItem ||
-      item.status != ItemStatus.completed ||
-      !const {'mcp__tenon__memory_item', 'tenon__memory_item', 'tenon / memory_item'}.contains(item.title)) {
-    return null;
-  }
-  final input = item.rawInput;
-  if (input case {'op': 'create' || 'update', 'id': final String id, 'content': final String body}
-      when body.isNotEmpty) {
-    final project = input['projectId'];
-    return (update: input['op'] == 'update', id: id, body: body, project: project is String ? project : null);
-  }
-  return null;
-}
-
 class _Step extends StatelessWidget {
   const _Step(this.step, this.timeline, {this.rail = false, this.standalone = false});
 
@@ -239,25 +213,19 @@ class _Step extends StatelessWidget {
     final failed = status == ItemStatus.failed && !denied;
     final awaiting = _isRunning(step) && timeline.awaiting(step);
     final diffs = step is ToolItem ? step.content.whereType<DiffContent>().toList() : const <DiffContent>[];
-    final memory = _memory(step);
-    final sections = memory == null
-        ? _sections(context, step)
-        : <Widget>[
-            Text([memory.id, ?memory.project].join(' · '), style: context.sizes.meta(colors.textTertiary)),
-            SelectableText(memory.body, style: context.sizes.body(colors.textBody)),
-          ];
+    final view = _tenonView(context, step, timeline);
+    final sections = view?.sections ?? _sections(context, step);
     final open = _isOpen(context, step.id);
     // 展开后正文里就有全文时，标题不重复。不能展开的直接显示全文。
     final repeats = step is ToolItem ? step.command != null : _thought((step as ReasoningItem).text).repeats;
     final full = sections.isEmpty || (open && !repeats);
-    final detail = memory == null
-        ? stepDetail(strings, step)
-        : (memory.update ? strings.memoryUpdate : strings.memoryCreate);
+    final detail = _stepTitle(strings, step, view);
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FoldRow(
           id: sections.isEmpty ? null : step.id,
+          onTap: view?.jump,
           compact: !standalone,
           leading: ToolChip(kind, failed: failed),
           title: standalone && step is ReasoningItem
@@ -276,7 +244,7 @@ class _Step extends StatelessWidget {
                           text: '${strings.stepAwaiting} ',
                           style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
                         )
-                      else if (memory == null && _tenonLabel(strings, step) == null)
+                      else if (_tenonLabel(strings, step) == null)
                         TextSpan(
                           text: '${strings.stepKind(kind.value)} ',
                           style: context.sizes.meta(colors.textBody, weight: FontWeight.w600),
@@ -343,8 +311,12 @@ class _Step extends StatelessWidget {
     final images = step.status == ItemStatus.completed && RequestScope.of(context).conversation.images.supported;
     final embedded = content.whereType<RefContent>().any((item) => item.uri.startsWith('tenon-image:'));
     final path = locations.singleOrNull?.path;
+    final own = tenonToolName(step) != null;
+    if (own && step.outputTruncated == true) return [];
     final outputs = [
-      if ((ordinary || const {ToolKind.search, ToolKind.fetch, ToolKind.other}.contains(kind)) && rawInput != null)
+      if (!own &&
+          (ordinary || const {ToolKind.search, ToolKind.fetch, ToolKind.other}.contains(kind)) &&
+          rawInput != null)
         const JsonEncoder.withIndent('  ').convert(rawInput),
       if (output != null && output.isNotEmpty) preview(output),
       for (final item in content)
@@ -610,6 +582,7 @@ class FoldRow extends StatelessWidget {
     required this.title,
     this.trailing = const [],
     this.compact = false,
+    this.onTap,
   });
 
   final String? id;
@@ -619,6 +592,7 @@ class FoldRow extends StatelessWidget {
   /// 靠右的用时和状态，最多占一半宽，放不下时换行。
   final List<Widget> trailing;
   final bool compact;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -628,7 +602,9 @@ class FoldRow extends StatelessWidget {
       expanded: id == null ? null : open,
       child: InkWell(
         borderRadius: TenonRadius.md,
-        onTap: id == null ? null : () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id),
+        onTap:
+            onTap ??
+            (id == null ? null : () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id)),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: compact ? context.sizes.stepRow : 44),
           child: LayoutBuilder(
@@ -641,7 +617,7 @@ class FoldRow extends StatelessWidget {
                     spacing: 6,
                     children: [
                       Flexible(child: title),
-                      if (id != null)
+                      if (id != null || onTap != null)
                         LineIcon(
                           open ? LineIcons.caretDown : LineIcons.caretRight,
                           size: 16,

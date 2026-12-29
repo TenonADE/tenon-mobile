@@ -31,6 +31,7 @@ class TallRow extends StatelessWidget {
     this.beside,
     this.time,
     this.end = const [],
+    this.topics,
     this.open = false,
     this.toggle,
     this.toggleLabel,
@@ -57,7 +58,10 @@ class TallRow extends StatelessWidget {
   /// 第二行行尾的状态和小图标。
   final List<Widget> end;
 
-  /// 展开子对话。箭头在 Domo 的名字右边，小的一档在头像前面。
+  /// Domo 的话题数，和箭头一起放在第二行末尾。
+  final String? topics;
+
+  /// 小的一档仍在头像前展开子对话。
   final VoidCallback? toggle;
   final String? toggleLabel;
   final bool open;
@@ -71,12 +75,11 @@ class TallRow extends StatelessWidget {
     final colors = context.colors;
     final sizes = context.sizes;
     final meta = sizes.meta(colors.textTertiary);
-    // 箭头排在名字后面，点击范围比那一行高，另放一层跟着它走。
-    final arrow = medium || toggle == null ? null : LayerLink();
+    final topics = this.topics;
     final row = RowFrame(
       x: x,
       height: medium ? sizes.rowMedium : sizes.rowTall,
-      open: open,
+      open: medium ? open : null,
       toggle: medium ? toggle : null,
       toggleLabel: toggleLabel,
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -106,28 +109,11 @@ class TallRow extends StatelessWidget {
                         spacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 6,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: sizes.ui(colors.textPrimary, weight: emphasized ? FontWeight.w600 : null),
-                                ),
-                              ),
-                              if (arrow != null)
-                                CompositedTransformTarget(
-                                  link: arrow,
-                                  child: LineIcon(
-                                    open ? LineIcons.caretDown : LineIcons.caretRight,
-                                    size: 16,
-                                    color: colors.textTertiary,
-                                  ),
-                                ),
-                            ],
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sizes.ui(colors.textPrimary, weight: emphasized ? FontWeight.w600 : null),
                           ),
                           if (beside case final beside?)
                             Text(beside, maxLines: 2, overflow: TextOverflow.ellipsis, style: meta),
@@ -152,6 +138,23 @@ class TallRow extends StatelessWidget {
                       ),
                     ),
                     if (end.isNotEmpty) RowEnd(end),
+                    if (topics != null)
+                      ExcludeSemantics(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Row(
+                            spacing: 2,
+                            children: [
+                              Text(topics, style: meta),
+                              LineIcon(
+                                open ? LineIcons.caretDown : LineIcons.caretRight,
+                                size: 12,
+                                color: colors.textTertiary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ],
@@ -160,23 +163,26 @@ class TallRow extends StatelessWidget {
         ],
       ),
     );
-    if (arrow == null) return row;
+    if (topics == null) return row;
+    // 单独的点击层向右和向下扩到行边，不占摘要的空间。
+    final width = TextPainter.computeWidth(
+      text: TextSpan(text: topics, style: DefaultTextStyle.of(context).style.merge(meta)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
     return Stack(
       children: [
         row,
-        CompositedTransformFollower(
-          link: arrow,
-          targetAnchor: Alignment.center,
-          followerAnchor: Alignment.center,
+        Positioned(
+          bottom: 0,
+          right: 0,
+          width: width + 2 + 12 + 16 + 4,
+          height: 44,
           child: Semantics(
             button: true,
             expanded: open,
             label: toggleLabel,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: toggle,
-              child: const SizedBox.square(dimension: 44),
-            ),
+            child: InkWell(onTap: toggle, onLongPress: onLongPress),
           ),
         ),
       ],
