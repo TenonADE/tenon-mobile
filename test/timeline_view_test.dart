@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -604,27 +606,292 @@ void main() {
     });
   });
 
-  testWidgets('点开记忆更新看当时的正文，同名第三方工具保留原始回执', (tester) async {
-    ToolItem memory(String title) => ToolItem(
-      id: 'memory',
-      turnId: 't',
-      status: ItemStatus.completed,
-      kind: ToolKind.other,
-      title: title,
-      rawInput: const {'op': 'update', 'id': 'sidebar', 'content': '侧边栏宽度 308 px。\n保留已有设置。', 'projectId': 'tenon'},
-      locations: const [],
-      content: const [MarkdownContent(text: 'receipt')],
-    );
-    await show(tester, Timeline(snapshot(0, [memory('tenon / memory_item')])));
-    expect(find.textContaining('侧边栏宽度'), findsNothing);
-    await tester.tap(find.textContaining('更新记忆', findRichText: true).first);
-    await tester.pumpAndSettle();
-    expect(find.text('侧边栏宽度 308 px。\n保留已有设置。'), findsOneWidget);
-    expect(find.textContaining('sidebar'), findsOneWidget);
-    expect(find.textContaining('tenon'), findsOneWidget);
-    expect(find.text('receipt'), findsNothing);
-    await show(tester, Timeline(snapshot(0, [memory('other / memory_item')])));
-    expect(find.text('receipt'), findsOneWidget);
+  group('自有工具', () {
+    const uuid = '9c902824-bb6e-413c-a33c-46877848dd48';
+    const ok = {'type': 'Ok'};
+    Map<String, Object?> plugin(Object value) => {'type': 'PluginToolResult', 'text': jsonEncode(value)};
+
+    Future<void> display(
+      WidgetTester tester,
+      String name,
+      Object result, {
+      Map<String, Object?> input = const {},
+      String prefix = 'tenon / ',
+      bool truncated = false,
+      bool failed = false,
+      bool output = false,
+    }) async {
+      final raw = result is String ? result : jsonEncode(result);
+      final step = ToolItem(
+        id: 'call',
+        turnId: 't',
+        status: failed ? ItemStatus.failed : ItemStatus.completed,
+        kind: ToolKind.other,
+        title: '$prefix$name',
+        rawInput: input,
+        locations: const [],
+        content: [if (!output) MarkdownContent(text: raw)],
+        output: output ? raw : null,
+        outputTruncated: truncated,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, Timeline(snapshot(0, [step])));
+    }
+
+    void noIds() => expect(find.textContaining(uuid, findRichText: true), findsNothing);
+    void onlyTitle(WidgetTester tester, String title) {
+      expect(find.text(title), findsOneWidget);
+      final row = tester.widget<FoldRow>(find.byType(FoldRow));
+      expect(row.id, isNull);
+      expect(row.onTap, isNull);
+      noIds();
+    }
+
+    testWidgets('记忆写入和更新看当时的正文，读取看返回，删除只有标题', (tester) async {
+      for (final (op, label) in [('create', '写入记忆'), ('update', '更新记忆'), ('read', '查看记忆'), ('delete', '删除记忆')]) {
+        final receipt = {'id': 'sidebar', if (op == 'read') 'content': '读到的正文' else 'op': op};
+        await display(
+          tester,
+          'memory_item',
+          plugin(receipt),
+          input: {'op': op, 'id': 'sidebar', 'projectId': uuid, 'content': '侧边栏宽度 308 px。\n保留已有设置。'},
+        );
+        final title = '$label sidebar';
+        if (op == 'delete') {
+          onlyTitle(tester, title);
+          continue;
+        }
+        expect(find.textContaining('侧边栏宽度'), findsNothing);
+        await tester.tapOn(find.text(title));
+        expect(find.text(op == 'read' ? '读到的正文' : '侧边栏宽度 308 px。\n保留已有设置。'), findsOneWidget);
+        expect(find.textContaining('PluginToolResult'), findsNothing);
+        noIds();
+      }
+    });
+
+    testWidgets('搜索只显示匹配行，先看五条，剩余的可以展开和收起', (tester) async {
+      final matches = [
+        for (var i = 1; i <= 7; i++)
+          {
+            'id': 'note$i',
+            'lines': ['匹配 $i', '第二行'],
+            'extra': uuid,
+          },
+      ];
+      await display(tester, 'memory_search', plugin(matches), input: {'keyword': '匹配'}, prefix: 'tenon__');
+      await tester.tapOn(find.text('搜索记忆 “匹配” · 7 条'));
+      expect(find.textContaining('匹配 5\n第二行'), findsOneWidget);
+      expect(find.textContaining('note6'), findsNothing);
+      final more = find.text('还有 2 条');
+      expect(
+        tester.getSize(find.ancestor(of: more, matching: find.byType(TextButton))).height,
+        greaterThanOrEqualTo(44),
+      );
+      await tester.tapOn(more);
+      expect(find.textContaining('note7'), findsOneWidget);
+      noIds();
+      await tester.tapOn(find.text('收起'));
+      expect(find.textContaining('note7'), findsNothing);
+    });
+
+    testWidgets('空列表、空搜索和一句话没有展开入口', (tester) async {
+      await display(tester, 'memory_search', [], input: {'keyword': '日志'});
+      onlyTitle(tester, '搜索记忆 “日志” · 没有找到');
+      await display(tester, 'list_sessions', {'sessions': []});
+      onlyTitle(tester, '查看对话列表 没有内容');
+      await display(tester, 'task', plugin({'versions': []}), input: {'op': 'list'});
+      onlyTitle(tester, '查看任务 没有内容');
+      await display(tester, 'approve', ok, input: {'approvalId': uuid, 'reason': '只读检查'});
+      onlyTitle(tester, '批准任务的请求 只读检查');
+      await display(
+        tester,
+        'ask_questions',
+        ok,
+        input: {
+          'questions': [uuid],
+        },
+      );
+      onlyTitle(tester, '向你提问');
+      await display(
+        tester,
+        'read_session',
+        {
+          'items': [
+            {'text': uuid},
+          ],
+        },
+        input: {'sessionId': uuid},
+      );
+      onlyTitle(tester, '查看对话内容');
+    });
+
+    testWidgets('可用数排除只读和未安装，列出远端电脑、额度、搭档', (tester) async {
+      await display(tester, 'list_runtimes', {
+        'peers': [
+          {'peerId': uuid, 'name': '工作电脑'},
+        ],
+        'targets': [
+          {
+            'peerId': uuid,
+            'runtime': {
+              'harness': 'codex',
+              'models': ['a' * 32000],
+              'quota': {
+                'windows': [
+                  {'label': '5h', 'usedRatio': 0.42},
+                ],
+              },
+            },
+          },
+          {
+            'peerId': uuid,
+            'runtime': {'harness': 'pi', 'discoveryStatus': 'not-installed'},
+          },
+          {
+            'peerId': uuid,
+            'access': 'read-only',
+            'runtime': {'harness': 'claude'},
+          },
+        ],
+        'partners': [
+          {'name': '代码审查', 'instructions': uuid},
+        ],
+      }, output: true);
+      await tester.tapOn(find.text('查看可用的 Agent 1 个可用'));
+      for (final part in ['Codex', '工作电脑 · 5h 已用 42%', '未安装', '只读', '代码审查', '搭档']) {
+        expect(find.textContaining(part), findsOneWidget);
+      }
+      noIds();
+    });
+
+    testWidgets('任务、项目和委派列表只显示名称和状态', (tester) async {
+      await display(
+        tester,
+        'task',
+        plugin({
+          'tasks': [
+            {'title': '复核', 'taskId': uuid, 'closed': true},
+          ],
+        }),
+        input: {'op': 'list'},
+      );
+      await tester.tapOn(find.text('查看任务 1 条'));
+      expect(find.textContaining('已结束'), findsOneWidget);
+      noIds();
+      await display(tester, 'list_projects', [
+        {'name': '演示', 'id': uuid, 'computer': '家里', 'unavailable': 'removed'},
+      ]);
+      await tester.tapOn(find.text('查看项目 1 条'));
+      expect(find.textContaining('家里 · 已从那台电脑移除'), findsOneWidget);
+      noIds();
+      await display(tester, 'get_delegation_tree', {
+        'delegations': [
+          {'id': uuid, 'state': 'queued'},
+        ],
+      });
+      await tester.tapOn(find.text('查看委派的任务 1 条'));
+      expect(find.text('排队中'), findsOneWidget);
+      noIds();
+    });
+
+    testWidgets('提交结果、话题和关闭任务仅显示对应段落', (tester) async {
+      await display(
+        tester,
+        'submit_result',
+        ok,
+        input: {
+          'summary': '结果正文',
+          'outcome': 'partial',
+          'openIssues': ['待复核'],
+          'decision': '发布吗',
+        },
+      );
+      await tester.tapOn(find.text('提交结果 只做完一部分'));
+      for (final part in ['结果正文', '待复核', '需要你决定', '发布吗']) {
+        expect(find.text(part), findsOneWidget);
+      }
+      await display(
+        tester,
+        'submit_topic',
+        ok,
+        input: {
+          'conclusion': '选甲',
+          'evidence': ['更快'],
+          'files': ['a.dart', 'b.dart'],
+        },
+      );
+      await tester.tapOn(find.text('交回结论'));
+      for (final part in ['选甲', '依据', '更快', '文件', 'a.dart\nb.dart']) {
+        expect(find.text(part), findsOneWidget);
+      }
+      await display(
+        tester,
+        'task',
+        plugin({'title': '审查', 'request': '核对范围', 'decision': '确定版本', 'taskId': uuid}),
+        input: {'op': 'close', 'taskId': uuid},
+      );
+      await tester.tapOn(find.text('结束任务 审查'));
+      expect(find.text('核对范围'), findsOneWidget);
+      expect(find.text('确定版本'), findsOneWidget);
+      noIds();
+    });
+
+    testWidgets('失败只写错误消息，不显示原始回执和待发送的正文', (tester) async {
+      for (final error in [
+        {'type': 'CommandError', 'code': 'Denied'},
+        {'code': 'ToolError'},
+      ]) {
+        await display(
+          tester,
+          'send_message',
+          {...error, 'message': 'Permission denied $uuid'},
+          failed: true,
+          input: {'sessionId': uuid, 'text': '不应显示'},
+        );
+        await tester.tapOn(find.text('给对话发消息 没有发出'));
+        expect(find.text('Permission denied'), findsOneWidget);
+        expect(find.textContaining('code'), findsNothing);
+        expect(find.textContaining('不应显示'), findsNothing);
+        noIds();
+      }
+    });
+
+    testWidgets('认不出的返回和未登记工具保留原文，自有工具隐藏输入，第三方 MCP 照旧', (tester) async {
+      for (final (name, raw) in [
+        ('list_sessions', 'bad JSON'),
+        ('list_projects', '[{"name":"甲"},42]'),
+        ('memory_list', '{"type":"PluginToolResult","text":"["}'),
+        ('future_tool', '{"new":true}'),
+        ('send_message', '未知回执'),
+      ]) {
+        await display(tester, name, raw, input: {'text': uuid});
+        await tester.tapOn(find.byType(FoldRow));
+        expect(find.text(raw), findsOneWidget);
+        noIds();
+      }
+      await display(tester, 'memory_item', 'receipt', input: {'op': 'read', 'id': 'sidebar'}, prefix: 'other / ');
+      await tester.tapOn(find.byType(FoldRow));
+      expect(find.textContaining('"id": "sidebar"'), findsOneWidget);
+      expect(find.text('receipt'), findsOneWidget);
+    });
+
+    testWidgets('截断时只保留可读的输入和标题，自己的 MCP 仍显示预览', (tester) async {
+      const partial = '{"type":';
+      for (final (name, title) in [('send_message', '给对话发消息'), ('session_reference', '回复引用的对话')]) {
+        await display(tester, name, partial, truncated: true, input: {'sessionId': uuid, 'text': '先测'});
+        await tester.tapOn(find.text(title));
+        expect(find.text('先测'), findsOneWidget);
+        expect(find.textContaining(partial), findsNothing);
+        noIds();
+      }
+      await display(tester, 'list_runtimes', partial, truncated: true);
+      onlyTitle(tester, '查看可用的 Agent');
+      await display(tester, 'future_tool', partial, truncated: true);
+      onlyTitle(tester, '调用 tenon / future_tool');
+      await display(tester, 'send_message', partial, truncated: true, prefix: 'mcp__other__');
+      await tester.tapOn(find.byType(FoldRow));
+      expect(find.text(partial), findsOneWidget);
+    });
   });
 
   testWidgets('Tenon 自己的工具写中文说法，不加动词；其他 MCP 工具照原名', (tester) async {

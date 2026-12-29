@@ -47,8 +47,6 @@
   "imageChanged": "图片已更改",
   "imageClose": "关闭预览",
   "waitAgent": "等待子 Agent",
-  "memoryUpdate": "更新记忆",
-  "memoryCreate": "新增记忆",
   "tasks": "对话",
   "addComputer": "添加电脑",
   "back": "返回",
@@ -295,6 +293,43 @@
       }
     }
   },
+  "toolCount": "{count} 条",
+  "@toolCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolMore": "还有 {count} 条",
+  "@toolMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolAvailable": "{count} 个可用",
+  "@toolAvailable": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolNoMatch": "没有找到",
+  "toolEmpty": "没有内容",
+  "toolFailed": "没做成",
+  "toolUnsent": "没有发出",
+  "toolReply": "回复引用的对话",
+  "toolEvidence": "依据",
+  "toolReadOnly": "只读",
+  "toolPartner": "搭档",
+  "toolProjectRemoved": "已从那台电脑移除",
+  "toolProjectRevoked": "连接已关闭或撤销",
+  "toolProjectUnsupported": "那台电脑的 Tenon 需要更新",
+  "toolOpen": "未结束",
+  "toolClosed": "已结束",
   "stepTimes": "{name} {count} 次",
   "@stepTimes": {
     "placeholders": {

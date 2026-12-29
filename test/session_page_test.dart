@@ -16,6 +16,7 @@ import 'package:tenon_mobile/ui/card.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
 import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
+import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/timeline_view.dart';
 import 'package:tenon_mobile/ui/wall.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -766,6 +767,91 @@ void main() {
       expect(find.text('全部开始'), findsNothing);
       await tester.tapOn(find.text('缓存'));
       expect(find.text('缓存放哪'), findsOneWidget);
+    });
+  });
+
+  group('自有工具', () {
+    const uuid = 'b28bb829-93f8-4c5c-8a21-528acd145524';
+    ToolItem call(String name, Map<String, Object?> input, String output) => ToolItem(
+      id: name,
+      turnId: 't',
+      title: 'mcp__tenon__$name',
+      kind: ToolKind.other,
+      status: ItemStatus.completed,
+      rawInput: input,
+      locations: const [],
+      content: [MarkdownContent(text: output)],
+    );
+
+    testWidgets('基础中继下按同一对话的委派查找，点标题直接进入子对话', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..relayTier = RelayTier.ordinary
+        ..sessions.add(session(uuid, title: '核对发布'))
+        ..items['s'] = [
+          _delegation(more: {'childSessionId': uuid}),
+          call('read_session', {'delegationId': 'd', 'query': '进度'}, '{"items":[{"text":"私有原文"}]}'),
+        ];
+      final title = find.text('查看对话内容 核对发布 · “进度”');
+      await tester.openChat([desk], title);
+      expect(tester.getSize(find.byType(FoldRow)).height, greaterThanOrEqualTo(44));
+      await tester.tapOn(title);
+      expect(find.text('核对发布'), findsOneWidget);
+      expect(find.textContaining('私有原文'), findsNothing);
+    });
+
+    for (final (name, label, output) in [
+      ('list_sessions', '查看对话列表', '{"sessions":[{"id":"$uuid","background":true}]}'),
+      ('get_delegation_tree', '查看委派的任务', '{"delegations":[{"id":"d","state":"running","childSessionId":"$uuid"}]}'),
+    ]) {
+      testWidgets('$label 里找到的对话整行可点', (tester) async {
+        final desk = await start(tester);
+        desk
+          ..sessions.add(session(uuid, title: '核对发布'))
+          ..items['s'] = [call(name, {}, output)];
+        final title = find.text('$label 1 条');
+        await tester.openChat([desk], title);
+        await tester.tapOn(title);
+        expect(find.textContaining(uuid, findRichText: true), findsNothing);
+        final row = find.textContaining('核对发布');
+        expect(
+          tester.getSize(find.ancestor(of: row, matching: find.byType(InkWell)).first).height,
+          greaterThanOrEqualTo(44),
+        );
+        await tester.tapOn(row);
+        expect(find.text('核对发布'), findsOneWidget);
+      });
+    }
+
+    testWidgets('基础中继下只显示消息正文，不显示输入和回执', (tester) async {
+      final desk = await start(tester);
+      desk
+        ..relayTier = RelayTier.ordinary
+        ..sessions.add(session(uuid, title: '核对发布'))
+        ..items['s'] = [
+          call('send_message', {'sessionId': uuid, 'text': '进度如何'}, '{"type":"Turn","sessionId":"$uuid"}'),
+        ];
+      final title = find.text('给对话发消息 核对发布');
+      await tester.openChat([desk], title);
+      await tester.tapOn(title);
+      expect(find.text('进度如何'), findsOneWidget);
+      expect(find.textContaining(uuid, findRichText: true), findsNothing);
+    });
+
+    testWidgets('同轮已经有话题结论卡时提交只留标题', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        call('submit_topic', {'conclusion': '选甲'}, '{"type":"Ok"}'),
+        TopicResultItem.fromJson({
+          ..._result('选甲').toJson(),
+          'turnId': 't',
+          'topicSessionId': 's',
+          'mainSessionId': 'main',
+        }),
+      ];
+      await tester.openChat([desk], find.text('交回结论'));
+      expect(tester.widget<FoldRow>(find.byType(FoldRow)).id, isNull);
+      expect(find.text('选甲', findRichText: true), findsOneWidget);
     });
   });
 
