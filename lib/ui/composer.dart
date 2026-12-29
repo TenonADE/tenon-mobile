@@ -140,7 +140,7 @@ class Composer extends StatelessWidget {
                 ?background,
                 if (chat?.handoff.runtime case final next?)
                   TextButton(
-                    onPressed: sending ? null : chat!.leave,
+                    onPressed: sending ? null : chat!.keepAgent,
                     child: Text(
                       '${Strings.of(context).domoSwitch(next.harness)} · ${MaterialLocalizations.of(context).cancelButtonLabel}',
                     ),

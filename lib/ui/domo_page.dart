@@ -549,12 +549,9 @@ class _DomoPageState extends State<DomoPage> {
         _config = config;
       });
     } else if (_session!.runtimeId == runtime.id && _session!.remote?.peerId == remote?.peerId) {
-      _chat!.leave();
+      _chat!.keepAgent();
     } else {
-      _chat!.handoff
-        ..runtime = runtime
-        ..remote = remote;
-      _chat.configure(_session!, config);
+      _chat!.switchAgent(_session!, runtime, remote, config);
     }
   }
 

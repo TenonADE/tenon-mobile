@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/state/outbox.dart';
 import 'package:tenon_mobile/ui/domo_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -319,6 +320,58 @@ void main() {
     chat.send();
     await t.waitFor(() => desk.commands.whereType<SendTurn>().isNotEmpty);
     expect(chat.session?.runtimeId, 'codex');
+  });
+
+  testWidgets('取消换 Agent 后保留之前改的权限', (t) async {
+    final desk = await start(t);
+    final computers = await launch(t, [desk]);
+    final computer = computers.all.single;
+    await t.tapOn(find.text('管家'));
+    final chat = computer.conversation('s');
+    await t.waitFor(() => chat.live);
+    final session = chat.session!;
+    chat.configure(session, const SessionConfig(permissionMode: PermissionMode.autoAcceptEdits));
+    chat.switchAgent(
+      session,
+      computer.runtimeById('codex')!,
+      null,
+      const SessionConfig(permissionMode: PermissionMode.fullAccess),
+    );
+    await t.pump();
+    await t.tapOn(find.textContaining('取消'));
+    expect(chat.handoff.runtime, isNull);
+    expect(chat.configOf(session).permissionMode, PermissionMode.autoAcceptEdits);
+  });
+
+  testWidgets('换 Agent 期间不能把排队的消息退回输入框', (t) async {
+    final desk = await start(t);
+    final computers = await launch(t, [desk]);
+    final computer = computers.all.single;
+    final chat = computer.conversation('s')..open();
+    await t.waitFor(() => chat.live);
+    final item = Queued(id: 'q', text: '排队的', files: const [], partners: const []);
+    chat.box
+      ..paused = true
+      ..items.add(item);
+    chat.switchAgent(chat.session!, computer.runtimeById('codex')!, null, const SessionConfig());
+    Request? held;
+    desk.answer = (req) {
+      if (req.command is! Handoff) return null;
+      held = req;
+      return const Pong();
+    };
+    chat.draft.text = '核对版本';
+    chat.send();
+    await t.waitFor(() => held != null);
+    chat.remove(item, edit: true);
+    expect(chat.draft.text, '核对版本');
+    expect(chat.box.items, [item]);
+    desk.answer = null;
+    desk.send(
+      Response(requestId: held!.requestId, result: Session.fromJson({...agent().toJson(), 'runtimeId': 'codex'})),
+    );
+    await t.waitFor(() => desk.commands.whereType<SendTurn>().isNotEmpty);
+    expect(desk.commands.whereType<SendTurn>().single.text, '核对版本');
   });
 
   testWidgets('别处刚改过长期要求时显示已保存版本，不直接覆盖', (t) async {

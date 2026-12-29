@@ -9,9 +9,13 @@ class DomoHandoff {
   RemoteTarget? remote;
   bool busy = false;
 
+  /// 选新 Agent 之前改过的模型和权限，取消时还给原来的 Agent。
+  SessionConfig? before;
+
   void clear() {
     runtime = null;
     remote = null;
+    before = null;
   }
 
   Future<bool> apply(Conversation chat, void Function() changed) async {

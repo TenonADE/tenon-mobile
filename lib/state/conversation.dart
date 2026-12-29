@@ -123,6 +123,23 @@ class Conversation extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 下一条消息换 [runtime] 来接着做。
+  void switchAgent(Session session, Runtime runtime, RemoteTarget? remote, SessionConfig config) {
+    if (handoff.runtime == null) handoff.before = _nextConfig;
+    handoff
+      ..runtime = runtime
+      ..remote = remote;
+    configure(session, config);
+  }
+
+  /// 不换 Agent 了，之前给原来的 Agent 改的模型和权限照旧。
+  void keepAgent() {
+    if (handoff.runtime == null) return;
+    _nextConfig = handoff.before;
+    handoff.clear();
+    notifyListeners();
+  }
+
   /// 去了别的对话或页面，没发出的选择恢复原样。已经提交的消息自己带着配置。
   void leave() {
     handoff.clear();
@@ -575,6 +592,8 @@ class Conversation extends ChangeNotifier {
   }
 
   void remove(Queued item, {bool edit = false}) {
+    // 换 Agent 期间输入框里的正等着发出，这时退回会并成一条。
+    if (edit && handoff.busy) return;
     if (item.sent != null || !box.items.remove(item)) return;
     if (edit) {
       // 空闲时直接发送的内容还占着输入框。先转到托盘里等确认，避免确认时清掉退回的文字。
