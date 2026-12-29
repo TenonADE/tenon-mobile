@@ -11,6 +11,7 @@ import 'new_task_page.dart';
 import 'rail.dart';
 import 'session_list_page.dart';
 import 'session_page.dart';
+import 'session_panel_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
 import 'usage_page.dart';
@@ -117,6 +118,7 @@ class AppShellState extends State<AppShell> {
     final (computer, session) = switch (_routes.whereType<ShellRoute>().lastOrNull?.page) {
       SessionPage(:final computer, :final session) => (computer, session),
       DomoTasksPage(:final computer, :final session) => (computer, session),
+      SessionPanelPage(:final computer, :final session) => (computer, session),
       _ => (null, null),
     };
     if (computer == null) return null;
@@ -150,7 +152,10 @@ class AppShellState extends State<AppShell> {
   /// 这些对话归档了，右栏不再留着：正在看的回到空白，压在下面的去掉。返回正在看的那个，撤销时再 [reopen]。
   SessionPage? archived(Set<String> ids) {
     bool gone(Route<dynamic>? route) => switch (route) {
-      ShellRoute(page: SessionPage(:final session) || DomoTasksPage(:final session)) => ids.contains(session.id),
+      ShellRoute(
+        page: SessionPage(:final session) || DomoTasksPage(:final session) || SessionPanelPage(:final session),
+      ) =>
+        ids.contains(session.id),
       _ => false,
     };
     final pages = _routes.skip(1).takeWhile((route) => route is! ShellRoute || route.part == null).toList();

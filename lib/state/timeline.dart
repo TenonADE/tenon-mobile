@@ -112,6 +112,8 @@ class Timeline {
 
   final _times = <String, ({int? start, int? end})>{};
 
+  bool hasTurn(String id) => activeTurnId == id || _ends.containsKey(id);
+
   int? get activeSince => _times[activeTurnId]?.start;
   int? endedAt(String id) => _times[id]?.end;
 

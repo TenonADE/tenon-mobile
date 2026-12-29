@@ -1,11 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/widgets.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import 'batch_draft.dart';
+import 'computer.dart';
+import 'drafts.dart';
 import 'message_input.dart';
+import 'outbox.dart';
 import 'reply.dart';
 import 'session_images.dart';
 import 'timeline.dart';
@@ -13,7 +17,14 @@ import 'uploads.dart';
 
 /// 发送或停止没有成功。
 class ActionFailure {
-  const ActionFailure({this.error, this.unconfirmed = false, this.stopping = false, this.mentions = false});
+  const ActionFailure({
+    this.error,
+    this.unconfirmed = false,
+    this.stopping = false,
+    this.mentions = false,
+    this.queued = false,
+    this.storage = false,
+  });
 
   final ProtocolError? error;
 
@@ -25,15 +36,56 @@ class ActionFailure {
 
   /// 没发出的消息里 @ 了搭档。
   final bool mentions;
+  final bool queued;
+  final bool storage;
 }
 
 /// 取更早一页的状态。
 enum OlderPage { idle, loading, failed }
 
+enum SendMode { send, steer, queue }
+
 /// 一个会话的消息流、输入内容和发送状态。
 class Conversation extends ChangeNotifier {
-  Conversation(this._client, this.sessionId, {MessageInput? draft, this.onConfigured})
-    : draft = draft ?? MessageInput();
+  Conversation(this._client, this.sessionId, {MessageInput? draft, this.onConfigured, this.computer, Drafts? drafts})
+    : draft = draft ?? MessageInput(),
+      _drafts = drafts,
+      box = drafts?.box(computer!.host.id, sessionId) ?? Outbox() {
+    uploads.files.addAll(box.files);
+    batch.value = box.answers ?? _outgoing?.answers;
+    _sentBatch = _outgoing?.answers;
+    interrupted = _outgoing != null;
+    uploads.addListener(() {
+      final files = uploads.files.where((file) => file.progress == null).toList();
+      if (files.length != box.files.length || !box.files.every(files.contains)) {
+        box.files = files;
+        _drafts?.changed();
+      }
+    });
+    batch.addListener(() {
+      if (box.answers != null) {
+        box.answers = batch.value;
+        _drafts?.changed();
+      }
+    });
+  }
+
+  final Outbox box;
+  final Drafts? _drafts;
+  final Computer? computer;
+  Session? get session => computer?.find(sessionId, on: computer)?.session;
+  Runtime? get runtime {
+    final current = session;
+    if (current == null) return null;
+    final remote = current.remote;
+    return (remote == null ? computer : computer?.peer(remote.peerId))?.runtimeById(current.runtimeId);
+  }
+
+  bool get steers => runtime?.capabilities.steer ?? true;
+
+  /// 已归档的不在列表里，用户正开着时仍能发，发出后电脑会自动恢复它。
+  bool get _available => computer == null || computer!.live && _following && !(session?.readOnly ?? false);
+  bool get _following => _listed || _viewers > 0;
 
   final DaemonClient _client;
   bool get ordinary => _client.ordinary;
@@ -43,7 +95,7 @@ class Conversation extends ChangeNotifier {
   final void Function(SessionConfig config)? onConfigured;
   late final images = SessionImages(_client, sessionId);
 
-  /// 输入框里的内容。电脑确认收到后才清空。
+  /// 空闲时直接发送，等确认后清空。插话或排队时立即腾出输入框。
   final MessageInput draft;
 
   /// 随消息发出的照片和文件。
@@ -93,6 +145,8 @@ class Conversation extends ChangeNotifier {
 
   /// 内容是最新的。断线后到补齐之前为 false，这时的状态都是上次同步的。
   bool live = false;
+  // 首屏可以先显示，但队列必须等订阅补齐才能用最近一轮的结果。
+  bool _caughtUp = false;
 
   /// 没读到内容的原因，断线不算。连着时由 [reload] 重取，重连后自动重取。
   Exception? loadFailure;
@@ -102,7 +156,11 @@ class Conversation extends ChangeNotifier {
   ActionFailure? failure;
 
   /// 已发出、还没确认结果的消息。
-  ({String requestId, Command command})? _outgoing;
+  Queued? get _outgoing => box.items.where((item) => item.sent != null).firstOrNull;
+  bool _delivering = false;
+  String? _awaitTurn;
+  Timer? _retry;
+  bool _listed = true;
 
   // 列表滚出屏幕后仍记得请求。Ok 只表示受理，任务结束以委派条目为准。
   final _cancellations = <String, ({int revision, Exception? failure})>{};
@@ -144,19 +202,23 @@ class Conversation extends ChangeNotifier {
 
   final _replies = <String, Reply>{};
 
-  bool get sending => _outgoing != null;
+  bool get sending => _outgoing?.direct == true;
 
   /// 发送途中断线，不知道电脑收到没有，连上后会核对。
   bool interrupted = false;
 
   /// 连上了，但基础中继核对不了带附件的消息。
-  bool get uncheckable => interrupted && _client.transport != null && !uploads.supported;
+  bool get uncheckable => interrupted && _client.transport != null && _outgoing!.files.isNotEmpty && !uploads.supported;
 
   /// 不再等核对，内容留着给用户改。
   void stopWaiting() {
     if (!uncheckable) return;
-    _outgoing = null;
+    final item = _outgoing!;
+    box.items.remove(item);
+    if (!item.direct) _restore(item);
+    box.paused = box.items.isNotEmpty;
     interrupted = false;
+    unawaited(_save());
     failure = const ActionFailure(unconfirmed: true);
     _unlockBatch();
     notifyListeners();
@@ -176,14 +238,29 @@ class Conversation extends ChangeNotifier {
   Timeline? _lastPage;
 
   /// 正开着，或有消息还没确认结果。
-  bool get inUse => _viewers > 0 || sending;
+  bool get inUse => _viewers > 0 || _delivering || _listed && box.items.isNotEmpty;
+
+  /// 有队列的会话独立于页面保持订阅。归档、移除和首次同步前不推进。
+  void followQueue({required bool listed}) {
+    _listed = listed;
+    if (!listed) _retry?.cancel();
+    if (_viewers == 0 && (!listed || box.items.isEmpty)) _detach();
+    if (!_following || box.items.isEmpty) return;
+    if (_unsubscribe == null) {
+      _limit = DaemonClient.pageSize;
+      _subscribe();
+    }
+    pump();
+  }
 
   /// 开始订阅，先取最近 [limit] 条。等用户处理的条目不论多早都会一起给出。
   ///
   /// 连着时重新取快照，不先显示过时的状态。[offline] 为 true 时先显示会话页上次的内容，连上后更新。
   void open({int limit = DaemonClient.pageSize, bool offline = false}) {
-    // 别处只取了一条时，会话页打开要重取整屏。
-    if (_viewers++ > 0 && limit <= _limit) return;
+    _viewers++;
+    // 队列或别的页面已经取够了就接着用。只取了一条的，会话页打开要重取整屏。
+    if (_unsubscribe != null && limit <= _limit && loadFailure == null) return;
+    _detach();
     _limit = limit;
     timeline = offline ? _lastPage : null;
     _subscribe();
@@ -197,22 +274,32 @@ class Conversation extends ChangeNotifier {
 
   void _subscribe() {
     _unsubscribe?.call();
-    live = false;
+    live = _caughtUp = false;
     loadFailure = null;
     _unsubscribe = _client.subscribe(
       sessionId,
       limit: _limit,
       onLive: (value) {
         live = value;
-        if (value) loadFailure = null;
+        if (value) {
+          loadFailure = null;
+        } else {
+          _caughtUp = false;
+        }
         notifyListeners();
       },
       onFailed: (error) {
         loadFailure = error;
         notifyListeners();
       },
+      onCaughtUp: () {
+        _caughtUp = true;
+        pump();
+        if (box.items.isNotEmpty) notifyListeners();
+      },
       onSnapshot: (snapshot) {
         timeline = Timeline(snapshot);
+        _awaitTurn = null;
         older = OlderPage.idle;
         // 快照里还在等，说明之前的结果没有生效，可以重新处理。
         _replies.removeWhere((id, reply) => reply.done || !_isPending(id));
@@ -220,7 +307,7 @@ class Conversation extends ChangeNotifier {
         // 离开期间 Agent 没收到、卡片又在等时，把交上去的回答填回来。
         if (_sentBatch case final sent? when _isPending(sent.itemId)) {
           batch.value ??= sent;
-          if (!sending) _sentBatch = null;
+          if (_outgoing == null) _sentBatch = null;
         }
         notifyListeners();
       },
@@ -240,6 +327,7 @@ class Conversation extends ChangeNotifier {
           batch.value = BatchDraft.of(id, results);
         }
         if (shifted) notifyListeners();
+        if (event is TurnStarted || event is TurnEnded || event is ItemAdded || event is ItemUpdated) pump();
       },
     );
   }
@@ -248,9 +336,14 @@ class Conversation extends ChangeNotifier {
   void close({bool page = false}) {
     if (page) _nextConfig = null;
     if (--_viewers > 0) return;
+    if (!_listed || box.items.isEmpty) _detach();
+  }
+
+  void _detach() {
+    if (_unsubscribe == null) return;
     _unsubscribe?.call();
     _unsubscribe = null;
-    live = false;
+    live = _caughtUp = false;
     older = OlderPage.idle;
     if (timeline case final timeline?) {
       // “需要你”的弹层只取一条，不能盖掉会话页的整屏内容。
@@ -259,20 +352,18 @@ class Conversation extends ChangeNotifier {
   }
 
   /// 取更早的一页，同一时间只取一页。失败后只有 [retry] 才再取，断线时等连上后接着取。
-  Future<void> loadOlder({bool retry = false}) async {
+  Future<void> loadOlder({bool retry = false, int limit = DaemonClient.pageSize}) async {
     if (timeline?.before == null || older == OlderPage.loading || (older == OlderPage.failed && !retry)) return;
     older = OlderPage.loading;
     notifyListeners();
-    await _fetchOlder();
+    await _fetchOlder(limit);
   }
 
-  Future<void> _fetchOlder() async {
+  Future<void> _fetchOlder([int limit = DaemonClient.pageSize]) async {
     final timeline = this.timeline!;
     Snapshot? page;
     try {
-      page = await _client.request<Snapshot>(
-        GetSnapshot(sessionId: sessionId, limit: DaemonClient.pageSize, before: timeline.before),
-      );
+      page = await _client.request<Snapshot>(GetSnapshot(sessionId: sessionId, limit: limit, before: timeline.before));
     } on Disconnected {
       // 仍算加载中，由 [confirm] 重取。
       return;
@@ -301,7 +392,10 @@ class Conversation extends ChangeNotifier {
   bool get supportsBatch => _client.supports((features) => features.questionBatches);
 
   /// 回答已经发出，在等结果或等卡片更新。
-  bool get batchLocked => sending || (_sentBatch != null && identical(batch.value, _sentBatch));
+  bool get batchLocked =>
+      sending ||
+      (_sentBatch != null && identical(batch.value, _sentBatch)) ||
+      box.items.any((item) => item.answers != null && item.answers!.itemId == timeline?.openBatch?.id);
 
   /// 现在发送会带上的回答。一题没答时没有，按普通消息发送。
   BatchDraft? get _readyBatch => switch (batch.value) {
@@ -313,6 +407,7 @@ class Conversation extends ChangeNotifier {
       !sending &&
       timeline != null &&
       uploads.ready &&
+      uploads.files.length <= maxUploads &&
       (draft.text.trim().isNotEmpty || uploads.files.isNotEmpty || _readyBatch != null);
 
   /// 改提问卡 [item] 里第 [index] 题的填写。
@@ -334,56 +429,79 @@ class Conversation extends ChangeNotifier {
     await send();
   }
 
-  /// 空闲时开始新一轮，进行中则插话。
-  Future<void> send() async {
-    if (!canSend) return;
-    final text = draft.text.trim();
-    final batch = _readyBatch;
-    if (batch != null) _sentBatch = batch;
-    final answers = batch?.answers;
-    final partners = _partners;
-    final attachments = _attachments;
-    await _deliver(switch (timeline!.activeTurnId) {
-      null => SendTurn(
-        sessionId: sessionId,
-        text: text,
-        answers: answers,
-        partners: partners,
-        attachments: attachments,
-        config: _nextConfig,
-      ),
-      final turnId => SteerTurn(
-        sessionId: sessionId,
-        turnId: turnId,
-        text: text,
-        answers: answers,
-        partners: partners,
-        attachments: attachments,
-      ),
-    });
+  SendMode mode(String text, List<PartnerRef> partners) {
+    if (_outgoing != null || _awaitTurn != null) return SendMode.queue;
+    if (!running) return SendMode.send;
+    if (!steers ||
+        partners.isNotEmpty && !_client.supports((f) => f.steerReferences) ||
+        RegExp(r'^/[^\s/]+(\s|$)').hasMatch(text.trim())) {
+      return SendMode.queue;
+    }
+    return SendMode.steer;
   }
 
-  /// 会话刚建好，还没读到内容，直接作为第一轮发出。[files] 已经传完。
+  SendMode get sendMode => mode(draft.text, draft.partners);
+
+  Future<void> send({bool queue = false}) async {
+    if (!canSend) return;
+    final mode = sendMode;
+    final current = session;
+    final answers = _readyBatch;
+    final direct = mode == SendMode.send;
+    final item = Queued(
+      id: newRequestId(),
+      direct: direct,
+      text: draft.text.trim(),
+      files: [...uploads.files],
+      partners: draft.partners,
+      answers: answers,
+      skips: answers == null ? timeline?.openBatch?.id : null,
+      config: _nextConfig ?? (direct ? null : current?.config),
+      runtimeId: current?.runtimeId ?? _nextRuntimeId,
+    );
+    failure = null;
+    if (answers != null) _sentBatch = answers;
+    if (!direct) {
+      draft.clear();
+      uploads.clear();
+      box.answers = null;
+    }
+    if (direct || mode == SendMode.steer && !queue) return _post(item, mode);
+    box.items.insert(
+      answers == null
+          ? box.items.length
+          : _outgoing == null
+          ? 0
+          : 1,
+      item,
+    );
+    notifyListeners();
+    await _save();
+    pump();
+  }
+
   Future<void> sendFirst(Draft first, List<UploadFile> files) {
     draft
       ..partners = first.partners
       ..text = first.text;
     uploads.files.addAll(files);
-    return _deliver(SendTurn(sessionId: sessionId, text: first.text, partners: _partners, attachments: _attachments));
+    box.files = [...files];
+    return _post(
+      Queued(id: newRequestId(), direct: true, text: first.text, files: files, partners: first.partners),
+      SendMode.send,
+    );
   }
 
-  /// 协议里不能是空列表。
-  List<PartnerRef>? get _partners => draft.partners.isEmpty ? null : draft.partners;
-
-  List<String>? get _attachments => uploads.files.isEmpty ? null : [for (final file in uploads.files) file.id];
-
-  /// 重新连上后，用同一个请求 ID 再发一次来核对结果，电脑不会执行两次。没取完的一页也重取。
   Future<void> confirm() async {
     for (final reply in _replies.values) {
       unawaited(reply.confirm());
     }
     if (older == OlderPage.loading) unawaited(_fetchOlder());
-    if (_outgoing case (:final requestId, :final command) when interrupted) await _deliver(command, requestId);
+    if (interrupted && _available && !_delivering && _supported(_outgoing!)) {
+      await _deliver(_outgoing!);
+    } else {
+      pump();
+    }
   }
 
   Future<void> stop() async {
@@ -404,62 +522,210 @@ class Conversation extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _deliver(Command command, [String? id]) async {
-    final requestId = id ?? newRequestId();
-    final config = _nextConfig;
-    _outgoing = (requestId: requestId, command: command);
-    final attachments = switch (command) {
-      SendTurn(:final attachments) || SteerTurn(:final attachments) => attachments,
-      _ => null,
-    };
-    // 核对时可能只连上了基础中继，保留原命令和请求 ID，等能传附件再核对。
-    interrupted = attachments != null && !uploads.supported;
+  bool get _ready =>
+      live && (_unsubscribe == null || _caughtUp) && !_client.paused && _client.transport != null && _available;
+
+  bool _supported(Queued item) =>
+      (item.files.isEmpty || uploads.supported) && (item.partners.isEmpty || _client.supports((f) => f.partners));
+
+  /// 先核对在途请求。响应早于 TurnStarted 时不能拿上一轮的结束状态推进下一条。
+  void pump({bool resume = false}) {
+    if (_awaitTurn != null && timeline?.hasTurn(_awaitTurn!) == true) _awaitTurn = null;
+    if (box.items.isEmpty || _delivering || !_ready) return;
+    if (_outgoing case final item?) {
+      if (_supported(item)) unawaited(_deliver(item));
+      return;
+    }
+    if (!_listed && !resume) return;
+    if (resume && (running || _awaitTurn != null)) {
+      box.paused = false;
+      unawaited(_save());
+      notifyListeners();
+      return;
+    }
+    if (box.paused && !resume || running || _awaitTurn != null || _retry?.isActive == true) return;
+    final open = timeline!.openBatch?.id;
+    final next = box.items.where((item) => open == null || item.answers != null || item.skips == open).firstOrNull;
+    if (next == null || !_supported(next) || next.answers == null && timeline!.waitingIds.any((id) => id != open)) {
+      return;
+    }
+    if (!resume && timeline!.lastEnd?.status != EndStatus.completed) {
+      box.paused = true;
+      unawaited(_save());
+      notifyListeners();
+      return;
+    }
+    box.paused = false;
+    unawaited(_post(next, SendMode.send));
+  }
+
+  bool canPost(Queued item) => _ready && box.items.contains(item) && _supported(item);
+
+  void sendNow(Queued item) {
+    if (!canPost(item)) return;
+    final how = mode(item.text, item.partners);
+    if (how != SendMode.queue) unawaited(_post(item, how));
+  }
+
+  void remove(Queued item, {bool edit = false}) {
+    if (item.sent != null || !box.items.remove(item)) return;
+    if (edit) {
+      // 空闲时直接发送的内容还占着输入框。先转到托盘里等确认，避免确认时清掉退回的文字。
+      if (_outgoing case final pending? when pending.direct) {
+        pending.direct = false;
+        draft.clear();
+        uploads.clear([for (final file in pending.files) file.id]);
+      }
+      _restore(item, editing: true);
+    }
+    if (item.answers != null && !edit) {
+      if (identical(batch.value, item.answers)) batch.value = null;
+      if (identical(_sentBatch, item.answers)) _sentBatch = null;
+    }
+    if (box.items.isEmpty) box.paused = false;
+    failure = null;
+    unawaited(_save());
+    notifyListeners();
+    pump();
+  }
+
+  void _restore(Queued item, {bool editing = false}) {
+    final answers = item.answers;
+    final stillOpen = answers != null && answers.itemId == timeline?.openBatch?.id;
+    if (stillOpen) {
+      batch.value = box.answers = answers;
+    }
+    if (identical(_sentBatch, answers) && stillOpen) _sentBatch = null;
+    draft.partners = [...item.partners, ...draft.partners.where((p) => !item.partners.any((ref) => ref.id == p.id))];
+    draft.text = [
+      if (answers != null && !stillOpen)
+        for (final pick in answers.picks)
+          if (pick.text.isNotEmpty) pick.text,
+      if (item.text.isNotEmpty) item.text,
+      if (draft.text.isNotEmpty) draft.text,
+    ].join('\n');
+    uploads.files.insertAll(0, item.files);
+    box.files = uploads.files.where((file) => file.progress == null).toList();
+    final current = session;
+    if ((editing || _nextConfig == null) &&
+        current != null &&
+        item.runtimeId == current.runtimeId &&
+        item.config != null) {
+      configure(current, item.config!);
+    }
+  }
+
+  Future<bool> _save() async {
+    if (box.items.isEmpty && _viewers == 0) _detach();
+    try {
+      await _drafts?.save();
+      return true;
+    } on Exception {
+      box.paused = true;
+      failure = const ActionFailure(storage: true);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> _post(Queued item, SendMode how) {
+    box.items.remove(item);
+    box.items.insert(0, item);
+    item.sent = item.command(
+      sessionId,
+      how == SendMode.steer ? timeline!.activeTurnId : null,
+      session?.runtimeId ?? _nextRuntimeId,
+    );
+    return _deliver(item, posting: true);
+  }
+
+  Future<void> _deliver(Queued item, {bool posting = false}) async {
+    if (_delivering) return;
+    _delivering = true;
+    final command = item.sent!;
+    final before = session?.config;
+    interrupted = false;
     failure = null;
     notifyListeners();
-    if (interrupted) return;
     try {
-      await _client.request<CommandResult>(command, requestId: requestId);
-      draft.clear();
-      if (attachments != null) uploads.clear(attachments);
+      if (posting && _drafts != null && !await _save()) {
+        if (item.direct) box.items.remove(item);
+        item.sent = null;
+        return;
+      }
+      if (!_following || _client.paused || !_supported(item)) {
+        interrupted = true;
+        return;
+      }
+      final result = await _client.request<CommandResult>(command, requestId: item.id);
+      box.items.remove(item);
+      if (item.direct) {
+        draft.clear();
+        uploads.clear([for (final file in item.files) file.id]);
+        box.answers = null;
+      }
       if (command case SendTurn(:final config?)) {
-        // 等结果时又改过的留到再下一条。
         _configured = identical(config, _nextConfig);
-        onConfigured?.call(config);
+        if (item.direct ||
+            before?.modelId != config.modelId ||
+            before?.permissionMode != config.permissionMode ||
+            before?.planMode != config.planMode ||
+            !mapEquals(before?.options, config.options)) {
+          onConfigured?.call(config);
+        }
+      }
+      if (command is SendTurn &&
+          result is Turn &&
+          result.status == ExecutionStatus.running &&
+          timeline?.hasTurn(result.id) == false) {
+        _awaitTurn = result.id;
       }
     } on Disconnected {
       interrupted = true;
-      return notifyListeners();
+      return;
     } on RequestFailed catch (error) {
-      // 插话时这一轮刚好结束，电脑明确没有收下，改为开始新一轮。断线后核对时情况可能变了，交给用户决定。
-      if (command case SteerTurn(:final text, :final answers, :final partners, :final attachments)
-          when id == null && error.isCode('TurnNotActive')) {
-        return _deliver(
-          SendTurn(
-            sessionId: sessionId,
-            text: text,
-            answers: answers,
-            partners: partners,
-            attachments: attachments,
-            config: config,
-          ),
-        );
-      }
-      _unlockBatch();
-      failure = ActionFailure(
-        error: error.error,
-        unconfirmed: command is SteerTurn && (error.isCode('SteerUnconfirmed') || error.isCode('InternalError')),
-        mentions: switch (command) {
-          SendTurn(:final partners) || SteerTurn(:final partners) => partners != null,
-          _ => false,
-        },
-      );
+      _refused(item, error);
     } on FormatException {
-      // 电脑答复了，但这个版本读不懂。
-      failure = const ActionFailure(unconfirmed: true);
-      _unlockBatch();
+      _refused(item, null);
+    } finally {
+      _delivering = false;
+      if (box.items.isEmpty) box.paused = false;
+      notifyListeners();
     }
-    _outgoing = null;
-    notifyListeners();
+    await _save();
+    pump();
+  }
+
+  void _refused(Queued item, RequestFailed? error) {
+    final steering = item.sent is SteerTurn;
+    final uncertain =
+        error == null ||
+        error.isCode('RequestConflict') ||
+        steering && (error.isCode('SteerUnconfirmed') || error.isCode('InternalError'));
+    final busy = !steering && error != null && (error.isCode('TurnBusy') || error.isCode('SessionBusy'));
+    item.sent = null;
+    if (item.direct ||
+        uncertain ||
+        ['AttachmentNotFound', 'TooLarge', 'FrameTooLarge'].any(error.isCode) ||
+        item.answers != null && ['NotPending', 'NotFound', 'InvalidArguments'].any(error.isCode)) {
+      box.items.remove(item);
+      if (!item.direct) _restore(item);
+      _unlockBatch();
+      box.paused = box.items.isNotEmpty;
+    } else if (busy) {
+      _retry = Timer(const Duration(seconds: 1), pump);
+      return;
+    } else if (!steering) {
+      box.paused = true;
+    } else if (error.isCode('TurnNotActive')) {
+      return;
+    }
+    failure = ActionFailure(
+      error: error?.error,
+      unconfirmed: uncertain,
+      mentions: item.partners.isNotEmpty,
+      queued: steering && box.items.contains(item),
+    );
   }
 
   /// 没发成，回答可以再改。卡片已经更新过时留着交上去的，恢复等待后填回来。

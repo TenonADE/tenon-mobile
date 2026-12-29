@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:opal/opal.dart';
 
 import '../l10n/strings.dart';
+import 'found_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'theme.dart';
@@ -73,13 +74,15 @@ class _CodeBlockState extends State<CodeBlock> {
     final view = context.findAncestorStateOfType<TimelineViewState>();
     final lines = code.split('\n');
     final long = id != null && view != null && lines.length > _long;
-    final open = !long || view.isOpen(id, initial: live);
+    final hit = context.findAncestorWidgetOfExactType<FoundMark>()?.pattern.firstMatch(code);
+    final open = !long || view.isOpen(id, initial: live || hit != null);
     void toggle() {
       view!.toggle(context, id!);
       setState(() {});
     }
 
     final shown = open ? lines : lines.sublist(0, _preview);
+    final spans = highlight(shown, lang, Theme.of(context).brightness);
     final actions = SelectionContainer.disabled(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -117,7 +120,7 @@ class _CodeBlockState extends State<CodeBlock> {
             ),
           ),
           Text.rich(
-            TextSpan(style: style, children: highlight(shown, lang, Theme.of(context).brightness)),
+            TextSpan(style: style, children: hit == null ? spans : _mark(spans, hit, FoundMark.highlight(colors))),
             strutStyle: strut,
           ),
         ],
@@ -163,6 +166,31 @@ class _CodeBlockState extends State<CodeBlock> {
       ],
     );
   }
+}
+
+/// 命中可能跨语法分词。只切开首尾两个词，保留原来的语法颜色，底色跟着文字横向滚动。
+List<TextSpan> _mark(List<TextSpan> spans, Match hit, Color color) {
+  var offset = 0;
+  final marked = <TextSpan>[];
+  for (final span in spans) {
+    final text = span.text!;
+    final start = (hit.start - offset).clamp(0, text.length);
+    final end = (hit.end - offset).clamp(0, text.length);
+    offset += text.length;
+    if (start == end) {
+      marked.add(span);
+      continue;
+    }
+    if (start > 0) marked.add(TextSpan(text: text.substring(0, start), style: span.style));
+    marked.add(
+      TextSpan(
+        text: text.substring(start, end),
+        style: (span.style ?? const TextStyle()).copyWith(backgroundColor: color),
+      ),
+    );
+    if (end < text.length) marked.add(TextSpan(text: text.substring(end), style: span.style));
+  }
+  return marked;
 }
 
 final _languages = LanguageRegistry.of(

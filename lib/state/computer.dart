@@ -213,11 +213,15 @@ class Computer extends ChangeNotifier {
     _subagents = {};
     for (final session in result.sessions) {
       final Session(:id, :parentSessionId) = session;
+      if (_drafts.queued(host.id, id)) conversation(id);
       _conversations[id]?.settle(session);
       if (parentSessionId != null) (_subagents[parentSessionId] ??= []).add(id);
     }
-    // 会话归档或项目移除后不再列出，草稿一并删除。
+    // 会话归档或项目移除后停订，保留队列，重新列出后才推进。
     final listed = {for (final session in result.sessions) session.id};
+    for (final entry in _conversations.entries) {
+      entry.value.followQueue(listed: listed.contains(entry.key));
+    }
     _conversations.removeWhere((id, conversation) => !listed.contains(id) && !conversation.inUse);
     _usages.removeWhere((id, _) => !listed.contains(id));
     _drafts.prune(host.id, (id) => id == _newTask || listed.contains(id));
@@ -360,6 +364,8 @@ class Computer extends ChangeNotifier {
     client,
     sessionId,
     draft: _drafts.controller(host.id, sessionId),
+    computer: this,
+    drafts: _drafts,
     onConfigured: (config) => _remember(sessionId, config),
   );
 
@@ -389,8 +395,19 @@ class Computer extends ChangeNotifier {
     if (!(_conversations[sessionId]?.inUse ?? false)) _conversations.remove(sessionId);
   }
 
+  void resume() {
+    client.resume();
+    for (final chat in _conversations.values) {
+      chat.pump();
+    }
+  }
+
   @override
   void dispose() {
+    live = false;
+    for (final chat in _conversations.values) {
+      chat.followQueue(listed: false);
+    }
     client.close();
     super.dispose();
   }

@@ -8,7 +8,6 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/identity.dart';
 import 'local_file.dart';
-import 'message_input.dart';
 
 /// 已配对的电脑。[publicKey] 是信任的依据，名称、地址和 relay 只用于显示和连接。
 class PairedHost {
@@ -174,35 +173,9 @@ class Vault {
 
   Future<void> saveHosts(List<PairedHost> hosts) => _write(_hosts, jsonEncode(hosts));
 
-  /// 各台电脑的草稿，见 `Drafts`。没有 @ 搭档的只存文字。
-  Future<Map<String, Map<String, Draft>>> drafts() async {
-    final saved = await _byHost<Object>(_drafts);
-    return saved.map((hostId, drafts) => MapEntry(hostId, drafts.map((id, draft) => MapEntry(id, _draft(draft)))));
-  }
+  Future<Map<String, Map<String, Object>>> drafts() => _byHost(_drafts);
 
-  static Draft _draft(Object saved) => switch (saved) {
-    {'text': final String text, 'partners': final List<Object?> partners} => (
-      text: text,
-      partners: [for (final partner in partners) PartnerRef.fromJson(partner)],
-    ),
-    _ => (text: saved as String, partners: const []),
-  };
-
-  Future<void> saveDrafts(Map<String, Map<String, Draft>> drafts) => _write(
-    _drafts,
-    jsonEncode(
-      drafts,
-      toEncodable: (draft) {
-        final (:text, :partners) = draft as Draft;
-        return partners.isEmpty
-            ? text
-            : {
-                'text': text,
-                'partners': [for (final partner in partners) partner.toJson()],
-              };
-      },
-    ),
-  );
+  Future<void> saveDrafts(String json) => _write(_drafts, json);
 
   /// 各台电脑上看过的结果，见 `Seen`。
   Future<Map<String, Map<String, String>>> seen() => _byHost(_seen);

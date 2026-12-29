@@ -165,6 +165,31 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
   });
 
+  testWidgets('新对话按选中的项目和 Agent 读取命令，选中填入，不列会话操作', (tester) async {
+    final desk = await start(tester);
+    desk.answer = (request) => request.command is ListCommands
+        ? Response(
+            requestId: request.requestId,
+            result: const CommandList(
+              commands: [InputCommand(source: .runtime, name: 'usage', text: '/usage')],
+            ),
+          )
+        : null;
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    await tester.enterText(find.byType(TextField), '/');
+    await tester.show(find.text('/usage'));
+    final query = sent<ListCommands>(desk).last;
+    expect(query.sessionId, isNull);
+    expect(query.projectId, task.project!.id);
+    expect(query.runtimeId, task.runtime!.id);
+    expect(find.text('/new'), findsNothing);
+    expect(find.text('/stop'), findsNothing);
+    await tester.tapOn(find.text('/usage'));
+    expect(task.text.text, '/usage ');
+    expect(sent<CreateSession>(desk), isEmpty);
+  });
+
   testWidgets('外接键盘按 ⌘ 或 Ctrl 加 Enter 和点发送一样，空内容和拼音没选定时不建，长按只建一次', (tester) async {
     for (final key in [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.controlLeft]) {
       final desk = await start(tester);
@@ -192,7 +217,7 @@ void main() {
       expect(await tester.pressEnter(modifier: key), isTrue);
       await tester.enterText(input, '做一件事');
       await tester.pump();
-      expect(await tester.pressEnter(), isFalse);
+      expect(await tester.pressEnter(modifier: LogicalKeyboardKey.shiftLeft), isFalse);
       expect(sent<CreateSession>(desk), isEmpty);
 
       expect(await tester.pressEnter(modifier: key, repeats: 3), isTrue);

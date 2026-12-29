@@ -79,8 +79,11 @@ class DaemonClient {
     sessionOrganization: true,
     topics: true,
     partners: true,
+    inputCommands: true,
+    steerReferences: true,
     favoriteModels: true,
     logExport: true,
+    messageSearch: true,
     usageHistory: true,
   );
 
@@ -178,6 +181,7 @@ class DaemonClient {
 
   /// App 在后台，不拨号也不做心跳。
   bool _paused = false;
+  bool get paused => _paused;
 
   /// 收到网络变化的通知，等着处理。
   Timer? _settling;
@@ -323,6 +327,9 @@ class DaemonClient {
     }
   }
 
+  /// 不再需要这个请求的结果，让电脑停下。
+  void cancel(String requestId) => _current?.send(Cancel(requestId: requestId));
+
   /// 订阅会话。先用 [onSnapshot] 给出最近 [limit] 条，再按顺序交付之后的事件，断线重连后接着上次的位置继续。
   ///
   /// 落后太多时会再次调用 [onSnapshot]，之前的内容全部作废。电脑不支持分页时什么也收不到。返回取消订阅的函数。
@@ -335,10 +342,11 @@ class DaemonClient {
     required void Function(Snapshot snapshot) onSnapshot,
     required void Function(SessionEvent event) onEvent,
     void Function(bool live)? onLive,
+    void Function()? onCaughtUp,
     void Function(Exception error)? onFailed,
     int limit = pageSize,
   }) {
-    final subscription = _Subscription(sessionId, onSnapshot, onEvent, onLive, onFailed, limit);
+    final subscription = _Subscription(sessionId, onSnapshot, onEvent, onLive, onCaughtUp, onFailed, limit);
     _subscriptions.add(subscription);
     if (_current != null) unawaited(_open(subscription));
     return () {
@@ -647,12 +655,14 @@ class _Dialer {
 }
 
 class _Subscription {
-  _Subscription(this.sessionId, this.onSnapshot, this.onEvent, this.onLive, this.onFailed, this.limit);
+  _Subscription(this.sessionId, this.onSnapshot, this.onEvent, this.onLive, this.onCaughtUp, this.onFailed, this.limit);
 
   final String sessionId;
   final void Function(Snapshot) onSnapshot;
   final void Function(SessionEvent) onEvent;
   final void Function(bool)? onLive;
+  final void Function()? onCaughtUp;
+
   final void Function(Exception)? onFailed;
   final int limit;
 
@@ -677,7 +687,10 @@ class _Subscription {
   }
 
   void catchUp() {
-    if (cursor >= (highWater ?? 0)) live = true;
+    if (highWater == null || cursor < highWater!) return;
+    highWater = null;
+    live = true;
+    onCaughtUp?.call();
   }
 }
 

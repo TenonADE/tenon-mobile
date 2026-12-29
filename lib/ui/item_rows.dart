@@ -15,6 +15,7 @@ import 'changes_card.dart';
 import 'choose.dart';
 import 'delegation_brief.dart';
 import 'feedback_page.dart';
+import 'found_mark.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
@@ -58,16 +59,23 @@ class ItemRow extends StatelessWidget {
     final item = row.entries.first.value;
     return switch (item) {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
-      UserMessageItem() => timeline.isIncoming(item) ? _Incoming(item, timeline) : _UserMessage(item, timeline),
+      UserMessageItem() =>
+        timeline.isIncoming(item)
+            ? _Incoming(item, timeline)
+            : FoundMark.wrap(context, item, _UserMessage(item, timeline)),
       AgentMessageItem() =>
         row.entries.length == 1
-            ? _reply(context, item)
+            ? FoundMark.wrap(context, item, _reply(context, item))
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 12,
                 children: [
                   for (final entry in row.entries)
-                    _reply(context, entry.value as AgentMessageItem, key: ValueKey(entry)),
+                    FoundMark.wrap(
+                      context,
+                      entry.value,
+                      _reply(context, entry.value as AgentMessageItem, key: ValueKey(entry)),
+                    ),
                 ],
               ),
       PlanItem() => _Plan(item, timeline),
@@ -79,7 +87,7 @@ class ItemRow extends StatelessWidget {
         incomplete: timeline.incomplete(item),
       ),
       QuestionItem() => QuestionCard(item),
-      QuestionBatchItem() => QuestionBatchCard(item),
+      QuestionBatchItem() => FoundMark.wrap(context, item, QuestionBatchCard(item)),
       SubagentItem() => _Subagent(item),
       DelegationItem() =>
         isWaiting(item) ? DelegationCard(item, incomplete: timeline.incomplete(item)) : DelegationBrief(item),

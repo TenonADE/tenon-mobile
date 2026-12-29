@@ -178,30 +178,28 @@ void main() {
     ]);
   });
 
-  testWidgets('这一轮不能派活时保留输入和 @，提示结束后再发，再发仍带着', (tester) async {
+  testWidgets('这一轮不能派活时转为排队，下一轮自动带上 @', (tester) async {
     final (desk, _) = await open(tester, partners: two, running: true);
     refuse<SteerTurn>(desk, const CommandError(code: 'TurnBusy', message: 'This turn cannot delegate'));
     await mention(tester);
     await tester.tapOn(row('代码审查'));
     await tester.tapOn(find.byTooltip('插话'));
-    await tester.show(find.text('没有发出去：这一轮结束后再发'));
-    expect(text(tester), '@代码审查 ');
+    await tester.show(find.text('没能插话，已改为排队'));
+    expect(text(tester), isEmpty);
 
     desk
       ..answer = null
       ..emit(ended(2, 't'));
-    await tester.waitFor(() => find.byTooltip('停止').evaluate().isEmpty);
-    await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
     expect(refs(sent<SendTurn>(desk).single.partners), [review]);
   });
 
-  testWidgets('没有 @ 搭档时，TurnBusy 仍提示对话正忙', (tester) async {
+  testWidgets('没有 @ 搭档时，TurnBusy 也转排队', (tester) async {
     final (desk, _) = await open(tester, partners: two, running: true);
     refuse<SteerTurn>(desk, const CommandError(code: 'TurnBusy', message: 'Waiting for a plugin'));
     await type(tester, '再快点');
     await tester.tapOn(find.byTooltip('插话'));
-    await tester.show(find.text('没有发出去：对话正忙，稍后再试'));
+    await tester.show(find.text('没能插话，已改为排队'));
   });
 
   for (final (error, notice) in [
@@ -303,7 +301,7 @@ void main() {
     expect(computer.newTask.text.partners, isEmpty);
   });
 
-  testWidgets('外接键盘按 ⌘ 或 Ctrl 加 Enter 发送一次，长按不重复，单独按 Enter 交给系统换行', (tester) async {
+  testWidgets('外接键盘按 ⌘ 或 Ctrl 加 Enter 发送一次，长按不重复，Shift+Enter 交给系统换行', (tester) async {
     final (desk, computers) = await open(tester);
     desk.answer = (request) => request.command is SendTurn
         ? Response(requestId: request.requestId, result: turn('n', ExecutionStatus.completed))
@@ -315,7 +313,7 @@ void main() {
     await type(tester, '  ');
     expect(await tester.pressEnter(modifier: LogicalKeyboardKey.controlLeft), isTrue);
     await type(tester, '第一句');
-    expect(await tester.pressEnter(), isFalse);
+    expect(await tester.pressEnter(modifier: LogicalKeyboardKey.shiftLeft), isFalse);
     expect(sent<SendTurn>(desk), isEmpty);
 
     for (final (index, key) in [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.controlLeft].indexed) {
@@ -365,13 +363,120 @@ void main() {
     expect(text(tester), '改完了');
   });
 
-  testWidgets('正在回复时按 ⌘Enter 插话', (tester) async {
+  testWidgets('正在回复时按 ⌘Enter 排队，Enter 插话', (tester) async {
     final (desk, _) = await open(tester, running: true);
     await type(tester, '先看测试');
     await tester.pressEnter(modifier: LogicalKeyboardKey.metaLeft);
+    expect(sent<SteerTurn>(desk), isEmpty);
+    expect(find.text('马上说'), findsOneWidget);
+    await type(tester, '再插一句');
+    await tester.pressEnter();
     await tester.waitFor(() => sent<SteerTurn>(desk).isNotEmpty);
-    expect(sent<SteerTurn>(desk).single.text, '先看测试');
+    expect(sent<SteerTurn>(desk).single.text, '再插一句');
     expect(sent<SendTurn>(desk), isEmpty);
+  });
+
+  testWidgets('长按选择排队，可以马上说或放回输入框修改、移除', (tester) async {
+    final (desk, _) = await open(tester, running: true);
+    await type(tester, '排到下轮');
+    await tester.longPress(find.byTooltip('插话'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tapOn(find.text('排队'));
+    await type(tester, '还在写');
+    await tester.tapOn(find.byTooltip('放回输入框修改'));
+    expect(text(tester), '排到下轮\n还在写');
+    await tester.pressEnter(modifier: LogicalKeyboardKey.controlLeft);
+    await tester.tapOn(find.byTooltip('移除'));
+    expect(find.text('马上说'), findsNothing);
+    await type(tester, '现在说');
+    await tester.pressEnter(modifier: LogicalKeyboardKey.controlLeft);
+    await tester.tapOn(find.text('马上说'));
+    await tester.waitFor(() => sent<SteerTurn>(desk).isNotEmpty);
+    expect(sent<SteerTurn>(desk).single.text, '现在说');
+  });
+
+  testWidgets('命令按名字优先、说明兜底，技能保留原文，按原生写法填入，正在回复时排队', (tester) async {
+    final (desk, _) = await open(tester, running: true);
+    desk.answer = (request) => request.command is ListCommands
+        ? Response(
+            requestId: request.requestId,
+            result: const CommandList(
+              commands: [
+                InputCommand(source: .skill, name: 'compact', text: r'$compact', description: '自定义'),
+                InputCommand(source: .plugin, name: 'tools:scan', text: '/tools:scan', description: 'compact'),
+                InputCommand(source: .runtime, name: 'compact', text: '/compact', description: 'raw'),
+                InputCommand(source: .tenon, name: 'handoff'),
+              ],
+            ),
+          )
+        : null;
+    for (final text in ['/tmp/file', '试试 /', ' /new']) {
+      await type(tester, text);
+      expect(find.text('/new'), findsNothing);
+    }
+    await type(tester, '/');
+    await tester.show(find.text('插件'));
+    expect(sent<ListCommands>(desk).single.sessionId, 's');
+    expect(find.text('/new'), findsOneWidget);
+    expect(find.text('/stop'), findsOneWidget);
+    expect(find.text('/handoff'), findsNothing);
+    expect(find.text('Claude 自带'), findsOneWidget);
+    expect(find.text('技能'), findsOneWidget);
+    await type(tester, '/COM');
+    expect(find.text('/tools:scan'), findsNothing);
+    expect(find.text('压缩前面的对话，腾出上下文'), findsOneWidget);
+    expect(find.text('自定义'), findsOneWidget);
+    await type(tester, '/自定义');
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(text(tester), r'$compact ');
+    await type(tester, '/scan');
+    await tester.show(find.text('/tools:scan'));
+    await tester.tapOn(find.text('/tools:scan'));
+    expect(text(tester), '/tools:scan ');
+    await tester.tapOn(find.byTooltip('排队'));
+    expect(sent<SteerTurn>(desk), isEmpty);
+    expect(find.text('马上说'), findsNothing);
+    desk.emit(ended(2, 't'));
+    await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
+    expect(sent<SendTurn>(desk).single.text, '/tools:scan');
+  });
+
+  testWidgets('命令读取失败仍可选停止，不发消息，Esc 关闭，路径不触发', (tester) async {
+    final (desk, _) = await open(tester, running: true);
+    refuse<ListCommands>(desk, const CommandError(code: 'InternalError', message: ''));
+    await type(tester, '/');
+    await tester.show(find.textContaining('暂时没能读取'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.text('/stop'), findsNothing);
+    await type(tester, '/sto');
+    await tester.tapOn(find.text('/stop'));
+    await tester.waitFor(() => sent<CancelTurn>(desk).isNotEmpty);
+    expect(text(tester), isEmpty);
+    expect(sent<SteerTurn>(desk), isEmpty);
+  });
+
+  testWidgets('读取慢时键盘能直接选 Tenon 命令，打开新对话不发送', (tester) async {
+    final (desk, _) = await open(tester, running: true);
+    final answer = desk.host.onMessage!;
+    desk.host.onMessage = (message, send) {
+      if (message is Request && message.command is ListCommands) return;
+      answer(message, send);
+    };
+    await type(tester, '/');
+    await tester.show(find.text('正在读取 Agent 的命令…'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.pressEnter();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('主对话'), findsNothing);
+    expect(sent<CreateSession>(desk), isEmpty);
+    expect(sent<SendTurn>(desk), isEmpty);
+    expect(sent<SteerTurn>(desk), isEmpty);
   });
 
   testWidgets('用户消息里 @ 的搭档和正文区分开，没 @ 的同样写法不算', (tester) async {
