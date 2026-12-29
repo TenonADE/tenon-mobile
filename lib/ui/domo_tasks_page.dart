@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -231,7 +232,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     return InkWell(
       onTap: !available ? null : () => SessionPage.open(context, target.computer, target.session),
       onLongPress: menu,
-      onSecondaryTap: menu,
+      onSecondaryTap: kIsWeb ? null : menu,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
         child: Row(
