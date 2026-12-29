@@ -377,19 +377,7 @@ class _SessionsPageState extends State<SessionsPage> {
               _ => computer.showOffline ? strings.statusOffline : strings.statusConnecting,
             }),
           if (!open && urgent != TaskStatus.idle) StatusMark(urgent),
-          IconButton(
-            onPressed: () => _addProject(computer),
-            tooltip: strings.addProjectOn(computer.host.name),
-            // 图标和其他行的行尾对齐，点击范围向左伸。
-            alignment: Alignment.centerRight,
-            padding: EdgeInsets.zero,
-            icon: LineIcon(LineIcons.folderPlus, size: context.sizes.icon),
-            style: IconButton.styleFrom(
-              fixedSize: Size(44, max(44, context.sizes.row)),
-              foregroundColor: colors.textSecondary,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ),
+          _action(LineIcons.folderPlus, strings.addProjectOn(computer.host.name), () => _addProject(computer)),
         ],
         onTap: () => _view.toggle(key),
         onLongPress: () => _menus.computer(widget.computers, computer),
@@ -403,12 +391,28 @@ class _SessionsPageState extends State<SessionsPage> {
     ];
   }
 
+  /// 行尾的按钮。图标和其他行的行尾对齐，点击范围向左伸。
+  Widget _action(LineIconData icon, String tooltip, VoidCallback onPressed) => IconButton(
+    onPressed: onPressed,
+    tooltip: tooltip,
+    alignment: Alignment.centerRight,
+    padding: EdgeInsets.zero,
+    icon: LineIcon(icon, size: context.sizes.icon),
+    style: IconButton.styleFrom(
+      fixedSize: Size(44, max(44, context.sizes.row)),
+      foregroundColor: context.colors.textSecondary,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+  );
+
   /// 添加后接着在里面新建对话，和桌面一致。
   Future<void> _addProject(Computer computer) async {
     final project = await showDirectorySheet(context, computer);
-    if (project == null || !mounted) return;
-    AppShell.open(context, NewTaskPage(widget.computers, computer: computer, projectId: project.id));
+    if (project != null && mounted) _newTask(computer, project.id);
   }
+
+  void _newTask(Computer computer, String projectId) =>
+      AppShell.open(context, NewTaskPage(widget.computers, computer: computer, projectId: projectId));
 
   /// 项目分组，先是成员在不同项目里的对话分组，然后是各个项目。
   List<Widget> _projectGroup(Strings strings, ProjectGroup group) {
@@ -454,7 +458,11 @@ class _SessionsPageState extends State<SessionsPage> {
         style: context.sizes.ui(context.colors.textPrimary),
         open: open,
         dim: computer.showOffline,
-        trailing: [if (spread) RowNote(computer.host.name), if (!open && urgent != TaskStatus.idle) StatusMark(urgent)],
+        trailing: [
+          if (spread) RowNote(computer.host.name),
+          if (!open && urgent != TaskStatus.idle) StatusMark(urgent),
+          if (project != null) _action(LineIcons.plus, strings.newChatInProject, () => _newTask(computer, project.id)),
+        ],
         onTap: () => _view.toggle(key),
         onLongPress: _menus.folder(widget.computers, folder),
       ),
