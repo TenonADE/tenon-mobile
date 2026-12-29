@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +17,9 @@ import 'round_button.dart';
 import 'theme.dart';
 import 'wall.dart';
 
+/// 替别的会话显示在消息流末尾的一张卡片，见 `inside_rows.dart`。
+typedef InsideRow = ({String id, Widget child});
+
 /// 消息流的滚动和折叠。
 ///
 /// 列表以一条分界线拆成两段，滚动位置从分界线算起：上段向上生长，下段向下生长。
@@ -27,7 +31,7 @@ class TimelineView extends StatefulWidget {
   const TimelineView(
     this.timeline, {
     super.key,
-    this.asked,
+    this.inside = const [],
     this.older = OlderPage.idle,
     this.loadOlder,
     this.inset = 0,
@@ -35,8 +39,7 @@ class TimelineView extends StatefulWidget {
 
   final Timeline timeline;
 
-  /// 等用户回答的提问卡。打开时定位到它，滚出画面时提示。
-  final QuestionBatchItem? asked;
+  final List<InsideRow> inside;
 
   /// 取更早一页的状态。离开头不到一屏时调用 [loadOlder]，由它保证不重复取。
   final OlderPage older;
@@ -65,8 +68,11 @@ class TimelineViewState extends State<TimelineView> {
   /// 这一帧的高度变化来自展开或收起，不是新内容。
   bool _toggled = false;
 
-  /// 提问卡不在画面里时，它在哪一边。
-  AxisDirection? _askedSide;
+  /// 要用户处理的卡片里不在画面里的，和各在哪一边，滚出画面时提示。
+  var _away = <String, AxisDirection>{};
+
+  /// 末尾替别的会话显示的卡片，用来定位。同一个条目可能同时在它自己的会话页里。
+  final _insideKeys = <String, GlobalKey>{};
 
   /// 每次移动分界线都换新的键，让两段从分界线处重新排版。
   var _upper = GlobalKey();
@@ -171,13 +177,23 @@ class TimelineViewState extends State<TimelineView> {
     _scroll.position.correctPixels(_scroll.position.viewportDimension - widget.inset);
   }
 
-  /// 排版后看提问卡还在不在画面里，至少露出 [_peek] 才算在。
-  void _locateAsked() {
+  /// 等用户回答的提问卡。打开时定位到它。答案交上去后不算。
+  QuestionBatchItem? get _asked => RequestScope.of(context).conversation.batchLocked ? null : widget.timeline.openBatch;
+
+  /// 排版后看要处理的卡片还在不在画面里，至少露出 [_peek] 才算在。
+  void _locate() {
     if (!mounted) return;
-    final asked = widget.asked;
-    final index = asked == null ? -1 : _rows.indexWhere((row) => row.id == asked.id);
-    final side = index < 0 ? null : _sideOf(index);
-    if (side != _askedSide) setState(() => _askedSide = side);
+    final asked = _asked;
+    final waiting = {
+      for (final id in widget.timeline.waitingIds)
+        if (widget.timeline.item(id) is! QuestionBatchItem || id == asked?.id) id,
+      for (final row in widget.inside) row.id,
+    };
+    final away = {
+      for (final (index, row) in _rows.indexed)
+        if (waiting.contains(row.id)) row.id: ?_sideOf(index),
+    };
+    if (!mapEquals(away, _away)) setState(() => _away = away);
   }
 
   static const _peek = 48;
@@ -186,7 +202,9 @@ class TimelineViewState extends State<TimelineView> {
 
   /// 一行在画面里的位置，离画面太远、没有排版时为 null。
   Rect? _boundsOf(int index) {
-    final card = GlobalObjectKey(_rows[index].entries.first).currentContext?.findRenderObject() as RenderBox?;
+    final row = _rows[index];
+    final key = _insideKeys[row.id] ?? GlobalObjectKey(row.entries.first);
+    final card = key.currentContext?.findRenderObject() as RenderBox?;
     if (card == null || !card.attached) return null;
     return card.localToGlobal(Offset.zero, ancestor: context.findRenderObject()) & card.size;
   }
@@ -228,9 +246,9 @@ class TimelineViewState extends State<TimelineView> {
       return false;
     }
     if (notification case ScrollUpdateNotification(depth: 0) || ScrollMetricsNotification(depth: 0)) _loadNearTop();
-    if (widget.asked != null) {
+    if (widget.inside.isNotEmpty || widget.timeline.waitingIds.isNotEmpty) {
       SchedulerBinding.instance
-        ..addPostFrameCallback((_) => _locateAsked())
+        ..addPostFrameCallback((_) => _locate())
         ..ensureVisualUpdate();
     }
     switch (notification) {
@@ -269,8 +287,8 @@ class TimelineViewState extends State<TimelineView> {
     } else if (fits && !widget.timeline.paged) {
       _moveSplit(null, short: true);
       _scroll.position.correctPixels(0);
-    } else if (first && widget.asked != null && !_startsInView(widget.asked!.id)) {
-      _reveal(widget.asked!.id);
+    } else if (_asked case final asked? when first && !_startsInView(asked.id)) {
+      _reveal(asked.id);
     } else if (metrics.extentAfter < 1) {
       _reachedBottom();
     }
@@ -285,9 +303,11 @@ class TimelineViewState extends State<TimelineView> {
   @override
   void didUpdateWidget(TimelineView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.asked?.id != oldWidget.asked?.id) SchedulerBinding.instance.addPostFrameCallback((_) => _locateAsked());
-    // 接上一页后仍可能离开头很近。
-    SchedulerBinding.instance.addPostFrameCallback((_) => _loadNearTop());
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _locate();
+      // 接上一页后仍可能离开头很近。
+      _loadNearTop();
+    });
   }
 
   @override
@@ -300,7 +320,8 @@ class TimelineViewState extends State<TimelineView> {
       // 翻到开头才有分叉的地方。
       if (timeline.forkedFrom != null && timeline.before == null) TimelineRow(_forkId, const []),
       ...timeline.rows,
-      if (status) TimelineRow('turn-status', const []),
+      if (status) TimelineRow(_statusId, const []),
+      for (final row in widget.inside) TimelineRow(row.id, const []),
     ];
     if (_rows.isEmpty) {
       return Center(
@@ -378,12 +399,12 @@ class TimelineViewState extends State<TimelineView> {
             mainAxisAlignment: MainAxisAlignment.center,
             spacing: 8,
             children: [
-              if (widget.asked case final asked? when _askedSide != null)
+              if (_away.entries.firstOrNull case MapEntry(key: final id, value: final side)?)
                 Flexible(
                   child: DecoratedBox(
                     decoration: BoxDecoration(borderRadius: TenonRadius.full, boxShadow: colors.shadow2),
                     child: FilledButton.icon(
-                      onPressed: () => _reveal(asked.id),
+                      onPressed: () => _reveal(id),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(44, 44),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -391,12 +412,14 @@ class TimelineViewState extends State<TimelineView> {
                         backgroundColor: colors.raised,
                         foregroundColor: colors.waiting,
                       ),
-                      icon: LineIcon(
-                        _askedSide == AxisDirection.up ? LineIcons.caretUp : LineIcons.caretDown,
-                        size: 18,
-                      ),
+                      icon: LineIcon(side == AxisDirection.up ? LineIcons.caretUp : LineIcons.caretDown, size: 18),
                       label: Text(
-                        strings.batchWaiting(asked.questions.length),
+                        switch (timeline.item(id)) {
+                          QuestionBatchItem(:final questions) when _away.length == 1 => strings.batchWaiting(
+                            questions.length,
+                          ),
+                          _ => strings.needsCount(_away.length),
+                        },
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -416,10 +439,11 @@ class TimelineViewState extends State<TimelineView> {
   static const _fade = 10.0;
 
   static const _forkId = 'fork';
+  static const _statusId = 'turn-status';
 
   /// 画在回复卡片里的行。我的消息、等用户处理的、换 Agent 的分界和分叉的地方直接放在背景上。
   bool _inCard(TimelineRow row) => switch (row.entries.firstOrNull?.value) {
-    null => row.id != _forkId && widget.timeline.activeTurnId == null,
+    null => row.id == _statusId && widget.timeline.activeTurnId == null,
     final UserMessageItem item => widget.timeline.isIncoming(item),
     HandoffItem() || HandoffToItem() => false,
     final item => !isWaiting(item),
@@ -479,8 +503,13 @@ class TimelineViewState extends State<TimelineView> {
     // 分界线移动时保留输入框的焦点。自己发的气泡没有输入状态，让复制按钮随新列表重建语义节点。
     Widget child = row.id == _forkId
         ? ForkMark(widget.timeline.forkedFrom!)
-        : entry == null
+        : row.id == _statusId
         ? TurnStatus(widget.timeline)
+        : entry == null
+        ? KeyedSubtree(
+            key: _insideKeys[row.id] ??= GlobalKey(),
+            child: widget.inside.firstWhere((item) => item.id == row.id).child,
+          )
         : ItemRow(row, widget.timeline, key: entry.value is UserMessageItem ? null : GlobalObjectKey(entry));
     final first = _starts[index];
     if (_inCard(row)) {
@@ -546,7 +575,7 @@ class TimelineViewState extends State<TimelineView> {
     // 操作行已经留出间距，下一张卡片前不用再空一行。
     final previous = index == 0 ? null : _rows[index - 1].entries.firstOrNull?.value;
     final afterFooter =
-        (entry == null && row.id != _forkId && widget.timeline.activeTurnId != null) ||
+        (row.id == _statusId && widget.timeline.activeTurnId != null) ||
         _footers.containsKey(index - 1) ||
         previous is UserMessageItem &&
             !widget.timeline.isIncoming(previous) &&

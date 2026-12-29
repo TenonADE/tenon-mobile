@@ -75,10 +75,7 @@ class _SheetState extends State<_Sheet> {
       final waiting = chat.timeline?.waitingIds;
       if (waiting == null || waiting.isNotEmpty) done = false;
       if (waiting == null) continue;
-      final shown = _shown[task] ??= {};
-      // 连点列表时第二下可能落在刚出现的卡片上。
-      if (shown.isEmpty) chat.markShifted();
-      shown.addAll(waiting);
+      (_shown[task] ??= {}).addAll(waiting);
     }
     if (done) {
       _closing ??= Timer(const Duration(milliseconds: 1500), _close);
@@ -186,8 +183,36 @@ class _SheetState extends State<_Sheet> {
     );
   }
 
-  Widget _cards(BuildContext context, Task task, Conversation chat, Timeline timeline) {
-    final strings = Strings.of(context);
+  Widget _cards(BuildContext context, Task task, Conversation chat, Timeline timeline) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      for (final id in _shown[task] ?? const <String>{})
+        if (timeline.entry(id) case final entry?)
+          _Slot(
+            key: ValueKey(id),
+            waiting: isWaiting(entry.value),
+            child: isWaiting(entry.value)
+                ? ItemRow(TimelineRow(id, [entry]), timeline)
+                : ReplyCard(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    child: ItemRow(TimelineRow(id, [entry]), timeline),
+                  ),
+          ),
+      if (timeline.openBatch != null) BatchNotes(task, chat),
+    ],
+  );
+}
+
+/// 提问卡随消息发出：写明会带上还没发的话，以及没发成的原因。会话页里这些显示在输入框旁边。
+class BatchNotes extends StatelessWidget {
+  const BatchNotes(this.task, this.chat, {super.key});
+
+  final Task task;
+  final Conversation chat;
+
+  @override
+  Widget build(BuildContext context) {
     final Conversation(:draft, :batchLocked, :interrupted, :failure) = chat;
     final unsent = [
       if (draft.text.trim() case final text when text.isNotEmpty) text,
@@ -197,25 +222,10 @@ class _SheetState extends State<_Sheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        for (final id in _shown[task] ?? const <String>{})
-          if (timeline.entry(id) case final entry?)
-            _Slot(
-              key: ValueKey(id),
-              waiting: isWaiting(entry.value),
-              child: isWaiting(entry.value)
-                  ? ItemRow(TimelineRow(id, [entry]), timeline)
-                  : ReplyCard(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: ItemRow(TimelineRow(id, [entry]), timeline),
-                    ),
-            ),
-        // 提问卡随消息发出，会话页里这些显示在输入框旁边。
-        if (timeline.openBatch != null) ...[
-          if (unsent.isNotEmpty && !batchLocked)
-            Text(strings.draftGoesAlong(unsent), style: context.sizes.meta(context.colors.textSecondary)),
-          if (interrupted || failure != null)
-            SendNotice(chat, computer: task.computer, harness: task.harness, page: 'needs_you'),
-        ],
+        if (unsent.isNotEmpty && !batchLocked)
+          Text(Strings.of(context).draftGoesAlong(unsent), style: context.sizes.meta(context.colors.textSecondary)),
+        if (interrupted || failure != null)
+          SendNotice(chat, computer: task.computer, harness: task.harness, page: 'needs_you'),
       ],
     );
   }
