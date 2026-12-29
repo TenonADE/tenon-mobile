@@ -30,8 +30,78 @@ import 'tokens.gen.dart';
 part 'tenon_tools.dart';
 
 const _chipSize = 18.0;
-const _chipStride = 14.0;
 const _fileKinds = [ToolKind.edit, ToolKind.delete, ToolKind.move];
+
+enum StepAction { edit, execute, read, other }
+
+/// 收起时的一个动作。[text] 是完整说法，读屏时用。
+typedef StepGroup = ({StepAction action, int count, String text, List<DiffContent> diffs});
+
+/// 把做完的步骤按动作合并，固定按改、运行、看、其他的顺序。
+List<StepGroup> stepGroups(Strings strings, List<SessionItem> steps) {
+  final kinds = <ToolKind, List<ToolItem>>{};
+  final named = <String, int>{};
+  for (final step in steps.whereType<ToolItem>().where((step) => !_isRunning(step))) {
+    if (_tenonLabel(strings, step) case final label?) {
+      named[label] = (named[label] ?? 0) + 1;
+    } else {
+      final kind = step.kind == ToolKind.switchMode ? ToolKind.other : step.kind;
+      // 失败和取消的编辑没有改动文件，只计入失败数。
+      if (_fileKinds.contains(kind) && step.status != ItemStatus.completed) continue;
+      (kinds[kind] ??= []).add(step);
+    }
+  }
+  final edited = [for (final kind in _fileKinds) ...?kinds[kind]];
+  final reads = _fileCount(kinds[ToolKind.read] ?? const []);
+  int times(ToolKind kind) => kinds[kind]?.length ?? 0;
+  String? count(ToolKind kind, int n) => n > 0 ? strings.stepCount(kind.value, n) : null;
+  StepGroup group(StepAction action, int count, List<String?> texts, [List<DiffContent> diffs = const []]) =>
+      (action: action, count: count, text: texts.nonNulls.join(' · '), diffs: diffs);
+  return [
+    group(
+      StepAction.edit,
+      _fileCount(edited),
+      [
+        for (final kind in _fileKinds)
+          if (kinds[kind] case final done?) _filesText(strings, kind, done),
+      ],
+      [for (final step in edited) ...step.content.whereType<DiffContent>()],
+    ),
+    group(StepAction.execute, times(ToolKind.execute), [count(ToolKind.execute, times(ToolKind.execute))]),
+    group(StepAction.read, reads + times(ToolKind.search) + times(ToolKind.fetch), [
+      count(ToolKind.read, reads),
+      for (final kind in const [ToolKind.search, ToolKind.fetch]) count(kind, times(kind)),
+    ]),
+    group(StepAction.other, named.values.fold(times(ToolKind.other), (sum, n) => sum + n), [
+      for (final MapEntry(:key, :value) in named.entries) value > 1 ? strings.stepTimes(key, value) : key,
+      count(ToolKind.other, times(ToolKind.other)),
+    ]),
+  ].where((group) => group.count > 0).toList();
+}
+
+/// 同一个文件只算一次，没给路径的每次算一个。
+int _fileCount(List<ToolItem> tools) =>
+    tools.expand(_pathsOf).toSet().length + tools.where((tool) => _pathsOf(tool).isEmpty).length;
+
+/// “编辑了 a.dart、b.dart 及另外 2 个文件”。
+String _filesText(Strings strings, ToolKind kind, List<ToolItem> done) {
+  final paths = done.expand(_pathsOf).toSet();
+  if (paths.isEmpty) return strings.stepCount(kind.value, done.length);
+  final names = paths.take(2).map((path) => path.split('/').last).join(strings.listSeparator);
+  return strings.stepFiles(paths.length > 2 ? strings.moreFiles(paths.length - 2, names) : names, kind.value);
+}
+
+/// 改完文件的一步写成“编辑了 a.dart +3 −1”，其他步骤返回 null。
+TextSpan? _editedText(BuildContext context, SessionItem step) {
+  if (step is! ToolItem || step.status != ItemStatus.completed || !_fileKinds.contains(step.kind)) return null;
+  final diffs = step.content.whereType<DiffContent>().toList();
+  return TextSpan(
+    children: [
+      TextSpan(text: _filesText(Strings.of(context), step.kind, [step])),
+      if (diffs.isNotEmpty) _diffCount(context, diffs, prefix: ' '),
+    ],
+  );
+}
 
 /// 连续的思考和工具调用。多于一步时合成一行摘要，点开后逐条列出。
 class StepsRow extends StatelessWidget {
@@ -45,11 +115,10 @@ class StepsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     if (steps.length == 1) {
       final step = steps.single;
-      final file = step is ToolItem && step.status == ItemStatus.completed && _fileKinds.contains(step.kind);
       return FoundMark.wrap(
         context,
         step,
-        _Step(step, timeline, standalone: true, summary: file ? _summary(context, null).text : null),
+        _Step(step, timeline, standalone: true, summary: _editedText(context, step)),
       );
     }
     final strings = Strings.of(context);
@@ -58,54 +127,46 @@ class StepsRow extends StatelessWidget {
     final awaiting = current != null && timeline.awaiting(current);
     final failed = steps.where((step) => _statusOf(step) == ItemStatus.failed && !timeline.denied(step)).length;
     final failures = failed > 0 ? strings.stepsFailed(failed) : null;
-    final summary = _summary(context, current == null ? failures : null);
+    final tools = steps.whereType<ToolItem>();
+    // 正在做的一步，或者唯一的一次工具调用，写成文字。
+    final step = current ?? tools.singleOrNull;
+    final groups = step == null ? stepGroups(strings, steps) : const <StepGroup>[];
     final foldId = 'steps:$id';
     final open = _isOpen(context, foldId);
-    // 思考只在没有别的步骤时才有图标。
-    final used = {...steps.map(_kindOf)}..remove(ToolKind.think);
-    final kinds = used.isEmpty ? const [ToolKind.think] : used.take(3).toList();
-    final style = context.sizes.meta(colors.textSecondary);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FoldRow(
           id: foldId,
           step: true,
-          leading: SizedBox(
-            width: _chipSize + _chipStride * (kinds.length - 1),
-            height: _chipSize,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                for (final (index, kind) in kinds.indexed)
-                  Positioned(
-                    left: _chipStride * index,
-                    child: ToolChip(kind, outlined: index > 0),
-                  ),
-              ],
-            ),
-          ),
-          title: Text.rich(
-            current == null
-                ? summary.text
-                : TextSpan(
+          leading: groups.isEmpty ? ToolChip(_kindOf(step ?? tools.lastOrNull ?? steps.last)) : null,
+          title: groups.isNotEmpty
+              ? _StepGroups(groups, failures)
+              : Text.rich(
+                  TextSpan(
                     children: [
-                      if (awaiting)
-                        TextSpan(
-                          text: '${strings.stepAwaiting} ',
-                          style: TextStyle(color: colors.waiting),
-                        ),
-                      if (failures != null) TextSpan(text: '$failures · '),
-                      if (!awaiting && _tenonLabel(strings, current) == null)
-                        TextSpan(text: '${strings.stepKind(_kindOf(current).value)} '),
-                      TextSpan(text: _stepTitle(strings, current, _tenonView(context, current, timeline))),
-                      if (summary.files) ...[const TextSpan(text: ' · '), summary.text],
+                      if (step != null) ...[
+                        if (awaiting)
+                          TextSpan(
+                            text: '${strings.stepAwaiting} ',
+                            style: TextStyle(color: colors.waiting),
+                          ),
+                        if (_editedText(context, step) case final edited?)
+                          edited
+                        else ...[
+                          if (!awaiting && _tenonLabel(strings, step) == null)
+                            TextSpan(text: '${strings.stepKind(_kindOf(step).value)} '),
+                          TextSpan(text: _stepTitle(strings, step, _tenonView(context, step, timeline))),
+                        ],
+                        if (failures != null) TextSpan(text: ' · $failures'),
+                      ] else
+                        TextSpan(text: failures ?? strings.stepsThought),
                     ],
                   ),
-            maxLines: open ? null : 1,
-            overflow: open ? null : TextOverflow.ellipsis,
-            style: style,
-          ),
+                  maxLines: open ? null : 1,
+                  overflow: open ? null : TextOverflow.ellipsis,
+                  style: context.sizes.steps(colors.textSecondary),
+                ),
           trailing: [
             if (current == null)
               ?_took(timeline.elapsedOf(steps))
@@ -118,63 +179,123 @@ class StepsRow extends StatelessWidget {
       ],
     );
   }
+}
 
-  ({TextSpan text, bool files}) _summary(BuildContext context, String? failures) {
-    final strings = Strings.of(context);
-    final counts = <ToolKind, int>{};
-    final files = <ToolKind, List<ToolItem>>{};
-    final reads = <String>{};
-    final named = <String, int>{};
-    for (final step in steps.whereType<ToolItem>().where((step) => !_isRunning(step))) {
-      final label = _tenonLabel(strings, step);
-      if (label != null && (named.containsKey(label) || named.length < 2)) {
-        named[label] = (named[label] ?? 0) + 1;
-        continue;
-      }
-      final kind = label != null || step.kind == ToolKind.switchMode ? ToolKind.other : step.kind;
-      if (_fileKinds.contains(kind)) {
-        if (step.status == ItemStatus.completed) (files[kind] ??= []).add(step);
-      } else if (kind == ToolKind.read) {
-        final paths = _pathsOf(step);
-        if (paths.isEmpty) counts[kind] = (counts[kind] ?? 0) + 1;
-        reads.addAll(paths);
-      } else if (kind != ToolKind.think) {
-        counts[kind] = (counts[kind] ?? 0) + 1;
-      }
-    }
-    final parts = <TextSpan>[];
-    void add(String text, [List<DiffContent> diffs = const []]) {
-      if (parts.isNotEmpty) parts.add(const TextSpan(text: ' · '));
-      parts.add(TextSpan(text: text));
-      if (diffs.isNotEmpty) parts.add(_diffCount(context, diffs, prefix: ' '));
+/// 一行动作胶囊。放不下时依次省掉增减行数、失败数和“其他”，再放不下就整体缩小。
+class _StepGroups extends StatelessWidget {
+  const _StepGroups(this.groups, this.failures);
+
+  static const _iconSize = 14.0;
+  static const _gap = 4.0;
+  static const _inner = 3.0;
+  static const _padding = EdgeInsets.fromLTRB(6, 3, 7, 3);
+
+  final List<StepGroup> groups;
+  final String? failures;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final style = context.sizes.steps(colors.textSecondary);
+    final failed = failures == null ? null : TextSpan(text: failures, style: style);
+
+    // 只做一次的不写次数。
+    TextSpan? label(StepGroup group, bool lines) => group.count == 1 && (!lines || group.diffs.isEmpty)
+        ? null
+        : TextSpan(
+            style: context.sizes.steps(colors.textBody),
+            children: [
+              if (group.count > 1) ...[
+                TextSpan(
+                  text: '×',
+                  style: TextStyle(color: colors.textTertiary),
+                ),
+                TextSpan(text: '${group.count}'),
+              ],
+              if (lines && group.diffs.isNotEmpty)
+                _diffCount(context, group.diffs, prefix: group.count > 1 ? ' ' : '', style: style),
+            ],
+          );
+
+    double measure(TextSpan span) {
+      final painter = TextPainter(
+        text: TextSpan(style: DefaultTextStyle.of(context).style, children: [span]),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
     }
 
-    void count(ToolKind kind) {
-      final n = (counts[kind] ?? 0) + (kind == ToolKind.read ? reads.length : 0);
-      if (n > 0) add(strings.stepCount(kind.value, n));
-    }
+    double width(List<StepGroup> groups, bool lines, TextSpan? failed) =>
+        _gap * (groups.length - 1) +
+        (failed == null ? 0 : _gap * 2 + measure(failed)) +
+        groups.fold(0, (sum, group) {
+          final text = label(group, lines);
+          return sum + _padding.horizontal + _iconSize + (text == null ? 0 : _inner + measure(text));
+        });
 
-    if (failures != null) add(failures);
-    count(ToolKind.execute);
-    for (final kind in _fileKinds) {
-      final done = files[kind];
-      if (done == null) continue;
-      final paths = done.expand(_pathsOf).toSet();
-      final names = paths.take(2).map((path) => path.split('/').last).join(strings.listSeparator);
-      final label = paths.length > 2 ? strings.moreFiles(paths.length - 2, names) : names;
-      add(label.isEmpty ? strings.stepCount(kind.value, done.length) : strings.stepFiles(label, kind.value), [
-        for (final step in done) ...step.content.whereType<DiffContent>(),
-      ]);
-    }
-    count(ToolKind.read);
-    count(ToolKind.search);
-    count(ToolKind.fetch);
-    for (final MapEntry(:key, :value) in named.entries) {
-      add(value > 1 ? strings.stepTimes(key, value) : key);
-    }
-    count(ToolKind.other);
-    if (parts.isEmpty) add(strings.stepsThought);
-    return (text: TextSpan(children: parts), files: files.isNotEmpty);
+    final main = groups.length > 1 ? groups.where((group) => group.action != StepAction.other).toList() : groups;
+    final choices = [(groups, true, failed), (groups, false, failed), (groups, false, null), (main, false, null)];
+    return Semantics(
+      label: [for (final group in groups) group.text, ?failures].join(' · '),
+      excludeSemantics: true,
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final (shown, lines, failed) = choices.firstWhere(
+            (choice) => width(choice.$1, choice.$2, choice.$3) <= bounds.maxWidth,
+            orElse: () => choices.last,
+          );
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: _gap,
+              children: [
+                for (final group in shown)
+                  DecoratedBox(
+                    decoration: BoxDecoration(color: colors.field, borderRadius: TenonRadius.full),
+                    child: Padding(
+                      padding: _padding,
+                      child: Row(
+                        children: [
+                          _icon(colors, group.action),
+                          if (label(group, lines) case final text?)
+                            Padding(
+                              padding: const EdgeInsets.only(left: _inner),
+                              child: Text.rich(text),
+                            )
+                          else
+                            // 撑出和其他胶囊一样的高度。
+                            Text('', style: style),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (failed != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: _gap),
+                    child: Text.rich(failed),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 收起时四个动作的图标，和展开后每一步的图标各用各的。
+  static Widget _icon(TenonColors colors, StepAction action) {
+    final (icon, color) = switch (action) {
+      StepAction.edit => (LineIcons.pencilSimple, ToolTokens.edit),
+      StepAction.execute => (LineIcons.terminalWindow, ToolTokens.exec),
+      StepAction.read => (LineIcons.eye, ToolTokens.read),
+      StepAction.other => (LineIcons.wrench, ToolTokens.other),
+    };
+    return LineIcon(icon, size: _iconSize, color: colors.grayTools ? colors.textSecondary : color);
   }
 }
 
@@ -286,11 +407,11 @@ class _Step extends StatelessWidget {
         ? _pathsOf(step).singleOrNull
         : null;
     final title = summary != null && !open
-        ? TextSpan(style: context.sizes.meta(colors.textSecondary), children: [summary!])
+        ? TextSpan(style: context.sizes.steps(colors.textSecondary), children: [summary!])
         : standalone && step is ReasoningItem
         ? TextSpan(
             text: [strings.stepKind(kind.value), if (detail.isNotEmpty) detail].join(' · '),
-            style: context.sizes.meta(colors.textSecondary),
+            style: context.sizes.steps(colors.textSecondary),
           )
         : TextSpan(
             children: [
@@ -298,17 +419,17 @@ class _Step extends StatelessWidget {
               if (awaiting)
                 TextSpan(
                   text: '${strings.stepAwaiting} ',
-                  style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
+                  style: context.sizes.steps(colors.waiting, weight: FontWeight.w600),
                 )
               else if (_tenonLabel(strings, step) == null)
                 TextSpan(
                   text: '${strings.stepKind(kind.value)} ',
-                  style: context.sizes.meta(colors.textBody, weight: FontWeight.w600),
+                  style: context.sizes.steps(colors.textBody, weight: FontWeight.w600),
                 ),
               TextSpan(
                 text: detail,
                 style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
-                    ? context.sizes.meta(colors.textSecondary)
+                    ? context.sizes.steps(colors.textSecondary)
                     : context.sizes.code(colors.textSecondary),
               ),
             ],
@@ -631,7 +752,7 @@ class _Elapsed extends StatelessWidget {
         : time.inHours < 1
         ? '${time.inMinutes}m ${time.inSeconds % 60}s'
         : '${time.inHours}h ${time.inMinutes % 60}m';
-    return Text(text, style: context.sizes.meta(context.colors.textTertiary));
+    return Text(text, style: context.sizes.steps(context.colors.textTertiary));
   }
 }
 
@@ -655,13 +776,12 @@ class _Rail extends CustomPainter {
   bool shouldRepaint(_Rail old) => old.color != color || old.height != height;
 }
 
-/// 工具的圆形图标，彩色或灰色由外观设置决定。[outlined] 时描一圈卡片的底色，叠在前一个上面。
+/// 工具的圆形图标，彩色或灰色由外观设置决定。
 class ToolChip extends StatelessWidget {
-  const ToolChip(this.kind, {super.key, this.failed = false, this.outlined = false});
+  const ToolChip(this.kind, {super.key, this.failed = false});
 
   final ToolKind kind;
   final bool failed;
-  final bool outlined;
 
   @override
   Widget build(BuildContext context) {
@@ -689,9 +809,6 @@ class ToolChip extends StatelessWidget {
             : gray
             ? colors.field
             : color,
-        border: outlined
-            ? Border.all(color: colors.raised, width: 1.5, strokeAlign: BorderSide.strokeAlignOutside)
-            : null,
       ),
       child: Center(child: LineIcon(icon, size: 12, color: gray ? colors.textSecondary : Colors.white, selected: true)),
     );
@@ -827,13 +944,13 @@ class CodeBox extends StatelessWidget {
   }
 }
 
-TextSpan _diffCount(BuildContext context, List<DiffContent> diffs, {String prefix = ''}) {
+TextSpan _diffCount(BuildContext context, List<DiffContent> diffs, {String prefix = '', TextStyle? style}) {
   final colors = context.colors;
   int sum(int Function(DiffContent) count) => diffs.fold(0, (total, diff) => total + count(diff));
   final plus = sum((diff) => diff.additions);
   final minus = sum((diff) => diff.deletions);
   return TextSpan(
-    style: context.sizes.code(colors.textTertiary),
+    style: style ?? context.sizes.code(colors.textTertiary),
     children: [
       if (plus > 0)
         TextSpan(

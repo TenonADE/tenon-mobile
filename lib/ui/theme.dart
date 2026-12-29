@@ -278,6 +278,7 @@ class TenonSizes extends ThemeExtension<TenonSizes> {
   TextStyle title(Color color) => _style(TypeTokens.title, color);
   TextStyle body(Color color, {FontWeight? weight}) => _style(TypeTokens.body, color, weight);
   TextStyle ui(Color color, {FontWeight? weight}) => _style(TypeTokens.ui, color, weight);
+  TextStyle steps(Color color, {FontWeight? weight}) => _style(TypeTokens.steps, color, weight);
   TextStyle meta(Color color, {FontWeight? weight}) => _style(TypeTokens.meta, color, weight);
   TextStyle micro(Color color, {FontWeight? weight}) => _style(TypeTokens.micro, color, weight);
 

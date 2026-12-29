@@ -194,6 +194,7 @@ abstract final class TypeTokens {
   static const title = TypeToken([15.0, 16.0, 18.0], 600, 1.35);
   static const body = TypeToken([14.0, 15.0, 17.0], 400, 1.5);
   static const ui = TypeToken([14.0, 15.0, 17.0], 400, 1.4);
+  static const steps = TypeToken([12.0, 13.0, 15.0], 400, 1.4);
   static const meta = TypeToken([11.0, 12.0, 14.0], 400, 1.4);
   static const code = TypeToken([11.0, 12.0, 14.0], 400, 1.5);
   static const micro = TypeToken([10.0, 11.0, 12.0], 600, 1.3);
