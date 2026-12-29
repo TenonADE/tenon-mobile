@@ -49,6 +49,70 @@ void main() {
     expect(host.clients.toSet().single, matches(RegExp(r'^mobile-[0-9a-f]{24}$')));
   });
 
+  group('网页版', () {
+    late Directory folder;
+    Future<Map<String, String>> stored() => const FlutterSecureStorage().readAll();
+    setUp(() async {
+      computers.dispose();
+      folder = Directory.systemTemp.createTempSync();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (_) async => folder.path,
+      );
+      FlutterSecureStorage.setMockInitialValues({});
+      computers = await Computers.load(askToSave: true);
+    });
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    test('没同意保存时不写入任何内容，重新打开要重新配对', () async {
+      await computers.pair(host.link());
+      await computers.appearance.useImage(Uint8List.fromList([1]));
+      computers.view.computer = computers.all.single.host.id;
+      expect(computers.vault.keeps, isFalse);
+      expect(await stored(), isEmpty);
+      expect(folder.listSync(), isEmpty);
+      computers.dispose();
+
+      computers = await Computers.load(askToSave: true);
+      expect(computers.all, isEmpty);
+    });
+
+    test('另一个标签页保存或移除电脑后，这一页要重新载入', () async {
+      final other = await Computers.load(askToSave: true);
+      addTearDown(other.dispose);
+      Future<bool> outdated() => other.vault.outdated([for (final computer in other.all) computer.host]);
+      expect(await outdated(), isFalse);
+
+      await computers.pair(host.link(), keep: true);
+      expect(await outdated(), isTrue);
+      expect(await computers.vault.outdated([computers.all.single.host]), isFalse);
+
+      final reloaded = await Computers.load(askToSave: true);
+      addTearDown(reloaded.dispose);
+      await computers.remove(computers.all.single);
+      expect(await reloaded.vault.outdated([reloaded.all.single.host]), isTrue);
+    });
+
+    test('同意保存后用同一身份重连，移除全部电脑后清空', () async {
+      await computers.appearance.useImage(Uint8List.fromList([1]));
+      await computers.pair(host.link(), keep: true);
+      final client = host.clients.last;
+      computers.dispose();
+
+      computers = await Computers.load(askToSave: true);
+      expect(computers.vault.keeps, isTrue);
+      expect(computers.appearance.image, [1]);
+      final seen = host.clients.length;
+      await until(() => host.clients.length > seen);
+      expect(host.clients.last, client);
+
+      await computers.remove(computers.all.single);
+      expect(await stored(), isEmpty);
+      expect(folder.listSync(), isEmpty);
+      expect(computers.vault.keeps, isFalse);
+    });
+  });
+
   test('App 在后台时配对完成的电脑不做心跳，回到前台再开始', () async {
     var pings = 0;
     host.onMessage = (message, send) {

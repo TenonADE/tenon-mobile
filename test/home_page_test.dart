@@ -5,11 +5,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
 import 'package:tenon_mobile/ui/needs_you_row.dart';
+import 'package:tenon_mobile/ui/pair_page.dart';
 import 'package:tenon_mobile/ui/section.dart';
 import 'package:tenon_mobile/ui/session_list_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
@@ -180,9 +182,9 @@ void main() {
     await tester.scrollUntilVisible(find.text('移除此电脑'), 200, scrollable: find.byType(Scrollable).last);
     for (final leave in [back, swipeBack]) {
       await tester.tapOn(find.text('移除此电脑'));
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(Dialog), findsOneWidget);
       await leave();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
       expect(find.text('移除此电脑'), findsOneWidget);
     }
     await back();
@@ -453,6 +455,70 @@ void main() {
     await tester.tapOn(picker);
     await tester.tapOn(inSheet(name));
   }
+
+  /// 电脑撤销了这台设备的配对。
+  Future<void> revoke(WidgetTester tester, Computers computers, FakeDesk desk) async {
+    desk.host.reject = ConnectionRejectReason.unknownClient;
+    desk.cut();
+    await tester.waitFor(() => computers.all.any((computer) => computer.status == ConnectionStatus.untrusted));
+  }
+
+  testWidgets('配对失效后不再转圈，提示里能重新配对或移除，选电脑的菜单里也能处理和添加电脑', (tester) async {
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    final computers = await launch(tester, [desk, other]);
+    await revoke(tester, computers, other);
+    expect(find.textContaining('客厅的 Mac 已不再信任这台设备'), findsOneWidget);
+    expect(find.text('反馈'), findsNothing);
+    await tester.tapOn(find.text('重新配对'));
+    expect(find.byType(PairPage), findsOneWidget);
+    await tester.tapOn(find.byTooltip('返回'));
+
+    await tester.tapOn(picker);
+    await tester.tapOn(inSheet('添加电脑'));
+    expect(find.byType(PairPage), findsOneWidget);
+    await tester.tapOn(find.byTooltip('返回'));
+
+    // 点菜单里失效的那台问怎么处理，点外面不动它。
+    await pick(tester, '客厅的 Mac');
+    expect(find.text('客厅的 Mac 的配对已失效'), findsOneWidget);
+    final buttons = find.descendant(of: find.byType(Dialog), matching: find.byType(FilledButton));
+    expect(tester.getTopLeft(buttons.first).dy, tester.getTopLeft(buttons.last).dy);
+    await tester.tapAt(const Offset(195, 20));
+    await tester.pump(const Duration(seconds: 1));
+    expect(computers.all, hasLength(2));
+    await pick(tester, '客厅的 Mac');
+    await tester.tapOn(find.descendant(of: find.byType(Dialog), matching: find.text('移除')));
+    expect(computers.all.single.host.name, '书房的 Mac');
+
+    await revoke(tester, computers, desk);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('还没有对话'), findsNothing);
+    await tester.tapOn(find.text('移除'));
+    await tester.tapOn(find.text('取消'));
+    expect(computers.all, hasLength(1));
+    await tester.tapOn(find.text('移除'));
+    await tester.tapOn(find.descendant(of: find.byType(Dialog), matching: find.text('移除')));
+    expect(computers.all, isEmpty);
+    expect(find.byType(PairPage), findsOneWidget);
+  });
+
+  testWidgets('分栏时右栏正开着这台电脑的对话，移除后回到空白页', (tester) async {
+    final desk = await start(tester);
+    final other = await start(tester, name: '客厅的 Mac');
+    desk.sessions = [session('a', title: '写周报')];
+    final computers = await launch(tester, [desk, other]);
+    tester.view.physicalSize = const Size(1180 * 3, 820 * 3);
+    await tester.tapOn(find.text('写周报'));
+    expect(find.byType(SessionPage), findsOneWidget);
+    await revoke(tester, computers, desk);
+    await tester.tapOn(find.text('移除').first);
+    await tester.tapOn(find.descendant(of: find.byType(Dialog), matching: find.text('移除')));
+    expect(computers.all.single.host.name, '客厅的 Mac');
+    expect(find.byType(SessionPage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('顶上左边是选电脑，默认“全部”，只有一台时也能点开；右边是搜索、用量和设置，都能打开并返回', (tester) async {
     final web = fakeWeb();

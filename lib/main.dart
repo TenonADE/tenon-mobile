@@ -1,28 +1,37 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n/strings.dart';
 import 'state/computers.dart';
+import 'state/web_page.dart';
 import 'ui/app_shell.dart';
+import 'ui/install_page.dart';
 import 'ui/pair_page.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(TenonApp(await Computers.load()));
+  await prepareWebPage();
+  runApp(TenonApp(await Computers.load(), installFirst: opensInMobileTab));
 }
 
 class TenonApp extends StatefulWidget {
-  const TenonApp(this.computers, {super.key});
+  const TenonApp(this.computers, {this.installFirst = false, super.key});
 
   final Computers computers;
+
+  /// 配对前先引导添加到主屏幕。
+  final bool installFirst;
 
   @override
   State<TenonApp> createState() => _TenonAppState();
 }
 
 class _TenonAppState extends State<TenonApp> {
+  late bool _installFirst = widget.installFirst;
+
   // 系统挂起 App 时会断开连接，回来后不等下次定时重试，也立即确认没断的连接还在。
   // 下拉通知栏或控制中心时只失去焦点，不算切到后台，回来只重试。
   late final _lifecycle = AppLifecycleListener(
@@ -61,18 +70,32 @@ class _TenonAppState extends State<TenonApp> {
         themeMode: ThemeMode.values.byName(appearance.shownMode.name),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,
+        // App 端用默认的，由它告诉系统。
+        onNavigationNotification: kIsWeb
+            ? (notification) {
+                setCanGoBack(notification.canHandlePop);
+                return true;
+              }
+            : null,
         // 手机状态栏的字跟着 App 的深浅，不跟系统。
-        builder: (context, child) => AnnotatedRegion(
-          value: Theme.of(context).brightness == Brightness.dark
-              ? SystemUiOverlayStyle.light
-              : SystemUiOverlayStyle.dark,
-          child: child!,
-        ),
+        builder: (context, child) {
+          setPageColor(context.colors.app);
+          return AnnotatedRegion(
+            value: Theme.of(context).brightness == Brightness.dark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark,
+            child: child!,
+          );
+        },
         home: home,
       ),
       child: ListenableBuilder(
         listenable: widget.computers,
-        builder: (_, _) => widget.computers.all.isEmpty ? PairPage(widget.computers) : AppShell(widget.computers),
+        builder: (_, _) => widget.computers.all.isNotEmpty
+            ? AppShell(widget.computers)
+            : _installFirst
+            ? InstallPage(onSkip: () => setState(() => _installFirst = false))
+            : PairPage(widget.computers),
       ),
     );
   }
