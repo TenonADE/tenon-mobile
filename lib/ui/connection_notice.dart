@@ -145,9 +145,13 @@ class ConnectionNotice extends StatelessWidget {
             children: [
               Dot(connectionColor(colors, status)),
               Expanded(
-                child: Text(
-                  [text, if (stale) strings.listStale].join('\n'),
-                  style: context.sizes.meta(colors.textSecondary),
+                child: Padding(
+                  // 按钮自带边距，外层右边留得少，文字补上。
+                  padding: EdgeInsets.only(right: unpaired ? 8 : 0),
+                  child: Text(
+                    [text, if (stale) strings.listStale].join('\n'),
+                    style: context.sizes.meta(colors.textSecondary),
+                  ),
                 ),
               ),
               if (canFeedback)
