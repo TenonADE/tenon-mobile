@@ -136,7 +136,7 @@ class QuestionCard extends StatelessWidget {
   List<Widget> _url(BuildContext context, Reply reply, String raw, _Submit submit) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final url = _safeUrl(raw);
+    final url = safeUrl(raw);
     return [
       if (url == null)
         Text(strings.urlUnsafe, style: context.sizes.meta(colors.error))
@@ -216,7 +216,7 @@ class _Answered extends StatelessWidget {
       answer: item.secret ? strings.questionSecret : _answer(strings) ?? '',
       children: [Text(prompt, style: context.sizes.meta(context.colors.textSecondary))],
     );
-    final url = elicitation is McpUrl && answer?.selected.firstOrNull == 'accept' ? _safeUrl(elicitation.url) : null;
+    final url = elicitation is McpUrl && answer?.selected.firstOrNull == 'accept' ? safeUrl(elicitation.url) : null;
     if (url == null) return line;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -237,7 +237,7 @@ class _Answered extends StatelessWidget {
     ];
     if (item.elicitation case McpUrl(:final url)) {
       final accepted = answer.selected.firstOrNull == 'accept';
-      return [if (accepted) strings.urlConfirmed else ...selected, ?_safeUrl(url)?.host].join(' · ');
+      return [if (accepted) strings.urlConfirmed else ...selected, ?safeUrl(url)?.host].join(' · ');
     }
     final fields = switch (item.elicitation) {
       McpForm(:final fields) => fields,
@@ -298,7 +298,7 @@ class AnsweredRow extends StatelessWidget {
 }
 
 /// 只接受 HTTP(S) 网址，不接受夹带用户名密码、容易看错域名的。
-Uri? _safeUrl(String raw) {
+Uri? safeUrl(String raw) {
   final url = Uri.tryParse(raw);
   if (url == null || !(url.isScheme('https') || url.isScheme('http'))) return null;
   return url.host.isEmpty || url.userInfo.isNotEmpty ? null : url;

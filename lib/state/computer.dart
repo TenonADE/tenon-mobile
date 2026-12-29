@@ -404,6 +404,10 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
+  Map<String, String>? gitDraft(String id) => _drafts.gitDraft(host.id, id);
+
+  void saveGitDraft(String id, String repo, String draft) => _drafts.saveGitDraft(host.id, id, repo, draft);
+
   Draft? draftOf(String sessionId) => _drafts.of(host.id, sessionId);
 
   /// 归档后又撤销，没发出去的话放回输入框。

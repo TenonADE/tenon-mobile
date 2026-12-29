@@ -12,7 +12,7 @@ bool _relative(String path) =>
     !path.contains(RegExp(r'[:\\\x00]')) &&
     !path.split('/').any((part) => part.isEmpty || part == '.' || part == '..');
 
-String? _projectFile(String path, String root) {
+String? projectFile(String path, String root) {
   final dir = root.replaceAll(r'\', '/').replaceFirst(RegExp(r'/$'), '');
   final prefix = '$dir/';
   final file = path.replaceAll(r'\', '/');
@@ -26,7 +26,7 @@ bool workspaceFile(String path, List<String> roots) {
   if (file.split('/').contains('..')) return false;
   final task = _task.firstMatch(file);
   for (final root in roots) {
-    if (_projectFile(file, root) != null) return true;
+    if (projectFile(file, root) != null) return true;
     final dir = root.replaceAll(r'\', '/').replaceFirst(RegExp(r'/$'), '');
     if (task != null && (_starts(dir, '${task[1]}/') || _starts(file, '$dir-tasks/'))) {
       return _relative(task[2]!);
@@ -66,7 +66,7 @@ PluginFileLink? linkedFile(String href, String root) {
   final suffix = _suffix.firstMatch(text);
   final path = text.substring(0, suffix?.start);
   if (path.contains(RegExp(r'[:?#]')) || _host.hasMatch(path.split('/').first)) return null;
-  final relative = _projectFile(path, root);
+  final relative = projectFile(path, root);
   if (relative == null) return null;
   final name = relative.split('/').last;
   final ext = RegExp(r'.\.(\w+)$').firstMatch(name)?[1]?.toLowerCase();
