@@ -136,6 +136,49 @@ void main() {
       expect(decided(desk).single.sessionId, 'two');
     });
 
+    testWidgets('翻看很早的内容时来了审批，照样提示，点了回到卡片', (tester) async {
+      final (desk, _) = await open(tester);
+      _settle(desk, 'job', 'a');
+      desk.push(activity('job', status: ExecutionStatus.running));
+      await tester.waitFor(() => card('a').evaluate().isEmpty);
+      await tester.drag(find.byType(TimelineView), const Offset(0, 5000));
+      await tester.pumpAndSettle();
+      desk
+        ..items['two'] = [approval('b')]
+        ..push(activity('two', waiting: 1))
+        ..changeSessions([...desk.sessions, _job('two', '发布')]);
+      await tester.show(find.text('1 件需要你'));
+      expect(card('b'), findsNothing);
+      await tester.tapOn(find.text('1 件需要你'));
+      expect(card('b'), findsOneWidget);
+    });
+
+    testWidgets('审批占满一屏时，上面没露出来的新回复不算看过，翻到才算', (tester) async {
+      final (desk, _) = await open(tester);
+      final more = [for (var i = 0; i < 8; i++) 'n$i'];
+      for (final id in more) {
+        desk
+          ..items[id] = [approval(id)]
+          ..push(activity(id, waiting: 1));
+      }
+      desk.changeSessions([...desk.sessions, for (final id in more) _job(id, id)]);
+      final view = find.byType(TimelineView);
+      final state = tester.state<TimelineViewState>(view);
+      await tester.waitFor(() {
+        state.follow();
+        return more.where((id) => card(id).evaluate().isNotEmpty).length > 2 &&
+            find.text('已经派出去了').hitTestable().evaluate().isEmpty;
+      });
+      expect(state.atEnd, isFalse);
+      for (var i = 0; i < 40 && find.text('已经派出去了').hitTestable().evaluate().isEmpty; i++) {
+        await tester.drag(view, const Offset(0, 120));
+        await tester.pump();
+      }
+      await tester.drag(view, const Offset(0, 120));
+      await tester.pump();
+      expect(state.atEnd, isTrue);
+    });
+
     testWidgets('任务的提问卡能直接回答，那边没发的话写明会一起发出', (tester) async {
       final desk = await start(tester);
       desk

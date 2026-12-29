@@ -211,6 +211,14 @@ void main() {
       expect(browser.opened, hasLength(1));
     });
 
+    testWidgets('地址写在文末的链接能打开，地址本身不显示', (tester) async {
+      await show(tester, done([reply('[文档][1] 在这。\n\n```\na[0]\n```\n\n完。\n\n[1]: https://example.com/a')]));
+      expect(find.textContaining('example.com'), findsNothing);
+      await tester.tapAt(at(tester, '文档'));
+      await tester.pumpAndSettle();
+      expect(browser.opened, ['https://example.com/a']);
+    });
+
     for (final href in ['/Users/me/a.ts', 'file:///etc/hosts', 'mailto:a@example.com', 'javascript:alert(1)']) {
       testWidgets('$href 不打开，点了只复制', (tester) async {
         await show(tester, done([reply('[target]($href)')]));
