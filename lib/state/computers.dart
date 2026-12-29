@@ -56,6 +56,9 @@ class Computers extends ChangeNotifier {
   ) {
     view.addListener(notifyListeners);
     all = [for (final host in hosts) _track(host)];
+    onSavedElsewhere(() async {
+      if (await vault.outdated([for (final computer in all) computer.host])) reloadPage();
+    });
   }
 
   static Future<Computers> load({bool askToSave = kIsWeb}) async {

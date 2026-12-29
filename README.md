@@ -390,6 +390,7 @@ node build-web.mjs   # 输出在 build/web，引擎和字体都在里面，页�
 - 保存的内容在 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。所以要用单独的域名部署，`build-web.mjs` 还会在 `index.html` 里写入 CSP，只允许自己的脚本。新增外部接口时要一起改。
 - 离线缓存在 `service-worker.js`，只有 `build-web.mjs` 会生成 `sw.js`，开发时没有。打开时先用本地的，新版本在后台下载完，下次打开生效。
 - Safari 不能自己识别二维码，用 `scan/` 里的 zxing-wasm。版本由 `mobile_scanner` 指定，升级插件后要核对新文件并改 `build-web.mjs` 里的哈希。
+- 同一浏览器开了几个标签页时，一页保存或移除电脑后，其他页会重新载入，避免互相覆盖。
 - 背景图片存在 Cache Storage 的 `files` 里，和其他内容一起保存、一起清空。
 - 在手机和平板的浏览器里打开，配对前先引导添加到主屏幕。iOS 的浏览器和主屏幕应用不共用数据，反过来做要配对两次。
 - 除 `localhost` 外必须用 HTTPS，否则浏览器不提供加密接口。

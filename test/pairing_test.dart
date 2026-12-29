@@ -77,6 +77,22 @@ void main() {
       expect(computers.all, isEmpty);
     });
 
+    test('另一个标签页保存或移除电脑后，这一页要重新载入', () async {
+      final other = await Computers.load(askToSave: true);
+      addTearDown(other.dispose);
+      Future<bool> outdated() => other.vault.outdated([for (final computer in other.all) computer.host]);
+      expect(await outdated(), isFalse);
+
+      await computers.pair(host.link(), keep: true);
+      expect(await outdated(), isTrue);
+      expect(await computers.vault.outdated([computers.all.single.host]), isFalse);
+
+      final reloaded = await Computers.load(askToSave: true);
+      addTearDown(reloaded.dispose);
+      await computers.remove(computers.all.single);
+      expect(await reloaded.vault.outdated([reloaded.all.single.host]), isTrue);
+    });
+
     test('同意保存后用同一身份重连，移除全部电脑后清空', () async {
       await computers.appearance.useImage(Uint8List.fromList([1]));
       await computers.pair(host.link(), keep: true);

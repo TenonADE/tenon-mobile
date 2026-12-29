@@ -1,3 +1,5 @@
+import 'dart:js_interop';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -25,3 +27,9 @@ bool get opensInMobileTab =>
 
 /// HTTPS 页面不允许连 `ws://` 地址，只能走中继和 WebRTC。
 final canDialLan = web.window.location.protocol != 'https:';
+
+/// 同一浏览器的其他标签页改了保存的内容。
+void onSavedElsewhere(void Function() changed) =>
+    web.window.addEventListener('storage', ((web.Event _) => changed()).toJS);
+
+void reloadPage() => web.window.location.reload();

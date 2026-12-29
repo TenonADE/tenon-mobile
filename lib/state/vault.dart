@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, setEquals;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -153,10 +153,18 @@ class Vault {
     return Identity(secretKey);
   }
 
-  Future<List<PairedHost>> hosts() async {
-    final saved = await _read(_hosts);
-    return [for (final host in jsonDecode(saved ?? '[]') as List) PairedHost.fromJson(host as Map<String, Object?>)];
+  Future<List<PairedHost>> hosts() async => _parseHosts(await _read(_hosts));
+
+  /// 其他标签页保存后的电脑和这一页的 [current] 不同。这一页再保存就会盖掉它们，要先重新载入。
+  Future<bool> outdated(Iterable<PairedHost> current) async {
+    final saved = {for (final host in _parseHosts(await _storage.read(key: _hosts))) host.id};
+    if (!keeps && saved.isEmpty) return false;
+    return !setEquals(saved, {for (final host in current) host.id});
   }
+
+  static List<PairedHost> _parseHosts(String? saved) => [
+    for (final host in jsonDecode(saved ?? '[]') as List) PairedHost.fromJson(host as Map<String, Object?>),
+  ];
 
   Future<void> saveHosts(List<PairedHost> hosts) => _write(_hosts, jsonEncode(hosts));
 
