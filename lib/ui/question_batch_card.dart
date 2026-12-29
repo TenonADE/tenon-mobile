@@ -50,6 +50,7 @@ class QuestionBatchCard extends StatelessWidget {
         ? strings.batchLeft(left)
         : null;
     return WaitingCard(
+      content: item,
       title: strings.batchWaiting(questions.length),
       children: [
         for (final (index, question) in questions.indexed)

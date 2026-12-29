@@ -29,6 +29,7 @@ class QuestionCard extends StatelessWidget {
     final sessionId = RequestScope.of(context).conversation.sessionId;
     return RequestCard(
       itemId: item.id,
+      content: item,
       title: strings.needsAnswer,
       notes: [
         if (elicitation case McpForm(:final serverName) || McpUrl(:final serverName)) strings.mcpServer(serverName),
