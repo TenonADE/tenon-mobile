@@ -141,7 +141,17 @@ class TimelineViewState extends State<TimelineView> {
     while (row != null && row.parent is! RenderSliverMultiBoxAdaptor) {
       row = row.parent;
     }
-    if (row != null && row.parent == _upperList) _splitAbove(row as RenderBox);
+    // 长消息的开关在正文末尾。开头已经滚出画面时，收起后从这条消息重新排起。
+    final item = context.findAncestorWidgetOfExactType<ItemRow>()?.row;
+    if (isOpen(id) &&
+        item != null &&
+        item.entries.first.value is UserMessageItem &&
+        row is RenderBox &&
+        row.localToGlobal(Offset.zero, ancestor: this.context.findRenderObject()).dy < widget.inset) {
+      _reveal(item.id);
+    } else if (row != null && row.parent == _upperList) {
+      _splitAbove(row as RenderBox);
+    }
     setState(() => _expanded.remove(id) || _expanded.add(id));
     _toggled = true;
     SchedulerBinding.instance.endOfFrame.then((_) => _toggled = false);
@@ -483,12 +493,34 @@ class TimelineViewState extends State<TimelineView> {
         QuestionBatchItem(status: QuestionBatchItemStatus.answered) => 0.0,
         _ => 6.0,
       };
-      child = ReplyCard(
-        first: first,
-        last: last,
-        padding: EdgeInsets.fromLTRB(13, first ? gap + 5 : gap, 13, last ? gap + 5 : gap),
-        child: child,
-      );
+      var top = first ? gap + 5 : gap;
+      var bottom = last ? gap + 5 : gap;
+      // 相邻委派拼成一块，保留每条自己的定位和滚动锚点。等待授权的卡片独立成行。
+      if (entry?.value case DelegationItem(:final turnId)) {
+        bool joins(int at) => switch (_rows[at].entries.firstOrNull?.value) {
+          final DelegationItem other => turnId == other.turnId && !isWaiting(other),
+          _ => false,
+        };
+        final above = !first && joins(index - 1);
+        final below = !last && joins(index + 1);
+        if (above) top = 0;
+        if (below) bottom = 0;
+        child = Material(
+          color: context.colors.code,
+          borderRadius: BorderRadius.vertical(
+            top: above ? Radius.zero : TenonRadius.md.topLeft,
+            bottom: below ? Radius.zero : TenonRadius.md.bottomLeft,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (above) Divider(height: 1, thickness: 1, color: context.colors.borderSubtle),
+              child,
+            ],
+          ),
+        );
+      }
+      child = ReplyCard(first: first, last: last, padding: EdgeInsets.fromLTRB(13, top, 13, bottom), child: child);
       // 只有正文独立成卡时才按内容收窄，和思考、工具拼接的各段要保持同宽。
       if (first && last && entry?.value is AgentMessageItem) {
         child = Align(alignment: Alignment.centerLeft, child: child);

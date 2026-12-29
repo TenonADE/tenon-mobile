@@ -91,48 +91,67 @@ class BriefHead extends StatelessWidget {
   }
 }
 
-/// 其他对话写来的 Markdown 正文，长的先收起一部分。“需要你”的弹层不能折叠，直接显示全文。
+/// 气泡保留搭档标记，其他对话写来的正文按 Markdown 显示。预览和“需要你”的弹层直接显示全文。
 class LongText extends StatelessWidget {
-  const LongText(this.id, this.text, {super.key});
+  const LongText(this.id, this.text, {super.key, this.span, this.tags});
 
-  final String id;
+  final String? id;
   final String text;
+  final TextSpan? span;
+  final Widget? tags;
 
-  /// 按手机上每行约 20 个汉字估算行数，外文字母算半个。超过 [_long] 行就先收起，露出 [_shown] 行。
   static const _long = 12;
   static const _shown = 8;
 
-  static int _lines(String text) => text
-      .split('\n')
-      .map((line) => (line.runes.fold(0.0, (width, char) => width + (char > 0x2e7f ? 1 : 0.5)) / 20).ceil())
-      .fold(0, (sum, lines) => sum + lines);
+  /// 按正文可用宽度估算行数，外文字母算半个汉字。
+  bool _isLong(double columns) {
+    var lines = 0;
+    for (final line in text.split('\n')) {
+      final width = line.runes.fold(0.0, (sum, char) => sum + (char > 0x2e7f ? 1 : 0.5));
+      lines += line.isEmpty ? 1 : (width / columns).ceil();
+      if (lines > _long) return true;
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final style = context.sizes.body(context.colors.textPrimary);
+    Widget body({int? maxLines}) =>
+        span == null ? MarkdownText(text, foreign: true) : Text.rich(span!, style: style, maxLines: maxLines);
     final view = context.findAncestorStateOfType<TimelineViewState>();
-    if (view == null || _lines(text) <= _long) return MarkdownText(text, foreign: true);
-    final open = view.isOpen(id);
-    final style = context.sizes.body(context.colors.textBody);
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (open)
-          MarkdownText(text, foreign: true)
-        else
-          EdgeFade(
-            bottom: (0, line * 2),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: line * _shown),
-              child: SingleChildScrollView(
-                primary: false,
-                physics: const NeverScrollableScrollPhysics(),
-                child: MarkdownText(text, foreign: true),
+    final id = this.id;
+    if (view == null || id == null) return body();
+    final size = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    final line = size * style.height!;
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        if (bounds.maxWidth <= 0 || !_isLong(bounds.maxWidth / size)) return body();
+        final open = view.isOpen(id);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ?tags,
+            if (open)
+              body()
+            else
+              EdgeFade(
+                bottom: (0, line * 2),
+                child: span != null
+                    ? body(maxLines: _shown)
+                    : ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: line * _shown),
+                        child: SingleChildScrollView(
+                          primary: false,
+                          physics: const NeverScrollableScrollPhysics(),
+                          child: body(),
+                        ),
+                      ),
               ),
-            ),
-          ),
-        FoldButton(id, open: Strings.of(context).showLess, closed: Strings.of(context).briefMore),
-      ],
+            FoldButton(id, open: Strings.of(context).showLess, closed: Strings.of(context).briefMore),
+          ],
+        );
+      },
     );
   }
 }
@@ -199,10 +218,7 @@ class NeedsDecision extends StatelessWidget {
     final colors = context.colors;
     return _Block(
       color: colors.waitingSurface,
-      children: [
-        Text(Strings.of(context).resultDecision, style: context.sizes.ui(colors.waiting, weight: FontWeight.w600)),
-        Text(text, style: context.sizes.ui(colors.textPrimary)),
-      ],
+      children: [Text(text, style: context.sizes.ui(colors.textPrimary))],
     );
   }
 }

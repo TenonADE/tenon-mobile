@@ -9,8 +9,6 @@
   "imageChanged": "Image changed",
   "imageClose": "Close preview",
   "waitAgent": "Wait for subagent",
-  "memoryUpdate": "Updated memory",
-  "memoryCreate": "Added memory",
   "tasks": "Chats",
   "addComputer": "Add computer",
   "back": "Back",
@@ -157,6 +155,43 @@
   "stepKind": "{kind, select, read{Read} edit{Edit} delete{Delete} move{Move} search{Search} execute{Run} think{Think} fetch{Open} switch_mode{Switch mode} other{Use}}",
   "stepCount": "{kind, select, execute{{count, plural, one{Ran 1 command} other{Ran {count} commands}}} edit{{count, plural, one{Edited 1 file} other{Edited {count} files}}} delete{{count, plural, one{Deleted 1 file} other{Deleted {count} files}}} move{{count, plural, one{Moved 1 file} other{Moved {count} files}}} read{{count, plural, one{Read 1 file} other{Read {count} files}}} search{{count, plural, one{Searched once} other{Searched {count} times}}} fetch{{count, plural, one{Opened 1 page} other{Opened {count} pages}}} other{{count, plural, one{Used 1 other tool} other{Used other tools {count} times}}}}",
   "tenonTool": "{name, select, delegate{Delegate a task} list_runtimes{Check available agents} list_sessions{List chats} read_session{Read a chat} send_message{Send a message to a chat} cancel{Cancel a task} get_delegation_tree{Check delegated tasks} approve{Approve a task's request} escalate{Pass a request to you} list_projects{List projects} session_reference{Read a mentioned chat} read_history{Read earlier messages} submit_result{Submit the result} propose_topics{Suggest topics} ask_questions{Ask you questions} submit_topic{Hand back the conclusion} task{Check tasks} task__upsert{Update a task} task__close{Close a task} memory_list{Check memory} memory_search{Search memory} memory_item{Check memory} memory_item__create{Save to memory} memory_item__update{Update memory} memory_item__delete{Delete from memory} other{}}",
+  "toolCount": "{count, plural, =1{1 item} other{{count} items}}",
+  "@toolCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolMore": "{count} more",
+  "@toolMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolAvailable": "{count} available",
+  "@toolAvailable": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolNoMatch": "No matches",
+  "toolEmpty": "No content",
+  "toolFailed": "Didn’t work",
+  "toolUnsent": "Not sent",
+  "toolReply": "Reply to a mentioned chat",
+  "toolEvidence": "Evidence",
+  "toolReadOnly": "Read-only",
+  "toolPartner": "Partner",
+  "toolProjectRemoved": "Removed from that computer",
+  "toolProjectRevoked": "Connection turned off or revoked",
+  "toolProjectUnsupported": "Tenon on that computer needs an update",
+  "toolOpen": "Open",
+  "toolClosed": "Closed",
   "stepTimes": "{name} ×{count}",
   "stepsThought": "Thought it over",
   "stepsFailed": "{count} failed",
@@ -226,14 +261,20 @@
   "briefMore": "Show all",
   "openIssues": "Open issues",
   "resultDecision": "Needs your decision",
-  "resultFull": "Show full reply",
-  "resultBrief": "Show the conclusion only",
+  "delegationExpand": "Expand",
   "resultOutcome": "{outcome, select, partial{Partly finished} other{Blocked and unable to continue}}",
-  "resultNotSubmitted": "No summary was submitted. This is cut from the last reply",
+  "resultNotSubmitted": "The agent didn’t submit a conclusion",
   "delegationWorkspace": "Separate workspace",
   "delegationCancelPending": "Cancel pending",
-  "delegationNoReply": "(no reply)",
-  "delegationPendingOnly": "{count, plural, =1{1 thing needs you} other{{count} things need you}}",
+  "delegationAccess": "{access, select, readOnly{Access · Read only} collaborate{Access · Collaborate} other{Access · Full}}",
+  "delegationBase": "Starting point",
+  "delegationDelivered": "Result received by this chat",
+  "delegationUndelivered": "Receipt by this chat unconfirmed",
+  "delegationNotSent": "Result isn't sent back automatically",
+  "delegationTakenOver": "“{name}” has taken over",
+  "delegationOffline": "Can’t reach that computer right now",
+  "delegationPendingRemote": "{count, plural, =1{1 thing needs you} other{{count} things need you}}. Open the child chat on that computer",
+  "delegationPendingOnly": "{count, plural, =1{1 thing needs you} other{{count} things need you}}. Open the child chat",
   "delegationPending": "{count, plural, =1{1 thing needs you} other{{count} things need you}}. Open the chat to handle it",
   "delegationUnknownNote": "The connection to that computer was lost and the outcome is unknown. It will be checked after reconnecting; nothing is rerun automatically",
   "delegationCancelPendingNote": "Cancellation requested. Waiting for that computer to confirm",
