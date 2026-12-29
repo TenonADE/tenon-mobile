@@ -129,11 +129,23 @@ class Section extends StatelessWidget {
 
 /// 设置里能点开的一行，[value] 是当前的取值。分栏时右边正显示它就是 [selected]。
 class SettingRow extends StatelessWidget {
-  const SettingRow(this.label, {super.key, this.icon, this.value, this.onTap, this.expanded, this.selected = false});
+  const SettingRow(
+    this.label, {
+    super.key,
+    this.icon,
+    this.value,
+    this.description,
+    this.trailing,
+    this.onTap,
+    this.expanded,
+    this.selected = false,
+  });
 
   final String label;
   final LineIconData? icon;
   final String? value;
+  final String? description;
+  final Widget? trailing;
   final bool? expanded;
   final bool selected;
 
@@ -150,23 +162,47 @@ class SettingRow extends StatelessWidget {
         constraints: BoxConstraints(minHeight: context.sizes.row),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
-          child: Row(
-            spacing: SpaceTokens.space12,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            spacing: SpaceTokens.space4,
             children: [
-              if (icon case final icon?) LineIcon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
-              Expanded(child: Text(label, style: context.sizes.ui(colors.textPrimary))),
-              if (value case final value?)
-                // 左栏窄，字号放大后折行，不挤掉名称。
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.5),
-                  child: Text(value, style: context.sizes.meta(colors.textTertiary)),
-                ),
-              if (onTap != null)
-                LineIcon(
-                  expanded == true ? LineIcons.caretDown : LineIcons.caretRight,
-                  size: context.sizes.icon,
-                  color: colors.textTertiary,
-                ),
+              Row(
+                spacing: SpaceTokens.space12,
+                children: [
+                  if (icon case final icon?)
+                    LineIcon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
+                  if (description != null && value != null)
+                    Expanded(
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: SpaceTokens.space12,
+                        children: [
+                          Text(label, style: context.sizes.ui(colors.textPrimary)),
+                          Text(value!, style: context.sizes.meta(colors.textTertiary)),
+                        ],
+                      ),
+                    )
+                  else
+                    Expanded(child: Text(label, style: context.sizes.ui(colors.textPrimary))),
+                  if (value case final value? when description == null)
+                    // 左栏窄，字号放大后折行，不挤掉名称。
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+                      child: Text(value, style: context.sizes.meta(colors.textTertiary)),
+                    ),
+                  ?trailing,
+                  if (onTap != null && trailing == null)
+                    LineIcon(
+                      expanded == true ? LineIcons.caretDown : LineIcons.caretRight,
+                      size: context.sizes.icon,
+                      color: colors.textTertiary,
+                    ),
+                ],
+              ),
+              if (description case final text?) Text(text, style: context.sizes.meta(colors.textSecondary)),
             ],
           ),
         ),
