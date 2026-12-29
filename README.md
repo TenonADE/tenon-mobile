@@ -41,6 +41,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/composer.dart` | 对话和新对话共用的输入区 `Composer`：附件、正文、加号、模型、发送；已有对话的 `ChatComposer` 另有停止，下沿是权限和用量 |
 | `lib/ui/usage_sheet.dart` | 点输入区的用量按钮弹出的明细：上下文、额度、token 合计和最近的请求 |
 | `lib/ui/files_page.dart`、`lib/ui/file_paths.dart` | 对话顶栏菜单、只读文件面板、定位和消息校验 |
+| `lib/ui/terminal_page.dart` | 终端选择、恢复、关闭确认、输入和网址校验 |
 | `lib/ui/requests_page.dart` | 从用量明细打开请求列表或定位到一次请求，限制网页可以查询的内容 |
 | `lib/ui/session_panel_page.dart`、`lib/state/session_panel.dart` | 对话内的插件面板，负责页面、通道和重连 |
 | `lib/ui/panel_surface_native.dart`、`panel_surface_web.dart`、`panel_theme.dart` | 内置面板和用量页共用的 WebView、沙箱 iframe 和主题 |
@@ -436,10 +437,12 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 ## 对话里的内置面板
 
 - 用 `AppShell.open` 打开 `SessionPanelPage`，传对话、电脑、插件 ID、标题和该插件的消息校验函数。需要定位时传协议里的目标。插件 ID、面板 ID 和本地 HTML 文件名一致。新面板要在 `pubspec.yaml` 和 `build-web.mjs` 登记资源和脚本哈希。
-- `SessionPanel` 只打开当前电脑上已启用的内置网页面板，核对返回的会话，只收本通道的数据。网页就绪后才给额度，处理完一条补一条。每次换连接重新打开，旧页面和未完成的消息随旧通道作废。页面状态只在这次打开期间留在内存里。
+- `SessionPanel` 只打开当前电脑上已启用的内置网页面板，核对返回的会话，只收本通道的数据。网页就绪后才给额度，处理完一条补一条。每次换连接重新打开，旧页面和未完成的消息随旧通道作废。文件和请求的页面状态只在这次打开期间留在内存里。
 - 文件页从有目录的对话顶栏“更多 → 文件”进入。过程行和改动汇总的文件箭头打开预览，点行仍然展开。目录和查找仅限对话目录，绝对路径只允许打开 App 指定的那一个文件，插件每次读取时再检查真实位置和工作树登记。只转发 `list`、`collapse`、`find`、`open`、`image`，不在电脑上保存浏览记录。
 - 默认把返回交给网页。文件页窄屏先从预览回目录，再发 `close`，宽屏并排时直接关闭。直达请求详情由入口设 `closeOnBack`。有状态的面板可用 `acceptsState` 校验断线恢复数据，文件页保留查找、展开、预览和滚动位置。
 - 文件页面由 `plugins/files/` 下的 `node build-mobile.mjs` 生成，提交 `assets/files.html`，用 `node build-mobile.mjs --check` 核对。只加载本地脚本、样式和 Blob 图片，HTML、SVG 只显示源码。
+- 有目录的对话可以从“更多 → 终端”打开项目所在电脑的终端，Agent 远程执行时也一样。顶栏右侧切换、新建或关闭，关闭有前台程序的终端先确认。返回、切换和重连只解除订阅，电脑保留进程和最近 5000 行历史。按电脑和对话在 Vault 里保存插件返回的终端 ID 和选中项，重开时交给电脑核对目录和会话，补发整屏。手机不保存输入、标题或输出。
+- 终端页只转发 `start`、`resize`、`input`、`clear`、`restart`，不接受网页指定的终端和剪贴板写入。点“选字”用系统菜单复制，点“粘贴”后长按输入框。可见网址点按后由 App 校验，只在系统浏览器打开 HTTP(S)。在 `plugins/terminal/` 运行 `node build-mobile.mjs` 生成并提交 `assets/terminal.html`，加 `--check` 核对。
 - 请求页只允许列表、定位、详情、条目、正文、查找和原始记录查询。电脑只提供数据，页面不联网、不打开链接，复制由 App 写入剪贴板。和用量页共用显示层，各自使用独立的通道和消息校验。
 
 ## 电脑设置

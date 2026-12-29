@@ -27,6 +27,8 @@ class SessionPanel {
   StreamSubscription<Message>? _subscription;
   int _generation = 0;
   String? _stream;
+  String? cwd;
+  String? endReason;
   bool _opening = false;
   bool _ready = false;
   int _pending = 0;
@@ -49,7 +51,8 @@ class SessionPanel {
       case PluginPanelData(:final streamId, :final payload) when streamId == _stream:
         _pending++;
         post({'type': 'message', 'payload': payload});
-      case StreamEnd(:final streamId) when streamId == _stream:
+      case StreamEnd(:final streamId, :final reason) when streamId == _stream:
+        endReason = reason;
         _stream = null;
         _reset(PanelProblem.failed);
       default:
@@ -76,10 +79,13 @@ class SessionPanel {
   Future<void> _open(int generation) async {
     try {
       final result = await panels.open(command);
-      if (generation != _generation) return panels.close(result.streamId);
+      if (generation != _generation) return _release(result.streamId);
       _opening = false;
       _stream = result.streamId;
       if (result.context.sessionId != command.sessionId) return _reset(PanelProblem.failed);
+      endReason = null;
+      cwd = result.context.cwd;
+      if (command.pluginId == 'terminal' && (cwd == null || cwd!.isEmpty)) return _reset(PanelProblem.failed);
       changed(null);
     } on Exception catch (error) {
       if (generation != _generation) return;
@@ -117,9 +123,17 @@ class SessionPanel {
     _generation++;
     _opening = _ready = false;
     _pending = 0;
-    if (_stream case final id?) panels.close(id);
+    if (_stream case final id?) _release(id);
     _stream = null;
     if (problem != null) changed(problem);
+  }
+
+  // 只有用户在终端菜单里明确关闭时，才结束进程。包括晚到的打开结果也只断开显示。
+  void _release(String id) => command.pluginId == 'terminal' ? panels.detach(id) : panels.close(id);
+
+  void closeTerminal() {
+    if (_stream case final id?) panels.close(id);
+    _stream = null;
   }
 
   void dispose() {

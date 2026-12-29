@@ -340,7 +340,6 @@ void main() {
     ('old', '版本太旧'),
     ('ordinary', '基础中继'),
     ('disabled', '关掉了'),
-    ('remote', '另一台电脑'),
     ('external', '版本太旧'),
     ('mismatch', '打不开面板'),
   ]) {

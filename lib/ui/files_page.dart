@@ -11,6 +11,7 @@ import 'new_task_page.dart';
 import 'round_button.dart';
 import 'session_page.dart';
 import 'session_panel_page.dart';
+import 'terminal_page.dart';
 import 'theme.dart';
 
 /// 和电脑的 pluginContext 一样，子会话使用上级任务的目录。
@@ -66,8 +67,14 @@ class SessionPanelMenu extends StatelessWidget {
       label: strings.sessionMore,
       raised: true,
       onPressed: () => showActionSheet(context, strings.sessionMore, [
-        if (fileRoots(computer, session).isNotEmpty)
+        if (fileRoots(computer, session).isNotEmpty) ...[
           SheetItem(strings.filesTitle, icon: LineIcons.folder, onTap: () => _open(context, computer, session)),
+          SheetItem(
+            strings.terminalTitle,
+            icon: LineIcons.terminalWindow,
+            onTap: () => openTerminal(context, computer, session),
+          ),
+        ],
         if (computer.canOpenTopic(session))
           SheetItem(
             strings.topicOpen,

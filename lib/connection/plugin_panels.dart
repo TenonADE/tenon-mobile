@@ -34,6 +34,10 @@ class PluginPanels {
     if (!_events.isClosed) _connection.send(Credit(streamId: stream, credit: count));
   }
 
+  void detach(String stream) {
+    _connection.request<Ok>(Unsubscribe(streamId: stream), newRequestId()).ignore();
+  }
+
   void close(String stream) {
     _connection.request<Ok>(ClosePluginPanel(streamId: stream), newRequestId()).ignore();
   }

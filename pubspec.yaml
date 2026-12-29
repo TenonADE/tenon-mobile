@@ -58,6 +58,7 @@ flutter:
     - assets/usage.html
     - assets/requests.html
     - assets/files.html
+    - assets/terminal.html
     - assets/wall/
     - assets/objects/
     - assets/domo/manifest.json
