@@ -200,7 +200,11 @@ void main() {
       command('run', 'npm run build', status: ItemStatus.running),
       command('wait', 'git push', status: ItemStatus.pending),
       approval('ap', tool: 'wait'),
+      command('no', 'rm cache', status: ItemStatus.failed),
+      approval('denied', tool: 'no', pending: false),
     ]);
+    expect(inside('已拒绝'), findsOneWidget);
+    expect(inside('失败'), findsOneWidget);
     expect(inside('git status'), findsNothing);
     expect(inside('等待批准'), findsOneWidget);
     expect(tester.getTopLeft(inside('git push')).dy, lessThan(tester.getTopLeft(inside('npm run build')).dy));

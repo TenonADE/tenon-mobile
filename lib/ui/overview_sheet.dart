@@ -185,7 +185,12 @@ class _OverviewState extends State<OverviewSheet> {
                   code: true,
                   value: DiffCount(files[path]!),
                   open: (context) {
-                    if (panelProblem(computer.status, computer.client, remote: false) == null &&
+                    // 不是 Git 仓库时面板里没有这个文件，回到对话里的改动。
+                    final repository =
+                        session.workspace?.worktree == true ||
+                        computer.projects.where((p) => p.id == session.projectId).firstOrNull?.repository != null;
+                    if (repository &&
+                        panelProblem(computer.status, computer.client, remote: false) == null &&
                         canOpenDiff(computer, session, path)) {
                       openGit(context, computer, session, PluginDiffLink(path: path));
                     } else {
@@ -341,6 +346,7 @@ class _OverviewState extends State<OverviewSheet> {
   Widget _command(Strings s, Timeline timeline, ToolItem tool) {
     final awaiting =
         (tool.status == ItemStatus.pending || tool.status == ItemStatus.running) && timeline.awaiting(tool);
+    final denied = tool.status == ItemStatus.failed && timeline.denied(tool);
     return _row(
       LineIcons.terminalWindow,
       stepDetail(s, tool),
@@ -348,10 +354,14 @@ class _OverviewState extends State<OverviewSheet> {
       value: tool.status == ItemStatus.completed
           ? null
           : _value(
-              awaiting ? s.stepAwaiting : s.itemStatus(tool.status.value),
+              awaiting
+                  ? s.stepAwaiting
+                  : denied
+                  ? s.approvalDecision('deny')
+                  : s.itemStatus(tool.status.value),
               awaiting
                   ? context.colors.waiting
-                  : tool.status == ItemStatus.failed
+                  : tool.status == ItemStatus.failed && !denied
                   ? context.colors.error
                   : null,
             ),

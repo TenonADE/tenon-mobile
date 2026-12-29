@@ -174,6 +174,7 @@ void main() {
     bool split = false,
     String path = _path,
     String project = 'p',
+    bool repository = true,
   }) async {
     tester.usePhone();
     tester.view
@@ -188,6 +189,13 @@ void main() {
     }))!;
     desk
       ..pluginPanels = problem != 'old'
+      ..projects = [
+        for (final project in desk.projects)
+          Project.fromJson({
+            ...project.toJson(),
+            if (repository && project.id == 'p') 'repository': {'id': 'r', 'root': '/tenon', 'worktree': false},
+          }),
+      ]
       ..sessions = [session('s', title: '主对话', projectId: project, more: {})]
       ..runtimes = [runtime('r')]
       ..entities['s'] = [turn('t', ExecutionStatus.completed)]
@@ -300,15 +308,17 @@ void main() {
     expect(tester.getTopLeft(find.byType(SessionPanelPage)).dx, 320);
   });
 
-  testWidgets('已启用 Git 但连接不支持面板时，概览回到改动步骤', (tester) async {
-    await chat(tester, problem: 'old');
-    await tester.tapOn(find.byTooltip('更多'));
-    await tester.tapOn(find.text('概览'));
-    await tester.tapOn(find.descendant(of: find.byType(OverviewSheet), matching: find.text('src/main.ts')));
-    await tester.pump();
-    expect(find.byType(FoundMark).hitTestable(), findsOneWidget);
-    expect(desk.commands.whereType<OpenPluginPanel>(), isEmpty);
-  });
+  for (final (reason, problem, repository) in [('连接不支持面板', 'old', true), ('项目不是 Git 仓库', null, false)]) {
+    testWidgets('$reason时，概览回到改动步骤', (tester) async {
+      await chat(tester, problem: problem, repository: repository);
+      await tester.tapOn(find.byTooltip('更多'));
+      await tester.tapOn(find.text('概览'));
+      await tester.tapOn(find.descendant(of: find.byType(OverviewSheet), matching: find.text('src/main.ts')));
+      await tester.pump();
+      expect(find.byType(FoundMark).hitTestable(), findsOneWidget);
+      expect(desk.commands.whereType<OpenPluginPanel>(), isEmpty);
+    });
+  }
 
   testWidgets('展开汇总后保留文件箭头，定位 Git，系统和顶栏返回均先交给网页', (tester) async {
     await chat(tester);
