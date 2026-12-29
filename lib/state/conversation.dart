@@ -251,6 +251,21 @@ class Conversation extends ChangeNotifier {
     notifyListeners();
   }
 
+  String? get suggestionTurnId {
+    if (!_ready ||
+        _awaitTurn != null ||
+        box.items.isNotEmpty ||
+        draft.text.isNotEmpty ||
+        uploads.files.isNotEmpty ||
+        handoff.runtime != null ||
+        !_client.supports((f) => f.inputSuggestions)) {
+      return null;
+    }
+    final current = session;
+    if (current == null || current.readOnly || current.delegatedFrom != null) return null;
+    return timeline?.suggestionTurnId;
+  }
+
   bool get running => timeline?.activeTurnId != null;
 
   bool get stopping => running && _stoppingTurnId == timeline!.activeTurnId;
@@ -323,7 +338,7 @@ class Conversation extends ChangeNotifier {
       onCaughtUp: () {
         _caughtUp = true;
         pump();
-        if (box.items.isNotEmpty) notifyListeners();
+        if (box.items.isNotEmpty || suggestionTurnId != null) notifyListeners();
       },
       onSnapshot: (snapshot) {
         timeline = Timeline(snapshot);

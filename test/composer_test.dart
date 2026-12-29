@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/ui/app_shell.dart';
@@ -22,6 +21,7 @@ void main() {
     Map<String, Object?> more = const {},
     RelayTier? tier,
     bool running = false,
+    bool suggestions = false,
   }) async {
     tester.usePhone();
     final desk = (await tester.runAsync(() {
@@ -29,6 +29,7 @@ void main() {
       return FakeDesk.start();
     }))!;
     desk
+      ..settings = PeerFeatures(inputSuggestions: suggestions)
       ..relayTier = tier
       ..runtimes = [runtime('r', harness: 'claude', steer: true, planMode: true)]
       ..sessions = [session('s', title: '主对话', more: more)]
@@ -70,6 +71,143 @@ void main() {
     }
     return null;
   };
+
+  Future<(FakeDesk, Computers)> suggest(WidgetTester tester, String text) async {
+    final (desk, computers) = await open(tester, running: true, suggestions: true);
+    await tester.waitFor(() => desk.credited.contains('s'));
+    expect(sent<SuggestInput>(desk), isEmpty);
+    desk.answer = (request) => request.command is SuggestInput
+        ? Response(
+            requestId: request.requestId,
+            result: InputSuggestion(text: text),
+          )
+        : null;
+    return (desk, computers);
+  }
+
+  testWidgets('一轮完成后只提示，点填入或按 Tab 写成草稿，光标在末尾，不发送', (tester) async {
+    const text = '继续跑测试';
+    final (desk, computers) = await suggest(tester, text);
+    final draft = computers.all.single.conversation('s').draft;
+    desk.emit(ended(2, 't'));
+    await tester.show(find.text('填入'));
+    expect(sent<SuggestInput>(desk).single.toJson(), const SuggestInput(sessionId: 's', turnId: 't').toJson());
+    expect(tester.widget<TextField>(input).decoration!.hintText, text);
+    expect(draft.text, isEmpty);
+    expect(find.bySemanticsLabel('填入'), findsOneWidget);
+    await tester.tapOn(find.text('填入'));
+    expect(find.text('填入'), findsNothing);
+    expect(draft.text, text);
+    expect(draft.selection, TextSelection.collapsed(offset: text.length));
+    await tester.enterText(input, '');
+    await tester.show(find.text('填入'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(draft.text, text);
+    expect(draft.selection, TextSelection.collapsed(offset: text.length));
+    expect(sent<SuggestInput>(desk), hasLength(2));
+    expect(sent<SendTurn>(desk), isEmpty);
+  });
+
+  testWidgets('草稿、换 Agent、退到后台都不请求，清空再输入立即撤下建议', (tester) async {
+    final (desk, computers) = await suggest(tester, '下一句');
+    final chat = computers.all.single.conversation('s');
+    await tester.enterText(input, ' ');
+    desk.emit(ended(2, 't'));
+    await tester.waitFor(() => !chat.running);
+    expect(sent<SuggestInput>(desk), isEmpty);
+    chat.switchAgent(chat.session!, runtime('other'), null, chat.session!.config);
+    await tester.enterText(input, '');
+    await tester.pump();
+    expect(chat.suggestionTurnId, isNull);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    chat.keepAgent();
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.show(find.text('填入'));
+    await tester.enterText(input, '我来写');
+    await tester.pump();
+    expect(find.text('填入'), findsNothing);
+    expect(sent<SuggestInput>(desk), hasLength(1));
+  });
+
+  testWidgets('选 /new 清空草稿并离开时，不为旧对话请求建议', (tester) async {
+    final (desk, computers) = await suggest(tester, '下一句');
+    final chat = computers.all.single.conversation('s');
+    await tester.enterText(input, '/new');
+    desk.emit(ended(2, 't'));
+    await tester.waitFor(() => !chat.running);
+    final before = sent<ListRuntimes>(desk).length;
+    await tester.tapOn(find.text('/new').last);
+    // 新建页的请求排在后面，它到了，前面多发的也一定到了。
+    await tester.waitFor(() => sent<ListRuntimes>(desk).length > before);
+    expect(chat.draft.text, isEmpty);
+    expect(sent<SuggestInput>(desk), isEmpty);
+  });
+
+  testWidgets('切走后返回同一轮或开始新一轮，迟到的结果都作废', (tester) async {
+    final (desk, computers) = await suggest(tester, '');
+    final requests = <String>[];
+    desk.answer = (request) {
+      if (request.command is! SuggestInput) return null;
+      requests.add(request.requestId);
+      return const Pong();
+    };
+    desk.emit(ended(2, 't'));
+    await tester.waitFor(() => requests.isNotEmpty);
+    AppShell.open(tester.element(input), AppearancePage(computers.appearance, computers.view));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(AppearancePage))).pop();
+    await tester.pumpAndSettle();
+    await tester.waitFor(() => requests.length == 2);
+    void reply(int index, String text) => desk.send(
+      Response(
+        requestId: requests[index],
+        result: InputSuggestion(text: text),
+      ),
+    );
+    reply(0, '离开前的建议');
+    desk.emit(added(3, agent('first', '已返回')));
+    await tester.show(find.text('已返回'));
+    expect(find.text('填入'), findsNothing);
+    desk.emit(started(4, 'next'));
+    desk.emit(ended(5, 'next'));
+    await tester.waitFor(() => requests.length == 3);
+    expect(sent<SuggestInput>(desk).map((c) => c.turnId), ['t', 't', 'next']);
+    reply(2, '新建议');
+    await tester.show(find.text('新建议'));
+    reply(1, '上一轮的建议');
+    desk.emit(added(6, agent('marker', '已收到')));
+    await tester.show(find.text('已收到'));
+    expect(tester.widget<TextField>(input).decoration!.hintText, '新建议');
+  });
+
+  testWidgets('长建议最多多一行，窄屏英文两倍字号和横屏键盘下仍能填入', (tester) async {
+    final text = 'Please check the mobile layout and run all tests. ' * 4;
+    final (desk, _) = await suggest(tester, text);
+    final height = tester.getSize(input).height;
+    desk.emit(ended(2, 't'));
+    await tester.show(find.text('填入'));
+    final hint = tester.widget<Text>(find.text(text));
+    expect(hint.maxLines, 2);
+    expect(hint.overflow, TextOverflow.ellipsis);
+    expect(tester.getSize(input).height - height, lessThanOrEqualTo(tester.getSize(find.text(text)).height / 2));
+    tester.view.physicalSize = const Size(320 * 3, 844 * 3);
+    tester.platformDispatcher
+      ..localesTestValue = const [Locale('en')]
+      ..textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(find.text('Insert'), findsOneWidget);
+    tester.view.physicalSize = const Size(844 * 3, 390 * 3);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200 * 3);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text(text)).maxLines, 1);
+    await tester.tapOn(find.text('Insert'));
+    expect(tester.widget<TextField>(input).controller!.text, text);
+    expect(sent<SuggestInput>(desk), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('改模型、深度和权限随下一条消息生效，新对话也跟着用', (tester) async {
     final (desk, computers) = await open(tester);
