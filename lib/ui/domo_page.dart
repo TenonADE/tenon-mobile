@@ -114,7 +114,7 @@ class DomoHeader extends StatelessWidget {
           InkWell(
             onTap: create,
             child: Padding(
-              padding: const EdgeInsets.all(SpaceTokens.space12),
+              padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space12),
               child: Row(
                 spacing: SpaceTokens.space12,
                 children: [

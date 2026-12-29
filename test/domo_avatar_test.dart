@@ -120,7 +120,10 @@ void main() {
     await tester.pumpWidget(host(avatar(AvatarMood.idle)));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(at(tester, 'body'), frame);
+    // 形象四周留出底色。
+    final body = at(tester, 'body');
+    expect(body.center, offsetMoreOrLessEquals(frame.center));
+    expect(body.width, moreOrLessEquals(frame.width * all.scale));
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
@@ -139,10 +142,10 @@ void main() {
       ],
     ], contains(false));
     // 换了 key 的全新一份，同一时刻的位置不变。
-    final (a, b) = (at(tester, 'body', index: 0).size, at(tester, 'body', index: 1).size);
+    final (a, b) = (tilt(0), tilt(1));
     await tester.pumpWidget(row(['c', 'b', 'a']));
-    expect(at(tester, 'body', index: 2).size, a);
-    expect(at(tester, 'body', index: 1).size, b);
+    expect(tilt(2), moreOrLessEquals(a));
+    expect(tilt(1), moreOrLessEquals(b));
   });
 
   testWidgets('减少动态效果时全部静止', (tester) async {
