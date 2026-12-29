@@ -54,8 +54,6 @@ abstract class ComposerChoices {
   bool get showUnattended => true;
   bool get unattended;
 
-  /// 走基础中继，看不全要批准的内容，自动批准只能关。
-  bool get ordinary;
   String unattendedHint(Strings strings);
 
   /// 开关自动批准，现在不能改时为 null。
@@ -487,9 +485,6 @@ class _ChatChoices extends ComposerChoices {
   bool get unattended => showUnattended && _latest.unattended == true;
 
   @override
-  bool get ordinary => computer.client.ordinary;
-
-  @override
   String unattendedHint(Strings strings) => strings.unattendedHint;
 
   @override
@@ -910,7 +905,6 @@ class _PermissionSheetState extends State<_PermissionSheet> {
     final colors = context.colors;
     final choices = widget.choices;
     final on = choices.unattended;
-    final locked = choices.ordinary && !on;
     final divider = Divider(height: 9, thickness: 1, indent: 20, endIndent: 20, color: colors.borderSubtle);
     return SafeArea(
       child: ListView(
@@ -948,7 +942,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
                         children: [
                           Text(strings.unattended, style: context.sizes.ui(colors.textPrimary)),
                           Text(
-                            locked ? strings.unattendedOrdinary : choices.unattendedHint(strings),
+                            choices.unattendedHint(strings),
                             style: context.sizes.meta(colors.textSecondary),
                           ),
                           if (_failure case final failure?)
@@ -962,7 +956,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
                     Switch(
                       value: on,
                       onChanged: switch (choices.onUnattended) {
-                        final change? when !locked && !_busy => (enabled) => _setUnattended(change, enabled),
+                        final change? when !_busy => (enabled) => _setUnattended(change, enabled),
                         _ => null,
                       },
                     ),

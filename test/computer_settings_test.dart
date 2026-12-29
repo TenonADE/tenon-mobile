@@ -12,7 +12,7 @@ import 'fake_desk.dart';
 
 class _Settings {
   Device device = const Device(id: 'host', name: '书房的 Mac');
-  AgentApproval approval = const AgentApproval(sessions: true, superAgent: false);
+  GlobalDelegationTools delegation = const GlobalDelegationTools(enabled: false, requireApproval: false);
   AssistSettings assist = const AssistSettings(
     title: AssistModel(mode: AssistModelMode.off),
     suggestion: AssistModel(mode: AssistModelMode.auto),
@@ -28,7 +28,7 @@ class _Settings {
         error: const CommandError(code: 'PeerUnsupported', message: 'old'),
       );
     }
-    if (reject && (command is SetProxySettings || command is SetAgentApproval || command is UpdateDevice)) {
+    if (reject && (command is SetProxySettings || command is SetGlobalDelegationTools || command is UpdateDevice)) {
       return Error(
         requestId: requestId,
         error: const CommandError(code: 'PermissionDenied', message: '无写入权限'),
@@ -40,12 +40,10 @@ class _Settings {
         name: name == null ? device.name : name.value ?? '系统名称',
         icon: icon == null ? device.icon : icon.value,
       ),
-      GetGlobalDelegationTools() => const GlobalDelegationTools(enabled: false),
-      SetGlobalDelegationTools(:final enabled) => GlobalDelegationTools(enabled: enabled),
-      GetAgentApproval() => approval,
-      SetAgentApproval(:final sessions, :final superAgent) => approval = AgentApproval(
-        sessions: sessions,
-        superAgent: superAgent,
+      GetGlobalDelegationTools() => delegation,
+      SetGlobalDelegationTools(:final enabled, :final requireApproval) => delegation = GlobalDelegationTools(
+        enabled: enabled,
+        requireApproval: requireApproval ?? delegation.requireApproval,
       ),
       GetAssistSettings() => assist,
       SetAssistSettings(:final title, :final suggestion) => assist = AssistSettings(
@@ -185,7 +183,7 @@ void main() {
     expect((saved.icon as BuiltinIcon).name, 'laptop');
   });
 
-  testWidgets('读当前值不写设置，逐项修改，代批保留别处刚改的另一项', (tester) async {
+  testWidgets('读当前值不写设置，逐项修改', (tester) async {
     final (desk, _, settings) = await _open(tester);
     Switch toggle(String label) => tester.widget(find.descendant(of: _row(label), matching: find.byType(Switch)));
     expect(desk.commands.where((c) => c.toJson()['type'].toString().startsWith('Set')), isEmpty);
@@ -202,14 +200,16 @@ void main() {
     });
     await flip('使用系统代理', false);
     await flip('与其他 Agent 协作', false);
-    expect(toggle('Domo 审批').value, isFalse);
-    settings.approval = const AgentApproval(sessions: true, superAgent: true);
-    await flip('普通对话的 Agent 审批', true);
-    expect(settings.approval.superAgent, isTrue);
-    await flip('Domo 审批', true);
-    expect(settings.approval.sessions, isFalse);
-    expect(desk.commands.whereType<SetAgentApproval>().length, 2);
-    expect(desk.commands.whereType<SetGlobalDelegationTools>().single.enabled, isTrue);
+    await flip('协作需要审批', false);
+    expect((settings.delegation.enabled, settings.delegation.requireApproval), (true, true));
+    await flip('与其他 Agent 协作', true);
+    // 协作关着时审批一项置灰，保留原来的值。
+    expect((toggle('协作需要审批').value, toggle('协作需要审批').onChanged), (true, null));
+    expect(desk.commands.whereType<SetGlobalDelegationTools>().map((c) => (c.enabled, c.requireApproval)), [
+      (true, null),
+      (true, true),
+      (false, null),
+    ]);
     expect(desk.commands.whereType<SetProxySettings>().single.system, isTrue);
     await _tap(tester, _row('用到多少时整理'));
     expect(_option('73%'), findsOneWidget);
@@ -218,17 +218,17 @@ void main() {
     expect(desk.commands.whereType<SetContextSettings>().single.autoRefreshPercent, 100);
   });
 
-  testWidgets('改完审批马上离开页面，仍然写到电脑', (tester) async {
+  testWidgets('改完开关马上离开页面，仍然写到电脑', (tester) async {
     final (desk, _, settings) = await _open(tester);
-    await tester.show(_row('普通对话的 Agent 审批'));
-    await tester.ensureVisible(_row('普通对话的 Agent 审批'));
+    await tester.show(_row('与其他 Agent 协作'));
+    await tester.ensureVisible(_row('与其他 Agent 协作'));
     await tester.pump();
-    await tester.tap(_row('普通对话的 Agent 审批'));
+    await tester.tap(_row('与其他 Agent 协作'));
     Navigator.of(tester.element(find.byType(ComputerOptions))).pop();
     await tester.pumpAndSettle();
     expect(find.byType(ComputerOptions), findsNothing);
-    await tester.waitFor(() => desk.commands.whereType<SetAgentApproval>().isNotEmpty);
-    expect(settings.approval.sessions, isFalse);
+    await tester.waitFor(() => desk.commands.whereType<SetGlobalDelegationTools>().isNotEmpty);
+    expect(settings.delegation.enabled, isTrue);
   });
 
   testWidgets('选项弹层开着时重连，选完仍能保存；没连上时说明原因', (tester) async {
@@ -273,7 +273,7 @@ void main() {
     expect(settings.assist.title.model, 'deep');
   });
 
-  testWidgets('保存拒绝后原值不变，显示原因，审批变为只读', (tester) async {
+  testWidgets('保存拒绝后原值不变，显示原因', (tester) async {
     final (_, computers, settings) = await _open(tester);
     settings.reject = true;
     await tester.tapOn(find.text('改名和图标'));
@@ -288,9 +288,9 @@ void main() {
     final proxy = tester.widget<Switch>(find.descendant(of: _row('使用系统代理'), matching: find.byType(Switch)));
     expect(proxy.value, isFalse);
     expect(proxy.onChanged, isNotNull);
-    await _tap(tester, _row('普通对话的 Agent 审批'));
-    await tester.show(find.text('当前连接没有权限修改，只能查看。'));
-    expect(tester.widget<SettingRow>(_row('Domo 审批')).onTap, isNull);
+    await _tap(tester, _row('与其他 Agent 协作'));
+    await tester.pumpAndSettle();
+    expect(settings.delegation.enabled, isFalse);
   });
 
   testWidgets('320 宽两倍字号的英文设置和编辑弹层能完整操作', (tester) async {
@@ -320,7 +320,6 @@ void main() {
     expect(
       desk.commands.where(
         (c) =>
-            c is GetAgentApproval ||
             c is GetAssistSettings ||
             c is GetContextSettings ||
             c is GetInstructionSettings ||
