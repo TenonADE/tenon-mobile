@@ -33,6 +33,9 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/uploads.dart` | 一个输入框里要带的照片和文件：分段上传、断线续传、重试和移除 |
 | `lib/ui/composer.dart` | 对话和新对话共用的输入区 `Composer`：附件、正文、加号、模型、发送；已有对话的 `ChatComposer` 另有停止，下沿是权限和用量 |
 | `lib/ui/usage_sheet.dart` | 点输入区的用量按钮弹出的明细：上下文、额度、token 合计和最近的请求 |
+| `lib/ui/requests_page.dart` | 从用量明细打开请求列表或定位到一次请求，限制网页可以查询的内容 |
+| `lib/ui/session_panel_page.dart`、`lib/state/session_panel.dart` | 对话内的插件面板，负责页面、通道和重连 |
+| `lib/ui/panel_surface_native.dart`、`panel_surface_web.dart`、`panel_theme.dart` | 内置面板和用量页共用的 WebView、沙箱 iframe 和主题 |
 | `lib/ui/model_picker.dart` | 选模型、思考深度和其他选项 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
 | `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版存在 Cache Storage |
@@ -330,11 +333,19 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 请求历史由 `UsageHistory` 用 `ListUsageRequests` 读取，打开明细时才读，读过的留在 `Computer.usageOf`。开着时有新用量、一轮开始或结束、重连后再读，只读到已有的最新一条。
 - 没有协商到 `usageHistory` 的旧版电脑只显示上下文和额度。
 - 上下文和额度都没有、但有请求记录的 Agent（例如 Grok），用量按钮显示柱状图标。
-- 整块图都能点，按手指所在的一列算，也可以左右滑。选中的按记录认，不按位置，有新请求时不变，快被挤出最近 24 次时图停在它那里。`_RequestsState` 里的 `current` 就是选中的 `UsageRecord`。
+- 整块图都能点，按手指所在的一列算，也可以左右滑。选中的按记录认，不按位置，有新请求时不变，快被挤出最近 24 次时图停在它那里。
 - 选中那次的说明按最长的一条留高度，换着看时抽屉不跳动。读屏时每一列是一个按钮，读出同样的说明。
 - 小屏或大字号放不下时，token 用量改成每项一行，额度的恢复时间换到下一行。
 
+有请求记录时，点“最近的请求”旁的“全部”看列表，点“查看内容”按选中记录的会话 ID、运行 ID 和用量时间定位。两处都会关闭明细，平板横屏在右栏打开。窄屏从列表进入详情或原始记录，返回先回列表。从“查看内容”进入则直接返回对话。离线、基础中继、旧版电脑、插件关闭和 Agent 在另一台电脑上时，点入口能看到原因和处理办法。
+
 移除电脑只删除手机上的记录。撤销配对的命令只能在电脑本机使用，手机不能撤销自己。
+
+## 对话里的内置面板
+
+- 用 `AppShell.open` 打开 `SessionPanelPage`，传对话、电脑、插件 ID、标题和该插件的消息校验函数。需要定位时传协议里的目标。插件 ID、面板 ID 和本地 HTML 文件名一致。新面板要在 `pubspec.yaml` 和 `build-web.mjs` 登记资源和脚本哈希。
+- `SessionPanel` 只打开当前电脑上已启用的内置网页面板，核对返回的会话，只收本通道的数据。网页就绪后才给额度，处理完一条补一条。每次换连接重新打开，旧页面和未完成的消息随旧通道作废。页面状态只在这次打开期间留在内存里。
+- 请求页只允许列表、定位、详情、条目、正文、查找和原始记录查询。电脑只提供数据，页面不联网、不打开链接，复制由 App 写入剪贴板。和用量页共用显示层，各自使用独立的通道和消息校验。
 
 ## 用量
 
@@ -393,7 +404,7 @@ node ../design/build.mjs icons-dart=lib/ui/icons.gen.dart objects=assets/objects
 node ../design/build.mjs domo=assets/domo
 ```
 
-用量页由相邻的 `plugins/usage` 生成，平时构建直接使用仓库内置资源。改动后在插件仓库运行 `node build-mobile.mjs`，加 `--check` 可核对同步。依赖和记录口径见插件仓的 README。
+用量页和请求页分别由相邻的 `plugins/usage` 和 `plugins/requests` 生成。改动后在对应插件仓运行 `node build-mobile.mjs`，把 `assets/usage.html` 或 `assets/requests.html` 提交到手机仓。加 `--check` 可核对同步。平时构建只用仓库内置资源。
 
 App 图标以桌面的 `../desktop/build/icon.svg` 为准，改了它以后在 macOS 上重新生成安卓、iOS 和网页版的图标，平时构建不需要检出 `desktop`。网页图标内容变了要在 `app-icon.swift`、`web/manifest.json` 和 `web/index.html` 里一起换文件名，否则已添加到主屏幕的可能不更新。
 

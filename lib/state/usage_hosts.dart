@@ -100,7 +100,7 @@ class _Slot {
   Future<void> start() async {
     _sub = panels.events.listen(_event);
     try {
-      final result = await panels.watch(true);
+      final result = await panels.watch();
       if (_sub == null || _generation != 0) return;
       _plugin(result.plugins.where((p) => p.manifest.id == 'usage').firstOrNull);
     } on Exception {
@@ -164,6 +164,6 @@ class _Slot {
     unawaited(_sub!.cancel());
     _sub = null;
     _reset('offline');
-    panels.watch(false).ignore();
+    panels.unwatch();
   }
 }

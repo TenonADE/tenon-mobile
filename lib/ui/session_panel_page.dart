@@ -1,0 +1,236 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tenon_protocol/tenon_protocol.dart';
+
+import '../l10n/strings.dart';
+import '../state/computer.dart';
+import '../state/session_panel.dart';
+import 'card.dart';
+import 'panel_surface_native.dart' if (dart.library.js_interop) 'panel_surface_web.dart';
+import 'panel_theme.dart';
+import 'section.dart';
+import 'theme.dart';
+import 'tokens.gen.dart';
+
+/// 对话里的内置面板。资源名、插件 ID 和面板 ID 相同，都由 App 的入口指定。
+class SessionPanelPage extends StatefulWidget {
+  const SessionPanelPage({
+    required this.computer,
+    required this.session,
+    required this.pluginId,
+    required this.title,
+    required this.accepts,
+    this.target,
+    super.key,
+  });
+
+  final Computer computer;
+  final Session session;
+  final String pluginId;
+  final String Function(Strings) title;
+  final bool Function(Map<String, Object?>) accepts;
+  final PluginLink? target;
+
+  @override
+  State<SessionPanelPage> createState() => _SessionPanelPageState();
+}
+
+class _SessionPanelPageState extends State<SessionPanelPage> {
+  SessionPanel? _panel;
+  PanelProblem? _problem;
+  PanelSurface? _surface;
+  Widget? _view;
+  Timer? _timeout;
+  bool _ready = false;
+  Object? _state;
+  late OpenPluginPanelLocale _locale;
+  late final _lifecycle = AppLifecycleListener(onResume: _resume);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.computer.addListener(_sync);
+    _lifecycle;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _locale = Localizations.localeOf(context).languageCode == 'zh'
+        ? OpenPluginPanelLocale.zh
+        : OpenPluginPanelLocale.en;
+    _sync();
+    if (_ready) _surface!.post({'type': 'environment', 'environment': panelEnvironment(context)});
+  }
+
+  void _resume() {
+    if (_problem == PanelProblem.failed) {
+      _retry();
+    } else {
+      _sync();
+    }
+  }
+
+  void _sync() {
+    final computer = widget.computer;
+    final client = computer.client;
+    final session = computer.sessions?.where((s) => s.id == widget.session.id).firstOrNull ?? widget.session;
+    final problem = panelProblem(computer.status, client, remote: session.remote != null);
+    final panels = problem == null ? client.panels : null;
+    if (_panel?.panels == panels && (panels != null || _problem == problem)) return;
+    _panel?.dispose();
+    _panel = null;
+    _clear();
+    setState(() => _problem = problem);
+    if (panels == null) return;
+    final command = OpenPluginPanel(
+      pluginId: widget.pluginId,
+      viewId: widget.pluginId,
+      sessionId: session.id,
+      locale: _locale,
+    );
+    _panel = SessionPanel(panels, command, widget.accepts, _changed, (data) => _surface?.post(data));
+    _timeout = Timer(const Duration(seconds: 30), _failed);
+    unawaited(_panel!.start());
+  }
+
+  void _changed(PanelProblem? problem) {
+    _clear();
+    setState(() => _problem = problem);
+    if (problem == null) unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    _timeout = Timer(const Duration(seconds: 15), _failed);
+    final surface = _surface = PanelSurface(_receive, _failed);
+    try {
+      final html = await rootBundle.loadString('assets/${widget.pluginId}.html');
+      if (surface != _surface) return;
+      final view = await surface.build(html);
+      if (surface == _surface) setState(() => _view = KeyedSubtree(key: ObjectKey(surface), child: view));
+    } on Exception {
+      if (surface == _surface) _failed();
+    }
+  }
+
+  void _clear() {
+    _timeout?.cancel();
+    _surface?.dispose();
+    _surface = null;
+    _view = null;
+    _ready = false;
+  }
+
+  void _failed() => _panel?.failed();
+
+  void _retry() {
+    _panel?.dispose();
+    _panel = null;
+    _sync();
+  }
+
+  void _receive(Map<String, Object?> message) {
+    if (!mounted || _surface == null) return;
+    switch (message) {
+      // 系统在后台回收并重新加载了网页，旧通道不能接到空白的新页面上。
+      case {'type': 'loaded'} when _ready:
+        _retry();
+      case {'type': 'loaded'}:
+        _surface!.post({
+          'type': 'init',
+          'environment': panelEnvironment(context),
+          'target': ?widget.target?.toJson(),
+          'state': ?_state,
+        });
+      case {'type': 'ready'} when !_ready:
+        _timeout?.cancel();
+        setState(() => _ready = true);
+        unawaited(_panel!.receive(message));
+      case {'type': 'failed'}:
+        _failed();
+      case {'type': 'update', 'change': {'state': final state}}:
+        _state = state;
+      case {'type': 'close'} when ModalRoute.isCurrentOf(context) == true:
+        Navigator.pop(context);
+      case {'type': 'copy', 'text': final String text, 'id': final int id} when _ready:
+        unawaited(_copy(_surface!, id, text));
+      case {'type': 'send' || 'received'}:
+        unawaited(_panel!.receive(message));
+    }
+  }
+
+  Future<void> _copy(PanelSurface surface, int id, String text) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      surface.post({'type': 'sent', 'id': id});
+    } on PlatformException {
+      surface.post({'type': 'sent', 'id': id, 'error': 'Unavailable'});
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.computer.removeListener(_sync);
+    _lifecycle.dispose();
+    _panel?.dispose();
+    _clear();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final title = widget.title(strings);
+    final reason = switch (_problem) {
+      PanelProblem.offline => strings.panelOffline,
+      PanelProblem.ordinary => strings.panelOrdinary,
+      PanelProblem.outdated => strings.panelOutdated,
+      PanelProblem.disabled => strings.panelDisabled(title),
+      PanelProblem.remote => strings.panelRemote,
+      PanelProblem.failed => strings.panelFailed,
+      null => null,
+    };
+    return PopScope(
+      canPop: !_ready || widget.target != null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _surface?.post({'type': 'back'});
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              PageBar(title),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(SpaceTokens.space8, 0, SpaceTokens.space8, SpaceTokens.space8),
+                  child: PageCard(
+                    child: reason == null
+                        ? _view ?? const Center(child: CircularProgressIndicator())
+                        : Center(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(SpaceTokens.space16),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    reason,
+                                    style: context.sizes.body(context.colors.textSecondary),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  if (_problem == PanelProblem.failed)
+                                    TextButton(onPressed: _retry, child: Text(strings.retry)),
+                                ],
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

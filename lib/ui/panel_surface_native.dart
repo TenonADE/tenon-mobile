@@ -6,21 +6,26 @@ import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 /// 只加载随 App 提供的 HTML。导航、设备权限和页面能访问的网络分别由这里和资源内的 CSP 限制。
-class UsageSurface {
-  UsageSurface(this.receive, this.failed);
+class PanelSurface {
+  PanelSurface(this.receive, this.failed) : _usage = false;
+  PanelSurface.usage(this.receive, this.failed) : _usage = true;
+
+  final bool _usage;
 
   final void Function(Map<String, Object?>) receive;
   final VoidCallback failed;
   late final _controller = WebViewController(onPermissionRequest: (request) => unawaited(request.deny()));
   bool _disposed = false;
   bool _inflate = false;
+  bool _loaded = false;
 
   Future<Widget> build(String html) async {
     await _controller.setBackgroundColor(const Color(0x00000000));
     await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
     await _controller.setNavigationDelegate(
       NavigationDelegate(
-        onNavigationRequest: (request) => request.url == 'about:blank' || request.url.startsWith('data:text/html')
+        onNavigationRequest: (request) =>
+            !_loaded && (request.url == 'about:blank' || request.url.startsWith('data:text/html'))
             ? NavigationDecision.navigate
             : NavigationDecision.prevent,
         onWebResourceError: (error) {
@@ -30,12 +35,20 @@ class UsageSurface {
     );
     if (_disposed) return const SizedBox.shrink();
     await _controller.addJavaScriptChannel(
-      'TenonUsage',
+      _usage ? 'TenonUsage' : 'TenonPanel',
       onMessageReceived: (message) {
         if (_disposed) return;
-        final data = jsonDecode(message.message) as Map<String, Object?>;
-        if (data['type'] == 'loaded') _inflate = data['inflate'] == true;
-        receive(data);
+        try {
+          if (jsonDecode(message.message) case final Map<String, Object?> data) {
+            if (data['type'] == 'loaded') {
+              _loaded = true;
+              _inflate = _usage && data['inflate'] == true;
+            }
+            receive(data);
+          }
+        } on FormatException {
+          return;
+        }
       },
     );
     await _controller.loadHtmlString(html);
@@ -59,8 +72,9 @@ class UsageSurface {
         };
       }
     }
+    final receiver = _usage ? 'usageReceive' : 'panelReceive';
     unawaited(
-      _controller.runJavaScript('window.usageReceive(${jsonEncode(message)})').catchError((Object error) {
+      _controller.runJavaScript('window.$receiver(${jsonEncode(message)})').catchError((Object error) {
         if (!_disposed) failed();
       }),
     );
