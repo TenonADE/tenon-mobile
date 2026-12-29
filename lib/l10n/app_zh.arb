@@ -1213,7 +1213,64 @@
   "appearance": "外观",
   "archivedTasks": "已归档",
   "undo": "撤销",
-  "searchTasksHint": "搜索标题、项目或电脑",
+  "searchTasksHint": "搜对话、项目和说过的话",
+  "searchMessages": "消息内容",
+  "searchYou": "你：",
+  "searchAgent": "Agent：",
+  "searchInside": "在这个对话里继续找",
+  "searchEarlier": "继续加载更早的",
+  "searchBusy": "正在搜索消息内容…",
+  "searchNothing": "没有找到。这里搜对话标题、项目和电脑名称，以及你和 Agent 说过的话，不搜命令输出、代码改动和思考过程",
+  "searchNothingInTitles": "没有找到。只搜了对话标题、项目和电脑名称，没有搜消息内容",
+  "searchOnly": "只搜 {name}，和首页选的电脑一样",
+  "@searchOnly": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "searchFull": "每台电脑最多列出 {count} 条，换个更具体的词能找到更早的",
+  "@searchFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchTooLong": "没有搜消息内容：搜索词最多 {count} 个字",
+  "@searchTooLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchOffline": "没有搜到 {names}：没连上，只列出之前读到的对话。连上后会自动补搜",
+  "@searchOffline": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "searchOutdated": "没有搜到 {names} 上的消息内容：那里的 Tenon 版本太旧，更新后才能搜",
+  "@searchOutdated": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "searchFailed": "没有搜到 {names} 上的消息内容：搜索出错，改一下要搜的词会重试",
+  "@searchFailed": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "nameSeparator": "、",
   "searchArchivedHint": "搜索已归档",
   "nothingFound": "没有找到，换个词试试",
   "nothingArchived": "还没有归档的对话",

@@ -8,6 +8,7 @@ import '../state/conversation.dart';
 import '../state/timeline.dart';
 import 'fork_mark.dart';
 import 'edge_fade.dart';
+import 'found_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'reply_card.dart';
@@ -28,6 +29,7 @@ class TimelineView extends StatefulWidget {
     this.timeline, {
     super.key,
     this.asked,
+    this.found,
     this.older = OlderPage.idle,
     this.loadOlder,
     this.inset = 0,
@@ -37,6 +39,9 @@ class TimelineView extends StatefulWidget {
 
   /// 等用户回答的提问卡。打开时定位到它，滚出画面时提示。
   final QuestionBatchItem? asked;
+
+  /// 从搜索打开时要停在的消息，已经在 [timeline] 里。只在第一次排版时定位。
+  final MessageMatch? found;
 
   /// 取更早一页的状态。离开头不到一屏时调用 [loadOlder]，由它保证不重复取。
   final OlderPage older;
@@ -51,7 +56,14 @@ class TimelineView extends StatefulWidget {
 
 class TimelineViewState extends State<TimelineView> {
   final _scroll = ScrollController();
-  final _expanded = <String>{};
+
+  /// 展开的内容。搜到的那条可能收着，一开始就展开。
+  late final _expanded = {
+    if (widget.found case MessageMatch(:final itemId)) ...['$itemId/text', 'answer:$itemId'],
+  };
+
+  /// 挂在搜到的那条消息上，见 [FoundMark]。
+  final foundKey = GlobalKey();
 
   /// 下段第一行的 ID，为 null 时停在底部跟随。
   String? _splitId;
@@ -171,6 +183,21 @@ class TimelineViewState extends State<TimelineView> {
     _scroll.position.correctPixels(_scroll.position.viewportDimension - widget.inset);
   }
 
+  TimelineRow? get _foundRow =>
+      _rows.where((row) => row.entries.any((entry) => entry.value.id == widget.found?.itemId)).firstOrNull;
+
+  /// 搜到的消息停在顶栏下面。命中的词离开头太远时改为露出它。
+  void _alignFound() {
+    final mark = foundKey.currentContext?.findRenderObject() as RenderFoundMark?;
+    if (mark == null) return;
+    final top = mark.localToGlobal(Offset.zero, ancestor: context.findRenderObject()).dy;
+    final height = context.size!.height;
+    final hit = mark.hit?.top ?? 0;
+    final off = hit > height / 2 ? top + hit - height / 3 : top - widget.inset - FoundMark.margin;
+    final ScrollPosition(:pixels, :minScrollExtent, :maxScrollExtent) = _scroll.position;
+    _scroll.jumpTo((pixels + off).clamp(minScrollExtent, maxScrollExtent));
+  }
+
   /// 排版后看提问卡还在不在画面里，至少露出 [_peek] 才算在。
   void _locateAsked() {
     if (!mounted) return;
@@ -269,6 +296,9 @@ class TimelineViewState extends State<TimelineView> {
     } else if (fits && !widget.timeline.paged) {
       _moveSplit(null, short: true);
       _scroll.position.correctPixels(0);
+    } else if (first && _foundRow != null) {
+      _reveal(_foundRow!.id);
+      SchedulerBinding.instance.addPostFrameCallback((_) => _alignFound());
     } else if (first && widget.asked != null && !_startsInView(widget.asked!.id)) {
       _reveal(widget.asked!.id);
     } else if (metrics.extentAfter < 1) {
@@ -345,7 +375,7 @@ class TimelineViewState extends State<TimelineView> {
                 slivers: [
                   if (!_short) SliverToBoxAdapter(child: SizedBox(height: widget.inset)),
                   if (timeline.paged)
-                    SliverToBoxAdapter(child: _Older(done: timeline.before == null, widget.older, widget.loadOlder)),
+                    SliverToBoxAdapter(child: OlderNote(done: timeline.before == null, widget.older, widget.loadOlder)),
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     sliver: SliverList.builder(
@@ -577,8 +607,8 @@ class TimelineViewState extends State<TimelineView> {
 }
 
 /// 消息流开头：正在取更早的内容、没取到，或者已经到头。各状态一样高，切换时不移位。
-class _Older extends StatelessWidget {
-  const _Older(this.state, this.load, {required this.done});
+class OlderNote extends StatelessWidget {
+  const OlderNote(this.state, this.load, {super.key, this.done = false});
 
   final OlderPage state;
   final void Function({bool retry})? load;

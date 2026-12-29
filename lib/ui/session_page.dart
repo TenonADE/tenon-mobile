@@ -8,6 +8,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
+import '../state/timeline.dart';
 import 'app_shell.dart';
 import 'card.dart';
 import 'composer.dart';
@@ -26,13 +27,16 @@ import 'wall.dart';
 
 /// 一个任务的对话。
 class SessionPage extends StatefulWidget {
-  const SessionPage(this.computer, this.session, {super.key, this.title});
+  const SessionPage(this.computer, this.session, {super.key, this.title, this.found});
 
   final Computer computer;
   final Session session;
 
   /// 原生子 Agent 使用卡片里的名称或摘要，其余对话用它补充缺失的标题。
   final String? title;
+
+  /// 从搜索打开时要停在的消息。
+  final MessageMatch? found;
 
   static _SessionPageState? _opened(Computer computer, String id) => _SessionPageState._all
       .where(
@@ -42,17 +46,29 @@ class SessionPage extends StatefulWidget {
       .firstOrNull;
 
   /// 回到已有的对话页，保留滚动和展开位置。从待办直达子 Agent 时，返回用父页替换详情。
-  /// 分栏时从左栏打开的，右栏只留这一个对话。
-  static void open(BuildContext context, Computer computer, Session session, {String? title, bool replace = false}) {
+  /// 分栏时从左栏打开的，右栏只留这一个对话。给了 [found] 时停在那条消息上。
+  static void open(
+    BuildContext context,
+    Computer computer,
+    Session session, {
+    String? title,
+    MessageMatch? found,
+    bool replace = false,
+  }) {
     final below = _opened(computer, session.id);
     final shell = AppShell.of(context);
     final navigator = shell.navigator;
     if (below != null) {
       final target = ModalRoute.of(below.context);
-      return navigator.popUntil((route) => route == target);
+      navigator.popUntil((route) => route == target);
+      if (found != null) below._find(found);
+      return;
     }
     final whole = shell.replaces(context);
-    final route = ShellRoute(SessionPage(computer, session, title: title), instant: whole && shell.split);
+    final route = ShellRoute(
+      SessionPage(computer, session, title: title, found: found),
+      instant: whole && shell.split,
+    );
     // 单列时返回或被别的页面换掉都算离开，盖在下面不算。分栏时由外壳判断。没看到内容的不算看过。
     route.popped.then((_) {
       if (!shell.split && computer.conversation(session.id).timeline != null) computer.leave(session.id);
@@ -75,9 +91,19 @@ class _SessionPageState extends State<SessionPage> {
   static final _all = <_SessionPageState>{};
 
   late final Conversation _conversation = widget.computer.conversation(widget.session.id);
-  final _timeline = GlobalKey<TimelineViewState>();
+  var _timeline = GlobalKey<TimelineViewState>();
   late final _changes = Listenable.merge([_conversation, widget.computer]);
   late final AppLifecycleListener _lifecycle;
+
+  /// 搜到的消息，和已经找到它的那份内容。
+  late MessageMatch? _found = widget.found;
+  Timeline? _foundIn;
+
+  /// 用户已经翻动过，或者停在末尾。这之前内容整份换新时，要重新找到那条，不能落到末尾。
+  bool _moved = false;
+
+  /// 还没找到时不显示消息流，免得把末尾的新回复算成看过。
+  bool get _finding => _found != null && !_moved && _foundIn != _conversation.timeline;
 
   @override
   void initState() {
@@ -85,6 +111,8 @@ class _SessionPageState extends State<SessionPage> {
     _all.add(this);
     _conversation.open(offline: widget.computer.status != ConnectionStatus.open);
     _changes.addListener(_checkSeen);
+    _conversation.addListener(_seek);
+    _seek();
     _lifecycle = AppLifecycleListener(onResume: _checkSeen);
   }
 
@@ -102,8 +130,33 @@ class _SessionPageState extends State<SessionPage> {
     _all.remove(this);
     _lifecycle.dispose();
     _changes.removeListener(_checkSeen);
+    _conversation.removeListener(_seek);
     _conversation.close();
     super.dispose();
+  }
+
+  void _find(MessageMatch found) {
+    setState(() {
+      _found = found;
+      _foundIn = null;
+      _moved = false;
+    });
+    _seek();
+  }
+
+  /// 搜到的消息可能很早，一页页往前取到有它为止。断线时等补齐再找，手里的内容可能马上整份换掉。
+  void _seek() {
+    final timeline = _conversation.timeline;
+    if (!_finding || !_conversation.live || timeline == null) return;
+    final loaded = timeline.rows.any((row) => row.entries.any((entry) => entry.value.id == _found!.itemId));
+    if (!loaded && timeline.before != null) {
+      _conversation.loadOlder(limit: 200);
+      return;
+    }
+    setState(() {
+      _foundIn = timeline;
+      _timeline = GlobalKey();
+    });
   }
 
   /// 排版后再看，新内容可能把末尾推出画面。
@@ -113,7 +166,9 @@ class _SessionPageState extends State<SessionPage> {
 
   /// App 在前台、这一页在最上面、内容正好到摘要说的这一步，而且停在末尾，才算看过这个结果。
   void _markSeen() {
-    if (!mounted || !_onTop) return;
+    if (!mounted) return;
+    if (_timeline.currentState?.atEnd ?? false) _moved = true;
+    if (!_onTop) return;
     final appState = WidgetsBinding.instance.lifecycleState;
     if (appState != null && appState != AppLifecycleState.resumed) return;
     final activity = widget.computer.activityOf(widget.session.id);
@@ -174,8 +229,10 @@ class _SessionPageState extends State<SessionPage> {
       listenable: _conversation,
       builder: (_, _) => switch (_conversation.timeline) {
         null => const Center(child: CircularProgressIndicator()),
+        _ when _finding => Center(child: OlderNote(_conversation.older, _conversation.loadOlder)),
         final timeline => NotificationListener<Notification>(
           onNotification: (notification) {
+            if (notification is UserScrollNotification && notification.depth == 0) _moved = true;
             if (notification is ScrollEndNotification || notification is ScrollMetricsNotification) _checkSeen();
             return false;
           },
@@ -184,6 +241,7 @@ class _SessionPageState extends State<SessionPage> {
             key: _timeline,
             inset: inset,
             asked: _conversation.batchLocked ? null : timeline.openBatch,
+            found: _found,
             older: _conversation.older,
             loadOlder: _conversation.loadOlder,
           ),
@@ -244,6 +302,7 @@ class _SessionPageState extends State<SessionPage> {
             typing: typing,
             cramped: cramped,
             onSend: () {
+              _moved = true;
               _timeline.currentState?.follow();
               _conversation.send();
             },

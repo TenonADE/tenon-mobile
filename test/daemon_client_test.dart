@@ -92,6 +92,7 @@ void main() {
       'partners': true,
       'favoriteModels': true,
       'logExport': true,
+      'messageSearch': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);

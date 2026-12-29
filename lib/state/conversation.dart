@@ -206,20 +206,18 @@ class Conversation extends ChangeNotifier {
   }
 
   /// 取更早的一页，同一时间只取一页。失败后只有 [retry] 才再取，断线时等连上后接着取。
-  Future<void> loadOlder({bool retry = false}) async {
+  Future<void> loadOlder({bool retry = false, int limit = DaemonClient.pageSize}) async {
     if (timeline?.before == null || older == OlderPage.loading || (older == OlderPage.failed && !retry)) return;
     older = OlderPage.loading;
     notifyListeners();
-    await _fetchOlder();
+    await _fetchOlder(limit);
   }
 
-  Future<void> _fetchOlder() async {
+  Future<void> _fetchOlder([int limit = DaemonClient.pageSize]) async {
     final timeline = this.timeline!;
     Snapshot? page;
     try {
-      page = await _client.request<Snapshot>(
-        GetSnapshot(sessionId: sessionId, limit: DaemonClient.pageSize, before: timeline.before),
-      );
+      page = await _client.request<Snapshot>(GetSnapshot(sessionId: sessionId, limit: limit, before: timeline.before));
     } on Disconnected {
       // 仍算加载中，由 [confirm] 重取。
       return;

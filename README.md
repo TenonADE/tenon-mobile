@@ -2,7 +2,7 @@
 
 Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各自选定中继。手机按已配对电脑保存地址和路由，重连时同时尝试已知地址和中继。协议类型和握手来自 `../protocol/dart`。
 
-打开就是对话列表，顶上可以选只看一台电脑，右边是搜索、用量和设置。平板横屏时左右分栏，左边是图标栏和对话列表，右边是对话。界面上“任务”只指 Domo 派出去的事，其余都叫对话。现在能配对和移除电脑、断线自动重连、在直连、WebRTC 和 relay 之间切换、按项目或按状态查看各台电脑上的对话，置顶、稍后提醒、分组、改名、归档和恢复，查看 Domo 委派的任务，改项目的名称和头像，新建对话，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。Agent 自带的子 Agent 可以点开查看，只能处理它的审批和提问，不能发消息。
+打开就是对话列表，顶上可以选只看一台电脑，右边是搜索、用量和设置。平板横屏时左右分栏，左边是图标栏和对话列表，右边是对话。界面上“任务”只指 Domo 派出去的事，其余都叫对话。现在能配对和移除电脑、断线自动重连、在直连、WebRTC 和 relay 之间切换、按项目或按状态查看各台电脑上的对话，搜索对话标题、项目和说过的话（包括已归档的）并跳到那条消息，置顶、稍后提醒、分组、改名、归档和恢复，查看 Domo 委派的任务，改项目的名称和头像，新建对话，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。Agent 自带的子 Agent 可以点开查看，只能处理它的审批和提问，不能发消息。
 
 ## 目录
 
@@ -19,6 +19,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/message_input.dart` | 写消息的输入框内容：文字和其中 @ 的搭档 |
 | `lib/state/drafts.dart` | 各台电脑上没发出的草稿，改动后自动写到磁盘 |
 | `lib/state/computers.dart` | 已配对的全部电脑和当前显示哪些，负责配对和移除，以及跨电脑的项目分组和对话分组改名和解散 |
+| `lib/state/message_search.dart` | 在首页显示的各台电脑上一起搜消息内容，先到的先列，换词后旧结果作废，没连上的连上后补搜；也放标题的匹配规则 |
 | `lib/state/computer.dart` | 一台电脑的连接状态、项目、会话列表和活动摘要 |
 | `lib/state/needs_you.dart` | 当前显示的电脑上等用户处理的会话 |
 | `lib/state/tasks.dart` | 各台电脑上的对话在某一刻的归类：Domo、置顶、稍后提醒、项目、两种分组、活动分区、父子层级，以及 Domo 委派的任务 |
@@ -55,7 +56,8 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/domo_avatar.dart` | Domo 的头像：内置形象的动画，以及上传的图片。形象、底色和动作的计算在 `avatar_set.dart` |
 | `lib/ui/project_sheet.dart` | 编辑项目的底部弹层：名称和四种头像 |
 | `lib/ui/task_menus.dart` | 长按对话、分组和项目的菜单，左滑的操作。底部菜单在 `action_sheet.dart`，提醒时间在 `snooze.dart` |
-| `lib/ui/session_list_page.dart` | 搜索页和已归档页，分栏时盖在左栏的列表上 |
+| `lib/ui/session_list_page.dart` | 搜索页和已归档页，分栏时盖在左栏的列表上。搜索先列标题和项目，再列消息内容 |
+| `lib/ui/message_hits.dart` | 搜到的一条消息，以及没搜到哪些电脑的说明 |
 | `lib/ui/needs_you_sheet.dart` | 从“需要你”点开的底部弹层，用会话里的卡片处理一个会话的事 |
 | `lib/ui/session_page.dart` | 会话页：悬浮的顶栏、消息流、输入栏 |
 | `lib/ui/plan_steps.dart` | Agent 的计划：顶栏里的一行进度、点开的弹层，和消息流里的步骤 |
@@ -64,7 +66,8 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/joint.dart` | 把压印素材画成一张可平铺的图 |
 | `lib/ui/card.dart` | 背景上的卡片共用的底、细边和阴影。整页里的卡片用 `PageCard`，单列时在灰底上没有细边 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
-| `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
+| `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页；从搜索进入时停在命中的那条 |
+| `lib/ui/found_mark.dart` | 对话里标出搜到的那条消息和命中的词 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，话题的提议和交回在 `topic_rows.dart`，委派的任务在 `delegation_brief.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
 | `lib/ui/appearance_page.dart` | 设置 → 外观。取色在 `color_sheet.dart`，主题文件的校验和导出在 `theme_file.dart` |
 | `lib/ui/feedback_page.dart` | 设置 → 反馈，也可从对话错误提示和连接失败提示带上错误码打开 |
