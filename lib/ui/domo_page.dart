@@ -11,6 +11,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/conversation.dart';
+import '../state/domo.dart';
 import '../state/model_config.dart';
 import '../state/new_task.dart';
 import 'agent_picker.dart';
@@ -191,8 +192,7 @@ class _DomoPageState extends State<DomoPage> {
   String? _runtimeId;
   RemoteTarget? _remote;
   SessionConfig? _config;
-  String? _requestId;
-  String? _requested;
+  final _creation = DomoCreation();
   bool get _online => _computer.status == ConnectionStatus.open;
   bool get _supportsRole => _client.supports((f) => f.superAgentSettings);
   bool get _supportsAvatar => _supportsRole && !_client.ordinary && _client.supports((f) => f.sessionOrganization);
@@ -239,7 +239,6 @@ class _DomoPageState extends State<DomoPage> {
       _remote = null;
       _config = null;
       _failure = null;
-      _requested = null;
       _sync();
     });
   }
@@ -315,42 +314,23 @@ class _DomoPageState extends State<DomoPage> {
       config: _picked,
       plugins: [_bound!],
     );
-    final key = jsonEncode(command);
-    if (_requested != key) _requestId = null;
-    _requested = key;
-    _requestId ??= newRequestId();
     setState(() {
       _creating = true;
       _failure = null;
     });
     try {
-      var session = await _client.request<Session>(command, requestId: _requestId);
-      if (!computers.all.contains(computer)) return;
-      computer.putSession(session);
-      if (avatar != null || role != null) {
-        try {
-          session = await _client.request<Session>(
-            SetSuperAgentSettings(
-              sessionId: session.id,
-              avatar: avatar == null ? null : Nullable(avatar),
-              roleInstructions: role == null ? null : Nullable(role),
-            ),
-          );
-          if (computers.all.contains(computer)) computer.putSession(session);
-        } on Exception catch (error) {
-          if (role != null) computers.setRoleDraft(computer, session.id, role);
-          if (messenger.mounted) {
-            messenger.showSnackBar(
-              SnackBar(content: Text('${role == null ? s.domoCreateFailed : s.domoCreatePartial} · $error')),
-            );
-          }
-        }
+      final created = await _creation.create(computers, computer, command, avatar: avatar, role: role);
+      if (created == null) return;
+      final (:session, :unsaved) = created;
+      if (unsaved != null && messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('${role == null ? s.domoCreateFailed : s.domoCreatePartial} · $unsaved')),
+        );
       }
       if (mounted && ModalRoute.of(context)!.isCurrent && computers.all.contains(computer)) {
         SessionPage.open(AppShell.of(context).context, computer, session);
       }
     } on Exception catch (error) {
-      if (error is! Disconnected) _requestId = null;
       if (mounted) {
         setState(() {
           _creating = false;
@@ -412,11 +392,6 @@ class _DomoPageState extends State<DomoPage> {
     }
   }
 
-  Future<Session> _latest() async {
-    final result = await _client.request<ListSessionsResult>(const ListSessions());
-    return result.sessions.firstWhere((session) => session.id == _id);
-  }
-
   Future<void> _saveRole() async {
     final text = _role.text;
     final old = _baseRole;
@@ -431,11 +406,10 @@ class _DomoPageState extends State<DomoPage> {
       _roleError = null;
     });
     try {
-      final latest = await _latest();
-      final saved = latest.superAgentSettings?.roleInstructions;
-      if (saved != old && saved != _value(text)) {
-        _baseRole = saved;
-        if (computers.all.contains(computer)) computer.putSession(latest);
+      final (:session, :conflict) = await saveRole(_client, id, _value(text), base: old);
+      if (conflict) {
+        _baseRole = session.superAgentSettings?.roleInstructions;
+        if (computers.all.contains(computer)) computer.putSession(session);
         if (mounted && !_left) {
           _roleError = s.domoConflict;
         } else if (messenger.mounted) {
@@ -443,12 +417,9 @@ class _DomoPageState extends State<DomoPage> {
         }
         return;
       }
-      final updated = await _client.request<Session>(
-        SetSuperAgentSettings(sessionId: id, roleInstructions: Nullable(_value(text))),
-      );
       if (!computers.all.contains(computer)) return;
       _baseRole = _value(text);
-      computer.putSession(updated);
+      computer.putSession(session);
       if (computers.roleDraft(computer, id)?.text == text) computers.setRoleDraft(computer, id, null);
       if (mounted) {
         _saved = old == null ? s.domoRoleSaved : s.domoRoleSavedLater;
@@ -469,7 +440,6 @@ class _DomoPageState extends State<DomoPage> {
     }
   }
 
-  /// 绑定要整份提交。先重读，只改点选的项目或插件，并保留其他端的更改。
   Future<void> _bind({ProjectChange? project, String? plugin, bool on = false}) async {
     if (_binding || !mounted) return;
     final s = Strings.of(context);
@@ -478,21 +448,15 @@ class _DomoPageState extends State<DomoPage> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _binding = true);
     try {
-      final latest = await _latest();
-      final coordinator = _coordinator(latest);
-      if (coordinator == null) throw Exception(s.domoUnavailable);
-      final bindings = [
-        for (final p in latest.plugins!)
-          if (p == coordinator && project != null)
-            project(managed(p, latest.projectId))
-          else if (p.pluginId != plugin)
-            p,
-        if (plugin != null && on) SessionPlugin(pluginId: plugin),
-      ];
-      if (!_client.supports((f) => f.remoteProjects) && bindings.any((b) => b.remoteProjects != null)) {
-        throw Exception(s.domoRemoteProjectsOld);
-      }
-      final updated = await _client.request<Session>(SetSessionPlugins(sessionId: _id!, plugins: bindings));
+      final updated = await saveBindings(_client, _id!, (latest) {
+        final coordinator = _coordinator(latest);
+        if (coordinator == null) throw Exception(s.domoUnavailable);
+        final bindings = changeBindings(latest, coordinator, project: project, plugin: plugin, on: on);
+        if (!_client.supports((f) => f.remoteProjects) && bindings.any((b) => b.remoteProjects != null)) {
+          throw Exception(s.domoRemoteProjectsOld);
+        }
+        return bindings;
+      });
       if (computers.all.contains(computer)) computer.putSession(updated);
     } catch (error) {
       if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(s.changeFailed('$error'))));
