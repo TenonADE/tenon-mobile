@@ -3,23 +3,12 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/computer.dart';
+import '../state/domo.dart';
 import 'choose.dart';
 import 'line_icon.dart';
 import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
-
-/// 每次只改一个项目。保存时把同一项修改应用到电脑刚返回的绑定上。
-typedef ProjectChange = SessionPlugin Function(SessionPlugin);
-
-SessionPlugin managed(SessionPlugin binding, String? own) {
-  final ids = binding.projectIds?.where((id) => id != own).toList() ?? [];
-  return SessionPlugin(
-    pluginId: binding.pluginId,
-    projectIds: ids.isEmpty ? null : ids,
-    remoteProjects: binding.remoteProjects,
-  );
-}
 
 class DomoProjects extends StatelessWidget {
   const DomoProjects(this.computer, this.bound, {super.key, this.sessionId, this.onChange, this.note});
