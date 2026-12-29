@@ -138,6 +138,9 @@ class Connection {
         when !_supports((features) => features.questionBatches)) {
       throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'questionBatches'));
     }
+    if (command is ReadAttachment && !_supports((features) => features.attachments)) {
+      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'attachments'));
+    }
     if (command is ReadSessionImage && !_supports((features) => features.sessionImages)) {
       throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'sessionImages'));
     }

@@ -58,7 +58,7 @@ class DaemonClient {
     sessionActivity: true,
     snapshotPaging: true,
     sessionImages: true,
-    attachments: true,
+    attachments: true, // UploadAttachment 和 ReadAttachment 共用。
     heartbeat: true,
     relayService: true,
     hostRoutes: true,

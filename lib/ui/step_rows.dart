@@ -351,7 +351,12 @@ class _Step extends StatelessWidget {
                 style: context.sizes.meta(colors.textTertiary),
               ),
             if (file != null && step is ToolItem)
-              ?fileButton(context, file, line: step.locations.where((l) => l.path == file).firstOrNull?.line),
+              ?fileButton(
+                context,
+                file,
+                line: step.locations.where((l) => l.path == file).firstOrNull?.line,
+                compact: true,
+              ),
             if (!_isRunning(step))
               ?_took(timeline.elapsedOf([step]))
             else if (!awaiting)
@@ -415,7 +420,7 @@ class _Step extends StatelessWidget {
                 child: Text(displayPath(path, directory, line: line), style: note),
               ),
               if (kind != ToolKind.delete && (locations.length > 1 || kind == ToolKind.search))
-                ?fileButton(context, path, line: line),
+                ?fileButton(context, path, line: line, compact: true),
             ],
           ),
       if (command != null || outputs.isNotEmpty)
@@ -431,7 +436,12 @@ class _Step extends StatelessWidget {
             item,
             count: content.length > 1,
             openFile: kind != ToolKind.delete && severalFiles
-                ? fileButton(context, item.path, line: locations.where((l) => l.path == item.path).firstOrNull?.line)
+                ? fileButton(
+                    context,
+                    item.path,
+                    line: locations.where((l) => l.path == item.path).firstOrNull?.line,
+                    compact: true,
+                  )
                 : null,
           )
         else if (item case RefContent(:final title, :final uri))

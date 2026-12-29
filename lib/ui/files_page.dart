@@ -79,7 +79,8 @@ bool openFileLink(BuildContext context, String href) {
 }
 
 /// 点击区域独立于所在行的展开按钮。保留工作树绝对路径，让插件重新核对 Git 登记。
-Widget? fileButton(BuildContext context, String path, {int? line}) {
+/// [compact] 用在过程行里，高度和那一行相同，不把它撑高。
+Widget? fileButton(BuildContext context, String path, {int? line, bool compact = false}) {
   final scope = SessionScope.maybeOf(context);
   if (scope == null) return null;
   final roots = fileRoots(scope.computer, scope.session);
@@ -89,7 +90,8 @@ Widget? fileButton(BuildContext context, String path, {int? line}) {
     tooltip: Strings.of(context).openInFiles,
     onPressed: () => _open(context, scope.computer, scope.session, target),
     style: IconButton.styleFrom(
-      fixedSize: const Size.square(44),
+      fixedSize: Size(44, compact ? context.sizes.stepRow : 44),
+      minimumSize: Size.zero,
       padding: EdgeInsets.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),

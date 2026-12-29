@@ -9,6 +9,7 @@ import 'package:tenon_mobile/ui/changes_card.dart';
 import 'package:tenon_mobile/ui/file_paths.dart';
 import 'package:tenon_mobile/ui/session_panel_page.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
+import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -249,6 +250,9 @@ void main() {
     await chat(tester, tool: ToolKind.edit);
     final buttons = find.byTooltip('在文件面板打开');
     expect(buttons, findsNWidgets(2));
+    // 过程行里的箭头不超过收起的行高，汇总里的照常 44。
+    expect(tester.getSize(buttons.first).height, tester.element(buttons.first).sizes.stepRow);
+    expect(tester.getSize(buttons.last).height, 44);
     await tester.tapOn(find.descendant(of: find.byType(ChangesCard), matching: find.byType(FoldRow)));
     expect(find.byType(DiffView), findsOneWidget);
     for (final button in [buttons.first, buttons.last]) {
