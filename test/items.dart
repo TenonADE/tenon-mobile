@@ -145,3 +145,27 @@ TurnStarted started(int seq, String id) =>
 
 TurnEnded ended(int seq, String id, {EndStatus status = EndStatus.completed, int? at}) =>
     TurnEnded(sessionId: 's', seq: seq, turnId: id, status: status, endedAt: at);
+
+/// 对话 `s` 派出的任务 `d`。
+DelegationItem delegation({String state = 'running', int revision = 1, String turnId = 't', bool? cancelPending}) =>
+    DelegationItem.fromJson({
+      'type': 'delegation',
+      'id': 'work',
+      'turnId': turnId,
+      'status': 'running',
+      'task': '跑测试',
+      'notification': 'after_turn',
+      'delegation': {
+        'type': 'Delegation',
+        'id': 'd',
+        'rootSessionId': 's',
+        'parentSessionId': 's',
+        'depth': 1,
+        'deviceId': 'x',
+        'runtimeId': 'r',
+        'projectId': 'p',
+        'state': state,
+        'revision': revision,
+        'cancelPending': ?cancelPending,
+      },
+    });

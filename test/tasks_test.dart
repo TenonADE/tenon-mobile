@@ -1,5 +1,7 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
+import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/needs_you.dart';
 import 'package:tenon_mobile/state/tasks.dart';
@@ -47,6 +49,16 @@ void main() {
     await desk.host.close();
     await other.host.close();
   });
+
+  /// 断线并过完 5 秒缓冲，[buffering] 在缓冲期内调用。
+  void lose(Computer computer, [void Function()? buffering]) {
+    computer.client.close();
+    fakeAsync((clock) {
+      computer.client.onStatus(ConnectionStatus.reconnecting, null);
+      buffering?.call();
+      clock.elapse(const Duration(seconds: 5));
+    });
+  }
 
   Future<void> connect([List<FakeDesk>? desks]) async {
     for (final each in desks ?? [desk]) {
@@ -589,10 +601,7 @@ void main() {
     expect(all(), {'run': TaskStatus.running, 'bg': TaskStatus.background, 'cut': TaskStatus.background});
     expect(ids(tasks().byActivity(RecentRange.today)[TaskPlace.running]), hasLength(3));
 
-    desk.cut();
-    await until(() => computers.all.single.status == ConnectionStatus.reconnecting);
-    expect(all()['run'], TaskStatus.running);
-    await Future<void>.delayed(const Duration(seconds: 5));
+    lose(computers.all.single, () => expect(all()['run'], TaskStatus.running));
     expect(all().values, everyElement(TaskStatus.stale));
     expect(tasks().byActivity(RecentRange.today)[TaskPlace.running], isNull);
   });
@@ -605,9 +614,7 @@ void main() {
     TaskStatus status() => tasks().find('run')!.status;
     expect(status(), TaskStatus.running);
 
-    final restore = desk.cut();
-    await until(() => computers.all.single.status == ConnectionStatus.reconnecting);
-    await Future<void>.delayed(const Duration(seconds: 5));
+    lose(computers.all.single);
     // 扣住列表的响应。
     Request? held;
     desk.answer = (request) {
@@ -615,7 +622,7 @@ void main() {
       held = request;
       return const Pong();
     };
-    restore();
+    computers.all.single.client.start();
     await until(() => held != null && computers.all.single.status == ConnectionStatus.open);
     expect(status(), TaskStatus.stale);
     expect(tasks().byActivity(RecentRange.today)[TaskPlace.running], isNull);
@@ -647,9 +654,7 @@ void main() {
     await until(() => computers.all.last.sessions != null);
     expect(tasks().find('a')!.status, TaskStatus.background);
 
-    other.cut();
-    await until(() => computers.all.last.status == ConnectionStatus.reconnecting);
-    await Future<void>.delayed(const Duration(seconds: 5));
+    lose(computers.all.last);
     expect(tasks().find('a')!.status, TaskStatus.stale);
     expect(tasks().byActivity(RecentRange.today)[TaskPlace.running], isNull);
   });
