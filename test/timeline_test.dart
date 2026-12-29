@@ -498,6 +498,33 @@ void main() {
     });
   });
 
+  test('同一对话有卡片才隐藏对应的委派步骤，失败、其他工具和未匹配的调用保留', () {
+    ToolItem call(String id, String title, {String? key = 'd', ItemStatus status = ItemStatus.completed}) =>
+        ToolItem.fromJson({
+          ...command(id, title, status: status).toJson(),
+          'rawInput': {'delegationId': ?key},
+        });
+    final timeline = Timeline(
+      snapshot(0, [
+        command('a', 'ls'),
+        call('run', 'tenon / delegate', status: ItemStatus.running),
+        call('retry', 'tenon__delegate'),
+        call('late', 'mcp__tenon__delegate', key: null),
+        call('fail', 'tenon / delegate', status: ItemStatus.failed),
+        call('other', 'mcp__other__delegate'),
+        call('cancel', 'tenon__cancel'),
+        call('missing', 'mcp__tenon__delegate', key: 'other'),
+      ]),
+    );
+    Iterable<String> steps() => timeline.rows.first.entries.map((entry) => entry.value.id);
+    expect(steps(), hasLength(8));
+    timeline.apply(added(1, delegation(turnId: 'next')));
+    expect(steps(), ['a', 'late', 'fail', 'other', 'cancel', 'missing']);
+    expect(timeline.apply(updated(2, call('late', 'mcp__tenon__delegate'))), isTrue);
+    expect(timeline.apply(updated(3, call('run', 'tenon / delegate', status: ItemStatus.failed))), isTrue);
+    expect(steps(), ['a', 'run', 'fail', 'other', 'cancel', 'missing']);
+  });
+
   test('截取末尾时不切开一个字符', () {
     expect(tail('ab🦊', 1), '');
     expect(tail('ab🦊', 2), '🦊');

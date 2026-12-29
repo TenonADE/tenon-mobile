@@ -67,31 +67,22 @@ void main() {
     expect([0.0421, 1.456].map(formatCost), [r'$0.042', r'$1.46']);
   });
 
-  testWidgets('先读全部，之后只读到已有的最新一条', (tester) async {
-    final desk = (await tester.runAsync(() {
-      useRealNetwork();
-      return FakeDesk.start();
-    }))!;
+  test('先读全部，之后只读到已有的最新一条', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    useRealNetwork();
+    final desk = await FakeDesk.start();
     desk
       ..sessions = [session('s')]
       ..requests = [for (var at = 1200; at > 0; at--) usageRecord(at: at, input: 1)];
-    final all = await tester.pairWith([desk]);
-    addTearDown(() async {
-      all.dispose();
-      await tester.runAsync(desk.host.close);
-    });
-    final computer = all.all.single;
-    await tester.waitFor(() => computer.sessions != null);
-    final history = computer.usageOf('s');
+    final computers = await pairAll([desk]);
+    final history = computers.all.single.usageOf('s');
     int pages() => desk.commands.whereType<ListUsageRequests>().length;
-    await tester.runAsync(history.load);
-    expect(history.records.length, 1200);
-    expect(pages(), 3);
+    await history.load();
+    expect((history.records.length, pages()), (1200, 3));
 
     desk.requests = [usageRecord(at: 1202, input: 1), usageRecord(at: 1201, input: 1), ...desk.requests];
-    await tester.runAsync(history.load);
-    expect(pages(), 4);
+    await history.load();
+    expect((history.records.length, pages()), (1202, 4));
     expect([for (final record in history.records.take(3)) record.request.at], [1202, 1201, 1200]);
-    expect(history.records.length, 1202);
   });
 }

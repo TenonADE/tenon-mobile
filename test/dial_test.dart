@@ -46,7 +46,10 @@ void main() {
   );
 
   test('超时后立即关闭没连上的连接', () async {
-    await expectLater(dial([silent.address], handshake), throwsA(DialFailure.unreachable));
+    await expectLater(
+      dial([silent.address], handshake, timeout: const Duration(milliseconds: 50)),
+      throwsA(DialFailure.unreachable),
+    );
     expect(silent.accepted, 1);
     await until(() => silent.closed == 1);
   });
@@ -77,7 +80,11 @@ void main() {
     });
     var finished = false;
     final dialing = expectLater(
-      dial([silent.address, '127.0.0.1:${server.port}'], handshake).whenComplete(() => finished = true),
+      dial(
+        [silent.address, '127.0.0.1:${server.port}'],
+        handshake,
+        timeout: const Duration(seconds: 1),
+      ).whenComplete(() => finished = true),
       throwsA(DialFailure.handshake),
     );
     await until(() => released);
@@ -133,16 +140,13 @@ void main() {
       await expectLater(dialRelay(), throwsA(DialFailure.relayUnreachable));
     });
 
-    test('连接超时长于 relay 等电脑的 10 秒', () async {
+    test('relay 一直没有应答时算连不上，等待时间长于它等电脑的 10 秒', () async {
+      expect(relayTimeout, greaterThan(const Duration(seconds: 10)));
       final slow = HostRelay(url: 'ws://${silent.address}', routeId: FakeRelay.routeId);
-      var finished = false;
-      final dialing = expectLater(
-        dial(const [], handshake, relay: slow).whenComplete(() => finished = true),
+      await expectLater(
+        dial(const [], handshake, relay: slow, timeout: const Duration(milliseconds: 50)),
         throwsA(DialFailure.relayUnreachable),
       );
-      await Future<void>.delayed(const Duration(seconds: 11));
-      expect(finished, isFalse);
-      await dialing;
     });
   });
 

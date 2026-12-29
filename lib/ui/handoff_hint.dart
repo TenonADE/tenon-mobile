@@ -3,6 +3,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import '../state/conversation.dart';
+import '../state/model_config.dart';
 import '../state/usage.dart';
 import 'agent_picker.dart';
 import 'choose.dart';
@@ -44,9 +45,11 @@ class HandoffHint extends StatelessWidget {
     final session = chat.session;
     final before = chat.handoff.before ?? session?.config;
     final after = session == null ? null : chat.configOf(session);
-    final mode = after?.permissionMode ?? next.capabilities.defaultPermissionMode;
+    final mode = modeFor(next, after?.permissionMode);
+    final from = chat.runtime;
+    final previous = before?.permissionMode;
     final changed =
-        (before?.permissionMode ?? chat.runtime?.capabilities.defaultPermissionMode) != mode ||
+        (from == null ? previous : modeFor(from, previous)) != mode ||
         (before?.planMode == true) != (after?.planMode == true);
     final permission = after?.planMode == true ? s.permissionMode('plan') : modeName(s, mode);
     final style = context.sizes.meta(context.colors.textSecondary);
