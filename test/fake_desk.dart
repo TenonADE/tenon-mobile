@@ -202,6 +202,7 @@ class FakeDesk {
 
   /// 为 false 时模拟不能改名称和图标的旧版电脑。
   bool displaySettings = true;
+  PeerFeatures settings = const PeerFeatures();
 
   /// 为 false 时模拟不能改项目头像的旧版电脑。
   bool projectAvatars = true;
@@ -368,7 +369,14 @@ class FakeDesk {
             displaySettings: displaySettings,
             projectAvatars: projectAvatars,
             plugins: relayTier != RelayTier.ordinary,
-            questionBatches: true,
+            questionBatches: settings.questionBatches ?? true,
+            agentApproval: settings.agentApproval,
+            assistSettings: settings.assistSettings,
+            inputSuggestions: settings.inputSuggestions,
+            instructionSettings: settings.instructionSettings,
+            questionCards: settings.questionCards,
+            proxySettings: settings.proxySettings,
+            contextRefresh: settings.contextRefresh,
             sessionActivity: reportsActivity,
             snapshotPaging: paging,
             sessionImages: sessionImages && relayTier != RelayTier.ordinary,
@@ -455,6 +463,7 @@ class FakeDesk {
       GetSnapshot(:final sessionId, :final limit, :final before) => _snapshot(sessionId, limit!, before),
       Subscribe(:final sessionId) => Subscribed(streamId: sessionId, highWater: 1),
       UpdateSession(:final sessionId) => sessions.firstWhere((session) => session.id == sessionId),
+      GetGlobalDelegationTools() => const GlobalDelegationTools(enabled: true),
       UpdateProject(:final projectId) => projects.firstWhere((project) => project.id == projectId),
       ListUsageRequests(:final cursor, :final limit) => _usagePage(int.parse(cursor ?? '0'), limit!),
       ReadLogs() => logs ?? const LogData(data: '', truncated: false),
