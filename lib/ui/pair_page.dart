@@ -165,7 +165,7 @@ class _PairPageState extends State<PairPage> {
                     autocorrect: false,
                     enableSuggestions: false,
                     onChanged: (_) => setState(() => _failure = null),
-                    style: context.sizes.meta(colors.textPrimary),
+                    style: context.sizes.input(context.sizes.meta(colors.textPrimary)),
                     decoration: InputDecoration(
                       hintText: 'tenon://pair?…',
                       hintStyle: TextStyle(color: colors.textTertiary),

@@ -75,6 +75,7 @@ void main() {
       'displaySettings': true,
       'projectAvatars': true,
       'projectRemoval': true,
+      'projectDirectories': true,
       'sessionManagement': true,
       'sessionOrganization': true,
       'sessionCollaboration': true,
@@ -92,6 +93,7 @@ void main() {
       'partners': true,
       'favoriteModels': true,
       'logExport': true,
+      'usageHistory': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));
     links.single.receive(welcome);

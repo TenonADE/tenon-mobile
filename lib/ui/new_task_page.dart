@@ -16,6 +16,7 @@ import 'card.dart';
 import 'choose.dart';
 import 'composer.dart';
 import 'connection_notice.dart';
+import 'directory_sheet.dart';
 import 'line_icon.dart';
 import 'place_icon.dart';
 import 'round_button.dart';
@@ -32,9 +33,11 @@ class NewTaskPage extends StatefulWidget {
   /// 先选好的电脑。
   final Computer? computer;
 
-  /// 建好后加入的对话分组，和它的成员所在的项目，“无项目”时为 null。
-  final Group? group;
+  /// 先选好的项目。从分组打开时是成员所在的项目，“无项目”为 null。
   final String? projectId;
+
+  /// 建好后加入的对话分组。
+  final Group? group;
 
   @override
   State<NewTaskPage> createState() => _NewTaskPageState();
@@ -74,9 +77,12 @@ class _NewTaskPageState extends State<NewTaskPage> {
   void initState() {
     super.initState();
     _task.load();
-    if (widget.group != null) _task.pickProject(widget.projectId);
-    // 上次离开时还没建完。
-    if (_task.starting case final starting?) _enter(starting);
+    // 上次离开时还没建完，先等它，不换掉它的项目。
+    if (_task.starting case final starting?) {
+      _enter(starting);
+    } else if (widget.group != null || widget.projectId != null) {
+      _task.pickProject(widget.projectId);
+    }
   }
 
   @override
@@ -224,7 +230,10 @@ class _NewTaskPageState extends State<NewTaskPage> {
         else if (runtime == null && !checking)
           _Notice(strings.noUsableAssistant, colors.waitingSurface, onTap: _chooseAgent),
         if (_computer.usable && _computer.sessions != null && _task.projects.isEmpty && !_task.scratch)
-          _Notice(strings.noProjectsHint, colors.waitingSurface),
+          switch (addProjectProblem(strings, _computer)) {
+            null => _Notice(strings.noProjectsHint, colors.waitingSurface, onTap: starting ? null : _addProject),
+            final problem => _Notice(strings.noProjectsBlocked(problem), colors.waitingSurface),
+          },
         if (widget.group case Group(:final name) when _computer.organizable)
           _Notice(_joins ? strings.groupJoins(name) : strings.groupJoinsNot(name), Colors.transparent),
         Composer(
@@ -262,8 +271,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
   Widget _place(Strings strings, {required bool enabled}) {
     final size = context.sizes.icon;
     final project = _task.project;
-    void open(String title, List<Option> Function(Strings) options) =>
-        choose(context, title, () => options(strings), listenable: _changes);
+    void open(String title, List<Option> Function(Strings) options, {Widget Function()? footer}) =>
+        choose(context, title, () => options(strings), listenable: _changes, footer: footer);
     return Wrap(
       children: [
         if (widget.computers.all.length > 1)
@@ -279,7 +288,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
           icon: _task.scratch
               ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
               : PlaceIcon(project?.icon, fallback: 'folder', size: size),
-          onTap: enabled ? () => open(strings.project, _projectOptions) : null,
+          onTap: enabled ? () => open(strings.project, _projectOptions, footer: _addRow) : null,
         ),
       ],
     );
@@ -335,6 +344,25 @@ class _NewTaskPageState extends State<NewTaskPage> {
     for (final Project(:id, :name, :path) in _task.projects)
       (title: name, detail: path, selected: id == _task.project?.id, danger: false, onTap: () => _task.pickProject(id)),
   ];
+
+  /// 项目列表下面的“添加项目”，做不了时写明原因。
+  Widget _addRow() {
+    final strings = Strings.of(context);
+    final problem = addProjectProblem(strings, _computer);
+    return OptionRow((
+      title: strings.addProject,
+      detail: problem,
+      selected: false,
+      danger: false,
+      onTap: problem == null ? _addProject : null,
+    ), icon: LineIcons.folderPlus);
+  }
+
+  Future<void> _addProject() async {
+    final task = _task;
+    final project = await showDirectorySheet(context, _computer);
+    if (project != null) task.pickProject(project.id);
+  }
 
   static String _describe(Strings strings, Object failure) => switch (failure) {
     RequestFailed(error: CommandError(code: 'RuntimeNotInstalled')) => strings.assistantNotInstalled,

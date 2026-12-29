@@ -350,7 +350,7 @@ class _PartnerPageState extends State<PartnerPage> {
           readOnly: !enabled,
           autocorrect: false,
           textInputAction: TextInputAction.done,
-          style: context.sizes.ui(colors.textPrimary),
+          style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
           decoration: InputDecoration.collapsed(
             hintText: strings.partnerNameHint,
             hintStyle: TextStyle(color: colors.textTertiary),
@@ -384,7 +384,7 @@ class _PartnerPageState extends State<PartnerPage> {
           readOnly: !enabled,
           minLines: minLines,
           maxLines: minLines * 2,
-          style: context.sizes.ui(colors.textPrimary),
+          style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
           decoration: InputDecoration(
             hintText: hint,
             hintMaxLines: 3,

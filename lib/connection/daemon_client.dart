@@ -66,11 +66,13 @@ class DaemonClient {
     displaySettings: true,
     projectAvatars: true,
     projectRemoval: true,
+    projectDirectories: true,
     sessionOrganization: true,
     topics: true,
     partners: true,
     favoriteModels: true,
     logExport: true,
+    usageHistory: true,
   );
 
   static const _relayDelays = [
