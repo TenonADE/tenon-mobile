@@ -66,6 +66,7 @@ class DaemonClient {
     displaySettings: true,
     projectAvatars: true,
     projectRemoval: true,
+    projectDirectories: true,
     sessionOrganization: true,
     topics: true,
     partners: true,

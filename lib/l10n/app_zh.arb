@@ -77,7 +77,77 @@
   "model": "模型",
   "permission": "权限",
   "notChosen": "还没有可选的",
-  "noProjectsHint": "这台电脑上还没有项目。可以选“无项目”，或先在电脑上添加。",
+  "noProjectsHint": "这台电脑上还没有项目。点这里添加，或选“无项目”。",
+  "noProjectsBlocked": "这台电脑上还没有项目，可以先选“无项目”。{reason}",
+  "@noProjectsBlocked": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "addProject": "添加项目",
+  "addProjectOn": "在 {name} 上添加项目",
+  "@addProjectOn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addProjectOffline": "没连上 {name}，连上后才能添加项目。",
+  "@addProjectOffline": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addProjectOrdinary": "现在走基础中继，看不到电脑上的文件夹。换到直连或完整中继后再添加，也可以在电脑上添加。",
+  "addProjectOutdated": "{name} 上的 Tenon 版本太旧，不能在这里添加项目。请更新那台电脑上的 Tenon，或直接在电脑上添加。",
+  "@addProjectOutdated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addProjectFailed": "添加失败：{reason}",
+  "@addProjectFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "folderUp": "上一级",
+  "folderCurrent": "当前文件夹",
+  "folderLoading": "正在读取文件夹",
+  "folderGit": "Git 仓库",
+  "folderEmpty": "里面没有文件夹",
+  "folderAdd": "添加这个文件夹",
+  "folderHome": "主文件夹",
+  "folderDenied": "那台电脑不允许 Tenon 读取“{name}”。在电脑上放开权限后再试，或选别的文件夹。",
+  "@folderDenied": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "folderFailed": "读不到“{name}”：{reason}",
+  "@folderFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "newChatInProject": "在这个项目里新建对话",
+  "newChatOnComputer": "在这台电脑上新建对话",
   "chooseProject": "选择项目",
   "noProjectHint": "在单独的空文件夹里聊，不碰你的项目",
   "changeAssistant": "换 Agent",

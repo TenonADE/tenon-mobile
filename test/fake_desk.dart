@@ -188,6 +188,9 @@ class FakeDesk {
   /// 这台电脑上的搭档，为 null 时模拟没有搭档的旧版电脑。
   List<Partner>? partners = [];
 
+  /// 为 false 时模拟不能浏览文件夹的旧版电脑。
+  bool projectDirectories = true;
+
   bool heartbeat = false;
   int pings = 0;
 
@@ -330,6 +333,7 @@ class FakeDesk {
             sessionManagement: manages,
             sessionOrganization: organizes,
             projectRemoval: true,
+            projectDirectories: projectDirectories && relayTier != RelayTier.ordinary,
             displaySettings: displaySettings,
             projectAvatars: projectAvatars,
             plugins: relayTier != RelayTier.ordinary,
