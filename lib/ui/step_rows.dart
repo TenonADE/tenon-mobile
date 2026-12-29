@@ -274,6 +274,7 @@ class _Step extends StatelessWidget {
     final view = _tenonView(context, step, timeline);
     final sections = view?.sections ?? _sections(context, step);
     final open = _isOpen(context, step.id);
+    final titleOnly = standalone && sections.isEmpty;
     // 展开后正文里就有全文时，标题不重复。组内没有详情的步骤直接显示全文。
     final repeats = step is ToolItem ? step.command != null : _thought((step as ReasoningItem).text).repeats;
     final full = (!standalone && sections.isEmpty) || (open && !repeats);
@@ -317,12 +318,12 @@ class _Step extends StatelessWidget {
       children: [
         FoldRow(
           id: sections.isEmpty ? null : step.id,
-          onTap: view?.jump,
+          onTap: titleOnly ? null : view?.jump,
           compact: !standalone,
           leading: ToolChip(kind, failed: failed),
           step: true,
-          title: standalone && sections.isEmpty && view?.jump == null
-              ? _titleOnly(step.id, title, open)
+          title: titleOnly
+              ? _titleOnly(step.id, title, open, view?.jump)
               : Text.rich(title, maxLines: full ? null : 1, overflow: full ? null : TextOverflow.ellipsis),
           trailing: [
             if (diffs.isNotEmpty &&
@@ -367,20 +368,31 @@ class _Step extends StatelessWidget {
   }
 
   // 单独一行、没有详情时，只有标题放不下才给展开入口。
-  Widget _titleOnly(String id, TextSpan title, bool open) => LayoutBuilder(
+  Widget _titleOnly(String id, TextSpan title, bool open, VoidCallback? jump) => LayoutBuilder(
     builder: (context, bounds) {
       final painter = TextPainter(
         text: title,
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
         maxLines: 1,
-      )..layout(maxWidth: bounds.maxWidth);
+      )..layout(maxWidth: max(0, bounds.maxWidth - (jump == null ? 0 : FoldRow._caretWidth)));
       final overflow = painter.didExceedMaxLines;
       painter.dispose();
-      if (!overflow) return Text.rich(title);
+      if (!overflow) {
+        final text = Text.rich(title);
+        return jump == null ? text : FoldRow(id: null, title: text, onTap: jump);
+      }
       return FoldRow(
         id: id,
         title: Text.rich(title, maxLines: open ? null : 1, overflow: open ? null : TextOverflow.ellipsis),
+        trailing: [
+          if (jump != null)
+            IconButton(
+              tooltip: Strings.of(context).openTask,
+              onPressed: jump,
+              icon: LineIcon(LineIcons.arrowSquareOut, size: context.sizes.iconToolbar, color: context.colors.link),
+            ),
+        ],
       );
     },
   );
@@ -690,6 +702,10 @@ bool _isOpen(BuildContext context, String id) => context.findAncestorStateOfType
 
 /// 点一下展开或收起的一行，箭头跟在文字后面。[id] 为 null 时不能展开，没有箭头。
 class FoldRow extends StatelessWidget {
+  static const _caretSize = 16.0;
+  static const _caretGap = 6.0;
+  static const _caretWidth = _caretGap + _caretSize;
+
   const FoldRow({
     super.key,
     required this.id,
@@ -744,13 +760,13 @@ class FoldRow extends StatelessWidget {
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: rowHeight),
                     child: Row(
-                      spacing: 6,
+                      spacing: _caretGap,
                       children: [
                         Flexible(child: title),
                         if (id != null || onTap != null)
                           LineIcon(
                             open ? LineIcons.caretDown : LineIcons.caretRight,
-                            size: 16,
+                            size: _caretSize,
                             color: context.colors.textTertiary,
                           ),
                       ],
