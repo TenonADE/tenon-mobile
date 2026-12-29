@@ -145,8 +145,7 @@ class _SessionListPageState extends State<SessionListPage> {
     final split = AppShell.splitOf(context);
     final body = KeyedSubtree(
       key: _body,
-      child: SafeArea(
-        bottom: false,
+      child: PageArea(
         child: ListenableBuilder(
           listenable: Listenable.merge([widget.computers, _query, _messages]),
           builder: (context, _) {

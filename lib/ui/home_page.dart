@@ -12,6 +12,7 @@ import 'connection_notice.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'place_icon.dart';
+import 'section.dart';
 import 'session_list_page.dart';
 import 'sessions_page.dart';
 import 'settings_page.dart';
@@ -41,8 +42,7 @@ class HomePage extends StatelessWidget {
       icon: LineIcon(icon, size: context.sizes.iconToolbar),
       style: IconButton.styleFrom(fixedSize: const Size.square(44), foregroundColor: colors.textSecondary),
     );
-    final list = SafeArea(
-      bottom: false,
+    final list = PageArea(
       child: Column(
         children: [
           Padding(

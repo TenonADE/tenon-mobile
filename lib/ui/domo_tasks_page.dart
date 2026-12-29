@@ -279,8 +279,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
+      body: PageArea(
         child: ListenableBuilder(
           listenable: Listenable.merge([...widget.computer.all()]),
           builder: (context, _) {
