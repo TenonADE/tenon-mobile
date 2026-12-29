@@ -210,7 +210,7 @@ class Computer extends ChangeNotifier {
   final _usages = <String, UsageHistory>{};
 
   /// 新建页的状态。离开页面后仍保留。
-  late final newTask = NewTask(this, _drafts.controller(host.id, _newTask));
+  late final newTask = NewTask(this, _drafts, _newTask);
   static const _newTask = 'new';
 
   late final _projects = _Refresh(() async {
@@ -298,6 +298,8 @@ class Computer extends ChangeNotifier {
       all().where((item) => base64Url.encode(item.host.publicKey).replaceAll('=', '') == peerId).firstOrNull;
 
   String? nameOf(String peerId) => peer(peerId)?.host.name;
+
+  void refreshSessions() => _sessions.run();
 
   /// 按 ID 找列表里的对话和它所在的电脑，先找这一台。给了 [on] 时只在那一台上找。
   ({Computer computer, Session session})? find(String sessionId, {Computer? on}) {

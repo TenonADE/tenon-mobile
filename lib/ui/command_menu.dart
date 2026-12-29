@@ -55,21 +55,18 @@ List<_Option> _filter(Iterable<InputCommand> commands, String query, Strings s, 
 }
 
 class CommandMenu extends StatefulWidget {
-  const CommandMenu(this.computer, this.chat, this.query, this.pick, {super.key});
+  const CommandMenu(this.computer, this.chat, this.query, this.pick, this.menu, {super.key});
   final Computer computer;
   final Conversation? chat;
   final String query;
   final ValueChanged<InputCommand> pick;
+  final GlobalKey<LookupListState> menu;
 
   @override
   State<CommandMenu> createState() => CommandMenuState();
 }
 
 class CommandMenuState extends State<CommandMenu> {
-  final _selected = GlobalKey();
-  List<_Option> _options = [];
-  int? _index;
-  int get _current => _index ?? _options.indexWhere((o) => o.rank == 0).clamp(0, _options.length);
   Object? _target;
   List<InputCommand> _commands = [];
   bool _loading = false;
@@ -84,7 +81,6 @@ class CommandMenuState extends State<CommandMenu> {
   @override
   void didUpdateWidget(CommandMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.query != oldWidget.query) _index = null;
     _load();
   }
 
@@ -98,7 +94,6 @@ class CommandMenuState extends State<CommandMenu> {
     if (target == _target) return;
     _target = target;
     _commands = [];
-    _index = null;
     _loading = true;
     _incomplete = false;
     final request = chat != null
@@ -127,18 +122,7 @@ class CommandMenuState extends State<CommandMenu> {
         _loading = false;
         _incomplete = result.incomplete == true;
       }
-      _index = null;
     });
-  }
-
-  bool select(int delta) {
-    if (_options.isEmpty) return _loading;
-    if (delta == 0) {
-      widget.pick(_options[_current].command);
-    } else {
-      setState(() => _index = (_current + delta) % _options.length);
-    }
-    return true;
   }
 
   @override
@@ -161,10 +145,113 @@ class CommandMenuState extends State<CommandMenu> {
       if (chat?.running == true) InputCommand(source: .tenon, name: 'stop', description: s.commandStop),
       ..._commands,
     ];
-    _options = _filter(commands, widget.query, s, _loading);
-    if (_index != null && _index! >= _options.length) _index = null;
+    final options = _filter(commands, widget.query, s, _loading);
+    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    return LookupList(
+      key: widget.menu,
+      label: s.commandMenu,
+      query: widget.query,
+      loading: _loading,
+      best: options.indexWhere((o) => o.rank == 0),
+      note: _loading
+          ? s.commandLoading
+          : _incomplete
+          ? s.commandIncomplete
+          : options.isEmpty
+          ? s.commandNone
+          : null,
+      rows: [
+        for (final option in options)
+          LookupRow(
+            (option.command.source, option.command.text ?? option.command.name),
+            switch (option.command.source) {
+              .tenon => s.commandTenon,
+              .plugin => s.commandPlugin,
+              .runtime => s.commandRuntime(agent),
+              .skill => s.commandSkill,
+            },
+            () => widget.pick(option.command),
+            Wrap(
+              crossAxisAlignment: landscape ? WrapCrossAlignment.center : WrapCrossAlignment.start,
+              spacing: landscape ? SpaceTokens.space12 : 0,
+              children: [
+                SizedBox(
+                  width: landscape ? null : double.infinity,
+                  child: Text('/${option.command.name}', style: sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
+                ),
+                if (option.description case final description?)
+                  Text(description, style: sizes.meta(colors.textSecondary)),
+                if (option.command.argumentHint case final hint?) Text(hint, style: sizes.meta(colors.textTertiary)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class LookupRow {
+  const LookupRow(this.id, this.group, this.pick, this.child);
+  final Object id;
+  final String group;
+  final VoidCallback pick;
+  final Widget child;
+}
+
+/// 命令和 @ 共用分组、触摸区域和外接键盘。异步结果到达后仍选中原来那一项。
+class LookupList extends StatefulWidget {
+  const LookupList({
+    super.key,
+    required this.label,
+    required this.query,
+    required this.loading,
+    required this.rows,
+    this.best = 0,
+    this.note,
+  });
+  final String label;
+  final String query;
+  final bool loading;
+  final List<LookupRow> rows;
+  final int best;
+  final String? note;
+
+  @override
+  State<LookupList> createState() => LookupListState();
+}
+
+class LookupListState extends State<LookupList> {
+  final _selected = GlobalKey();
+  Object? _chosen;
+
+  int get _current {
+    final index = widget.rows.indexWhere((o) => o.id == _chosen);
+    return index < 0 ? (widget.best < 0 ? 0 : widget.best) : index;
+  }
+
+  @override
+  void didUpdateWidget(LookupList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != oldWidget.query) _chosen = null;
+  }
+
+  bool select(int delta) {
+    final rows = widget.rows;
+    if (rows.isEmpty) return widget.loading;
+    if (delta == 0) {
+      rows[_current].pick();
+    } else {
+      setState(() => _chosen = rows[(_current + delta) % rows.length].id);
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final current = _current;
-    if (current > 0 || _index != null) {
+    final rows = widget.rows;
+    if (rows.isEmpty && widget.note == null) return const SizedBox.shrink();
+    if (current > 0 || _chosen != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_selected.currentContext case final context?) Scrollable.ensureVisible(context, alignment: 0.5);
       });
@@ -175,60 +262,32 @@ class CommandMenuState extends State<CommandMenu> {
         horizontal: SpaceTokens.space12,
         vertical: landscape ? SpaceTokens.space4 : SpaceTokens.space8,
       ),
-      child: Text(text, style: sizes.meta(colors.textSecondary)),
+      child: Text(text, style: context.sizes.meta(context.colors.textSecondary)),
     );
     return Semantics(
-      label: s.commandMenu,
+      label: widget.label,
       child: SingleChildScrollView(
         primary: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (index, option) in _options.indexed) ...[
-              if (index == 0 || _options[index - 1].command.source != option.command.source)
-                note(switch (option.command.source) {
-                  .tenon => s.commandTenon,
-                  .plugin => s.commandPlugin,
-                  .runtime => s.commandRuntime(agent),
-                  .skill => s.commandSkill,
-                }),
+            for (final (index, row) in rows.indexed) ...[
+              if (index == 0 || rows[index - 1].group != row.group) note(row.group),
               InkWell(
-                onTap: () => widget.pick(option.command),
+                onTap: row.pick,
                 child: Ink(
                   key: index == current ? _selected : null,
-                  color: index == current ? colors.selected : null,
+                  color: index == current ? context.colors.selected : null,
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 44),
                     padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space12, vertical: SpaceTokens.space8),
                     alignment: Alignment.centerLeft,
-                    child: Wrap(
-                      direction: Axis.horizontal,
-                      crossAxisAlignment: landscape ? WrapCrossAlignment.center : WrapCrossAlignment.start,
-                      spacing: landscape ? SpaceTokens.space12 : 0,
-                      children: [
-                        SizedBox(
-                          width: landscape ? null : double.infinity,
-                          child: Text(
-                            '/${option.command.name}',
-                            style: sizes.ui(colors.textPrimary, weight: FontWeight.w600),
-                          ),
-                        ),
-                        if (option.description case final description?)
-                          Text(description, style: sizes.meta(colors.textSecondary)),
-                        if (option.command.argumentHint case final hint?)
-                          Text(hint, style: sizes.meta(colors.textTertiary)),
-                      ],
-                    ),
+                    child: row.child,
                   ),
                 ),
               ),
             ],
-            if (_loading)
-              note(s.commandLoading)
-            else if (_incomplete)
-              note(s.commandIncomplete)
-            else if (_options.isEmpty)
-              note(s.commandNone),
+            if (widget.note case final message?) note(message),
           ],
         ),
       ),

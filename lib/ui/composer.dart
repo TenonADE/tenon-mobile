@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -25,6 +27,7 @@ import 'model_picker.dart';
 import 'queue_tray.dart';
 import 'quota_bar.dart';
 import 'runtime_info.dart';
+import 'session_links.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 import 'usage_sheet.dart';
@@ -116,6 +119,21 @@ class Composer extends StatelessWidget {
     final view = View.of(context);
     final height = MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio;
     final compact = cramped || queued && height < 320;
+    final long = isLongText(draft.text);
+    final blocked = !online
+        ? strings.longOffline
+        : !uploads.supported
+        ? (uploads.ordinary ? strings.attachOrdinary : strings.attachUpgrade)
+        : uploads.files.length >= maxUploads
+        ? strings.longCount
+        : long && utf8.encode(draft.text).length > maxUploadSize
+        ? strings.longLimit
+        : null;
+    void convert() {
+      if (!uploads.addText(draft.text, strings.longFile)) return;
+      draft.text = draft.names.map((name) => '@$name ').join();
+    }
+
     void queue() {
       if (onSend() != null) conversation!.send(queue: true);
     }
@@ -149,6 +167,20 @@ class Composer extends StatelessWidget {
                   lift: false,
                   child: Column(
                     children: [
+                      if (draft.mentions.isNotEmpty && !compact)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            spacing: SpaceTokens.space4,
+                            children: [
+                              for (final ref in draft.mentions)
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.7),
+                                  child: SessionLink(computer, ref, draft: draft, locked: sending),
+                                ),
+                            ],
+                          ),
+                        ),
                       if (uploads.files.isNotEmpty) ...[
                         if (!cramped) _Files(uploads, enabled: !sending),
                         if (online && !uploads.supported)
@@ -164,19 +196,28 @@ class Composer extends StatelessWidget {
                           ),
                       ],
                       ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 44),
+                        constraints: BoxConstraints(
+                          minHeight: 44,
+                          maxHeight: compact || long ? max(44, context.sizes.rowTall) : double.infinity,
+                        ),
                         child: TextField(
                           controller: draft,
+                          inputFormatters: [
+                            TextInputFormatter.withFunction((before, after) {
+                              final inserted = pastedText(before, after);
+                              if (inserted != null && online && uploads.addText(inserted, strings.longFile)) {
+                                return before;
+                              }
+                              return after;
+                            }),
+                          ],
                           keyboardType: TextInputType.multiline,
                           textInputAction: TextInputAction.newline,
                           focusNode: focus,
                           readOnly: sending,
                           minLines: 1,
-                          maxLines: compact
-                              ? (queued ? 1 : 2)
-                              : queued && view.viewInsets.bottom > 0
-                              ? 2
-                              : 5,
+                          // 单行模式会在粘贴处理之前删掉换行。
+                          maxLines: compact || long || queued && view.viewInsets.bottom > 0 ? 2 : 5,
                           style: context.sizes.input(
                             context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
                           ),
@@ -190,11 +231,34 @@ class Composer extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (long || online && !draft.supported(computer.client))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  long ? blocked ?? strings.longHint : strings.mentionUpgrade,
+                                  style: context.sizes.meta(colors.textSecondary),
+                                ),
+                              ),
+                              if (long && blocked == null && !sending)
+                                TextButton(onPressed: convert, child: Text(strings.longConvert)),
+                            ],
+                          ),
+                        ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
                         child: Row(
                           children: [
-                            _AddButton(uploads, mention: mention, enabled: online && !sending),
+                            _AddButton(
+                              uploads,
+                              mentionLabel: hasSessionOrFileLookup(computer)
+                                  ? strings.mentionMenu
+                                  : strings.mentionPartner,
+                              mention: mention,
+                              enabled: online && !sending,
+                            ),
                             if (compact && queued) QueueTray(conversation),
                             if (cramped && uploads.files.isNotEmpty)
                               Expanded(child: _Files(uploads, enabled: !sending, small: true)),
@@ -305,7 +369,11 @@ class ChatComposer extends StatelessWidget {
             SendMode.queue => strings.queueAction,
           },
           // 没写字时是停止，写了字是发送。
-          stop: () => running && !sending && draft.text.isEmpty && uploads.files.isEmpty && !conversation.canSend
+          stop: () =>
+              running &&
+                  !sending &&
+                  (draft.text.isEmpty && uploads.files.isEmpty || isLongText(draft.text)) &&
+                  !conversation.canSend
               ? _RoundAction(
                   label: strings.stop,
                   color: colors.textPrimary,
@@ -428,9 +496,10 @@ class _RoundAction extends StatelessWidget {
 
 /// 加号：照片、文件和搭档。
 class _AddButton extends StatelessWidget {
-  const _AddButton(this.uploads, {required this.mention, required this.enabled});
+  const _AddButton(this.uploads, {required this.mentionLabel, required this.mention, required this.enabled});
 
   final Uploads uploads;
+  final String mentionLabel;
   final VoidCallback? mention;
   final bool enabled;
 
@@ -478,7 +547,7 @@ class _AddButton extends StatelessWidget {
           ? () => showActionSheet(context, strings.composerAdd, [
               SheetItem(strings.composerPhoto, icon: LineIcons.image, onTap: () => _pick(context, FileType.image)),
               SheetItem(strings.composerFile, icon: LineIcons.paperclip, onTap: () => _pick(context, FileType.any)),
-              if (mention case final mention?) SheetItem(strings.mentionPartner, icon: LineIcons.at, onTap: mention),
+              if (mention case final mention?) SheetItem(mentionLabel, icon: LineIcons.at, onTap: mention),
             ])
           : null,
       style: IconButton.styleFrom(

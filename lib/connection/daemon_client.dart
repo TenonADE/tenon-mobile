@@ -54,13 +54,13 @@ class DaemonClient {
   static const features = PeerFeatures(
     sessionManagement: true,
     sessionImport: true,
-    sessionCollaboration: true, // 派活授权和取消委派共用这项协商。
+    sessionCollaboration: true, // 引用对话、派活授权和取消委派共用这项协商。
     questionBatches: true,
     backgroundTasks: true,
     sessionActivity: true,
     snapshotPaging: true,
     sessionImages: true,
-    attachments: true,
+    attachments: true, // UploadAttachment 和 ReadAttachment 共用。
     heartbeat: true,
     relayService: true,
     hostRoutes: true,
@@ -68,7 +68,6 @@ class DaemonClient {
     directAssist: true,
     plugins: true,
     remoteRun: true,
-    remoteProjects: true,
     projectPlugins: true,
     builtinPlugins: true,
     superAgentSettings: true,
@@ -88,6 +87,8 @@ class DaemonClient {
     topics: true,
     partners: true,
     inputCommands: true,
+    fileSearch: true,
+    remoteProjects: true,
     steerReferences: true,
     favoriteModels: true,
     logExport: true,

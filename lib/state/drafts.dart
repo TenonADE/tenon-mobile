@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'message_input.dart';
 import 'outbox.dart';
+import 'uploads.dart';
 import 'vault.dart';
 
 /// 草稿和待发队列按电脑公钥、会话 ID 分开。移入和移出队列只写一次，不留下两份。
@@ -19,11 +20,15 @@ class Drafts {
         final key = (host.key, entry.key);
         final value = entry.value;
         if (value is String) {
-          drafts._all[key] = (text: value, partners: const []);
+          drafts._all[key] = (text: value, partners: const [], mentions: const []);
         } else {
           final json = value as Map<String, dynamic>;
           if (json['text'] case final String text) {
-            drafts._all[key] = (text: text, partners: [for (final ref in json['partners']) PartnerRef.fromJson(ref)]);
+            drafts._all[key] = (
+              text: text,
+              partners: [for (final ref in json['partners']) PartnerRef.fromJson(ref)],
+              mentions: readMentions(json),
+            );
           }
           drafts._boxes[key] = Outbox.fromJson(json, entry.key);
         }
@@ -44,13 +49,30 @@ class Drafts {
   MessageInput controller(String hostId, String id) {
     final key = (hostId, id);
     final saved = _all[key];
-    final input = MessageInput(text: saved?.text, partners: saved?.partners ?? const []);
+    final input = MessageInput(
+      text: saved?.text,
+      partners: saved?.partners ?? const [],
+      mentions: saved?.mentions ?? const [],
+    );
     return input..addListener(() {
-      final draft = (text: input.text, partners: input.partners);
+      final draft = input.draft;
       if (draft.text.isEmpty ? !_all.containsKey(key) : draft == _all[key]) return;
       draft.text.isEmpty ? _all.remove(key) : _all[key] = draft;
       changed();
     });
+  }
+
+  /// 已传好的附件只记 ID。长文字转成的附件别处没有原文，电脑又只留没发出的附件几天，所以一直留着原文。
+  /// 重启后重新确认一遍，还在电脑上的不会再传。
+  void bindUploads(Uploads uploads, Outbox box) {
+    uploads.files.addAll(box.files);
+    uploads.addListener(() {
+      final files = uploads.savedFiles;
+      if (listEquals(files, box.files)) return;
+      box.files = files;
+      changed();
+    });
+    unawaited(uploads.resume());
   }
 
   /// 网页版的其他标签页增减了排队的消息。这一页还照旧的发，会发出已经移除的，要先重新载入。
@@ -106,10 +128,15 @@ class Drafts {
       final draft = _all[key];
       final box = _boxes[key];
       if (draft == null && (box == null || box.empty)) continue;
-      (data[key.$1] ??= {})[key.$2] = draft != null && draft.partners.isEmpty && (box == null || box.empty)
+      final host = data[key.$1] ??= {};
+      host[key.$2] = draft != null && draft.partners.isEmpty && draft.mentions.isEmpty && (box == null || box.empty)
           ? draft.text
           : {
-              if (draft != null) ...{'text': draft.text, 'partners': draft.partners},
+              if (draft != null) ...{
+                'text': draft.text,
+                'partners': draft.partners,
+                if (draft.mentions.isNotEmpty) 'mentions': draft.mentions,
+              },
               ...?box?.toJson(),
             };
     }

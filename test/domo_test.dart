@@ -101,7 +101,8 @@ void main() {
 
   Future<void> settings(WidgetTester t) async {
     await t.tapOn(find.text('管家'));
-    await t.tapOn(find.byTooltip('Domo 设置'));
+    await t.tapOn(find.byTooltip('更多'));
+    await t.tapOn(find.text('Domo 设置'));
     await t.show(find.byType(DomoPage));
   }
 
@@ -194,7 +195,8 @@ void main() {
     await t.show(find.textContaining('没能保存'));
     await t.tapOn(find.byTooltip('返回'));
     expect(computers.roleDraft(computers.all.single, 's')?.text, '只读审查');
-    await t.tapOn(find.byTooltip('Domo 设置'));
+    await t.tapOn(find.byTooltip('更多'));
+    await t.tapOn(find.text('Domo 设置'));
     expect(find.text('只读审查'), findsOneWidget);
     desk.answer = (req) => req.command is SetSuperAgentSettings
         ? Response(

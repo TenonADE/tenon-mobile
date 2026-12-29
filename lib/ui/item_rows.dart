@@ -20,11 +20,13 @@ import 'harness_mark.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
 import 'mention_field.dart';
+import 'message_attachments.dart';
 import 'plan_steps.dart';
 import 'question_batch_card.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
 import 'runtime_info.dart';
+import 'session_links.dart';
 import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
@@ -384,7 +386,8 @@ class _Incoming extends StatelessWidget {
                 ),
               ),
             ),
-          if (body) LongText('${item.id}/text', item.text),
+          if (item.attachments case final files? when files.isNotEmpty) MessageAttachments(files),
+          if (body && item.text.isNotEmpty) LongText('${item.id}/text', item.text),
         ],
       );
 }
@@ -399,15 +402,19 @@ class _UserMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final references = (item.references?.length ?? 0) + (item.remoteReferences?.length ?? 0);
+    final host = SessionScope.maybeOf(context)?.computer;
     final notes = [
-      if (references > 0) strings.references(references),
-      for (final attachment in item.attachments ?? const <Attachment>[]) attachment.name,
+      if (references > 0 && host == null) strings.references(references),
+      // 基础中继不传附件，只有附件的消息由电脑换成这个占位符。
+      if (item.text == '[附件]' && RequestScope.of(context).conversation.ordinary) strings.attachmentRelay,
     ];
     return Bubble(
       spokenText(item),
       id: '${item.id}/text',
       partners: item.partners ?? const [],
+      links: references > 0 && host != null ? SessionLinks(host, item) : null,
       notes: notes,
+      attachments: item.attachments ?? const [],
       canCopy: !timeline.incomplete(item),
       time: messageTime(timeline.sentAt(item)),
     );
@@ -428,7 +435,9 @@ class Bubble extends StatelessWidget {
     super.key,
     this.id,
     this.partners = const [],
+    this.links,
     this.notes = const [],
+    this.attachments = const [],
     this.time,
     this.canCopy = true,
   });
@@ -436,7 +445,9 @@ class Bubble extends StatelessWidget {
   final String text;
   final String? id;
   final List<PartnerRef> partners;
+  final Widget? links;
   final List<String> notes;
+  final List<Attachment> attachments;
   final String? time;
   final bool canCopy;
 
@@ -463,39 +474,48 @@ class Bubble extends StatelessWidget {
           text: canCopy ? text : null,
           time: time,
           overlap: 12,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: CustomPaint(
-              painter: CardPainter(
-                colors,
-                radius: _radius,
-                color: colors.mine,
-                top: colors['surface.mine-top'],
-                edge: false,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    for (final note in notes) Text(note, style: context.sizes.meta(colors.mineSecondary)),
-                    if (text.isNotEmpty)
-                      LongText(
-                        id,
-                        text,
-                        span: TextSpan(children: markMentions(text, partners, mentionStyle(colors.mineLink))),
-                        tags: partners.isEmpty
-                            ? null
-                            : Text(
-                                partners.map((partner) => '@${partner.name}').join(' '),
-                                style: context.sizes.meta(colors.mineLink, weight: FontWeight.w600),
-                              ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: SpaceTokens.space8,
+            children: [
+              if (attachments.isNotEmpty) MessageAttachments(attachments, mine: true),
+              if (text.isNotEmpty || notes.isNotEmpty || links != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: CustomPaint(
+                    painter: CardPainter(
+                      colors,
+                      radius: _radius,
+                      color: colors.mine,
+                      top: colors['surface.mine-top'],
+                      edge: false,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 4,
+                        children: [
+                          ?links,
+                          for (final note in notes) Text(note, style: context.sizes.meta(colors.mineSecondary)),
+                          if (text.isNotEmpty)
+                            LongText(
+                              id,
+                              text,
+                              span: TextSpan(children: markMentions(text, partners, mentionStyle(colors.mineLink))),
+                              tags: partners.isEmpty
+                                  ? null
+                                  : Text(
+                                      partners.map((partner) => '@${partner.name}').join(' '),
+                                      style: context.sizes.meta(colors.mineLink, weight: FontWeight.w600),
+                                    ),
+                            ),
+                        ],
                       ),
-                  ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
+            ],
           ),
         ),
       ),

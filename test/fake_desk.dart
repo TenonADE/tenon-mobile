@@ -191,6 +191,9 @@ class FakeDesk {
   /// 为 false 时模拟不能分页的旧版电脑。
   bool paging = true;
   bool collaboration = false;
+  bool fileSearch = false;
+  bool remoteProjects = false;
+  bool steerReferences = true;
   bool sessionImages = true;
   bool attachments = true;
   final _received = <String, int>{};
@@ -384,7 +387,6 @@ class FakeDesk {
             projectAvatars: projectAvatars,
             plugins: relayTier != RelayTier.ordinary,
             superAgentSettings: settings.superAgentSettings,
-            remoteProjects: settings.remoteProjects,
             builtinPlugins: settings.builtinPlugins,
             projectPlugins: settings.projectPlugins,
             remoteRun: settings.remoteRun,
@@ -405,7 +407,9 @@ class FakeDesk {
             topics: topics,
             partners: partners != null,
             inputCommands: true,
-            steerReferences: true,
+            steerReferences: steerReferences,
+            fileSearch: fileSearch && relayTier != RelayTier.ordinary,
+            remoteProjects: remoteProjects || settings.remoteProjects == true,
             favoriteModels: true,
             logExport: logExport,
             messageSearch: search != null,

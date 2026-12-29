@@ -15,8 +15,8 @@ import 'composer.dart';
 import 'connection_notice.dart';
 import 'domo_page.dart';
 import 'domo_tasks_page.dart';
-import 'round_button.dart';
 import 'feedback_page.dart';
+import 'files_page.dart';
 import 'harness_mark.dart';
 import 'home_page.dart';
 import 'inside_rows.dart';
@@ -313,6 +313,7 @@ class _Header extends StatelessWidget {
     final session = computer._latest(this.session);
     final project = computer._projectOf(session);
     final parent = computer._parent(session);
+    final isAgent = computer._isAgent(session);
     final title = session.kind == SessionKind.subagent
         ? this.title ?? session.title ?? strings.subagentName
         : session.title ?? this.title ?? strings.untitledTask;
@@ -360,7 +361,7 @@ class _Header extends StatelessWidget {
                         session,
                         project: project,
                         harness: session.remote == null ? computer.harnesses[session.runtimeId] : null,
-                        isAgent: computer._isAgent(session),
+                        isAgent: isAgent,
                         size: 36,
                       ),
                       Expanded(
@@ -409,15 +410,13 @@ class _Header extends StatelessWidget {
               ),
             ),
           ),
-          if (computer._isAgent(session)) ...[
-            RoundButton(
-              LineIcons.gearSix,
-              label: strings.domoTitle,
-              raised: true,
-              onPressed: () => AppShell.open(context, DomoPage(computer, session: session)),
+          if (isAgent) DomoTasksButton(computer, session),
+          if (isAgent || fileRoots(computer, session).isNotEmpty)
+            SessionPanelMenu(
+              computer,
+              session,
+              settings: isAgent ? () => AppShell.open(context, DomoPage(computer, session: session)) : null,
             ),
-            DomoTasksButton(computer, session),
-          ],
         ],
       ),
     );

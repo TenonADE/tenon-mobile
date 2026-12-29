@@ -27,6 +27,7 @@ dependencies:
   package_info_plus: ^10.2.2
   path_parsing: ^1.1.0
   path_provider: ^2.1.7
+  share_plus: ^13.3.1
   tenon_protocol:
     path: ../protocol/dart
   url_launcher: ^6.3.3
@@ -56,6 +57,7 @@ flutter:
   assets:
     - assets/usage.html
     - assets/requests.html
+    - assets/files.html
     - assets/wall/
     - assets/objects/
     - assets/domo/manifest.json

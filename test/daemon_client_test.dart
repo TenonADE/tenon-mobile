@@ -65,6 +65,15 @@ void main() {
     return links.last;
   }
 
+  test('没有协商 attachments 时不发 ReadAttachment', () async {
+    final link = await open();
+    await expectLater(
+      client.request(const ReadAttachment(attachmentId: 'a')),
+      throwsA(isA<RequestFailed>().having((error) => error.isCode('PeerUnsupported'), 'unsupported', isTrue)),
+    );
+    expect(link.sent.whereType<Request>(), isEmpty);
+  });
+
   test('先握手，之后才能发命令', () async {
     client.start();
     await settle();
@@ -72,7 +81,6 @@ void main() {
     expect(hello.features!.toJson(), {
       'plugins': true,
       'remoteRun': true,
-      'remoteProjects': true,
       'projectPlugins': true,
       'builtinPlugins': true,
       'superAgentSettings': true,
@@ -97,7 +105,7 @@ void main() {
       'sessionActivity': true,
       'snapshotPaging': true,
       'sessionImages': true,
-      'attachments': true,
+      'attachments': true, // 上传和读取附件。
       'heartbeat': true,
       'relayService': true,
       'hostRoutes': true,
@@ -106,6 +114,8 @@ void main() {
       'topics': true,
       'partners': true,
       'inputCommands': true,
+      'fileSearch': true,
+      'remoteProjects': true,
       'steerReferences': true,
       'favoriteModels': true,
       'logExport': true,
@@ -123,8 +133,8 @@ void main() {
     expect(batches(), isFalse);
     await open();
     expect(batches(), isTrue);
-    // 电脑支持但手机没有声明的不算。
-    expect(client.supports((features) => features.fileSearch), isFalse);
+    expect(client.supports((features) => features.fileSearch), isTrue);
+    expect(client.supports((features) => features.remoteProjects), isFalse);
     links.last.drop();
     await settle();
     expect(batches(), isTrue);
@@ -137,6 +147,19 @@ void main() {
       throwsA(isA<RequestFailed>().having((error) => error.isCode('PeerUnsupported'), 'PeerUnsupported', isTrue)),
     );
     expect(links.last.sent, hasLength(1));
+  });
+
+  test('请求超过一帧时返回 FrameTooLarge，不写入也不断开连接', () async {
+    final link = await open();
+    await expectLater(
+      client.request<Turn>(SendTurn(sessionId: 's', text: '长' * (400 * 1024))),
+      throwsA(isA<RequestFailed>().having((error) => error.isCode('FrameTooLarge'), 'FrameTooLarge', isTrue)),
+    );
+    expect(link.sent.whereType<Request>(), isEmpty);
+    expect(link.closed, isFalse);
+    final next = client.request<ListProjectsResult>(const ListProjects());
+    link.reply<ListProjects>(projects);
+    expect((await next).projects, isEmpty);
   });
 
   test('按 requestId 匹配响应，与到达顺序无关', () async {

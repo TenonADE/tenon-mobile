@@ -19,6 +19,7 @@ Map<String, Object> panelEnvironment(BuildContext context) {
   };
   const tokens = [
     'accent.default',
+    'status.success',
     'accent.link',
     'accent.focus',
     'status.running',

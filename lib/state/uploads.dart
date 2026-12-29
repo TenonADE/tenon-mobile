@@ -19,12 +19,26 @@ final _pictureName = RegExp(r'\.(png|apng|jpe?g|gif|webp|heic|heif|avif|bmp|tiff
 
 /// 要随消息发出的一个照片或文件。
 class UploadFile {
-  UploadFile(this.name, this.bytes) : progress = 0, id = newUuid(), image = _pictureName.hasMatch(name);
+  UploadFile(this.name, this.bytes) : progress = 0, id = newUuid(), image = _pictureName.hasMatch(name), isText = false;
+
+  UploadFile.text(this.name, String text, {String? attachmentId})
+    : id = attachmentId ?? newUuid(),
+      bytes = utf8.encode(text),
+      image = false,
+      progress = 0,
+      isText = true;
+
+  final bool isText;
+  bool get save => progress == null || isText;
+
+  factory UploadFile.fromJson(Map<String, dynamic> data) => data['text'] == null
+      ? UploadFile.uploaded(data['id'], data['name'])
+      : UploadFile.text(data['name'], data['text'], attachmentId: data['id']);
 
   /// 已上传的附件只需要电脑上的 ID。重启后没有本地缩略图，用文件名显示。
-  UploadFile.uploaded(this.id, this.name) : image = false, bytes = Uint8List(0), progress = null;
+  UploadFile.uploaded(this.id, this.name) : isText = false, image = false, bytes = Uint8List(0), progress = null;
 
-  Map<String, String> toJson() => {'id': id, 'name': name};
+  Map<String, String> toJson() => {'id': id, 'name': name, if (isText) 'text': utf8.decode(bytes)};
 
   final String id;
   final bool image;
@@ -48,6 +62,19 @@ class Uploads extends ChangeNotifier {
   final DaemonClient _client;
   final files = <UploadFile>[];
   UploadFile? _running;
+  List<UploadFile> get savedFiles => files.where((file) => file.save).toList();
+
+  bool addText(String text, String base) {
+    if (!_connected || files.length >= maxUploads) return false;
+    var name = '$base.txt';
+    for (var n = 2; files.any((file) => file.name == name); n++) {
+      name = '$base $n.txt';
+    }
+    final file = UploadFile.text(name, text);
+    if (file.bytes.length > maxUploadSize) return false;
+    add(file);
+    return true;
+  }
 
   bool get ordinary => _client.ordinary;
 

@@ -9,15 +9,19 @@ import '../state/conversation.dart';
 import '../state/message_input.dart';
 import 'app_shell.dart';
 import 'command_menu.dart';
-import 'partner_row.dart';
+import 'mention_menu.dart';
 import 'theme.dart';
+import 'tokens.gen.dart';
 
-/// 消息里 `@搭档` 的样式。
+/// 消息里 `@名字` 的样式。
 TextStyle mentionStyle(Color color) => TextStyle(color: color, fontWeight: FontWeight.w600);
 
-/// 能查找命令和搭档的输入框。菜单从当前电脑读取，选中的命令只替换命令名。
-///
-/// 传给 [builder] 的是焦点和菜单里“@ 搭档”做的事。电脑上没有搭档时后一个为 null，键入 `@` 也不列出。
+bool hasSessionOrFileLookup(Computer computer) =>
+    computer.client.supports((f) => f.sessionCollaboration) ||
+    computer.client.supports((f) => f.fileSearch) ||
+    computer.client.supports((f) => f.remoteProjects);
+
+/// 能查找命令、搭档、对话和文件的输入框。菜单从当前电脑读取，选中的命令只替换命令名。
 class MentionField extends StatefulWidget {
   const MentionField(
     this.computer,
@@ -60,19 +64,7 @@ class _MentionFieldState extends State<MentionField> {
     super.dispose();
   }
 
-  /// 正在查找的 `@` 和相符的搭档，没有相符的就不列出。
-  ({int start, List<Partner> found})? _lookup() {
-    final at = mentionAt(_input);
-    if (at?.start != _dismissed) _dismissed = null;
-    if (at == null || _dismissed != null || !widget.enabled || !_focus.hasFocus) return null;
-    final found = [
-      for (final partner in widget.computer.partners ?? const <Partner>[])
-        if (partner.name.toLowerCase().contains(at.query)) partner,
-    ];
-    return found.isEmpty ? null : (start: at.start, found: found);
-  }
-
-  final _menu = GlobalKey<CommandMenuState>();
+  final _menu = GlobalKey<LookupListState>();
   TextEditingValue? _closed;
 
   void _pickCommand(InputCommand command) {
@@ -101,7 +93,10 @@ class _MentionFieldState extends State<MentionField> {
     }
     if (_menu.currentState case final menu? when event is KeyDownEvent) {
       if (key == LogicalKeyboardKey.escape) {
-        setState(() => _closed = _input.value);
+        setState(() {
+          _dismissed = mentionAt(_input)?.start;
+          _closed = _input.value;
+        });
         return KeyEventResult.handled;
       }
       final delta = key == LogicalKeyboardKey.arrowDown
@@ -114,7 +109,7 @@ class _MentionFieldState extends State<MentionField> {
       if (delta != null && menu.select(delta)) return KeyEventResult.handled;
     }
     if (!enter) return KeyEventResult.ignored;
-    if (event is KeyDownEvent && _lookup() == null) {
+    if (event is KeyDownEvent) {
       final queue = keyboard.isMetaPressed || keyboard.isControlPressed;
       (queue && widget.onQueue != null ? widget.onQueue : widget.onSend())?.call();
     }
@@ -123,7 +118,7 @@ class _MentionFieldState extends State<MentionField> {
 
   void _dismiss(int start) => setState(() => _dismissed = start);
 
-  /// 在光标处写一个 `@`，列出全部搭档。
+  /// 在光标处写一个 `@`，列出候选。
   void _start() {
     final TextEditingValue(:text, :selection) = _input.value;
     final range = selection.isValid ? selection : TextSelection.collapsed(offset: text.length);
@@ -131,15 +126,13 @@ class _MentionFieldState extends State<MentionField> {
     _write(before.isEmpty || before.trimRight() != before ? '$before@' : '$before @', range.textAfter(text));
   }
 
-  void _pick(int start, Partner partner) {
+  void _pick(String value, {Partner? partner, SessionMention? session}) {
+    final at = mentionAt(_input);
+    if (at == null) return;
     final TextEditingValue(:text, :selection) = _input.value;
-    final Partner(:id, :name) = partner;
-    _input.partners = [
-      for (final other in _input.partners)
-        if (other.id != id) other,
-      PartnerRef(id: id, name: name),
-    ];
-    _write('${text.substring(0, start)}@$name ', selection.textAfter(text).replaceFirst(RegExp('^ '), ''));
+    if (partner != null) _input.partners = [..._input.partners, PartnerRef(id: partner.id, name: partner.name)];
+    if (session != null) _input.mention(session, at.start);
+    _write('${text.substring(0, at.start)}$value ', selection.textAfter(text).replaceFirst(RegExp('^ '), ''));
   }
 
   void _write(String before, String after) {
@@ -164,44 +157,38 @@ class _MentionFieldState extends State<MentionField> {
                 widget.computer.client.supports((f) => f.inputCommands)
             ? commandAt(_input.value)
             : null;
-        final lookup = command == null ? _lookup() : null;
-        final none = widget.computer.partners?.isEmpty ?? true;
+        final at = command == null && widget.enabled && _focus.hasFocus ? mentionAt(_input) : null;
+        if (at?.start != _dismissed) _dismissed = null;
+        final lookup = _dismissed == null ? at : null;
+        final none = (widget.computer.partners?.isEmpty ?? true) && !hasSessionOrFileLookup(widget.computer);
         void mention() => lookup == null ? _start() : _dismiss(lookup.start);
         return OverlayPortal.overlayChildLayoutBuilder(
           controller: _portal,
           overlayChildBuilder: (context, info) => command != null
-              ? _list(context, info, CommandMenu(widget.computer, widget.chat, command.query, _pickCommand, key: _menu))
+              ? _list(context, info, CommandMenu(widget.computer, widget.chat, command.query, _pickCommand, _menu))
               : lookup == null
               ? const SizedBox.shrink()
               : _list(
                   context,
                   info,
-                  ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    children: [
-                      for (final partner in lookup.found)
-                        PartnerRow(
-                          partner,
-                          runtime: widget.computer.runtimeById(partner.runtimeId),
-                          onTap: () => _pick(lookup.start, partner),
-                        ),
-                    ],
+                  MentionMenu(
+                    widget.computer,
+                    widget.chat,
+                    _input,
+                    lookup.query,
+                    _pick,
+                    _menu,
+                    key: ObjectKey(widget.computer),
                   ),
                 ),
-          child: CallbackShortcuts(
-            bindings: {
-              if (lookup != null) const SingleActivator(LogicalKeyboardKey.escape): () => _dismiss(lookup.start),
-            },
-            child: widget.builder(_focus, none ? null : mention),
-          ),
+          child: widget.builder(_focus, none ? null : mention),
         );
       },
     );
   }
 
   Widget _list(BuildContext context, OverlayChildLayoutInfo info, Widget content) {
-    const gap = 6.0;
+    const gap = SpaceTokens.space4;
     final colors = context.colors;
     final screen = MediaQuery.of(context);
     final field = MatrixUtils.transformRect(info.childPaintTransform, Offset.zero & info.childSize);
@@ -215,7 +202,7 @@ class _MentionFieldState extends State<MentionField> {
           // 点列表不算点在输入框外面，键盘不收起。
           child: TextFieldTapRegion(
             child: Container(
-              constraints: BoxConstraints(maxHeight: min(280, max(0, room - gap * 2))),
+              constraints: BoxConstraints(maxHeight: min(context.sizes.rowTall * 4, max(0, room - gap * 2))),
               decoration: BoxDecoration(borderRadius: TenonRadius.lg, boxShadow: colors.shadow2),
               child: Material(
                 color: colors.raised,

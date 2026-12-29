@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import 'files_page.dart';
 import 'line_icon.dart';
 import 'request_rows.dart';
 import 'step_rows.dart';
@@ -42,6 +43,7 @@ class ChangesCard extends StatelessWidget {
       final key = '$id/file:$path';
       final patches = files[path]!;
       final open = view.isOpen(key);
+      final tool = view.widget.timeline.toolFor(patches.last);
       return Column(
         key: ValueKey(path),
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -50,7 +52,11 @@ class ChangesCard extends StatelessWidget {
             id: key,
             leading: LineIcon(LineIcons.fileText, size: sizes.icon, color: colors.textTertiary),
             title: Text(displayPath(path, directory), style: sizes.code(colors.textBody)),
-            trailing: [DiffCount(patches)],
+            trailing: [
+              DiffCount(patches),
+              if (tool?.kind != ToolKind.delete)
+                ?fileButton(context, path, line: tool?.locations.where((l) => l.path == path).firstOrNull?.line),
+            ],
           ),
           if (open)
             for (final patch in patches) DiffView(patch, header: false),
