@@ -4,6 +4,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
+import '../state/new_task.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
@@ -55,9 +56,12 @@ List<_Option> _filter(Iterable<InputCommand> commands, String query, Strings s, 
 }
 
 class CommandMenu extends StatefulWidget {
-  const CommandMenu(this.computer, this.chat, this.query, this.pick, this.menu, {super.key});
+  const CommandMenu(this.computer, this.chat, this.query, this.pick, this.menu, {super.key, this.task});
   final Computer computer;
   final Conversation? chat;
+
+  /// 还没建好的对话，这时没有 [chat]。
+  final NewTask? task;
   final String query;
   final ValueChanged<InputCommand> pick;
   final GlobalKey<LookupListState> menu;
@@ -88,9 +92,9 @@ class CommandMenuState extends State<CommandMenu> {
     final computer = widget.computer;
     final chat = widget.chat;
     final session = chat?.session;
-    final task = chat == null ? computer.newTask : null;
+    final task = widget.task;
     final remote = session?.remote?.peerId;
-    final target = (computer, chat?.sessionId, task?.project?.id, session?.runtimeId ?? task?.runtime?.id, remote);
+    final target = (computer, chat?.sessionId, task?.projectId, session?.runtimeId ?? task?.runtime?.id, remote);
     if (target == _target) return;
     _target = target;
     _commands = [];
@@ -98,7 +102,10 @@ class CommandMenuState extends State<CommandMenu> {
     _incomplete = false;
     final request = chat != null
         ? ListCommands(sessionId: chat.sessionId)
-        : ListCommands(projectId: task!.project?.id, runtimeId: task.runtime?.id);
+        // 话题沿用主对话的 Agent 时按主对话查，Agent 在别的电脑上也能查到。
+        : task!.main != null && (task.runtime == null || task.runtime!.id == task.main!.runtimeId)
+        ? ListCommands(sessionId: task.main!.id)
+        : ListCommands(projectId: task.projectId, runtimeId: task.runtime?.id);
     if (remote != null) _read(const ListCommands(), local: true);
     _read(request);
   }
@@ -133,7 +140,7 @@ class CommandMenuState extends State<CommandMenu> {
     final colors = context.colors;
     final session = chat?.session;
     final harness = chat == null
-        ? widget.computer.newTask.runtime?.harness
+        ? widget.task!.runtime?.harness
         : session == null
         ? null
         : chat.runtime?.harness;

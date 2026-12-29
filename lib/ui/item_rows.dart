@@ -550,6 +550,7 @@ class MessageWithFooter extends StatelessWidget {
     required this.child,
     required this.overlap,
     this.mine = false,
+    this.branch,
     this.text,
     this.time,
     this.elapsed,
@@ -559,6 +560,7 @@ class MessageWithFooter extends StatelessWidget {
   final Widget child;
   final double overlap;
   final bool mine;
+  final Widget? branch;
   final String? text;
   final String? time;
   final Duration? elapsed;
@@ -568,8 +570,8 @@ class MessageWithFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final copy = text?.isNotEmpty ?? false;
-    if (!copy && time == null && elapsed == null && cost == null) return child;
-    final height = copy ? 44 - overlap : 28.0;
+    if (!copy && branch == null && time == null && elapsed == null && cost == null) return child;
+    final height = copy || branch != null ? 44 - overlap : 28.0;
     final style = context.sizes.meta(colors.textSecondary);
     final strings = Strings.of(context);
     final label = [
@@ -581,7 +583,16 @@ class MessageWithFooter extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!mine && copy) const SizedBox(width: 44),
-        if (label.isNotEmpty) Flexible(child: Text(label, style: style)),
+        if (branch != null) SizedBox(width: context.sizes.button),
+        if (label.isNotEmpty)
+          Flexible(
+            child: Text(
+              label,
+              style: style,
+              maxLines: branch == null ? null : 1,
+              overflow: branch == null ? null : TextOverflow.ellipsis,
+            ),
+          ),
         if (mine && copy) const SizedBox(width: 44),
       ],
     );
@@ -609,6 +620,17 @@ class MessageWithFooter extends StatelessWidget {
             ),
           ],
         ),
+        if (branch != null)
+          Positioned(
+            left: copy ? 44 : 0,
+            bottom: 0,
+            width: context.sizes.button,
+            height: context.sizes.button,
+            child: Padding(
+              padding: EdgeInsets.only(top: overlap),
+              child: branch,
+            ),
+          ),
         if (copy)
           Positioned(
             bottom: 0,

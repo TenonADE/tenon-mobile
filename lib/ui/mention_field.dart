@@ -7,6 +7,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/message_input.dart';
+import '../state/new_task.dart';
 import 'app_shell.dart';
 import 'command_menu.dart';
 import 'mention_menu.dart';
@@ -31,11 +32,13 @@ class MentionField extends StatefulWidget {
     required this.onSend,
     required this.builder,
     this.chat,
+    this.task,
     this.onQueue,
   });
 
   final Computer computer;
   final Conversation? chat;
+  final NewTask? task;
   final VoidCallback? onQueue;
   final MessageInput input;
   final bool enabled;
@@ -165,7 +168,11 @@ class _MentionFieldState extends State<MentionField> {
         return OverlayPortal.overlayChildLayoutBuilder(
           controller: _portal,
           overlayChildBuilder: (context, info) => command != null
-              ? _list(context, info, CommandMenu(widget.computer, widget.chat, command.query, _pickCommand, _menu))
+              ? _list(
+                  context,
+                  info,
+                  CommandMenu(widget.computer, widget.chat, command.query, _pickCommand, _menu, task: widget.task),
+                )
               : lookup == null
               ? const SizedBox.shrink()
               : _list(
@@ -178,6 +185,7 @@ class _MentionFieldState extends State<MentionField> {
                     lookup.query,
                     _pick,
                     _menu,
+                    task: widget.task,
                     key: ObjectKey(widget.computer),
                   ),
                 ),
