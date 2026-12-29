@@ -43,6 +43,17 @@ void openGit(BuildContext context, Computer computer, Session session, [PluginDi
 }
 
 /// 和桌面的改动汇总一样，登记的项目可能包含子仓库。私有目录要先有仓库或工作树。
+bool canOpenDiff(Computer computer, Session session, String path) {
+  final root = fileRoots(computer, session).firstOrNull;
+  final project = computer.projects.where((p) => p.id == session.projectId).firstOrNull;
+  final openers = computer.plugin('git')?.manifest.contributes.openers;
+  return hasGitPanel(computer) &&
+      openers?.any((o) => o.panel == 'git' && o.accepts.contains(PluginOpenerAcceptsItem.diff)) == true &&
+      root != null &&
+      projectFile(path, root) != null &&
+      !(project?.kind == ProjectKind.scratch && project?.repository == null && session.workspace?.worktree != true);
+}
+
 Widget? gitButton(BuildContext context, String path) {
   final scope = SessionScope.maybeOf(context);
   if (scope == null) return null;
@@ -50,16 +61,7 @@ Widget? gitButton(BuildContext context, String path) {
   return ListenableBuilder(
     listenable: computer,
     builder: (context, _) {
-      final root = fileRoots(computer, session).firstOrNull;
-      final project = computer.projects.where((p) => p.id == session.projectId).firstOrNull;
-      final openers = computer.plugin('git')?.manifest.contributes.openers;
-      if (!hasGitPanel(computer) ||
-          openers?.any((o) => o.panel == 'git' && o.accepts.contains(PluginOpenerAcceptsItem.diff)) != true ||
-          root == null ||
-          projectFile(path, root) == null ||
-          (project?.kind == ProjectKind.scratch &&
-              project?.repository == null &&
-              session.workspace?.worktree != true)) {
+      if (!canOpenDiff(computer, session, path)) {
         return const SizedBox.shrink();
       }
       return Align(

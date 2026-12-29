@@ -356,20 +356,8 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
 
   Widget _row(BuildContext context, Tasks tasks, Task task) {
     final strings = Strings.of(context);
-    final colors = context.colors;
     final Task(:computer, :session) = task;
-    final (status, color) = switch (task.needBelow ?? task.status) {
-      TaskStatus.waiting => ('waiting', colors.waiting),
-      TaskStatus.failed => ('error', colors.error),
-      TaskStatus.running => ('running', null),
-      TaskStatus.background => ('background', null),
-      TaskStatus.stale => ('stale', null),
-      TaskStatus.unread || TaskStatus.idle => switch (computer.activityOf(session.id)?.status) {
-        ExecutionStatus.completed => ('done', colors.success),
-        ExecutionStatus.cancelled => ('cancelled', null),
-        _ => (null, null),
-      },
-    };
+    final (status, color) = taskStatus(context, task);
     final folder = folderName(strings, task);
     return TallRow(
       x: 14,
@@ -386,4 +374,21 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
       onLongPress: TaskMenus.editable(task) ? () => TaskMenus(this.context, tasks).task(task, nested: false) : null,
     );
   }
+}
+
+(String?, Color?) taskStatus(BuildContext context, Task task) {
+  final colors = context.colors;
+  final Task(:computer, :session) = task;
+  return switch (task.needBelow ?? task.status) {
+    TaskStatus.waiting => ('waiting', colors.waiting),
+    TaskStatus.failed => ('error', colors.error),
+    TaskStatus.running => ('running', null),
+    TaskStatus.background => ('background', null),
+    TaskStatus.stale => ('stale', null),
+    TaskStatus.unread || TaskStatus.idle => switch (computer.activityOf(session.id)?.status) {
+      ExecutionStatus.completed => ('done', colors.success),
+      ExecutionStatus.cancelled => ('cancelled', null),
+      _ => (null, null),
+    },
+  };
 }

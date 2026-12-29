@@ -54,7 +54,7 @@ class DelegationBrief extends StatelessWidget {
     final offline = targetPeerId != null && target != null && !target.usable;
     final result = receipt?.summary;
     // 本轮结束就显示结论状态。续聊会保留上轮回执，但不再提示用户处理上轮的决定。
-    final currentResult = state == DelegationState.reported || state == DelegationState.completed ? result : null;
+    final currentResult = _currentResult(item);
     final issues = result?.openIssues ?? const <String>[];
     final failure = state == DelegationState.failed ? item.reason ?? receipt?.reason : null;
     final reply = receipt?.text.trim() ?? '';
@@ -63,16 +63,7 @@ class DelegationBrief extends StatelessWidget {
     final body = preview.isNotEmpty && preview != failure;
     final view = context.findAncestorStateOfType<TimelineViewState>();
     final open = view?.isOpen(id) ?? true;
-    final (status, color) = switch (currentResult) {
-      _ when cancelling => (strings.cancellingDelegation, colors.textSecondary),
-      ResultSummary(decision: != null) => (strings.resultDecision, colors.waiting),
-      ResultSummary(:final outcome?) when outcome != ResultOutcome.done => (
-        strings.resultOutcome(outcome.value),
-        colors.textSecondary,
-      ),
-      _ when delegation.cancelPending == true => (strings.delegationCancelPending, colors.textSecondary),
-      _ => (strings.delegationStatus(state.value), delegationColor(colors, state) ?? colors.textSecondary),
-    };
+    final (status, color) = delegationStatus(context, item, cancelling: cancelling);
     final permission = delegation.permissionMode ?? receipt?.permissionMode;
     final project = target?.projects.where((p) => p.id == projectId && p.kind != ProjectKind.scratch).firstOrNull;
     final details = [
@@ -252,6 +243,29 @@ class _Elapsed extends StatelessWidget {
       );
     },
   );
+}
+
+ResultSummary? _currentResult(DelegationItem item) => switch (item.delegation.state) {
+  DelegationState.reported || DelegationState.completed => item.receipt?.summary,
+  _ => null,
+};
+
+(String, Color) delegationStatus(BuildContext context, DelegationItem item, {bool cancelling = false}) {
+  final strings = Strings.of(context);
+  final colors = context.colors;
+  final delegation = item.delegation;
+  final state = delegation.state;
+  final currentResult = _currentResult(item);
+  return switch (currentResult) {
+    _ when cancelling => (strings.cancellingDelegation, colors.textSecondary),
+    ResultSummary(decision: != null) => (strings.resultDecision, colors.waiting),
+    ResultSummary(:final outcome?) when outcome != ResultOutcome.done => (
+      strings.resultOutcome(outcome.value),
+      colors.textSecondary,
+    ),
+    _ when delegation.cancelPending == true => (strings.delegationCancelPending, colors.textSecondary),
+    _ => (strings.delegationStatus(state.value), delegationColor(colors, state) ?? colors.textSecondary),
+  };
 }
 
 /// 执行派出的任务的对话。还没开始，或在没配对的电脑上时为 null。

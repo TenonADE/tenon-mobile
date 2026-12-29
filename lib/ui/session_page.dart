@@ -51,6 +51,9 @@ class SessionPage extends StatefulWidget {
       )
       .firstOrNull;
 
+  static void revealStep(BuildContext context, String id) =>
+      context.findAncestorStateOfType<_SessionPageState>()!._find(null, stepId: id);
+
   /// 回到已有的对话页，保留滚动和展开位置。从待办直达子 Agent 时，返回用父页替换详情。
   /// 分栏时从左栏打开的，右栏只留这一个对话。给了 [found] 时停在那条消息上。
   static void open(
@@ -126,6 +129,7 @@ class _SessionPageState extends State<SessionPage> {
   late final AppLifecycleListener _lifecycle;
 
   late MessageMatch? _found = widget.found;
+  String? _stepId;
 
   @override
   void initState() {
@@ -156,7 +160,8 @@ class _SessionPageState extends State<SessionPage> {
     super.dispose();
   }
 
-  void _find(MessageMatch found) => setState(() {
+  void _find(MessageMatch? found, {String? stepId}) => setState(() {
+    _stepId = stepId;
     _found = found;
     _timeline = GlobalKey();
   });
@@ -239,6 +244,7 @@ class _SessionPageState extends State<SessionPage> {
             key: _timeline,
             inset: inset,
             found: _found,
+            stepId: _stepId,
             inside: insideRows(context, _inside),
             older: _conversation.older,
             loadOlder: _conversation.loadOlder,
@@ -443,12 +449,11 @@ class _Header extends StatelessWidget {
             ),
           ),
           if (isAgent) DomoTasksButton(computer, session),
-          if (isAgent || fileRoots(computer, session).isNotEmpty)
-            SessionPanelMenu(
-              computer,
-              session,
-              settings: isAgent ? () => AppShell.open(context, DomoPage(computer, session: session)) : null,
-            ),
+          SessionPanelMenu(
+            computer,
+            session,
+            settings: isAgent ? () => AppShell.open(context, DomoPage(computer, session: session)) : null,
+          ),
         ],
       ),
     );

@@ -10,7 +10,7 @@ import 'theme.dart';
 /// 断线时这一轮还没结束，只知道上次同步时的状态。
 bool _isStale(PlanItem plan, Timeline timeline, bool live) => !live && timeline.endOf(plan) == null;
 
-int _doneOf(List<PlanStep> steps) => steps.where((step) => step.status == ItemStatus.completed).length;
+int doneOf(List<PlanStep> steps) => steps.where((step) => step.status == ItemStatus.completed).length;
 
 /// 计划的全部步骤，消息流和顶栏点开的弹层共用。
 class PlanSteps extends StatelessWidget {
@@ -141,7 +141,7 @@ class _PlanLine extends StatelessWidget {
       EndStatus.failed => strings.itemStatus('failed'),
       _ => current == null ? strings.itemStatus('completed') : null,
     };
-    final done = _doneOf(steps);
+    final done = doneOf(steps);
     return Semantics(
       label: strings.planProgress(
         done,
@@ -208,7 +208,7 @@ class _PlanSheetState extends State<_PlanSheet> {
               padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
               children: [
                 Text(
-                  '${Strings.of(context).plan} ${_doneOf(timeline.stepsOf(_plan))}/${_plan.steps.length}',
+                  '${Strings.of(context).plan} ${doneOf(timeline.stepsOf(_plan))}/${_plan.steps.length}',
                   style: context.sizes.title(colors.textPrimary),
                 ),
                 const SizedBox(height: 2),

@@ -34,6 +34,7 @@ class TimelineView extends StatefulWidget {
     this.timeline, {
     super.key,
     this.found,
+    this.stepId,
     this.inside = const [],
     this.older = OlderPage.idle,
     this.loadOlder,
@@ -46,6 +47,9 @@ class TimelineView extends StatefulWidget {
 
   /// 从搜索打开时要停在的消息。
   final MessageMatch? found;
+
+  /// 从概览返回时定位并标出这一步。
+  final String? stepId;
 
   /// 取更早一页的状态。离开头不到一屏时调用 [loadOlder]，由它保证不重复取。
   final OlderPage older;
@@ -108,7 +112,7 @@ class TimelineViewState extends State<TimelineView> {
   double? _width;
 
   /// 搜索和换快照都先取到目标，再排版定位。定位完之前不能算看到了末尾。
-  late String? _seekId = widget.found?.itemId;
+  late String? _seekId = widget.stepId ?? widget.found?.itemId;
   String? _targetRow;
   Iterable<String> _nearby = const [];
 
@@ -260,13 +264,15 @@ class TimelineViewState extends State<TimelineView> {
   /// 搜索和恢复位置都要等目标所在的行加载出来。断线时等补齐，翻页失败时留在重试提示。
   bool _seek(RequestScope scope) {
     final timeline = widget.timeline;
-    if (!scope.live) return false;
+    if (!scope.live && _seekId != widget.stepId) return false;
     for (final row in timeline.rows) {
       if (row.entries.any((entry) => entry.value.id == _seekId)) {
+        if (_seekId == widget.stepId && row.entries.length > 1) _expanded.add('steps:${row.id}');
         _targetRow = row.id;
         return true;
       }
     }
+    if (!scope.live) return false;
     if (timeline.before != null) {
       if (widget.older == OlderPage.idle) {
         SchedulerBinding.instance.addPostFrameCallback((_) {
