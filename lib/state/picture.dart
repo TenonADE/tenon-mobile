@@ -49,6 +49,10 @@ Future<({String name, Uint8List bytes})> shrinkPicture(String name, Uint8List by
   final known = jpeg || png || head.startsWith('GIF8') || head.startsWith('RIFF') && head.endsWith('WEBP');
   final stem = name.replaceFirst(RegExp(r'\.[^.]+$'), '');
   try {
+    if (jpeg && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final data = await compute(_shrinkJpeg, bytes);
+      return data == null ? original : (name: '$stem.jpg', bytes: data);
+    }
     final image = await _decodePicture(bytes, known: known, png: png);
     if (image == null) return original;
     try {
@@ -75,6 +79,57 @@ Future<({String name, Uint8List bytes})> shrinkPicture(String name, Uint8List by
     }
   } on Exception {
     return original;
+  }
+}
+
+/// 安卓 JPEG 全程在 CPU 处理，避免离屏绘制再读回时出现错块。
+Uint8List? _shrinkJpeg(Uint8List bytes) {
+  final info = codec.JpegDecoder().startDecode(bytes);
+  if (info == null) return null;
+  final longest = max(info.width, info.height);
+  if (longest <= _agentLongest && bytes.length <= _agentLimit) return null;
+
+  // 解码时直接采样并应用 EXIF 方向，避免先分配整张原图。
+  final sample = [8, 4, 2, 1].firstWhere((n) => n == 1 || longest >= n * _agentLongest);
+  final decoded = codec.JpegDecoder(scale: sample).decode(bytes);
+  if (decoded == null) return null;
+  final profile = decoded.iccProfile;
+  decoded
+    ..exif = codec.ExifData()
+    ..iccProfile = null;
+  var image = decoded;
+  final scale = _agentLongest / max(image.width, image.height);
+  if (scale < 1) {
+    image = codec.copyResize(
+      image,
+      width: max(1, (image.width * scale).round()),
+      height: max(1, (image.height * scale).round()),
+      interpolation: codec.Interpolation.linear,
+    );
+  }
+  // ICC 描述可以是 ASCII 或 UTF-16。Display P3 要先转成 sRGB 再去掉色彩配置。
+  if (profile != null && String.fromCharCodes(profile.data).replaceAll('\x00', '').contains('Display P3')) {
+    int channel(double value) => (clampDouble(value, 0, 1) * 255).round();
+    for (final pixel in image) {
+      final rgb = Color.from(
+        alpha: 1,
+        red: pixel.r / 255,
+        green: pixel.g / 255,
+        blue: pixel.b / 255,
+        colorSpace: ui.ColorSpace.displayP3,
+      ).withValues(colorSpace: ui.ColorSpace.extendedSRGB);
+      pixel.setRgb(channel(rgb.r), channel(rgb.g), channel(rgb.b));
+    }
+  }
+  while (true) {
+    final data = codec.encodeJpg(image, quality: 82);
+    if (data.length <= _agentLimit) return data;
+    image = codec.copyResize(
+      image,
+      width: max(1, (image.width * 0.8).floor()),
+      height: max(1, (image.height * 0.8).floor()),
+      interpolation: codec.Interpolation.linear,
+    );
   }
 }
 

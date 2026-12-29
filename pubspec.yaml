@@ -7,6 +7,7 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  crypto: ^3.0.8
   connectivity_plus: ^7.3.2
   file_picker: ^13.6.3
   flutter:
@@ -37,7 +38,6 @@ dependencies:
 
 dev_dependencies:
   # 只用于测试里模拟电脑一侧的握手，版本跟随 tenon_protocol。
-  crypto: any
   cryptography: any
   fake_async: any
   # 测试里代替系统的相册，版本跟随 file_picker。

@@ -64,7 +64,7 @@ class TimelineView extends StatefulWidget {
 }
 
 class TimelineViewState extends State<TimelineView> with SingleTickerProviderStateMixin {
-  final _scroll = ScrollController(keepScrollOffset: false);
+  final _scroll = _TimelineController();
 
   /// 展开的内容。搜到的那条可能收着，一开始就展开。
   late final _expanded = {
@@ -904,6 +904,26 @@ class OlderNote extends StatelessWidget {
   }
 }
 
+class _TimelineController extends ScrollController {
+  _TimelineController() : super(keepScrollOffset: false);
+
+  @override
+  ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) =>
+      _TimelinePosition(physics: physics, context: context, oldPosition: oldPosition);
+}
+
+/// RenderViewport 把起点限制在 0 以下。上段不足一屏时，分界线要先上移才能让第一行贴顶。
+class _TimelinePosition extends ScrollPositionWithSingleContext {
+  _TimelinePosition({required super.physics, required super.context, super.oldPosition})
+    : super(keepScrollOffset: false);
+
+  double start = 0;
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) =>
+      super.applyContentDimensions(start.clamp(minScrollExtent, maxScrollExtent), maxScrollExtent);
+}
+
 /// Flutter 计算“滚到哪里能露出某个控件”时漏了 [anchor]，点输入框会跳出一整屏，这里补上。
 class _ScrollView extends CustomScrollView {
   const _ScrollView({super.key, super.controller, super.anchor, super.center, super.slivers});
@@ -931,6 +951,16 @@ class _Viewport extends Viewport {
 
 class _RenderViewport extends RenderViewport {
   _RenderViewport({super.axisDirection, required super.crossAxisDirection, required super.offset, super.anchor});
+
+  @override
+  void updateOutOfBandData(GrowthDirection growthDirection, SliverGeometry childLayoutGeometry) {
+    super.updateOutOfBandData(growthDirection, childLayoutGeometry);
+    // 下段排版时，上段（含顶栏留白和翻页提示）已有实际高度。短列表从顶端排起。
+    if (growthDirection == GrowthDirection.forward) {
+      final first = firstChild!;
+      (offset as _TimelinePosition).start = anchor == 0 ? 0 : scrollOffsetOf(first, first.geometry!.scrollExtent);
+    }
+  }
 
   @override
   double scrollOffsetOf(RenderSliver child, double scrollOffsetWithinChild) =>

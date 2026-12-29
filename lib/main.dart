@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'l10n/strings.dart';
 import 'state/computers.dart';
 import 'state/web_page.dart';
+import 'ui/android_update.dart';
 import 'ui/app_shell.dart';
 import 'ui/install_page.dart';
 import 'ui/pair_page.dart';
@@ -30,6 +31,7 @@ class TenonApp extends StatefulWidget {
 }
 
 class _TenonAppState extends State<TenonApp> {
+  final _navigator = GlobalKey<NavigatorState>();
   late bool _installFirst = widget.installFirst;
 
   // 系统挂起 App 时会断开连接，回来后不等下次定时重试，也立即确认没断的连接还在。
@@ -48,6 +50,13 @@ class _TenonAppState extends State<TenonApp> {
     super.initState();
     _lifecycle;
     _network;
+    final updates = widget.computers.updates;
+    if (updates != null && updates.automatic) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final context = _navigator.currentContext;
+        if (context != null) checkAndroidUpdate(context, updates, startup: true);
+      });
+    }
   }
 
   @override
@@ -64,6 +73,7 @@ class _TenonAppState extends State<TenonApp> {
       listenable: appearance,
       builder: (_, home) => MaterialApp(
         title: 'Tenon',
+        navigatorKey: _navigator,
         debugShowCheckedModeBanner: false,
         theme: tenonTheme(appearance, Brightness.light),
         darkTheme: tenonTheme(appearance, Brightness.dark),

@@ -35,6 +35,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/tasks.dart` | 各台电脑上的对话在某一刻的归类：Domo、置顶、稍后提醒、项目、两种分组、活动分区、父子层级，以及 Domo 委派的任务 |
 | `lib/state/seen.dart` | 在这台手机上看过的结果 |
 | `lib/state/view_settings.dart` | 首页的视图、选中的电脑、最近范围和收起的内容，以及分栏时侧栏是否收起 |
+| `lib/state/android_update.dart`、`lib/state/apk_io.dart` | 安卓更新偏好、GitHub 版本选择、下载校验和系统安装入口 |
 | `lib/state/appearance.dart` | 这台手机上的外观：主题、深浅、浓淡、字号、工具图标、回复卡片、背景浮雕和强调色 |
 | `lib/state/feedback.dart` | 反馈页的内存草稿、附件校验、电脑日志读取和提交流程；平台信息与日志尾部解压在 `feedback_platform.dart` |
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
@@ -100,7 +101,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/joint.dart` | 把压印素材画成一张可平铺的图 |
 | `lib/ui/card.dart` | 背景上的卡片共用的底、细边和阴影。整页里的卡片用 `PageCard`，单列时在灰底上没有细边 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
-| `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页；从搜索进入或重取快照后按消息定位 |
+| `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页，翻到首条即停，翻页结束显示“已到开头”；从搜索进入或重取快照后按消息定位 |
 | `lib/ui/found_mark.dart` | 对话里标出搜到的那条消息和命中的词 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，一轮的文件改动在 `changes_card.dart`，审批和派活授权在 `request_rows.dart`，话题的提议和交回在 `topic_rows.dart`，委派的任务在 `delegation_brief.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
 | `lib/ui/markdown.dart` | Agent 写的 Markdown，按空行分块，流式输出时只重新解析最后一块。链接的点按和长按也在这里 |
@@ -442,7 +443,7 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 - 改过的模型和权限先记在 `Conversation`，随下一条 `SendTurn` 带出，电脑收下后以会话自己的配置为准。没发送就离开对话或打开别的页面时恢复原样，弹层和切到后台不算，写好的内容留着。`SteerTurn` 不能带配置，留到下一轮，正在回复时选择页写明“这一轮结束后才生效”。自动批准单独发 `SetUnattended`，新建时随 `CreateSession.unattended` 带上，建好后恢复为关，不记成上次的选择。
 - 输入框里的照片保留方形缩略图。上传中和上传后都可以点开本地图片，全屏缩放和切换，移除按钮独立放在右侧。上传失败时点开菜单可重试、查看图片或移除。
-- 附件 ID 用 UUID，按 512 KB 分段用 `UploadAttachment` 上传，断线后从电脑确认的位置接着传。太大的或模型不认的照片（例如 HEIC）先改成 JPEG 或 PNG，其余原样传。
+- 附件 ID 用 UUID，按 512 KB 分段用 `UploadAttachment` 上传，断线后从电脑确认的位置接着传。太大的或模型不认的照片（例如 HEIC）先改成 JPEG 或 PNG，其余原样传。安卓上超过长边 2000 像素或 3.75 MiB 的 JPEG 照片在后台用 CPU 采样解码、校正方向、缩放，Display P3 转成 sRGB，去掉 EXIF 和 ICC 后以质量 82 编码。通过“文件”选择时原样上传。
 - 带附件的消息发送途中断线，又只连上基础中继时核对不了：保留原请求，换到能传附件的途径后自动核对，用户也可以不等，内容留在输入框里。
 - 基础中继不能传附件，自动批准照常可用。没有协商到 `attachments` 的旧版电脑，点照片或文件时提示升级。
 - 文字按 UTF-8 计算，超过 150 KiB 不直接发出。一次粘贴超过上限时把粘贴的部分转为“长文字.txt”，同名时从 2 起编号。分次写到超限时点“转为附件”，完整原文进附件，输入框保留引用。不能转换时保留原文并说明原因。每条消息最多 20 个附件，每个最多 20 MiB。
@@ -511,6 +512,26 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 六套内置主题，默认素净、淡、跟随系统、标准字号、灰色工具图标，背景浮雕默认关。`TenonColors` 在共用颜色上叠加当前主题的颜色，再按 `../design/SPEC.md` 算自选强调色。换主题时强调色回到跟随主题，浓淡不变。
 - “回复显示成卡片”默认开。关闭后，对话页和预览不铺压印，正文直接排在背景上，代码和委派等小块有独立底色。自己的消息、来源和待处理卡片不变。顶栏平铺，输入区不变。
 - 自选强调色不改我的消息的底。`accentTokens` 和桌面算法相同，按钮上的白字，以及淡底、灰底卡片、弹层、页面、输入框和侧栏面板上的链接，按 4.6:1 调整。
+
+## 安卓更新
+
+在设置查看当前版本，点“检查更新”查询 GitHub。默认正式版，测试版也收正式版，内测版接收三个通道。自动检查默认关闭，开启后启动时按本地日期每天最多检查一次，手动检查不限次数。仅安卓 App 提供更新入口。
+
+只匿名读取 `TenonADE/tenon-releases` 的公开发布。忽略草稿、预发布标记与版本不一致的条目，以及没有 `Tenon-arm64.apk` 的版本。按版本号选择最高版本，同一基础版本正式版高于测试版，测试版高于内测版，序号按数字比较。只读候选版本的 `manifest.json`。缺少有效的 `android` 信息会阻止更新，附件地址由固定仓库、版本和文件名组成。
+
+点“更新”才开始下载，显示进度并可取消。文件放在应用私有缓存，取消或大小、SHA-256 校验失败会删除。安卓端核对包名与包内版本，版本名和 versionCode 必须同时高于当前安装版。通过后用 FileProvider 授予系统安装器只读权限，由系统核对签名并请你确认。首次安装更新可能需要允许 Tenon 安装应用。没有更新入口的旧版需先手动安装一次带更新功能的正式签名 APK。
+
+### 签名构建
+
+正式签名在 MacBook 本机完成。用 Mac mini 给出的 Release 版本（去掉开头的 v）和 `pnpm release android-code` 输出覆盖开发版的版本号。内测使用干净的 mobile 和 protocol main，晋级使用两个仓库相同的源 tag。以下命令分别举例，按本次目标选一条。
+
+```sh
+~/Developer/tenon-android-signing/release-android.sh 0.2.0-alpha.21 8
+~/Developer/tenon-android-signing/release-android.sh 0.2.0-beta.1 9 --from v0.2.0-alpha.21
+~/Developer/tenon-android-signing/release-android.sh 0.2.0 10 --from v0.2.0-beta.1
+```
+
+需要 Flutter 3.50.1（FVM）、Android Build Tools 36.1.0、Node 24 和本机签名环境。脚本校验包名 `ade.tenon.mobile`、架构 arm64-v8a、版本和签名，在下载目录生成 APK 和记录版本、两仓提交、字节数和摘要的同名 `.apk.json`。两份一起交回 Mac mini，由桌面端发布脚本登记和上传。GitHub 流程不带 `--publish`，该参数仅用于单独授权的蒲公英发布。
 
 ## 开发
 

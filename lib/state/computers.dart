@@ -7,6 +7,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/dial.dart';
 import '../connection/identity.dart';
 import '../connection/direct_assist.dart';
+import 'android_update.dart';
 import 'appearance.dart';
 import 'computer.dart';
 import 'content_cache.dart';
@@ -57,6 +58,7 @@ class Computers extends ChangeNotifier {
     this._choices,
     this.view,
     this.appearance,
+    this.updates,
     List<PairedHost> hosts,
   ) {
     view.addListener(notifyListeners);
@@ -79,6 +81,7 @@ class Computers extends ChangeNotifier {
       await LastChoices.load(vault),
       await ViewSettings.load(vault),
       await Appearance.load(vault),
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android ? AndroidUpdates(vault, await vault.updates()) : null,
       await vault.hosts(),
     );
     await Future.wait(computers.all.map((computer) => computer.start()));
@@ -87,6 +90,7 @@ class Computers extends ChangeNotifier {
 
   final Vault vault;
   late final usage = UsageHosts(vault);
+  final AndroidUpdates? updates;
   final Identity _identity;
   final Drafts _drafts;
   final Seen _seen;
@@ -329,6 +333,7 @@ class Computers extends ChangeNotifier {
 
   @override
   void dispose() {
+    updates?.dispose();
     for (final sub in _deletedSubs.values) {
       unawaited(sub.cancel());
     }
