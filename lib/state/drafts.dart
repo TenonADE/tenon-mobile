@@ -9,6 +9,9 @@ import 'outbox.dart';
 import 'uploads.dart';
 import 'vault.dart';
 
+/// Git 面板停在哪个仓库，和各仓库没提交的说明。原样作为页面状态带回去，不进待发队列。
+typedef GitDrafts = Map<String, Object>;
+
 /// 草稿和待发队列按电脑公钥、会话 ID 分开。移入和移出队列只写一次，不留下两份。
 class Drafts {
   Drafts._(this._vault);
@@ -30,8 +33,8 @@ class Drafts {
               mentions: readMentions(json),
             );
           }
-          if (json['git'] case {'repo': String repo, 'draft': String draft}) {
-            drafts._git[key] = {'repo': repo, 'draft': draft};
+          if (json['git'] case {'repo': String repo, 'drafts': Map<String, Object?> texts}) {
+            drafts._git[key] = {'repo': repo, 'drafts': texts.cast<String, String>()};
           }
           drafts._boxes[key] = Outbox.fromJson(json, entry.key);
         }
@@ -42,7 +45,7 @@ class Drafts {
 
   final Vault _vault;
   final _all = <(String, String), Draft>{};
-  final _git = <(String, String), Map<String, String>>{};
+  final _git = <(String, String), GitDrafts>{};
   final _boxes = <(String, String), Outbox>{};
   Timer? _saving;
   Future<void>? _writes;
@@ -94,16 +97,14 @@ class Drafts {
     });
   }
 
-  /// Git 只保存当前仓库和未提交的文字，不进待发队列。
-  Map<String, String>? gitDraft(String hostId, String id) => _git[(hostId, id)];
+  GitDrafts? gitDrafts(String hostId, String id) => _git[(hostId, id)];
 
-  void saveGitDraft(String hostId, String id, String repo, String draft) {
+  void saveGitDrafts(String hostId, String id, String repo, Map<String, String> drafts) {
     final key = (hostId, id);
-    if (draft.isEmpty) {
+    if (drafts.isEmpty) {
       if (_git.remove(key) == null) return;
     } else {
-      if (_git[key]?['repo'] == repo && _git[key]?['draft'] == draft) return;
-      _git[key] = {'repo': repo, 'draft': draft};
+      _git[key] = {'repo': repo, 'drafts': drafts};
     }
     changed();
   }

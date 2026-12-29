@@ -404,9 +404,10 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
-  Map<String, String>? gitDraft(String id) => _drafts.gitDraft(host.id, id);
+  GitDrafts? gitDrafts(String id) => _drafts.gitDrafts(host.id, id);
 
-  void saveGitDraft(String id, String repo, String draft) => _drafts.saveGitDraft(host.id, id, repo, draft);
+  void saveGitDrafts(String id, String repo, Map<String, String> drafts) =>
+      _drafts.saveGitDrafts(host.id, id, repo, drafts);
 
   Draft? draftOf(String sessionId) => _drafts.of(host.id, sessionId);
 

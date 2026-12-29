@@ -32,9 +32,11 @@ void openGit(BuildContext context, Computer computer, Session session, [PluginDi
       target: target,
       accepts: (payload) => gitAllowed(payload, target),
       acceptsState: gitStateAllowed,
-      initialState: computer.gitDraft(session.id),
+      initialState: computer.gitDrafts(session.id),
       onState: (state) {
-        if (state case {'repo': String repo, 'draft': String draft}) computer.saveGitDraft(session.id, repo, draft);
+        if (state case {'repo': String repo, 'drafts': Map<String, Object?> drafts}) {
+          computer.saveGitDrafts(session.id, repo, drafts.cast());
+        }
       },
     ),
   );
@@ -158,13 +160,16 @@ bool gitAllowed(Map<String, Object?> payload, PluginDiffLink? target) {
   };
 }
 
+bool _drafts(Object? value) =>
+    value is Map<String, Object?> &&
+    value.entries.every((e) => _repo(e.key) && e.value is String && !(e.value as String).contains('\x00'));
+
 bool gitStateAllowed(Object? state) {
   if (state is! Map<String, Object?> ||
       state.length != 4 ||
       !_repo(state['repo']) ||
       !const {'changes', 'history'}.contains(state['tab']) ||
-      state['draft'] is! String ||
-      (state['draft'] as String).contains('\x00') ||
+      !_drafts(state['drafts']) ||
       utf8.encode(jsonEncode(state)).length > 15000) {
     return false;
   }

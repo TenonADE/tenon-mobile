@@ -62,7 +62,7 @@ const _state = {
   'repo': '.',
   'tab': 'changes',
   'open': ['unstaged:src/main.ts'],
-  'draft': '保留文字',
+  'drafts': {'.': '保留文字', 'plugins/git': '另一个仓库'},
 };
 const _repo = {'repo': '.'};
 final _hash = 'a' * 40;
@@ -333,7 +333,14 @@ void main() {
           'open': ['staged:../bad'],
         },
         {..._state, 'op': method},
-        {..._state, 'draft': '中' * 6000},
+        {
+          ..._state,
+          'drafts': {'.': '中' * 6000},
+        },
+        {
+          ..._state,
+          'drafts': {'../bad': 'x'},
+        },
       ]) {
         web.send({
           'type': 'update',
@@ -368,7 +375,7 @@ void main() {
       web.send({'type': 'close'});
       await tester.pumpAndSettle();
       await menu(tester);
-      const draft = {'repo': '.', 'draft': '保留文字'};
+      final draft = {'repo': '.', 'drafts': _state['drafts']};
       expect((await init(tester))['state'], draft);
       expect(await tester.savedDrafts(), {
         's': {'git': draft},
@@ -376,7 +383,7 @@ void main() {
       web.send({
         'type': 'update',
         'change': {
-          'state': {..._state, 'draft': ''},
+          'state': {..._state, 'drafts': <String, String>{}},
         },
       });
       expect(await tester.savedDrafts(), isEmpty);
