@@ -14,6 +14,7 @@ import '../state/model_config.dart';
 import '../state/timeline.dart';
 import '../state/uploads.dart';
 import 'action_sheet.dart';
+import 'background_bar.dart';
 import 'card.dart';
 import 'choose.dart';
 import 'harness_mark.dart';
@@ -67,6 +68,7 @@ class Composer extends StatelessWidget {
     this.onAgent,
     this.noAgent = '',
     this.locked = false,
+    this.background,
     this.rim,
   });
 
@@ -97,6 +99,7 @@ class Composer extends StatelessWidget {
 
   /// 模型现在不能改。
   final bool locked;
+  final Widget? background;
   final Widget? rim;
 
   @override
@@ -115,6 +118,7 @@ class Composer extends StatelessWidget {
         color: colors.image == null ? colors['surface.tray'] : colors.glass,
         child: Column(
           children: [
+            ?background,
             CardBox(
               lift: false,
               child: Column(
@@ -232,6 +236,9 @@ class ChatComposer extends StatelessWidget {
     return Composer(
       computer,
       choices,
+      background: timeline == null
+          ? null
+          : BackgroundBar(computer, timeline, session.id, live: online && conversation.live),
       draft: draft,
       uploads: uploads,
       hint: !online

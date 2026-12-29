@@ -574,7 +574,7 @@ void main() {
       expect(find.textContaining(RegExp(r'^\d+s$')), findsOneWidget);
     });
 
-    testWidgets('一轮结束后后台还在运行时写在末尾，跑完就消失', (tester) async {
+    testWidgets('后台状态不再显示在消息末尾', (tester) async {
       Session session(bool? background) => Session.fromJson({
         'type': 'Session',
         'id': 's',
@@ -592,11 +592,11 @@ void main() {
       expect(find.text('后台还在运行'), findsNothing);
       rebuild(() => timeline.apply(ended(2, 't')));
       await tester.pump();
-      expect(find.text('后台还在运行'), findsOneWidget);
+      expect(find.text('后台还在运行'), findsNothing);
       expect(find.byType(Spinner), findsNothing);
       rebuild(() => live = false);
       await tester.pump();
-      expect(find.text('上次同步时后台还在运行，当前状态未知'), findsOneWidget);
+      expect(find.text('上次同步时后台还在运行，当前状态未知'), findsNothing);
       rebuild(() {
         live = true;
         timeline.apply(SessionUpdated(sessionId: 's', seq: 3, session: session(null)));

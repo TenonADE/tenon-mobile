@@ -52,6 +52,7 @@ class DaemonClient {
     sessionManagement: true,
     sessionCollaboration: true,
     questionBatches: true,
+    backgroundTasks: true,
     sessionActivity: true,
     snapshotPaging: true,
     sessionImages: true,

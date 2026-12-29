@@ -286,7 +286,17 @@ class FakeDesk {
       usage: usage[sessionId],
       items: all.sublist(start),
       before: start == 0 ? null : all[start].toJson()['id']! as String,
-      outsideItems: start == 0 ? null : all.take(start).where(isWaiting).toList(),
+      outsideItems: start == 0
+          ? null
+          : all
+                .take(start)
+                .where(
+                  (item) =>
+                      isWaiting(item) ||
+                      item is DelegationItem &&
+                          (item.status == ItemStatus.running || item.status == ItemStatus.pending),
+                )
+                .toList(),
     );
   }
 
@@ -323,6 +333,7 @@ class FakeDesk {
             projectAvatars: projectAvatars,
             plugins: relayTier != RelayTier.ordinary,
             questionBatches: true,
+            backgroundTasks: true,
             sessionActivity: reportsActivity,
             snapshotPaging: paging,
             sessionImages: sessionImages && relayTier != RelayTier.ordinary,
