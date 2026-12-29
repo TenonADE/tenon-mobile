@@ -257,6 +257,62 @@ void main() {
     expect(find.text('未完成'), findsOneWidget);
   });
 
+  for (final fails in [false, true]) {
+    testWidgets('保存中离开后再新建，用新的 ID；${fails ? '没存成时留下草稿' : '存成后不影响正在写的'}', (tester) async {
+      final (desk, computers) = await open(tester);
+      final held = <Request>[];
+      desk.answer = (request) {
+        if (request.command is! SavePartner) return null;
+        held.add(request);
+        return const Pong();
+      };
+      await tester.tapOn(find.text('新建搭档'));
+      await tester.enterText(input(0), '第一个');
+      await tester.pump();
+      await tester.tap(saveButton());
+      await tester.waitFor(() => held.isNotEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.waitFor(() => find.byType(PartnerPage).evaluate().isEmpty);
+      final first = (held.single.command as SavePartner).partner;
+      final id = held.single.requestId;
+      if (fails) {
+        desk.send(
+          Error(
+            requestId: id,
+            error: const CommandError(code: 'PartnerNameTaken', message: ''),
+          ),
+        );
+        await tester.show(find.text('搭档还没保存'));
+        expect(computers.partnerDraft(computers.all.single, null)?.name, '第一个');
+        return;
+      }
+      await tester.tapOn(find.text('新建搭档'));
+      expect(find.text('第一个'), findsNothing);
+      await tester.enterText(input(0), '第二个');
+      await tester.pump();
+      desk.send(
+        Response(
+          requestId: id,
+          result: const PartnerList(partners: []),
+        ),
+      );
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      await tester.tap(saveButton());
+      await tester.waitFor(() => held.length == 2);
+      final second = (held.last.command as SavePartner).partner;
+      expect(second.name, '第二个');
+      expect(second.id, isNot(first.id));
+      desk.send(
+        Response(
+          requestId: held.last.requestId,
+          result: const PartnerList(partners: []),
+        ),
+      );
+      await tester.waitFor(() => find.byType(PartnerPage).evaluate().isEmpty);
+    });
+  }
+
   testWidgets('删除前先确认，写明已经派出的活不受影响', (tester) async {
     final (desk, _) = await open(tester, partners: [review]);
     await tester.tapOn(find.text('代码审查'));

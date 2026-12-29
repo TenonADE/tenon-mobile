@@ -167,37 +167,40 @@ class _PartnerPageState extends State<PartnerPage> {
 
   /// 切到后台时也保存。新建时可能还没有可选的 Agent。
   void _keepDraft() {
-    if (_saved || _left) return;
-    widget.computers.setPartnerDraft(
-      _computer,
-      widget.partner?.id,
-      _content == _original
-          ? null
-          : Partner(
-              id: _id,
-              name: _name.text,
-              runtimeId: _runtimeId ?? '',
-              config: _picked,
-              description: _description.text,
-              instructions: _instructions.text,
-            ),
-    );
+    if (!_saved && !_left) widget.computers.setPartnerDraft(_computer, widget.partner?.id, _draft);
   }
+
+  /// 没改过时为 null。
+  Partner? get _draft => _content == _original
+      ? null
+      : Partner(
+          id: _id,
+          name: _name.text,
+          runtimeId: _runtimeId ?? '',
+          config: _picked,
+          description: _description.text,
+          instructions: _instructions.text,
+        );
 
   Future<void> _leave() async {
     _keepDraft();
     _left = true;
-    if (_saved || _content == _original) return;
+    final draft = _draft;
+    if (_saved || draft == null) return;
     final strings = Strings.of(context);
     final navigator = Navigator.of(context);
     final page = widget;
     final messenger = ScaffoldMessenger.of(context);
-    // 保存中退回时，只有没存成才需要提示。
+    // 保存中退回时，只有没存成才留草稿和提示。这时再新建的是另一个搭档，不能接着用这份的 ID。
     if (_saving case final request?) {
+      page.computers.setPartnerDraft(page.computer, page.partner?.id, null);
       try {
         await request;
         return;
       } on Exception {
+        if (page.computers.partnerDraft(page.computer, page.partner?.id) == null) {
+          page.computers.setPartnerDraft(page.computer, page.partner?.id, draft);
+        }
         if (!messenger.mounted) return;
       }
     }
@@ -230,11 +233,11 @@ class _PartnerPageState extends State<PartnerPage> {
       _failure = null;
     });
     try {
-      final page = widget;
       await request;
       _saved = true;
-      page.computers.setPartnerDraft(page.computer, page.partner?.id, null);
-      if (!_left && mounted) Navigator.pop(context);
+      if (_left || !mounted) return;
+      widget.computers.setPartnerDraft(_computer, widget.partner?.id, null);
+      Navigator.pop(context);
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {

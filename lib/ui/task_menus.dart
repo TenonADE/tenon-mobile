@@ -167,7 +167,7 @@ class TaskMenus {
 
   /// 项目的菜单，“无项目”没有。同一仓库的几个 worktree 合在一行，各自编辑和移除，一起换分组，新建对话在代表它们的那个里。
   ///
-  /// 不能导入时隐藏入口，基础中继和旧版在菜单里说明原因。
+  /// 不能导入时隐藏入口，在菜单里说明原因。
   VoidCallback? folder(Computers computers, Folder folder) {
     final Folder(:computer, :projects) = folder;
     if (projects.isEmpty) return null;
@@ -209,8 +209,7 @@ class TaskMenus {
             onTap: () => _remove(computer, project),
           ),
     ];
-    return () =>
-        showActionSheet(context, main.name, items, detail: computer.status == ConnectionStatus.open ? problem : null);
+    return () => showActionSheet(context, main.name, items, detail: problem);
   }
 
   void projectGroup(Computers computers, ProjectGroup group) {
@@ -414,10 +413,11 @@ class TaskMenus {
       for (final task in tasks)
         task: task.computer.sessions?.where((s) => s.id == task.session.id).firstOrNull?.snoozedUntil,
     };
-    final done = await _apply([for (final task in tasks) set(task, at?.millisecondsSinceEpoch)]);
-    if (!done || at == null || !context.mounted) return;
-    _undo(_strings.snoozeDone(snoozeText(_strings, at, DateTime.now())), tasks, () {
-      _apply([for (final task in tasks) set(task, before[task])]);
+    final done = <Task>[];
+    await _apply([for (final task in tasks) set(task, at?.millisecondsSinceEpoch).then((_) => done.add(task))]);
+    if (done.isEmpty || at == null || !context.mounted) return;
+    _undo(_strings.snoozeDone(snoozeText(_strings, at, DateTime.now())), done, () {
+      _apply([for (final task in done) set(task, before[task])]);
     });
   }
 

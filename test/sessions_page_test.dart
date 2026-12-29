@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
@@ -340,6 +341,32 @@ void main() {
     );
   });
 
+  testWidgets('整组稍后提醒只成功一部分时，成功的仍能撤销', (tester) async {
+    final desk = await start(tester);
+    final group = chats('g', '出差');
+    desk
+      ..sessions = [session('a', title: '订机票', more: group), session('b', title: '订酒店', more: group)]
+      ..answer = (request) => switch (request.command) {
+        UpdateSession(sessionId: 'b') => Error(
+          requestId: request.requestId,
+          error: const CommandError(code: 'NotFound', message: '对话不存在'),
+        ),
+        _ => null,
+      };
+    await launch(tester, [desk]);
+    await hold(tester, '出差');
+    await tester.tapOn(inSheet('全部稍后提醒'));
+    await tester.tapOn(inSheet('明天早上'));
+    await tester.show(find.textContaining('对话不存在'));
+    // 失败的提示先显示，过后才轮到撤销。
+    for (var i = 0; i < 8 && find.text('撤销').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.tapOn(find.text('撤销'));
+    await tester.waitFor(() => updates(desk).length == 3);
+    expect(updates(desk).last, {'sessionId': 'a', 'snoozedUntil': null});
+  });
+
   const external = ImportableSession(
     runtimeId: 'codex',
     nativeSessionId: 'native',
@@ -473,6 +500,18 @@ void main() {
       expect(desk.commands.whereType<ListImportableSessions>(), isEmpty);
     });
   }
+
+  testWidgets('电脑断线时隐藏导入入口并说明原因', (tester) async {
+    final desk = await start(tester);
+    desk.settings = const PeerFeatures(sessionImport: true);
+    final computers = await launch(tester, [desk]);
+    await tester.show(find.text('tenon'));
+    desk.cut();
+    await tester.waitFor(() => computers.all.single.status != ConnectionStatus.open);
+    await hold(tester, 'tenon');
+    expect(inSheet('导入对话…'), findsNothing);
+    expect(inSheet('暂时连不上那台电脑'), findsOneWidget);
+  });
 
   testWidgets('长按分组：改名、归档、解散；项目分组的新建和改名', (tester) async {
     final desk = await start(tester);
