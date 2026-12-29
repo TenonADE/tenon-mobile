@@ -16,6 +16,7 @@ import 'feedback.dart';
 import 'last_choices.dart';
 import 'seen.dart';
 import 'tasks.dart';
+import 'usage_hosts.dart';
 import 'vault.dart';
 import 'view_settings.dart';
 import 'web_page.dart';
@@ -88,6 +89,7 @@ class Computers extends ChangeNotifier {
   }
 
   final Vault vault;
+  late final usage = UsageHosts(vault);
   final AndroidUpdates? updates;
   final Identity _identity;
   final Drafts _drafts;
@@ -285,8 +287,8 @@ class Computers extends ChangeNotifier {
   Future<void> remove(Computer computer) async {
     all = [...all]..remove(computer);
     unawaited(_deletedSubs.remove(computer)?.cancel());
+    final removed = Future.wait([computer.cache.remove(), usage.remove(computer.host.id)]);
     computer.dispose();
-    final removed = computer.cache.remove();
     _drafts.forget(computer.host.id);
     if (_terminals.remove(computer.host.id) != null) await vault.saveTerminals(_terminals);
     if (_roleDrafts.remove(computer.host.id) != null) await vault.saveRoleDrafts(_roleDrafts);
@@ -337,6 +339,7 @@ class Computers extends ChangeNotifier {
     }
     _deletedSubs.clear();
     unawaited(_deleted.close());
+    usage.dispose();
     for (final computer in all) {
       computer.dispose();
     }
