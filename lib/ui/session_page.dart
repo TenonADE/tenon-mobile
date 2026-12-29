@@ -9,6 +9,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/needs_you.dart';
+import 'agent_picker.dart';
 import 'app_shell.dart';
 import 'card.dart';
 import 'composer.dart';
@@ -24,6 +25,7 @@ import 'line_icon.dart';
 import 'needs_you_row.dart';
 import 'plan_steps.dart';
 import 'request_rows.dart';
+import 'session_links.dart';
 import 'tall_row.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
@@ -86,6 +88,29 @@ class SessionPage extends StatefulWidget {
     }
   }
 
+  /// 用页面接结果，发起操作的回复可能已经滚出屏幕。
+  static Future<void> branch(BuildContext context, Command command) async {
+    final page = context.findAncestorStateOfType<_SessionPageState>()!;
+    if (!page._onTop) return;
+    final SessionPage(:computer, :session) = page.widget;
+    try {
+      final created = await computer.branch(session.id, command);
+      if (created == null || !page.mounted || !page._onTop) return;
+      open(page.context, computer, created, replace: command is OpenTopic && command.archivePrevious == true);
+    } on Exception catch (error) {
+      if (!page.mounted || !page._onTop) return;
+      final s = Strings.of(page.context);
+      final topic = command is OpenTopic;
+      final reason = switch (error) {
+        RequestFailed(error: CommandError(code: 'SessionBusy')) => topic ? s.topicBusy : s.reasonBusy,
+        RequestFailed(error: CommandError(:final message)) => message,
+        _ => '$error',
+      };
+      ScaffoldMessenger.of(page.context)
+          .showSnackBar(SnackBar(content: Text('${topic ? s.topicOpenFailed : s.branchFailed} · $reason')));
+    }
+  }
+
   @override
   State<SessionPage> createState() => _SessionPageState();
 }
@@ -106,7 +131,7 @@ class _SessionPageState extends State<SessionPage> {
   void initState() {
     super.initState();
     _all.add(this);
-    _conversation.open(offline: widget.computer.status != ConnectionStatus.open);
+    _conversation.open(opened: widget.session, offline: widget.computer.status != ConnectionStatus.open);
     _inside = InsideNeeds(AppShell.of(context).widget.computers, widget.computer.all, widget.session.id);
     _changes.addListener(_checkSeen);
     _lifecycle = AppLifecycleListener(onResume: _checkSeen);
@@ -279,7 +304,11 @@ class _SessionPageState extends State<SessionPage> {
             cramped: cramped,
             onSend: () {
               _timeline.currentState?.follow();
-              _conversation.send();
+              _conversation.send(
+                open: (target) {
+                  if (mounted && _onTop) SessionPage.open(context, widget.computer, target);
+                },
+              );
             },
           ),
       ],
@@ -312,11 +341,12 @@ class _Header extends StatelessWidget {
     final colors = context.colors;
     final session = computer._latest(this.session);
     final project = computer._projectOf(session);
-    final parent = computer._parent(session);
+    final topicOf = session.topicOf;
+    final parent = topicOf == null ? computer._parent(session) : computer.find(topicOf, on: computer)?.session;
     final isAgent = computer._isAgent(session);
     final title = session.kind == SessionKind.subagent
         ? this.title ?? session.title ?? strings.subagentName
-        : session.title ?? this.title ?? strings.untitledTask;
+        : session.title ?? this.title ?? (session.topicOf == null ? strings.untitledTask : strings.mentionNewTopic);
     final where = project == null
         ? Text(computer.host.name)
         : WhereLine(project: project.name, branch: computer.branchOf(session), computer: computer);
@@ -371,12 +401,14 @@ class _Header extends StatelessWidget {
                           children: [
                             Row(
                               children: [
-                                if (parent != null) ...[
+                                if (parent != null || topicOf != null) ...[
                                   Flexible(
                                     child: InkWell(
-                                      onTap: () => SessionPage.open(context, computer, parent, replace: true),
+                                      onTap: () => topicOf == null
+                                          ? SessionPage.open(context, computer, parent!, replace: true)
+                                          : SessionLink.open(context, computer, topicOf, parent),
                                       child: Text(
-                                        computer._parentName(context, parent),
+                                        parent == null ? 'Domo' : computer._parentName(context, parent),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: context.sizes.ui(colors.textSecondary),
@@ -440,19 +472,17 @@ extension on Computer {
 
   String? _harness(Session session) {
     final Session(:remote, :runtimeId) = _latest(session);
-    final host = remote == null ? this : peer(remote.peerId);
-    return host?.harnesses[runtimeId];
+    return agent(runtimeId, remote)?.harness ?? (remote == null ? harnesses[runtimeId] : null);
   }
 
   /// 是 Domo，解绑后还带着话题的也算。
   bool _isAgent(Session session) =>
       coordinates(session) || (sessions?.any((item) => item.topicOf == session.id) ?? false);
 
-  /// 对话用的 Agent。镜像对话的 Agent 在另一台电脑上。
+  /// 对话用的 Agent 也可能只在项目电脑的远端目录里。
   Runtime? _runtime(Session session) {
     final Session(:remote, :runtimeId) = _latest(session);
-    final host = remote == null ? this : peer(remote.peerId);
-    return host?.runtimeById(runtimeId);
+    return agent(runtimeId, remote);
   }
 
   Project? _projectOf(Session session) =>
@@ -512,7 +542,7 @@ class SessionScope extends StatelessWidget {
     final session = computer._latest(this.session);
     final name = switch (session.remote) {
       null => computer.host.name,
-      final remote => computer.nameOf(remote.peerId) ?? strings.otherComputer,
+      final remote => computer.remoteName(remote.peerId) ?? strings.otherComputer,
     };
     return switch (computer._projectOf(session)) {
       null => strings.approvalWhereComputer(name),
@@ -631,7 +661,9 @@ class SendNotice extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    conversation.uncheckable
+                    conversation.interrupted && conversation.switching
+                        ? strings.handoffWait
+                        : conversation.uncheckable
                         ? strings.sendUnchecked
                         : interrupted
                         ? strings.sendInterrupted
@@ -684,9 +716,10 @@ class SendNotice extends StatelessWidget {
       CommandError(code: 'FrameTooLarge') => strings.reasonTooLong,
       CommandError(code: 'AttachmentNotFound') => strings.reasonAttachmentGone,
       CommandError(code: 'NotPending') => strings.reasonBatchTaken,
+      CommandError(code: 'PeerUnsupported', message: 'remoteRun') => strings.remoteOld,
       CommandError(code: 'PeerUnsupported') => strings.batchUpgrade,
       UnsupportedCapability(capability: Capability.steer) => strings.reasonNoSteer,
-      final error => RequestFailed(error).toString(),
+      final error => agentFailure(strings, error) ?? RequestFailed(error).toString(),
     };
     return failure.stopping ? strings.stopFailed(reason) : strings.sendFailed(reason);
   }

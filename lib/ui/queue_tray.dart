@@ -136,7 +136,7 @@ class QueueTray extends StatelessWidget {
         ? strings.queueSteering
         : strings.queueSending;
     final canSend = chat.canPost(item);
-    final edit = chat.handoff.busy ? null : () => chat.remove(item, edit: true);
+    final edit = chat.switching ? null : () => chat.remove(item, edit: true);
     void remove() => chat.remove(item);
     void send() => chat.sendNow(item);
     void menu() => showActionSheet(context, strings.queueTitle, [

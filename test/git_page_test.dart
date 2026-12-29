@@ -401,13 +401,7 @@ void main() {
     expect(find.text('Git'), findsNothing);
   });
 
-  for (final (problem, reason) in [
-    ('old', '版本太旧'),
-    ('remote', '另一台电脑'),
-    ('mismatch', '打不开面板'),
-    ('ordinary', '基础中继'),
-    ('disabled', '关掉了'),
-  ]) {
+  for (final (problem, reason) in [('old', '版本太旧'), ('mismatch', '打不开面板'), ('ordinary', '基础中继'), ('disabled', '关掉了')]) {
     testWidgets('打不开时说明原因 $problem', (tester) async {
       await chat(tester, problem: problem);
       await menu(tester);

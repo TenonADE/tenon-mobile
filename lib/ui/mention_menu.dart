@@ -8,6 +8,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/message_input.dart';
+import '../state/new_task.dart';
 import 'app_shell.dart';
 import 'command_menu.dart';
 import 'partner_row.dart';
@@ -16,9 +17,12 @@ import 'tall_row.dart';
 import 'theme.dart';
 
 class MentionMenu extends StatefulWidget {
-  const MentionMenu(this.computer, this.chat, this.input, this.query, this.pick, this.menu, {super.key});
+  const MentionMenu(this.computer, this.chat, this.input, this.query, this.pick, this.menu, {super.key, this.task});
   final Computer computer;
   final Conversation? chat;
+
+  /// 还没建好的对话，这时没有 [chat]。
+  final NewTask? task;
   final MessageInput input;
   final String query;
   final void Function(String value, {Partner? partner, SessionMention? session}) pick;
@@ -32,7 +36,7 @@ enum _FileIssue { offline, ordinary, upgrade, project, failed }
 
 class _MentionMenuState extends State<MentionMenu> {
   Computer get computer => widget.computer;
-  String? get project => widget.chat == null ? computer.newTask.project?.id : widget.chat!.session?.projectId;
+  String? get project => widget.chat == null ? widget.task!.projectId : widget.chat!.session?.projectId;
   bool get files => computer.client.supports((f) => f.fileSearch);
   bool get remote => computer.usable && computer.client.supports((f) => f.remoteProjects);
   Timer? _poll;

@@ -196,6 +196,10 @@ class Vault {
 
   Future<void> saveView(Map<String, Object?> view) => _write(_view, jsonEncode(view));
 
+  Future<Map<String, Map<String, Object>>> terminals() => _byHost('terminals');
+
+  Future<void> saveTerminals(Map<String, Map<String, Object>> tabs) => _write('terminals', jsonEncode(tabs));
+
   /// 见 `LastChoices`。
   Future<Map<String, Object?>> choices() => _object(_choices);
 

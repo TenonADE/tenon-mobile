@@ -59,6 +59,7 @@ flutter:
     - assets/requests.html
     - assets/files.html
     - assets/git.html
+    - assets/terminal.html
     - assets/wall/
     - assets/objects/
     - assets/domo/manifest.json

@@ -179,6 +179,9 @@ class Timeline {
   /// 手里的全部条目，包括已加载的一段之前的。
   Iterable<SessionItem> get _items => _outside.values.followedBy(_entries.values).map((entry) => entry.value);
 
+  bool get hasUserMessage => _items.any((item) => item is UserMessageItem);
+  bool get spoken => before != null || _items.any((item) => item is UserMessageItem || item is AgentMessageItem);
+
   Entry? entry(String id) => _entries[id] ?? _outside[id];
 
   SessionItem? item(String id) => entry(id)?.value;
@@ -284,6 +287,13 @@ class Timeline {
         step.status == ItemStatus.running ? PlanStep(text: step.text, status: ItemStatus.fromJson(end.value)) : step,
     ],
   };
+
+  /// 和桌面 pendingRequests 一致，提问卡不阻止整理或续开话题。
+  bool get pendingRequests => _items.any((item) => item is! QuestionBatchItem && isWaiting(item));
+
+  /// 子 Agent 原位更新，整理上下文的提醒单独监听这些条目。
+  Iterable<Entry> get subagents =>
+      _outside.values.followedBy(_entries.values).where((entry) => entry.value is SubagentItem);
 
   /// 等用户处理的条目，较早的在前。
   Iterable<String> get waitingIds => _items.where(isWaiting).map((item) => item.id);

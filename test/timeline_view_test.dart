@@ -421,7 +421,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining(r'整理后累计 $1.46'), findsOneWidget);
-    expect(find.textContaining('token'), findsNothing);
+    // 估算量只在整理卡片上，费用行仍不重复显示。
+    expect(find.text('约 1 token'), findsOneWidget);
+    expect(find.textContaining('token'), findsOneWidget);
   });
 
   testWidgets('回复完成才显示复制，系统剪贴板拒绝时提示失败', (tester) async {

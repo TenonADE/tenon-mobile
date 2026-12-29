@@ -13,6 +13,7 @@ import '../state/computers.dart';
 import '../state/conversation.dart';
 import '../state/model_config.dart';
 import '../state/new_task.dart';
+import 'agent_picker.dart';
 import 'app_shell.dart';
 import 'avatar_set.dart';
 import 'choose.dart';
@@ -189,9 +190,6 @@ class _DomoPageState extends State<DomoPage> {
   String? _runtimeId;
   RemoteTarget? _remote;
   SessionConfig? _config;
-  List<RemoteRuntime> _others = const [];
-  String? _remoteError;
-  Object? _transport;
   String? _requestId;
   String? _requested;
   bool get _online => _computer.status == ConnectionStatus.open;
@@ -235,7 +233,6 @@ class _DomoPageState extends State<DomoPage> {
     setState(() {
       _computer = next;
       _computer.addListener(_sync);
-      _transport = null;
       _projects = null;
       _runtimeId = null;
       _remote = null;
@@ -247,12 +244,6 @@ class _DomoPageState extends State<DomoPage> {
   }
 
   void _sync() {
-    if (_transport != _client.transport) {
-      _transport = _client.transport;
-      _others = const [];
-      _remoteError = null;
-      if (_online && _client.supports((f) => f.remoteRun)) _readRemotes(_computer, _transport);
-    }
     if (_new) return;
     if (_pendingName == null && _baseName != _session?.title && _name.text == (_baseName ?? '')) {
       _baseName = _session?.title;
@@ -261,17 +252,6 @@ class _DomoPageState extends State<DomoPage> {
     if (_baseRole != _savedRole && (_value(_role.text) == _baseRole || !_dirty)) {
       _baseRole = _savedRole;
       _role.text = _baseRole ?? '';
-    }
-  }
-
-  Future<void> _readRemotes(Computer computer, Object? transport) async {
-    try {
-      final result = await _client.request<RemoteRuntimes>(const ListRemoteRuntimes());
-      if (mounted && computer == _computer && transport == _transport) {
-        setState(() => _others = result.runtimes.where((r) => r.remoteExecution == true).toList());
-      }
-    } on Exception catch (error) {
-      if (mounted && computer == _computer && transport == _transport) setState(() => _remoteError = '$error');
     }
   }
 
@@ -522,11 +502,7 @@ class _DomoPageState extends State<DomoPage> {
     if (_chat?.handoff.runtime case final next?) return next;
     final id = _new ? _runtimeId : _session!.runtimeId;
     final peer = _new ? _remote : _session?.remote;
-    if (peer != null) {
-      return _others.where((r) => r.peerId == peer.peerId && r.runtime.id == id).firstOrNull?.runtime ??
-          _computer.peer(peer.peerId)?.runtimeById(id!);
-    }
-    if (id != null) return _computer.runtimeById(id);
+    if (id != null) return _computer.agent(id, peer);
     final last = _computer.choices.runtimeOf(_computer.host.id);
     final usable = _computer.runtimes.where(NewTask.usable);
     return usable.where((r) => r.id == last).firstOrNull ?? usable.firstOrNull;
@@ -537,22 +513,12 @@ class _DomoPageState extends State<DomoPage> {
 
   void _pick(Runtime runtime, [RemoteTarget? remote]) {
     if (!mounted) return;
-    final mode = _new ? null : _chat!.configOf(_session!).permissionMode;
-    final config = _computer.choices.modelOf(
-      runtime,
-      permissionMode: runtime.capabilities.permissionModes.contains(mode) ? mode : null,
-    );
-    if (_new) {
-      setState(() {
-        _runtimeId = runtime.id;
-        _remote = remote;
-        _config = config;
-      });
-    } else if (_session!.runtimeId == runtime.id && _session!.remote?.peerId == remote?.peerId) {
-      _chat!.keepAgent();
-    } else {
-      _chat!.switchAgent(_session!, runtime, remote, config);
-    }
+    if (!_new) return _chat!.pickAgent(runtime, remote);
+    setState(() {
+      _runtimeId = runtime.id;
+      _remote = remote;
+      _config = _computer.choices.modelOf(runtime, remote: remote);
+    });
   }
 
   List<Widget> _model(Strings s, bool enabled) {
@@ -572,11 +538,7 @@ class _DomoPageState extends State<DomoPage> {
     final modes = runtime == null
         ? null
         : permissionOptions(s, runtime.capabilities, _picked, onPick: (config) => setState(() => _config = config));
-    final remoteName = peer == null
-        ? null
-        : _computer.nameOf(peer.peerId) ??
-              _others.where((r) => r.peerId == peer.peerId).firstOrNull?.name ??
-              s.otherComputer;
+    final remoteName = peer == null ? null : _computer.remoteName(peer.peerId) ?? s.otherComputer;
     return [
       ChoiceField(
         label: s.assistant,
@@ -585,39 +547,14 @@ class _DomoPageState extends State<DomoPage> {
           ?remoteName,
           runtime == null ? _session?.runtimeId ?? s.partnerPick : runtimeDisplayName(runtime, _computer.runtimes),
         ].join(' · '),
-        detail: runtime == null
+        detail: _new && peer != null && !_computer.canRun(_computer.remoteAgent(peer.peerId, _runtimeId!))
+            ? remoteProblem(s, _computer) ?? s.remoteMissing
+            : runtime == null
             ? s.noUsableAssistant
             : !_new
             ? s.permissionNext
             : null,
-        onTap: !pickable
-            ? null
-            : () => choose(
-                context,
-                s.assistant,
-                () => [
-                  for (final r in sortRuntimes(_computer.runtimes))
-                    runtimeOption(s, r, selected: r.id == id && peer == null, onTap: () => _pick(r)),
-                  for (final other in _others)
-                    (
-                      title: '${other.name} · ${runtimeDisplayName(other.runtime, _computer.runtimes)}',
-                      detail: other.access != PeerAccess.full || other.remoteExecutionEnabled != true
-                          ? s.domoRemoteOff
-                          : runtimeOption(s, other.runtime, selected: false, onTap: () {}).detail,
-                      selected: other.peerId == peer?.peerId && other.runtime.id == id,
-                      danger: false,
-                      onTap:
-                          other.access == PeerAccess.full &&
-                              other.remoteExecutionEnabled == true &&
-                              NewTask.usable(other.runtime)
-                          ? () => _pick(other.runtime, RemoteTarget(peerId: other.peerId))
-                          : null,
-                    ),
-                  if (_remoteError != null && _others.isEmpty)
-                    (title: s.injectedFailed(_remoteError!), detail: null, selected: false, danger: false, onTap: null),
-                ],
-                listenable: _computer,
-              ),
+        onTap: !pickable ? null : () => chooseAgent(context, _computer, id: id, remote: peer, onPick: _pick),
       ),
       if (runtime != null) ...[
         ...modelFields(
@@ -834,7 +771,8 @@ class _DomoPageState extends State<DomoPage> {
               over <= 0 &&
               _name.text.trim().isNotEmpty &&
               _runtime != null &&
-              NewTask.usable(_runtime!);
+              NewTask.usable(_runtime!) &&
+              (_remote == null || _computer.canRun(_computer.remoteAgent(_remote!.peerId, _runtime!.id)));
           return PopScope(
             onPopInvokedWithResult: (popped, _) {
               if (popped) _leave();

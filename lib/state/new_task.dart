@@ -15,11 +15,20 @@ import 'uploads.dart';
 ///
 /// 没选过的 Agent、模型、深度和权限沿用这台设备上次用的，见 `LastChoices`。
 class NewTask extends ChangeNotifier {
-  NewTask(this._computer, Drafts drafts, String key) : text = drafts.controller(_computer.host.id, key) {
+  NewTask(this._computer, Drafts drafts, String key, {this.parent}) : text = drafts.controller(_computer.host.id, key) {
     drafts.bindUploads(uploads, drafts.box(_computer.host.id, key));
   }
 
   final Computer _computer;
+  // 主对话归档后不在列表里，仍保留打开草稿时的配置。
+  final Session? parent;
+
+  Session? get main => parent == null ? null : _computer.find(parent!.id, on: _computer)?.session ?? parent;
+
+  /// 查文件和命令用的项目，话题和主对话相同。
+  String? get projectId => main == null ? project?.id : main!.projectId;
+
+  bool get supportsTopic => _computer.client.supports((f) => f.topics);
 
   /// 第一条消息。会话建好后转到会话的输入框，由会话发出。
   final MessageInput text;
@@ -42,11 +51,14 @@ class NewTask extends ChangeNotifier {
   /// 正在创建，完成时给出会话，没建成时为 null。
   Future<Session?>? starting;
 
-  /// 正在创建的对话开着自动批准，基础中继不收，也就核对不了。
+  /// 原创建请求需要的能力，换途径后仍要核对。
   bool _unattendedSent = false;
+  bool _remoteSent = false;
 
   /// 连上了，但走的是基础中继，核对不了开着自动批准的新对话。
-  bool get uncheckable => interrupted && _unattendedSent && _computer.client.transport != null && ordinary;
+  bool get awaitingRemote => interrupted && _remoteSent && !_computer.supportsRemotes;
+  bool get uncheckable =>
+      !awaitingRemote && interrupted && _unattendedSent && _computer.client.transport != null && ordinary;
 
   bool _loaded = false;
 
@@ -59,8 +71,33 @@ class NewTask extends ChangeNotifier {
   bool scratch = false;
 
   String? _runtimeId;
+  String? _peerId;
+
+  /// 上次用的远端 Agent，现在能用才选它。话题跟着主对话，不用它。
+  /// 写了内容后就固定下来，之后连不上也不会悄悄换成本机的。
+  RemoteRuntime? get _lastRemote {
+    if (main != null) return null;
+    final host = _computer.host.id;
+    final peer = _computer.choices.peerOf(host);
+    if (peer == null) return null;
+    final r = _computer.remoteAgent(peer, _computer.choices.runtimeOf(host)!);
+    if (!_computer.canRun(r)) return null;
+    if (written) {
+      _runtimeId = r!.runtime.id;
+      _peerId = peer;
+    }
+    return r;
+  }
+
+  RemoteTarget? get remote {
+    final peer = _runtimeId == null ? _lastRemote?.peerId : _peerId;
+    return peer == null ? null : RemoteTarget(peerId: peer);
+  }
+
   SessionConfig? _config;
   bool _unattended = false;
+
+  String? get remoteName => remote == null ? null : _computer.remoteName(remote!.peerId);
 
   List<Project> get projects => [
     for (final project in _computer.projects)
@@ -80,20 +117,36 @@ class NewTask extends ChangeNotifier {
 
   /// 依次取选好的、上次用的、第一个能用的。排在前面的还在检测时先不定，免得换来换去。
   Runtime? get runtime {
+    if (_peerId case final peer?) {
+      final r = _computer.remoteAgent(peer, _runtimeId!);
+      return _computer.canRun(r) ? r!.runtime : null;
+    }
+    if (_runtimeId == null) {
+      final last = _lastRemote;
+      if (last != null) return last.runtime;
+    }
     final all = runtimes ?? const <Runtime>[];
+    if (main case final parent?) {
+      if (parent.remote case final remote?) return _computer.agent(parent.runtimeId, remote);
+      return all.where((r) => r.id == (_runtimeId ?? parent.runtimeId) && usable(r)).firstOrNull;
+    }
     final first = [
-      for (final id in [_runtimeId, _computer.choices.runtimeOf(_computer.host.id)])
+      for (final id in [
+        _runtimeId,
+        if (_computer.choices.peerOf(_computer.host.id) == null) _computer.choices.runtimeOf(_computer.host.id),
+      ])
         ...all.where((item) => item.id == id),
       ...all,
     ].where((item) => usable(item) || _checking(item)).firstOrNull;
     return first != null && usable(first) ? first : null;
   }
 
-  /// 没动过时是这个 Agent 上次用的整套。
+  /// 话题沿用主对话，普通对话沿用这个 Agent 上次用的整套。
   SessionConfig get config => switch (runtime) {
-    null => const SessionConfig(),
+    null => main?.config ?? const SessionConfig(),
     final runtime => switch (_config) {
-      null => _computer.choices.configOf(runtime),
+      null when main != null => completeConfig(runtime, main!.config),
+      null => _computer.choices.configOf(runtime, remote: remote),
       final picked => completeConfig(runtime, picked),
     },
   };
@@ -116,8 +169,8 @@ class NewTask extends ChangeNotifier {
   bool get ready =>
       _computer.usable &&
       starting == null &&
-      (scratch || project != null) &&
-      runtime != null &&
+      (main == null ? scratch || project != null : supportsTopic && !main!.readOnly) &&
+      (runtime != null || main?.remote != null) &&
       written &&
       !isLongText(text.text) &&
       text.supported(_computer.client) &&
@@ -130,16 +183,28 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 换 Agent 后用它上次的那一套。
-  void pickRuntime(String id) {
-    if (id != runtime?.id) _pick(id, null);
+  /// 换 Agent 后用它上次的那一套。话题优先沿用主对话的权限，不支持时跟随 Agent。
+  void pickRuntime(String id, [RemoteTarget? target]) {
+    if (id == runtime?.id && target?.peerId == remote?.peerId) return;
+    if (main case final parent?) {
+      final next = runtimes!.firstWhere((r) => r.id == id);
+      final SessionConfig(:permissionMode, :planMode) = parent.config;
+      final RuntimeCapabilities(:permissionModes, planMode: plans) = next.capabilities;
+      final config = withMode(
+        _computer.choices.configOf(next),
+        permissionModes.contains(permissionMode) ? permissionMode : null,
+      );
+      _pick(id, null, plans && planMode == true ? withPlan(config) : config);
+    } else {
+      _pick(id, target?.peerId, null);
+    }
   }
 
-  void configure(SessionConfig config) => _pick(runtime!.id, config);
+  void configure(SessionConfig config) => _pick(runtime!.id, remote?.peerId, config);
 
-  /// 模型、选项和权限是对着某个 Agent 选的，一起记住。
-  void _pick(String? runtimeId, SessionConfig? config) {
+  void _pick(String? runtimeId, String? peerId, SessionConfig? config) {
     _runtimeId = runtimeId;
+    _peerId = peerId;
     _config = config;
     notifyListeners();
   }
@@ -153,7 +218,7 @@ class NewTask extends ChangeNotifier {
       runtimes = (await _computer.client.request<ListRuntimesResult>(const ListRuntimes())).runtimes;
       loadError = null;
       // 选好的 Agent 刚刚不能用了，模型和权限也一起作废。
-      if (_runtimeId != null && runtime?.id != _runtimeId) _pick(null, null);
+      if (_peerId == null && _runtimeId != null && runtime?.id != _runtimeId) _pick(null, null, null);
       for (final runtime in runtimes!) {
         if (_checking(runtime) || (recheck && !usable(runtime))) unawaited(_check(runtime.id));
       }
@@ -188,13 +253,13 @@ class NewTask extends ChangeNotifier {
 
   /// 电脑重新连上后调用。
   void connected() {
-    if (_loaded) unawaited(load());
+    if (_loaded && (parent == null || hasListeners)) unawaited(load());
     confirm();
   }
 
   /// 重新连上或换了途径后，核对断线时正在创建的对话。
   void confirm() {
-    if (!uncheckable) _resolve(true);
+    if (!uncheckable && (!_remoteSent || _computer.supportsRemotes) && (main == null || supportsTopic)) _resolve(true);
   }
 
   /// 不再等核对，内容留着给用户改。
@@ -221,16 +286,25 @@ class NewTask extends ChangeNotifier {
     final message = (text: text.text.trim(), partners: text.partners, mentions: text.mentions);
     final files = [...uploads.files];
     final config = this.config;
-    final command = CreateSession(
-      projectId: project?.id,
-      runtimeId: runtime!.id,
-      config: config.toJson().isEmpty ? null : config,
-      unattended: unattended ? true : null,
-    );
+    final command = switch (main) {
+      final parent? => OpenTopic(
+        sessionId: parent.id,
+        runtimeId: parent.remote == null ? runtime!.id : null,
+        config: config,
+      ),
+      null => CreateSession(
+        projectId: project?.id,
+        runtimeId: runtime!.id,
+        remote: remote,
+        config: config.toJson().isEmpty ? null : config,
+        unattended: unattended ? true : null,
+      ),
+    };
     // 断线后用同一个请求 ID 核对，电脑不会建两次。
     final requestId = newRequestId();
     failure = null;
-    _unattendedSent = command.unattended == true;
+    _unattendedSent = command is CreateSession && command.unattended == true;
+    _remoteSent = command is CreateSession && command.remote != null;
     Session? session;
     while (session == null) {
       try {
@@ -255,7 +329,9 @@ class NewTask extends ChangeNotifier {
         return null;
       }
     }
-    _computer.choices.remember(_computer.host.id, command.runtimeId, config);
+    if (command is CreateSession) {
+      _computer.choices.remember(_computer.host.id, command.runtimeId, config, remote: command.remote);
+    }
     text.clear();
     uploads.clear([for (final file in files) file.id]);
     unawaited(_computer.conversation(session.id).sendFirst(message, files));
@@ -269,7 +345,7 @@ class NewTask extends ChangeNotifier {
     }
     starting = null;
     _unattended = false;
-    _pick(null, null);
+    _pick(null, null, null);
     return session;
   }
 }
