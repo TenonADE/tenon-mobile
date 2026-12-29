@@ -267,7 +267,11 @@ class TimelineViewState extends State<TimelineView> {
     if (!scope.conversation.live && _seekId != widget.stepId) return false;
     for (final row in timeline.rows) {
       if (row.entries.any((entry) => entry.value.id == _seekId)) {
-        if (_seekId == widget.stepId && row.entries.length > 1) _expanded.add('steps:${row.id}');
+        // 恢复时按整行高度还原行内位置，等这段补齐再量。
+        if (_held != null && widget.older != OlderPage.idle && row.id == timeline.leadingSteps) return false;
+        if (row.isSteps && (_held == null || isOpen('steps:$_seekId'))) {
+          _expanded.add('steps:${row.id}');
+        }
         _targetRow = row.id;
         return true;
       }
@@ -326,11 +330,13 @@ class TimelineViewState extends State<TimelineView> {
 
   bool _startsInView(String id) => (_boundsOf(_rows.indexWhere((row) => row.id == id))?.top ?? -1) >= widget.inset;
 
+  GlobalObjectKey _rowKey(TimelineRow row) => GlobalObjectKey(widget.timeline.entry(row.id)!);
+
   /// 一行在画面里的位置，离画面太远、没有排版时为 null。
   Rect? _boundsOf(int index) {
     final row = _rows[index];
     // 末尾的卡片离画面太远、还没排版过时没有键。
-    final key = row.entries.isEmpty ? _insideKeys[row.id] : GlobalObjectKey(row.entries.first);
+    final key = row.entries.isEmpty ? _insideKeys[row.id] : _rowKey(row);
     final card = key?.currentContext?.findRenderObject() as RenderBox?;
     if (card == null || !card.attached) return null;
     return card.localToGlobal(Offset.zero, ancestor: context.findRenderObject()) & card.size;
@@ -453,6 +459,25 @@ class TimelineViewState extends State<TimelineView> {
     _scroll.position.correctPixels(0);
   }
 
+  /// 分界行向前补步骤时，把分界线移到它下面。旧行的底边不动，新增的高度全长在上面。
+  void _growUp() {
+    final list = _lowerList.currentContext?.findRenderObject() as RenderSliverMultiBoxAdaptor?;
+    if (list == null) return;
+    final row = list.firstChild;
+    if (row == null || list.indexOf(row) != 0) return;
+    _splitId = _rows.elementAtOrNull(1)?.id;
+    _scroll.position.correctPixels(_scroll.position.pixels - row.size.height);
+    _resetKeys();
+    // 排完放回原处，正在运行的过程追加新步骤时仍向下长。
+    final upper = _upper;
+    SchedulerBinding.instance.endOfFrame.then((_) {
+      if (!mounted || upper != _upper) return;
+      final list = _upperList;
+      final row = list?.firstChild;
+      if (row != null && list!.indexOf(row) == 0) _splitAbove(row);
+    });
+  }
+
   @override
   void didUpdateWidget(TimelineView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -465,6 +490,13 @@ class TimelineViewState extends State<TimelineView> {
       _placed = false;
       _splitId = null;
       _resetKeys();
+    } else if (_placed && _rows.isNotEmpty && _rows.first.isSteps) {
+      final first = _rows.first;
+      if (first.entries.first != widget.timeline.rows.firstOrNull?.entries.firstOrNull) {
+        // 单步展开后补成一组，组内详情仍要露出来。
+        if (first.entries.length == 1 && isOpen(first.id)) _expanded.add('steps:${first.id}');
+        if (first.id == _splitId) _growUp();
+      }
     }
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _locate();
@@ -691,7 +723,7 @@ class TimelineViewState extends State<TimelineView> {
             key: _insideKeys[row.id] ??= GlobalKey(),
             child: widget.inside.firstWhere((item) => item.id == row.id).child,
           )
-        : ItemRow(row, widget.timeline, key: entry.value is UserMessageItem ? null : GlobalObjectKey(entry));
+        : ItemRow(row, widget.timeline, key: entry.value is UserMessageItem ? null : _rowKey(row));
     final first = _starts[index];
     if (_inCard(row)) {
       final last = _starts.elementAtOrNull(index + 1) ?? true;

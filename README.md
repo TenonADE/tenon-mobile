@@ -296,7 +296,7 @@ final cancel = computer.client.subscribe(
 - 等用户处理的事如果来自没加载的更早内容，会提到消息流末尾并注明来源，处理完才回到原位。
 - 查条目用 `Timeline.item()`，它也包括没加载的那一段里仍要用到的条目。
 - 审批、它的工具或派活授权被电脑截短时（`Timeline.incomplete()`），仍可以允许，在按钮上方写明内容不全。只是 diff 标了 `truncated` 时同样提示。
-- 两页交界处的连续步骤分成两行显示，否则接上一页会改变正在看的那一行。
+- 同一轮的连续思考和工具调用跨页合成一行。首屏或往前翻时，开头的过程会自动向前补到段首，次数按整段统计。已展开的过程保持展开，新步骤接在上方，正在看的位置不动。
 
 处理审批、提问和派活授权都走 `Conversation.respond(itemId, command)`，填写内容放在 `Conversation.replyTo(itemId)`：
 

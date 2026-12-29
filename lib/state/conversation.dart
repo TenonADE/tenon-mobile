@@ -190,6 +190,7 @@ class Conversation extends ChangeNotifier {
   Exception? loadFailure;
 
   OlderPage older = OlderPage.idle;
+  String? _fillingSteps;
 
   ActionFailure? failure;
 
@@ -318,7 +319,13 @@ class Conversation extends ChangeNotifier {
     }
     _viewers++;
     // 队列或别的页面已经取够了就接着用。只取了一条的，会话页打开要重取整屏。
-    if (_unsubscribe != null && limit <= _limit && loadFailure == null) return;
+    if (_unsubscribe != null && limit <= _limit && loadFailure == null) {
+      // 队列已经订阅了首屏，打开会话时才需要补齐过程。
+      if (_viewers == 1 && limit >= DaemonClient.pageSize && timeline != null && older == OlderPage.idle) {
+        _completeSteps();
+      }
+      return;
+    }
     _detach();
     _limit = limit;
     timeline = offline ? _lastPage : null;
@@ -363,7 +370,8 @@ class Conversation extends ChangeNotifier {
         timeline = Timeline(snapshot);
         if (_limit >= DaemonClient.pageSize) computer?.cache.changed();
         _awaitTurn = null;
-        older = OlderPage.idle;
+        _fillingSteps = null;
+        _completeSteps();
         // 快照里还在等，说明之前的结果没有生效，可以重新处理。
         _replies.removeWhere((id, reply) => reply.done || !_isPending(id));
         if (batch.value case final draft? when !_isPending(draft.itemId)) batch.value = null;
@@ -417,9 +425,26 @@ class Conversation extends ChangeNotifier {
     _unsubscribe = null;
     live = _caughtUp = _resuming = false;
     older = OlderPage.idle;
+    _fillingSteps = null;
     if (timeline case final timeline?) {
       // “需要你”的弹层只取一条，不能盖掉会话页的整屏内容。
       _limit < DaemonClient.pageSize ? _lastPage?.refresh(timeline) : _lastPage = timeline;
+    }
+  }
+
+  /// 只补最初遇到的那一段。补回的页即使从另一段步骤开始，也在这里停下。
+  void _completeSteps() {
+    final timeline = this.timeline!;
+    final id = _viewers > 0 && _limit >= DaemonClient.pageSize && timeline.before != null
+        ? timeline.leadingSteps
+        : null;
+    if (id != null && (_fillingSteps == null || id == _fillingSteps)) {
+      _fillingSteps = id;
+      older = OlderPage.loading;
+      unawaited(_fetchOlder());
+    } else {
+      _fillingSteps = null;
+      older = OlderPage.idle;
     }
   }
 
@@ -435,7 +460,9 @@ class Conversation extends ChangeNotifier {
     final timeline = this.timeline!;
     Snapshot? page;
     try {
-      page = await _client.request<Snapshot>(GetSnapshot(sessionId: sessionId, limit: limit, before: timeline.before));
+      page = await _client.request<Snapshot>(
+        GetSnapshot(sessionId: sessionId, limit: _fillingSteps == null ? limit : 200, before: timeline.before),
+      );
     } on Disconnected {
       // 仍算加载中，由 [confirm] 重取。
       return;
@@ -443,9 +470,13 @@ class Conversation extends ChangeNotifier {
       debugPrint('取更早的内容失败 $sessionId: $error');
     }
     // 期间重取过首屏或离开了页面，这一页作废。
-    if (timeline != this.timeline) return;
-    if (page != null) timeline.prepend(page);
-    older = page == null ? OlderPage.failed : OlderPage.idle;
+    if (timeline != this.timeline || older != OlderPage.loading) return;
+    if (page == null) {
+      older = OlderPage.failed;
+    } else {
+      timeline.prepend(page);
+      _completeSteps();
+    }
     notifyListeners();
   }
 

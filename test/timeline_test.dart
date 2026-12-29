@@ -476,11 +476,39 @@ void main() {
       expect(ids(timeline), ['u9', 'q']);
     });
 
-    test('两页交界处的步骤不合并，正在看的那一行不变', () {
-      final timeline = Timeline(snapshot(0, [command('c3', 'ls'), command('c4', 'ls')], before: 'c3'));
-      timeline.prepend(snapshot(0, [command('c1', 'ls'), command('c2', 'ls')]));
-      expect([for (final row in timeline.rows) row.entries.length], [2, 2]);
-      expect(ids(timeline), ['c1', 'c3']);
+    test('跨页的连续步骤合成一行，保留最初的行和条目身份，运行中追加也不变', () {
+      final timeline = Timeline(snapshot(0, [command('c3', 'ls'), command('c4', 'ls')], before: 'c3', running: 't'));
+      final row = timeline.rows.single;
+      timeline.prepend(snapshot(0, [command('c2', 'ls'), agent('empty', '')], before: 'c2'));
+      expect(timeline.rows.single.id, row.id);
+      timeline.prepend(snapshot(0, [command('c1', 'ls')]));
+      timeline.apply(added(1, command('c5', 'ls')));
+      final merged = timeline.rows.single;
+      expect(merged.id, row.id);
+      expect(merged.entries, hasLength(5));
+      expect(merged.entries[2], same(row.entries.first));
+      expect(merged.entries.map((entry) => entry.value.id), ['c1', 'c2', 'c3', 'c4', 'c5']);
+    });
+
+    test('两页交界处的文字回复仍各自成行，页内相邻回复合并', () {
+      final timeline = Timeline(snapshot(0, [agent('a2', '继续'), agent('a3', '最后')], before: 'a2'));
+      timeline.prepend(snapshot(0, [agent('a1', '开头')]));
+      expect(ids(timeline), ['a1', 'a2']);
+      expect(timeline.rows.last.entries, hasLength(2));
+    });
+
+    test('不同轮次的步骤和被提到末尾的审批隔开的步骤仍分行', () {
+      final timeline = Timeline(snapshot(0, [command('c2', 'ls')], before: 'c2', outside: [approval('a')]));
+      timeline.prepend(snapshot(0, [approval('a')], before: 'a'));
+      expect(timeline.leadingSteps, isNull);
+      timeline.prepend(
+        snapshot(0, [
+          const ReasoningItem(id: 'r', turnId: 'previous', status: ItemStatus.completed, text: '想'),
+          command('c1', 'pwd'),
+        ]),
+      );
+      expect(ids(timeline), ['r', 'c1', 'c2', 'a']);
+      expect(timeline.rows.last.earlier, isTrue);
     });
 
     test('审批和它的工具都截短时，两条都收到完整更新才算完整，增量不算', () {
