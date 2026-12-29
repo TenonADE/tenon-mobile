@@ -288,6 +288,13 @@ class Timeline {
     ],
   };
 
+  /// 和桌面 pendingRequests 一致，提问卡不阻止整理或续开话题。
+  bool get pendingRequests => _items.any((item) => item is! QuestionBatchItem && isWaiting(item));
+
+  /// 子 Agent 原位更新，整理上下文的提醒单独监听这些条目。
+  Iterable<Entry> get subagents =>
+      _outside.values.followedBy(_entries.values).where((entry) => entry.value is SubagentItem);
+
   /// 等用户处理的条目，较早的在前。
   Iterable<String> get waitingIds => _items.where(isWaiting).map((item) => item.id);
 

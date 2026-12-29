@@ -15,11 +15,20 @@ import 'uploads.dart';
 ///
 /// 没选过的 Agent、模型、深度和权限沿用这台设备上次用的，见 `LastChoices`。
 class NewTask extends ChangeNotifier {
-  NewTask(this._computer, Drafts drafts, String key) : text = drafts.controller(_computer.host.id, key) {
+  NewTask(this._computer, Drafts drafts, String key, {this.parent}) : text = drafts.controller(_computer.host.id, key) {
     drafts.bindUploads(uploads, drafts.box(_computer.host.id, key));
   }
 
   final Computer _computer;
+  // 主对话归档后不在列表里，仍保留打开草稿时的配置。
+  final Session? parent;
+
+  Session? get main => parent == null ? null : _computer.find(parent!.id, on: _computer)?.session ?? parent;
+
+  /// 查文件和命令用的项目，话题和主对话相同。
+  String? get projectId => main == null ? project?.id : main!.projectId;
+
+  bool get supportsTopic => _computer.client.supports((f) => f.topics);
 
   /// 第一条消息。会话建好后转到会话的输入框，由会话发出。
   final MessageInput text;
@@ -64,7 +73,9 @@ class NewTask extends ChangeNotifier {
   String? _runtimeId;
   String? _peerId;
 
+  /// 话题跟着主对话，不用上次选的远端 Agent。
   RemoteRuntime? get _lastRemote {
+    if (main != null) return null;
     final host = _computer.host.id;
     final peer = _computer.choices.peerOf(host);
     if (peer == null) return null;
@@ -109,6 +120,10 @@ class NewTask extends ChangeNotifier {
       if (last != null) return last.runtime;
     }
     final all = runtimes ?? const <Runtime>[];
+    if (main case final parent?) {
+      if (parent.remote case final remote?) return _computer.agent(parent.runtimeId, remote);
+      return all.where((r) => r.id == (_runtimeId ?? parent.runtimeId) && usable(r)).firstOrNull;
+    }
     final first = [
       for (final id in [
         _runtimeId,
@@ -120,10 +135,11 @@ class NewTask extends ChangeNotifier {
     return first != null && usable(first) ? first : null;
   }
 
-  /// 没动过时是这个 Agent 上次用的整套。
+  /// 话题沿用主对话，普通对话沿用这个 Agent 上次用的整套。
   SessionConfig get config => switch (runtime) {
-    null => const SessionConfig(),
+    null => main?.config ?? const SessionConfig(),
     final runtime => switch (_config) {
+      null when main != null => completeConfig(runtime, main!.config),
       null => _computer.choices.configOf(runtime, remote: remote),
       final picked => completeConfig(runtime, picked),
     },
@@ -147,8 +163,8 @@ class NewTask extends ChangeNotifier {
   bool get ready =>
       _computer.usable &&
       starting == null &&
-      (scratch || project != null) &&
-      runtime != null &&
+      (main == null ? scratch || project != null : supportsTopic && !main!.readOnly) &&
+      (runtime != null || main?.remote != null) &&
       written &&
       !isLongText(text.text) &&
       text.supported(_computer.client) &&
@@ -161,10 +177,20 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 换 Agent 后用它上次的那一套。
+  /// 换 Agent 后用它上次的那一套。话题优先沿用主对话的权限，不支持时跟随 Agent。
   void pickRuntime(String id, [RemoteTarget? target]) {
     if (id == runtime?.id && target?.peerId == remote?.peerId) return;
-    _pick(id, target?.peerId, null);
+    if (main case final parent?) {
+      final next = runtimes!.firstWhere((r) => r.id == id);
+      final mode = parent.config.permissionMode;
+      _pick(
+        id,
+        null,
+        withMode(_computer.choices.configOf(next), next.capabilities.permissionModes.contains(mode) ? mode : null),
+      );
+    } else {
+      _pick(id, target?.peerId, null);
+    }
   }
 
   void configure(SessionConfig config) => _pick(runtime!.id, remote?.peerId, config);
@@ -220,13 +246,13 @@ class NewTask extends ChangeNotifier {
 
   /// 电脑重新连上后调用。
   void connected() {
-    if (_loaded) unawaited(load());
+    if (_loaded && (parent == null || hasListeners)) unawaited(load());
     confirm();
   }
 
   /// 重新连上或换了途径后，核对断线时正在创建的对话。
   void confirm() {
-    if (!uncheckable && (!_remoteSent || _computer.supportsRemotes)) _resolve(true);
+    if (!uncheckable && (!_remoteSent || _computer.supportsRemotes) && (main == null || supportsTopic)) _resolve(true);
   }
 
   /// 不再等核对，内容留着给用户改。
@@ -253,18 +279,25 @@ class NewTask extends ChangeNotifier {
     final message = (text: text.text.trim(), partners: text.partners, mentions: text.mentions);
     final files = [...uploads.files];
     final config = this.config;
-    final command = CreateSession(
-      projectId: project?.id,
-      runtimeId: runtime!.id,
-      remote: remote,
-      config: config.toJson().isEmpty ? null : config,
-      unattended: unattended ? true : null,
-    );
+    final command = switch (main) {
+      final parent? => OpenTopic(
+        sessionId: parent.id,
+        runtimeId: parent.remote == null ? runtime!.id : null,
+        config: config,
+      ),
+      null => CreateSession(
+        projectId: project?.id,
+        runtimeId: runtime!.id,
+        remote: remote,
+        config: config.toJson().isEmpty ? null : config,
+        unattended: unattended ? true : null,
+      ),
+    };
     // 断线后用同一个请求 ID 核对，电脑不会建两次。
     final requestId = newRequestId();
     failure = null;
-    _unattendedSent = command.unattended == true;
-    _remoteSent = command.remote != null;
+    _unattendedSent = command is CreateSession && command.unattended == true;
+    _remoteSent = command is CreateSession && command.remote != null;
     Session? session;
     while (session == null) {
       try {
@@ -289,7 +322,9 @@ class NewTask extends ChangeNotifier {
         return null;
       }
     }
-    _computer.choices.remember(_computer.host.id, command.runtimeId, config, remote: command.remote);
+    if (command is CreateSession) {
+      _computer.choices.remember(_computer.host.id, command.runtimeId, config, remote: command.remote);
+    }
     text.clear();
     uploads.clear([for (final file in files) file.id]);
     unawaited(_computer.conversation(session.id).sendFirst(message, files));

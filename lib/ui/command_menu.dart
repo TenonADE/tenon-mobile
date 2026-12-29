@@ -4,6 +4,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
+import '../state/new_task.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
@@ -55,9 +56,12 @@ List<_Option> _filter(Iterable<InputCommand> commands, String query, Strings s, 
 }
 
 class CommandMenu extends StatefulWidget {
-  const CommandMenu(this.computer, this.chat, this.query, this.pick, this.menu, {super.key});
+  const CommandMenu(this.computer, this.chat, this.query, this.pick, this.menu, {super.key, this.task});
   final Computer computer;
   final Conversation? chat;
+
+  /// 还没建好的对话，这时没有 [chat]。
+  final NewTask? task;
   final String query;
   final ValueChanged<InputCommand> pick;
   final GlobalKey<LookupListState> menu;
@@ -88,13 +92,13 @@ class CommandMenuState extends State<CommandMenu> {
     final computer = widget.computer;
     final chat = widget.chat;
     final session = chat?.session;
-    final task = chat == null ? computer.newTask : null;
+    final task = widget.task;
     final next = chat?.handoff;
     final picking = next?.runtime != null;
     final agent = picking ? next!.runtime!.id : session?.runtimeId ?? task?.runtime?.id;
     final peer = picking ? next!.remote : session?.remote ?? task?.remote;
     final remote = peer?.peerId;
-    final target = (computer, chat?.sessionId, task?.project?.id, agent, remote);
+    final target = (computer, chat?.sessionId, task?.projectId, agent, remote);
     if (target == _target) return;
     _target = target;
     _commands = [];
@@ -102,9 +106,12 @@ class CommandMenuState extends State<CommandMenu> {
     _incomplete = false;
     final request = chat != null && !picking
         ? ListCommands(sessionId: chat.sessionId)
+        // 话题沿用主对话的 Agent 时按主对话查，Agent 在别的电脑上也能查到。
+        : task?.main != null && (agent == null || agent == task!.main!.runtimeId)
+        ? ListCommands(sessionId: task!.main!.id)
         : peer != null && !computer.supportsRemotes
         ? const ListCommands()
-        : ListCommands(projectId: session?.projectId ?? task?.project?.id, runtimeId: agent, remote: peer);
+        : ListCommands(projectId: session?.projectId ?? task?.projectId, runtimeId: agent, remote: peer);
     if (remote != null && computer.supportsRemotes) _read(const ListCommands(), local: true);
     _read(request);
   }
@@ -139,7 +146,7 @@ class CommandMenuState extends State<CommandMenu> {
     final colors = context.colors;
     final session = chat?.session;
     final harness = chat == null
-        ? widget.computer.newTask.runtime?.harness
+        ? widget.task!.runtime?.harness
         : session == null
         ? null
         : chat.handoff.runtime?.harness ?? chat.runtime?.harness;

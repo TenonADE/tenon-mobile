@@ -15,6 +15,7 @@ import 'line_icon.dart';
 import 'reply_card.dart';
 import 'request_rows.dart';
 import 'round_button.dart';
+import 'session_page.dart';
 import 'theme.dart';
 import 'wall.dart';
 
@@ -650,9 +651,11 @@ class TimelineViewState extends State<TimelineView> {
     _footers.clear();
     for (final MapEntry(key: id, value: index) in tails.entries) {
       final reply = replies[id];
+      final item = reply?.value;
       if (widget.timeline.endedAt(id) != null ||
           widget.timeline.costOf(id) != null ||
-          _copyText(reply?.value) != null) {
+          _copyText(item) != null ||
+          item is AgentMessageItem && item.status == ItemStatus.completed) {
         _footers[index] = (id: id, reply: reply);
       }
     }
@@ -719,7 +722,8 @@ class TimelineViewState extends State<TimelineView> {
         child = Align(alignment: Alignment.centerLeft, child: child);
       }
       if (_footers[index] case (:final id, :final reply)) {
-        Widget footer(Widget card, String? text) => MessageWithFooter(
+        Widget footer(Widget card, String? text, [Widget? branch]) => MessageWithFooter(
+          branch: branch,
           overlap: gap + 5,
           text: text,
           time: messageTime(widget.timeline.endedAt(id)),
@@ -732,7 +736,17 @@ class TimelineViewState extends State<TimelineView> {
             : ValueListenableBuilder(
                 valueListenable: reply,
                 child: child,
-                builder: (_, item, card) => footer(card!, _copyText(item)),
+                builder: (context, item, card) {
+                  final text = _copyText(item);
+                  final scope = SessionScope.maybeOf(context);
+                  if (scope == null || item is! AgentMessageItem || item.status != ItemStatus.completed) {
+                    return footer(card!, text);
+                  }
+                  return ListenableBuilder(
+                    listenable: Listenable.merge([scope.computer, scope.conversation]),
+                    builder: (context, _) => footer(card!, text, _branchButton(context, scope, item.id)),
+                  );
+                },
               );
       }
     }
@@ -845,4 +859,28 @@ class _RenderViewport extends RenderViewport {
   @override
   double scrollOffsetOf(RenderSliver child, double scrollOffsetWithinChild) =>
       super.scrollOffsetOf(child, scrollOffsetWithinChild) + anchor * size.height;
+}
+
+/// 只有主对话可以在忙时从已完成的回复开话题。
+Widget? _branchButton(BuildContext context, SessionScope scope, String itemId) {
+  final SessionScope(:computer, :conversation) = scope;
+  final session = conversation.session ?? scope.session;
+  if (computer.branching(session.id) || session.topicOf != null || session.readOnly || !computer.usable) return null;
+  final topic = computer.coordinates(session);
+  if (topic ? !computer.client.supports((f) => f.topics) : conversation.running || conversation.sending) return null;
+  final strings = Strings.of(context);
+  final at = ForkPoint(kind: ForkPointKind.item, id: itemId);
+  return IconButton(
+    tooltip: topic ? strings.topicFromHere : strings.branchHere,
+    padding: EdgeInsets.zero,
+    icon: LineIcon(
+      topic ? LineIcons.chats : LineIcons.arrowsSplit,
+      size: context.sizes.icon,
+      color: context.colors.textSecondary,
+    ),
+    onPressed: () => SessionPage.branch(
+      context,
+      topic ? OpenTopic(sessionId: session.id, at: at) : ForkSession(sessionId: session.id, at: at),
+    ),
+  );
 }

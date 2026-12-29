@@ -43,7 +43,9 @@ void chooseAgent(
   final s = Strings.of(context);
   final style = context.sizes.meta(context.colors.textTertiary);
   if (computer.usable) task?.load(recheck: true);
-  computer.loadRemotes();
+  // 话题只能换本机 Agent。
+  final topic = task?.main != null;
+  if (!topic) computer.loadRemotes();
   List<Option> options() {
     final problem = !computer.usable ? s.attachmentOffline : blocked;
     if (problem != null) return [_note(problem)];
@@ -59,7 +61,7 @@ void chooseAgent(
     options,
     listenable: Listenable.merge([computer, task]),
     footer: () {
-      if (blocked != null || !computer.usable) return const SizedBox.shrink();
+      if (topic || blocked != null || !computer.usable) return const SizedBox.shrink();
       final problem = remoteProblem(s, computer);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
