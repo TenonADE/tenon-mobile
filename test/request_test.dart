@@ -238,6 +238,7 @@ void main() {
         'rawInput': null,
         'locations': [
           {'path': '/etc/hosts', 'line': 3},
+          {'path': '/home/other/docs/a.md', 'line': 5},
         ],
         'content': <Object?>[],
       });
@@ -260,6 +261,7 @@ void main() {
         ),
       ]);
       expect(find.text('/etc/hosts:3'), findsOneWidget);
+      expect(find.text('~/docs/a.md:5'), findsOneWidget);
       expect(tester.widgetList<ActionButton>(find.byType(ActionButton)).map((button) => button.label), [
         '本次允许',
         '总是允许',
@@ -275,7 +277,7 @@ void main() {
       expect(find.text(text), findsOneWidget);
     });
 
-    testWidgets('命令旁写明完整的执行目录，电脑没给就不写', (tester) async {
+    testWidgets('执行目录缩写主目录后仍可换行看全，电脑没给就不写', (tester) async {
       const cwd = '/Users/demo/Developer/tenon/worktrees/feat-m4-mobile/packages/a-very-long-package-name';
       await open(tester, [
         command('tool', 'git push', status: ItemStatus.pending, cwd: cwd),
@@ -283,7 +285,7 @@ void main() {
         command('other', 'git pull', status: ItemStatus.pending),
         _approval('b', more: {'parentItemId': 'other'}),
       ]);
-      final directory = find.text('执行目录：$cwd');
+      final directory = find.text('执行目录：~/Developer/tenon/worktrees/feat-m4-mobile/packages/a-very-long-package-name');
       expect(tester.renderObject<RenderParagraph>(directory).didExceedMaxLines, isFalse);
       expect(find.textContaining('执行目录'), findsOneWidget);
     });

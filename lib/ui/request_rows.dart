@@ -100,7 +100,7 @@ class ApprovalCard extends StatelessWidget {
         detail: decision == null ? strings.requestExpiredReason : item.decidedByAgent?.reason,
       );
     }
-    final RequestScope(:where, conversation: Conversation(:sessionId)) = RequestScope.of(context);
+    final RequestScope(:where, :directory, conversation: Conversation(:sessionId)) = RequestScope.of(context);
     final note = context.sizes.meta(colors.textSecondary);
     return RequestCard(
       itemId: item.id,
@@ -111,8 +111,8 @@ class ApprovalCard extends StatelessWidget {
       ],
       prompt: prompt,
       body: (_, submit) => [
-        ..._content(tool),
-        if (tool?.cwd case final cwd?) Text(strings.approvalCwd(cwd), style: note),
+        ..._content(tool, directory),
+        if (tool?.cwd case final cwd?) Text(strings.approvalCwd(displayPath(cwd, directory)), style: note),
         Text(where, style: note),
         if (grant != null) Text(_grant(strings, grant), style: note),
         // 命令可能很长，写在按钮旁边才看得到。
@@ -138,11 +138,11 @@ class ApprovalCard extends StatelessWidget {
   List<DiffContent> _diffs(ToolItem? tool) => item.diffs ?? tool?.content.whereType<DiffContent>().toList() ?? const [];
 
   /// 要批准的具体内容，收到的全部列出，不折叠也不截断。
-  List<Widget> _content(ToolItem? tool) {
+  List<Widget> _content(ToolItem? tool, String? directory) {
     final diffs = _diffs(tool);
     final paths = [
       for (final ToolLocation(:path, :line) in tool?.locations ?? const <ToolLocation>[])
-        if (!diffs.any((diff) => diff.path == path)) line == null ? path : '$path:$line',
+        if (!diffs.any((diff) => diff.path == path)) displayPath(path, directory, line: line),
     ];
     final input = tool?.rawInput;
     final showInput =
