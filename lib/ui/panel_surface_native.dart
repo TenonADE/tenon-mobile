@@ -52,7 +52,12 @@ class PanelSurface {
       },
     );
     await _controller.loadHtmlString(html);
-    return WebViewWidget(controller: _controller);
+    // WebView 聚焦时，终端等面板要自己处理 Ctrl+[ 等组合键。
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, _) => KeyEventResult.skipRemainingHandlers,
+      child: WebViewWidget(controller: _controller),
+    );
   }
 
   void post(Map<String, Object?> message) {

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,12 +40,29 @@ class _SelectableBodyState extends State<SelectableBody> {
   Widget build(BuildContext context) => SelectionArea(
     focusNode: _focus,
     onSelectionChanged: _onSelection,
-    child: SelectionContainer(delegate: _lines, child: widget.child),
+    child: Listener(
+      onPointerDown: (event) {
+        _lines.secondaryTap = event.buttons == kSecondaryMouseButton ? event.position : null;
+      },
+      child: SelectionContainer(delegate: _lines, child: widget.child),
+    ),
   );
 }
 
 /// Flutter 复制时把各段直接连在一起，这里按位置补上换行，同一行里隔开的补空格。
 class _Lines extends StaticSelectionContainerDelegate {
+  Offset? secondaryTap;
+
+  // Android 右键会把选区两端都移到点击处。改成和长按一样选词，系统菜单才有“复制”。
+  @override
+  SelectionResult handleSelectionEdgeUpdate(SelectionEdgeUpdateEvent event) {
+    if (event.type == SelectionEventType.endEdgeUpdate && secondaryTap == event.globalPosition) {
+      secondaryTap = null;
+      return handleSelectWord(SelectWordSelectionEvent(globalPosition: event.globalPosition));
+    }
+    return super.handleSelectionEdgeUpdate(event);
+  }
+
   @override
   SelectedContent? getSelectedContent() {
     final text = StringBuffer();

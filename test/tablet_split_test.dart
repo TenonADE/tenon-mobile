@@ -3,15 +3,18 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
+import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/new_task.dart';
 import 'package:tenon_mobile/ui/app_shell.dart';
 import 'package:tenon_mobile/ui/appearance_page.dart';
+import 'package:tenon_mobile/ui/composer.dart';
 import 'package:tenon_mobile/ui/computer_settings_page.dart';
 import 'package:tenon_mobile/ui/domo_tasks_page.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
@@ -19,6 +22,7 @@ import 'package:tenon_mobile/ui/needs_you_row.dart';
 import 'package:tenon_mobile/ui/new_task_page.dart';
 import 'package:tenon_mobile/ui/partner_page.dart';
 import 'package:tenon_mobile/ui/rail.dart';
+import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/session_list_page.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_mobile/ui/sessions_page.dart';
@@ -124,6 +128,142 @@ void main() {
   List<SessionItem> long(String name) => [
     for (var i = 0; i < 40; i++) agent('$name$i', '$name 第 $i 段', status: ItemStatus.completed),
   ];
+
+  testWidgets('正文和输入区随字号居中，留白能滚动，手机保留左右各 10', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..sessions = [session('s', title: '写周报')]
+      ..items['s'] = [for (var i = 0; i < 20; i++) agent('msg$i', '第 $i 段' * 30, status: ItemStatus.completed)];
+    final computers = await launch(tester, desk, size: const Size(1600, 900));
+    await tester.tapOn(_inList('写周报'));
+    await tester.show(find.text('第 19 段' * 30));
+
+    void check(Type type, double width, double center) {
+      final rect = tester.getRect(find.byType(type).last);
+      expect(rect.width, closeTo(width, 0.01));
+      expect(rect.center.dx, closeTo(center, 0.01));
+    }
+
+    for (final type in [ReplyCard, Composer]) {
+      check(type, 15 * 53.15, 960);
+    }
+    check(TimelineView, 1280, 960);
+    final last = find.text('第 19 段' * 30);
+    final before = tester.getTopLeft(last).dy;
+    await tester.dragFrom(const Offset(360, 300), const Offset(0, 360));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(last).dy, greaterThan(before));
+
+    computers.appearance.step = TextStep.large;
+    await tester.pumpAndSettle();
+    for (final type in [ReplyCard, Composer]) {
+      check(type, 17 * 53.15, 960);
+    }
+    await tester.tapOn(_entry('新对话'));
+    check(Composer, 17 * 53.15, 960);
+    await tester.tapOn(_entry('设置'));
+    final settings = find.descendant(of: find.byType(AppearancePage), matching: find.byType(ListView));
+    expect(tester.getRect(settings).width, 768);
+    expect(tester.getCenter(settings).dx, 960);
+    await tester.tapOn(_entry('对话'));
+    await tester.resize(const Size(390, 844));
+    check(Composer, 370, 195);
+    await back(tester);
+    for (final type in [ReplyCard, Composer]) {
+      check(type, 370, 195);
+    }
+  });
+
+  Future<void> shortcut(WidgetTester tester, LogicalKeyboardKey key, {bool apple = false}) async {
+    final modifier = apple ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(modifier);
+    await tester.sendKeyEvent(key);
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('分栏快捷键在输入框里可用，左右栏的菜单打开时暂停', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [session('s', title: '写周报')];
+    await launch(tester, desk);
+    await tester.tapOn(_inList('写周报'));
+    await tester.enterText(_input, '草稿');
+    await shortcut(tester, LogicalKeyboardKey.keyB);
+    expect(find.byType(SessionsPage), findsNothing);
+    await shortcut(tester, LogicalKeyboardKey.keyK);
+    expect(find.byType(SessionListPage), findsOneWidget);
+    expect(_inChat('草稿'), findsOneWidget);
+    final search = find.descendant(of: find.byType(SessionListPage), matching: find.byType(TextField));
+    await tester.enterText(search, '周报');
+    await tester.showKeyboard(_input);
+    await shortcut(tester, LogicalKeyboardKey.keyK);
+    expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
+    expect(tester.widget<TextField>(search).controller!.text, '周报');
+    await shortcut(tester, LogicalKeyboardKey.bracketLeft);
+    expect(find.byType(SessionListPage), findsNothing);
+
+    for (final cover in [
+      () => tester.longPress(_inList('写周报')),
+      () async =>
+          unawaited(showModalBottomSheet<void>(context: tester.element(_input), builder: (_) => const Text('盖着'))),
+    ]) {
+      await cover();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await shortcut(tester, LogicalKeyboardKey.keyN);
+      expect(find.byType(NewTaskPage, skipOffstage: false), findsNothing);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await back(tester);
+    }
+    await shortcut(tester, LogicalKeyboardKey.keyN);
+    expect(find.byType(NewTaskPage), findsOneWidget);
+    await shortcut(tester, LogicalKeyboardKey.comma);
+    expect(find.byType(AppearancePage), findsOneWidget);
+    await shortcut(tester, LogicalKeyboardKey.bracketLeft);
+    expect(find.byType(NewTaskPage), findsOneWidget);
+  });
+
+  testWidgets('网页面板聚焦时按 Ctrl+N 不打开新建页', (tester) async {
+    fakeWeb().focus = true;
+    await launch(tester, await start(tester));
+    await tester.tapOn(_entry('用量'));
+    await tester.waitFor(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    await tester.pump();
+    await shortcut(tester, LogicalKeyboardKey.keyN);
+    expect(find.byType(UsagePage), findsOneWidget);
+    expect(find.byType(NewTaskPage), findsNothing);
+  });
+
+  testWidgets('iPad 单列用 ⌘ 新建和返回，Ctrl 不生效', (tester) async {
+    await launch(tester, await start(tester), size: _portrait);
+    await shortcut(tester, LogicalKeyboardKey.keyN);
+    expect(find.byType(NewTaskPage), findsNothing);
+    await shortcut(tester, LogicalKeyboardKey.keyN, apple: true);
+    expect(find.byType(NewTaskPage), findsOneWidget);
+    await shortcut(tester, LogicalKeyboardKey.bracketLeft, apple: true);
+    expect(find.byType(HomePage), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('右键和触屏长按同一对话，菜单项一致，都不打开对话', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [session('s', title: '写周报')];
+    await launch(tester, desk);
+    final row = _inList('写周报');
+    Future<List<String>> menu() async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.byType(SessionPage), findsNothing);
+      return find.descendant(of: find.byType(BottomSheet), matching: find.byType(Text)).evaluate().map(_plain).toList();
+    }
+
+    await tester.longPress(row);
+    final items = await menu();
+    await back(tester);
+    await tester.tap(row, kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    expect(await menu(), items);
+  });
 
   testWidgets('宽大于高，且宽至少 760、高至少 480 才分栏，键盘弹出不改变', (tester) async {
     final desk = await start(tester);

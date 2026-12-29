@@ -80,8 +80,7 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
     final strings = Strings.of(context);
     final colors = context.colors;
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
+      body: PageArea(
         child: ListenableBuilder(
           // 监听 Computers 而非单个 Computer，移除时避免触碰已释放的 ChangeNotifier。
           listenable: widget.computers,

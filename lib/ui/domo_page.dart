@@ -748,8 +748,7 @@ class _DomoPageState extends State<DomoPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      bottom: false,
+    body: PageArea(
       child: ListenableBuilder(
         listenable: Listenable.merge([_computer, _name, _role, _chat]),
         builder: (context, _) {

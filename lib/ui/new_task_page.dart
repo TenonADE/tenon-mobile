@@ -186,7 +186,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
                             child: SingleChildScrollView(
                               reverse: true,
                               // 上边留出卡片的阴影，键盘收起时底部是系统的横条，可以贴近一些。
-                              padding: EdgeInsets.fromLTRB(10, 12, 10, max(8, screen.padding.bottom - 4)),
+                              padding: EdgeInsets.symmetric(horizontal: context.chatInset(box.maxWidth))
+                                  .copyWith(top: 12, bottom: max(8, screen.padding.bottom - 4)),
                               child: _bottom(context, cramped: cramped, tight: tight),
                             ),
                           ),
