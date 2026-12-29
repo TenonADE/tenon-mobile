@@ -775,7 +775,7 @@ void main() {
     expect(inSheet('项目分组'), findsNothing);
   });
 
-  testWidgets('Domo 和话题没有提醒和分组，Domo 派出的置顶后有，子 Agent 不占行', (tester) async {
+  testWidgets('Domo 长按只有开话题和设置，话题没有提醒和分组，Domo 派出的置顶后有，子 Agent 不占行', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'
@@ -797,12 +797,12 @@ void main() {
     await tester.tapOn(find.bySemanticsLabel('“管家”的子对话'));
     expect(find.bySemanticsLabel('“查价格”的子对话'), findsNothing);
     for (final (title, items) in [
-      ('管家', ['改名', '归档']),
+      ('管家', ['开话题', 'Domo 设置']),
       ('搬家', ['改名', '归档']),
       ('查价格', ['改名', '置顶', '稍后提醒', '对话分组', '归档']),
     ]) {
       await hold(tester, title);
-      for (final text in ['改名', '置顶', '稍后提醒', '对话分组', '归档']) {
+      for (final text in ['开话题', 'Domo 设置', '改名', '置顶', '稍后提醒', '对话分组', '归档']) {
         expect(inSheet(text), items.contains(text) ? findsOneWidget : findsNothing, reason: '$title $text');
       }
       await tester.tapAt(const Offset(10, 10));
@@ -810,6 +810,47 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(find.text('比较'), findsNothing);
+  });
+
+  testWidgets('Domo 左滑不出现归档，长按开话题使用 chatPlus 图标，不支持 topics 时只显示设置', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('agent', title: '管家'),
+        session('topic', title: '搬家', projectId: 'tmp', more: {'topicOf': 'agent'}),
+      ];
+    final oldDesk = await start(tester, name: '旧电脑');
+    oldDesk
+      ..coordinator = 'lead'
+      ..topics = false
+      ..sessions = [domo('old-agent', title: '旧管家')];
+    await launch(tester, [desk, oldDesk]);
+    await tester.show(find.text('1 个话题'));
+    await swipe(tester, '管家');
+    expect(find.text('归档'), findsNothing);
+    expect(find.text('稍后提醒'), findsNothing);
+
+    await tester.tapOn(find.bySemanticsLabel('“管家”的子对话'));
+    await swipe(tester, '搬家');
+    expect(find.text('归档'), findsOneWidget);
+    await tapOpened(tester, '搬家');
+    await tester.pump(const Duration(seconds: 1));
+
+    await hold(tester, '管家');
+    final openTopicRow = find.ancestor(of: inSheet('开话题'), matching: find.byType(InkWell));
+    final icon = tester.widget<LineIcon>(find.descendant(of: openTopicRow, matching: find.byType(LineIcon)));
+    expect(icon.icon, LineIcons.chatPlus);
+    await tester.tapOn(inSheet('开话题'));
+    await tester.show(find.text('新话题'));
+    await tester.tapOn(find.byTooltip('返回'));
+    await tester.show(find.text('旧管家'));
+
+    await hold(tester, '旧管家');
+    expect(inSheet('开话题'), findsNothing);
+    expect(inSheet('Domo 设置'), findsOneWidget);
+    expect(inSheet('改名'), findsNothing);
+    expect(inSheet('归档'), findsNothing);
   });
 
   testWidgets('Domo 两行：名字和电脑名，电脑给的文字和话题数，两种视图一样', (tester) async {

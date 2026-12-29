@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/ui/line_icon.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -53,9 +54,18 @@ void main() {
       _ => null,
     };
     final computers = await tester.openChat([desk], _fromHere);
+    expect(
+      tester.widget<LineIcon>(find.descendant(of: _fromHere, matching: find.byType(LineIcon))).icon,
+      LineIcons.chatPlus,
+    );
     final computer = computers.all.single;
     computer.newTask.text.text = '普通对话草稿';
     await tester.tapOn(find.byTooltip('更多'));
+    final openTopicRow = find.ancestor(of: find.text('开话题'), matching: find.byType(InkWell));
+    expect(
+      tester.widget<LineIcon>(find.descendant(of: openTopicRow, matching: find.byType(LineIcon))).icon,
+      LineIcons.chatPlus,
+    );
     await tester.tapOn(find.text('开话题'));
     await tester.show(find.text('新话题'));
     await tester.waitFor(() => computer.newTopic(_main).runtime != null);
