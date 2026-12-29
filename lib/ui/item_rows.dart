@@ -660,7 +660,7 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
-/// 消息流末尾：正在处理，上一轮没有正常结束的原因，或者后台还在跑。
+/// 消息流末尾：正在处理，上一轮没有正常结束的原因。
 class TurnStatus extends StatelessWidget {
   const TurnStatus(this.timeline, {super.key});
 
@@ -668,7 +668,7 @@ class TurnStatus extends StatelessWidget {
 
   /// 等用户处理时由审批和提问条目说明，这里不显示。
   static bool visible(Timeline timeline, {required bool live}) =>
-      timeline.activeTurnId != null ? !live || !timeline.waiting : timeline.background || _interrupted(timeline);
+      timeline.activeTurnId != null ? !live || !timeline.waiting : _interrupted(timeline);
 
   static bool _interrupted(Timeline timeline) =>
       (timeline.lastEnd?.status ?? EndStatus.completed) != EndStatus.completed;
@@ -709,17 +709,7 @@ class TurnStatus extends StatelessWidget {
             : WallNote(child: line),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        if (_interrupted(timeline)) _reason(strings),
-        if (timeline.background)
-          live
-              ? InfoLine(LineIcons.hourglassMedium, strings.background)
-              : InfoLine(LineIcons.cloudSlash, strings.backgroundStale),
-      ],
-    );
+    return _reason(strings);
   }
 
   Widget _reason(Strings strings) {
