@@ -169,8 +169,18 @@ class Conversation extends ChangeNotifier {
   /// 为 null 表示还没读到。
   Timeline? timeline;
 
+  // 磁盘里的内容只交给对话正文。队列、已读、审批和草稿始终只看真实订阅。
+  Timeline? _preview;
+  Timeline? get displayTimeline => timeline ?? _preview;
+  Timeline? get recentPage => _limit >= DaemonClient.pageSize ? timeline ?? _lastPage : _lastPage;
+
   /// 内容是最新的。断线后到补齐之前为 false，这时的状态都是上次同步的。
   bool live = false;
+
+  /// 短暂掉线期间保留显示。发送和推进队列仍须看真实订阅。
+  bool get showLive => live || computer?.buffering == true || _resuming && computer?.usable == true;
+  bool _resuming = false;
+
   // 首屏可以先显示，但队列必须等订阅补齐才能用最近一轮的结果。
   bool _caughtUp = false;
 
@@ -299,7 +309,11 @@ class Conversation extends ChangeNotifier {
   ///
   /// 连着时重新取快照，不先显示过时的状态。[offline] 为 true 时先显示会话页上次的内容，连上后更新。
   void open({Session? opened, int limit = DaemonClient.pageSize, bool offline = false}) {
-    if (opened != null) _opened = opened;
+    if (opened != null) {
+      _opened = opened;
+      final cached = computer?.cache.opened(sessionId);
+      if (cached != null && _lastPage == null) _preview = Timeline(cached);
+    }
     _viewers++;
     // 队列或别的页面已经取够了就接着用。只取了一条的，会话页打开要重取整屏。
     if (_unsubscribe != null && limit <= _limit && loadFailure == null) return;
@@ -317,13 +331,14 @@ class Conversation extends ChangeNotifier {
 
   void _subscribe() {
     _unsubscribe?.call();
-    live = _caughtUp = false;
+    live = _caughtUp = _resuming = false;
     loadFailure = null;
     _unsubscribe = _client.subscribe(
       sessionId,
       limit: _limit,
       onLive: (value) {
         live = value;
+        _resuming = false;
         if (value) {
           loadFailure = null;
         } else {
@@ -332,6 +347,7 @@ class Conversation extends ChangeNotifier {
         notifyListeners();
       },
       onFailed: (error) {
+        _resuming = false;
         loadFailure = error;
         notifyListeners();
       },
@@ -341,7 +357,9 @@ class Conversation extends ChangeNotifier {
         if (box.items.isNotEmpty || suggestionTurnId != null) notifyListeners();
       },
       onSnapshot: (snapshot) {
+        _preview = null;
         timeline = Timeline(snapshot);
+        if (_limit >= DaemonClient.pageSize) computer?.cache.changed();
         _awaitTurn = null;
         older = OlderPage.idle;
         // 快照里还在等，说明之前的结果没有生效，可以重新处理。
@@ -357,6 +375,7 @@ class Conversation extends ChangeNotifier {
       onEvent: (event) {
         final before = event is ItemUpdated ? timeline!.item(event.item.id) : null;
         final shifted = timeline!.apply(event);
+        if (computer?.cache.pages.containsKey(sessionId) == true) computer!.cache.changed();
         if (event case ItemAdded(:final item) || ItemUpdated(:final item) when !isWaiting(item)) {
           if (item is DelegationItem && !canCancel(item)) _cancellations.remove(item.delegation.id);
           _replies.remove(item.id);
@@ -379,6 +398,7 @@ class Conversation extends ChangeNotifier {
   void close({bool page = false}) {
     if (page) {
       handoff.open = null;
+      _preview = null;
       _opened = null;
       if (!switching) {
         handoff.clear();
@@ -393,7 +413,7 @@ class Conversation extends ChangeNotifier {
     if (_unsubscribe == null) return;
     _unsubscribe?.call();
     _unsubscribe = null;
-    live = _caughtUp = false;
+    live = _caughtUp = _resuming = false;
     older = OlderPage.idle;
     if (timeline case final timeline?) {
       // “需要你”的弹层只取一条，不能盖掉会话页的整屏内容。
@@ -565,6 +585,8 @@ class Conversation extends ChangeNotifier {
   }
 
   Future<void> confirm() async {
+    // 短断线后，握手到订阅追平之间也不闪“未同步”。
+    _resuming = _unsubscribe != null && loadFailure == null && computer?.showRunning == true;
     for (final reply in _replies.values) {
       unawaited(reply.confirm());
     }

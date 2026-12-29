@@ -264,7 +264,7 @@ class TimelineViewState extends State<TimelineView> {
   /// 搜索和恢复位置都要等目标所在的行加载出来。断线时等补齐，翻页失败时留在重试提示。
   bool _seek(RequestScope scope) {
     final timeline = widget.timeline;
-    if (!scope.live && _seekId != widget.stepId) return false;
+    if (!scope.conversation.live && _seekId != widget.stepId) return false;
     for (final row in timeline.rows) {
       if (row.entries.any((entry) => entry.value.id == _seekId)) {
         if (_seekId == widget.stepId && row.entries.length > 1) _expanded.add('steps:${row.id}');
@@ -272,7 +272,7 @@ class TimelineViewState extends State<TimelineView> {
         return true;
       }
     }
-    if (!scope.live) return false;
+    if (!scope.conversation.live) return false;
     if (timeline.before != null) {
       if (widget.older == OlderPage.idle) {
         SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -803,7 +803,8 @@ class OlderNote extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final failed = !done && state == OlderPage.failed;
-    final online = RequestScope.of(context).online;
+    final scope = RequestScope.of(context);
+    final online = scope.online || scope.conversation.computer?.buffering == true;
     return SizedBox(
       height: 60,
       child: Center(
@@ -826,7 +827,8 @@ class OlderNote extends StatelessWidget {
                   style: context.sizes.meta(failed ? colors.error : colors.textSecondary),
                 ),
               ),
-              if (failed) TextButton(onPressed: () => load?.call(retry: true), child: Text(strings.retry)),
+              if (failed)
+                TextButton(onPressed: scope.online ? () => load?.call(retry: true) : null, child: Text(strings.retry)),
             ],
           ),
         ),
@@ -872,7 +874,13 @@ class _RenderViewport extends RenderViewport {
 Widget? _branchButton(BuildContext context, SessionScope scope, String itemId) {
   final SessionScope(:computer, :conversation) = scope;
   final session = conversation.session ?? scope.session;
-  if (computer.branching(session.id) || session.topicOf != null || session.readOnly || !computer.usable) return null;
+  if (conversation.timeline == null ||
+      computer.branching(session.id) ||
+      session.topicOf != null ||
+      session.readOnly ||
+      !computer.usable) {
+    return null;
+  }
   final topic = computer.coordinates(session);
   if (topic ? !computer.client.supports((f) => f.topics) : conversation.running || conversation.sending) return null;
   final strings = Strings.of(context);

@@ -40,10 +40,10 @@ class QuestionBatchCard extends StatelessWidget {
     final switching = conversation.handoff.runtime != null;
     final otherChat = switching && !conversation.inPlace;
     final canSend = online && !batchLocked && uploads.ready && !otherChat && conversation.switchReady;
-    final note = !supportsBatch
-        ? strings.batchUpgrade
-        : !online
+    final note = !online
         ? strings.submitOffline
+        : !supportsBatch
+        ? strings.batchUpgrade
         : batchLocked
         ? strings.submitting
         : otherChat

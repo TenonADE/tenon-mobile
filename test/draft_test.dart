@@ -31,17 +31,21 @@ void main() {
     desk
       ..sessions = [session('a', title: '写周报'), session('b', title: '订机票')]
       ..items['a'] = [agent('m', '第一版写好了', status: ItemStatus.completed)];
-    await launch(tester, desk);
+    final computers = await launch(tester, desk);
     await tester.tapOn(find.text('写周报'));
     await tester.show(find.text('第一版写好了'));
     final restore = desk.cut();
-    await tester.show(find.textContaining('正在重连'));
+    await tester.waitFor(() => computers.all.single.buffering);
+    expect(find.textContaining('正在重连'), findsNothing);
+    expect(find.text('连上后才能发送，可以先写'), findsNothing);
     expect(find.text('第一版写好了'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '再短一点');
     await tester.pump();
     IconButton send() =>
         tester.widget(find.ancestor(of: findLine(LineIcons.arrowUp), matching: find.byType(IconButton)));
     expect(send().onPressed, isNull);
+    await tester.waitOffline();
+    expect(find.textContaining('正在重连'), findsOneWidget);
 
     // 离开再回来，内容和草稿都在。
     await tester.tapOn(find.byTooltip('返回'));

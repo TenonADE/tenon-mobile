@@ -591,6 +591,8 @@ void main() {
 
     desk.cut();
     await until(() => computers.all.single.status == ConnectionStatus.reconnecting);
+    expect(all()['run'], TaskStatus.running);
+    await Future<void>.delayed(const Duration(seconds: 5));
     expect(all().values, everyElement(TaskStatus.stale));
     expect(tasks().byActivity(RecentRange.today)[TaskPlace.running], isNull);
   });
@@ -605,6 +607,7 @@ void main() {
 
     final restore = desk.cut();
     await until(() => computers.all.single.status == ConnectionStatus.reconnecting);
+    await Future<void>.delayed(const Duration(seconds: 5));
     // 扣住列表的响应。
     Request? held;
     desk.answer = (request) {
@@ -646,6 +649,7 @@ void main() {
 
     other.cut();
     await until(() => computers.all.last.status == ConnectionStatus.reconnecting);
+    await Future<void>.delayed(const Duration(seconds: 5));
     expect(tasks().find('a')!.status, TaskStatus.stale);
     expect(tasks().byActivity(RecentRange.today)[TaskPlace.running], isNull);
   });

@@ -138,7 +138,8 @@ class _OverviewState extends State<OverviewSheet> {
       padding: EdgeInsets.zero,
       children: [
         Center(child: Text(s.overview, style: sizes.title(colors.textPrimary))),
-        if (!chat.live && timeline != null) Center(child: Text(s.lastSynced, style: sizes.meta(colors.textSecondary))),
+        if (!chat.showLive && timeline != null)
+          Center(child: Text(s.lastSynced, style: sizes.meta(colors.textSecondary))),
         if (timeline?.before != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16),
@@ -168,7 +169,7 @@ class _OverviewState extends State<OverviewSheet> {
                 onTap: () => Navigator.pop<_Open>(context, (context) => SessionPage.revealStep(context, plan.id)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space12, vertical: SpaceTokens.space8),
-                  child: PlanSteps(plan, timeline, live: chat.live),
+                  child: PlanSteps(plan, timeline, live: chat.showLive),
                 ),
               ),
             ],

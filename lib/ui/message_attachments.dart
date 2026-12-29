@@ -208,7 +208,7 @@ class _ThumbnailState extends State<_Thumbnail> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // 断线时没读到的，连上后重新读。
-    if (RequestScope.of(context).live && _error is Disconnected) {
+    if (RequestScope.of(context).conversation.live && _error is Disconnected) {
       _error = null;
       _load();
     }

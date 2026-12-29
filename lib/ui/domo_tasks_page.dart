@@ -305,10 +305,10 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
                     padding: EdgeInsets.only(top: 4, bottom: MediaQuery.paddingOf(context).bottom + 12),
                     children: [
                       for (final computer in tasks.computers)
-                        if (!computer.healthy)
+                        if (computer.status == ConnectionStatus.open && !computer.healthy)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                            child: ConnectionNotice(computer, list: true, page: 'domo_tasks'),
+                            child: ConnectionNotice(computer, page: 'domo_tasks'),
                           ),
                       if (_items case final items?)
                         ..._board(tasks, strings, items)
@@ -371,7 +371,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
       below: status == null
           ? WhereLine(project: folder, computer: computer)
           : StatusLine(strings.chatLinkStatus(status), color: color, project: folder, computer: computer),
-      dim: computer.status != ConnectionStatus.open,
+      dim: computer.showOffline,
       onTap: () => SessionPage.open(context, computer, session),
       onLongPress: TaskMenus.editable(task) ? () => TaskMenus(this.context, tasks).task(task, nested: false) : null,
     );

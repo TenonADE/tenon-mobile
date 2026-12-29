@@ -14,7 +14,9 @@ import '../state/tasks.dart';
 import '../state/view_settings.dart';
 import 'app_shell.dart';
 import 'avatar_set.dart';
+import 'confirm.dart';
 import 'connection_notice.dart';
+import 'item_rows.dart' show Spinner;
 import 'directory_sheet.dart';
 import 'domo_page.dart';
 import 'edge_fade.dart';
@@ -112,8 +114,6 @@ class _SessionsPageState extends State<SessionsPage> {
     final activity = _view.activity;
     final bottom = MediaQuery.paddingOf(context).bottom;
     final split = AppShell.splitOf(context);
-    // 一台的列表都还没读到。
-    final unread = _tasks.listed.isEmpty && _tasks.shown.every((computer) => computer.loading || computer.blocked);
     void show({required bool activity}) {
       if (_foot == _Foot.earlier) _foot = null;
       _view.activity = activity;
@@ -155,10 +155,10 @@ class _SessionsPageState extends State<SessionsPage> {
                   padding: EdgeInsets.only(bottom: bottom + (split ? 24 : 84)),
                   children: [
                     for (final computer in _tasks.shown)
-                      if (!computer.healthy)
+                      if (computer.status == ConnectionStatus.open && !computer.healthy)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                          child: ConnectionNotice(computer, list: true, page: 'chats'),
+                          child: ConnectionNotice(computer, page: 'chats'),
                         ),
                     DomoHeader(widget.computers, empty: _tasks.agents.isEmpty),
                     if (_tasks.agents.isNotEmpty) ...[
@@ -166,15 +166,20 @@ class _SessionsPageState extends State<SessionsPage> {
                       _line,
                     ],
                     // 还没有对话时也列出电脑和项目，从那里添加项目、新建对话。
-                    if (!unread) ...activity ? _byActivity(strings) : _byFolder(strings),
-                    // 都连不上时上面已经写了怎么处理，列出的项目下面也写了还没有对话。
+                    ...activity ? _byActivity(strings) : _byFolder(strings),
                     if (_tasks.listed.isEmpty &&
-                        !_tasks.shown.every((computer) => computer.blocked) &&
-                        (unread || activity || _tasks.shown.every((computer) => computer.newTask.projects.isEmpty)))
+                        _tasks.shown.any(
+                          (computer) =>
+                              !computer.blocked &&
+                              (computer.sessions != null ||
+                                  computer.status == ConnectionStatus.open ||
+                                  activity && computer.buffering),
+                        ) &&
+                        (activity || _tasks.shown.every((computer) => computer.newTask.projects.isEmpty)))
                       EmptyHint(
                         strings.noTasks,
                         split ? strings.noTasksHintSplit : strings.noTasksHint,
-                        loading: _tasks.shown.any((computer) => computer.loading),
+                        loading: _tasks.shown.any((computer) => computer.loading && !computer.showOffline),
                       ),
                     ..._footer(strings),
                   ],
@@ -332,9 +337,6 @@ class _SessionsPageState extends State<SessionsPage> {
     final colors = context.colors;
     final key = 'computer:${computer.host.id}';
     final open = !_view.folded(key);
-    final online = computer.status == ConnectionStatus.open;
-    // 只添加了一台电脑时不提它的名字，选了哪台不算。
-    final alone = _tasks.computers.length == 1;
     final (:pins, :groups, :folders) = _tasks.on(computer);
     final urgent = Tasks.mostUrgent([
       ...pins,
@@ -345,36 +347,39 @@ class _SessionsPageState extends State<SessionsPage> {
       const SizedBox(height: 8),
       ListRow(
         x: _start,
-        icon: alone
-            ? LineIcon(
-                open ? LineIcons.caretDown : LineIcons.caretRight,
-                size: context.sizes.icon,
-                color: colors.textPrimary,
-              )
-            : PlaceIcon.computer(computer, size: context.sizes.icon),
-        title: alone ? strings.projects : computer.host.name,
-        arrow: !alone,
+        icon: PlaceIcon.computer(computer, size: context.sizes.icon),
+        title: computer.host.name,
         style: context.sizes.title(colors.textPrimary),
         open: open,
-        dim: !online,
+        dim: computer.showOffline && !computer.blocked,
         trailing: [
-          RowNote(
-            !online
-                ? strings.statusOffline
-                : switch (computer.client.transport) {
-                    Transport.direct when computer.viaTailscale => strings.awayViaTs,
-                    Transport.assist => strings.awayViaAssist,
-                    Transport.webrtc => strings.linkWebRtc,
-                    Transport.relay when computer.client.ordinary => strings.linkOrdinary,
-                    Transport.relay when computer.client.relayTier == RelayTier.full => strings.linkFull,
-                    Transport.relay => strings.linkRelay,
-                    _ => strings.linkDirect,
-                  },
-          ),
+          if (computer.buffering) TickerMode(enabled: !MediaQuery.disableAnimationsOf(context), child: const Spinner()),
+          if (computer.status == ConnectionStatus.untrusted)
+            Flexible(
+              child: TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => resolveUnpaired(context, widget.computers, computer),
+                child: Text(strings.needsPairing, style: context.sizes.meta(colors.link)),
+              ),
+            )
+          else
+            RowNote(switch (computer.status) {
+              ConnectionStatus.incompatible => strings.stateIncompatible,
+              ConnectionStatus.open => switch (computer.client.transport) {
+                Transport.direct when computer.viaTailscale => strings.awayViaTs,
+                Transport.assist => strings.awayViaAssist,
+                Transport.webrtc => strings.linkWebRtc,
+                Transport.relay when computer.client.ordinary => strings.linkOrdinary,
+                Transport.relay when computer.client.relayTier == RelayTier.full => strings.linkFull,
+                Transport.relay => strings.linkRelay,
+                _ => strings.linkDirect,
+              },
+              _ => computer.showOffline ? strings.statusOffline : strings.statusConnecting,
+            }),
           if (!open && urgent != TaskStatus.idle) StatusMark(urgent),
           IconButton(
             onPressed: () => _addProject(computer),
-            tooltip: alone ? strings.addProject : strings.addProjectOn(computer.host.name),
+            tooltip: strings.addProjectOn(computer.host.name),
             // 图标和其他行的行尾对齐，点击范围向左伸。
             alignment: Alignment.centerRight,
             padding: EdgeInsets.zero,
@@ -416,7 +421,7 @@ class _SessionsPageState extends State<SessionsPage> {
       count: group.folders.length,
       tasks: group.all,
       x: _start,
-      dim: computers.every((computer) => computer.status != ConnectionStatus.open),
+      dim: computers.every((computer) => computer.showOffline),
       onLongPress: computers.any((computer) => computer.organizable)
           ? () => _menus.projectGroup(widget.computers, group)
           : null,
@@ -448,7 +453,7 @@ class _SessionsPageState extends State<SessionsPage> {
         title: project?.name ?? strings.noProject,
         style: context.sizes.ui(context.colors.textPrimary),
         open: open,
-        dim: computer.status != ConnectionStatus.open,
+        dim: computer.showOffline,
         trailing: [if (spread) RowNote(computer.host.name), if (!open && urgent != TaskStatus.idle) StatusMark(urgent)],
         onTap: () => _view.toggle(key),
         onLongPress: _menus.folder(widget.computers, folder),
@@ -458,7 +463,7 @@ class _SessionsPageState extends State<SessionsPage> {
         for (final chat in chats) ..._chatGroup(strings, chat, key, inner),
         // 在进行和等处理的不收起。
         ..._limited(strings, tasks, key, inner, (task) => _task(strings, task, inner), keep: (task) => task.busy),
-        if (folder.all.isEmpty && !folder.moved) _hint(strings.noTasks, inner + _step),
+        if (folder.all.isEmpty && !folder.moved && !computer.blocked) _hint(strings.noTasks, inner + _step),
       ],
     ];
   }
@@ -581,7 +586,7 @@ class _SessionsPageState extends State<SessionsPage> {
     final unread = status == TaskStatus.unread;
     final title = titleOf(strings, task);
     final toggle = children.isEmpty ? null : () => _toggle(session.id);
-    final dim = computer.status != ConnectionStatus.open;
+    final dim = !_view.activity && computer.showOffline;
     void enter() => SessionPage.open(context, computer, session);
     final menu = TaskMenus.editable(task)
         ? () => _menus.task(task, nested: nested)

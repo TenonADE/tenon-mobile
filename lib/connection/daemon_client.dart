@@ -528,7 +528,8 @@ class DaemonClient {
         dialer.reset();
       }
     }
-    final immediate = connection.transport == Transport.webrtc || connection.transport == Transport.assist;
+    final immediate =
+        connection.checking || connection.transport == Transport.webrtc || connection.transport == Transport.assist;
     if (immediate) {
       _dialAll();
     } else {

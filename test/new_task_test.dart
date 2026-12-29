@@ -837,6 +837,7 @@ void main() {
     // 断线提示整条都在返回按钮下面。
     await tester.enterText(find.byType(TextField), '写周报');
     desk.cut();
+    await tester.waitOffline();
     await tester.waitFor(() => find.byType(ConnectionNotice).evaluate().isNotEmpty);
     await check(const Size(320, 568), keyboard: 253);
     final notice = tester.getRect(find.byType(ConnectionNotice));

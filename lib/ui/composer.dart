@@ -133,7 +133,7 @@ class Composer extends StatelessWidget {
     final compact = cramped || queued && height < 320;
     final long = isLongText(draft.text);
     final blocked = !online
-        ? strings.longOffline
+        ? (computer.showOffline ? strings.longOffline : null)
         : !uploads.supported
         ? (uploads.ordinary ? strings.attachOrdinary : strings.attachUpgrade)
         : uploads.files.length >= maxUploads
@@ -261,7 +261,7 @@ class Composer extends StatelessWidget {
                                   style: context.sizes.meta(colors.textSecondary),
                                 ),
                               ),
-                              if (long && blocked == null && !sending)
+                              if (online && long && blocked == null && !sending)
                                 TextButton(onPressed: convert, child: Text(strings.longConvert)),
                             ],
                           ),
@@ -367,11 +367,11 @@ class ChatComposer extends StatelessWidget {
           contextHint: session.readOnly ? null : ContextHint(computer, session, conversation),
           background: timeline == null
               ? null
-              : BackgroundBar(computer, timeline, session.id, live: online && conversation.live),
+              : BackgroundBar(computer, timeline, session.id, live: conversation.showLive),
           draft: draft,
           chat: conversation,
           uploads: uploads,
-          hint: !online
+          hint: computer.showOffline
               ? strings.inputHintOffline
               : timeline?.openBatch != null
               ? strings.inputHintBatch

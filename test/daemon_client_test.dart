@@ -337,16 +337,16 @@ void main() {
       });
     });
 
-    test('切到后台停掉计时，回来立即发 Ping，10 秒内没有任何消息就重连', () {
+    test('切到后台停掉计时，回来立即发 Ping，3 秒内没有任何消息就重连', () {
       run((clock) {
         client.pause();
         clock.elapse(const Duration(minutes: 5));
         expect((pings(), links.length), (0, 1));
         client.resume();
         expect(pings(), 1);
-        clock.elapse(const Duration(milliseconds: 9900));
+        clock.elapse(const Duration(milliseconds: 2999));
         expect(links, hasLength(1));
-        clock.elapse(const Duration(milliseconds: 200));
+        clock.elapse(const Duration(milliseconds: 1));
         expect(links.first.closed, isTrue);
         expect(links, hasLength(2));
       });
@@ -357,7 +357,7 @@ void main() {
         client.pause();
         clock.elapse(const Duration(minutes: 1));
         client.resume();
-        clock.elapse(const Duration(seconds: 5));
+        clock.elapse(const Duration(seconds: 2));
         links.last.receive(const Pong());
         clock.elapse(const Duration(seconds: 44));
         expect(links, hasLength(1));

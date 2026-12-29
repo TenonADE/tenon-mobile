@@ -2,12 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/conversation.dart';
 import '../state/tasks.dart';
 import '../state/timeline.dart';
-import 'connection_notice.dart';
 import 'item_rows.dart';
 import 'reply_card.dart';
 import 'session_page.dart';
@@ -158,7 +156,6 @@ class _SheetState extends State<_Sheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        if (computer.status != ConnectionStatus.open) ConnectionNotice(computer, page: 'needs_you'),
         for (final MapEntry(key: task, value: chat) in widget.chats.entries)
           if (_exists(task)) ...[
             if (task.isSubagent)

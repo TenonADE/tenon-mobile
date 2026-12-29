@@ -78,12 +78,9 @@ class Dot extends StatelessWidget {
 
 /// 一台电脑出了什么问题，说明怎么办。只在没连上、读取失败或版本太旧时显示。
 class ConnectionNotice extends StatelessWidget {
-  const ConnectionNotice(this.computer, {super.key, this.list = false, this.page});
+  const ConnectionNotice(this.computer, {super.key, this.page});
 
   final Computer computer;
-
-  /// 用在对话列表上面，断线时写明列表是上次同步的。
-  final bool list;
 
   /// 所在页面标识，供点击“反馈”时自动带入上下文。
   final String? page;
@@ -112,7 +109,6 @@ class ConnectionNotice extends StatelessWidget {
       ConnectionStatus.untrusted => strings.untrusted(name),
       ConnectionStatus.incompatible => strings.incompatible(name),
     };
-    final stale = list && !computer.live && computer.sessions != null;
     final errorCode = _errorCode;
     final computers = AppShell.maybeOf(context)?.widget.computers;
     // 配对失效是在电脑上撤销的，不用反馈，直接给出处理办法。
@@ -148,10 +144,7 @@ class ConnectionNotice extends StatelessWidget {
                 child: Padding(
                   // 按钮自带边距，外层右边留得少，文字补上。
                   padding: EdgeInsets.only(right: unpaired ? 8 : 0),
-                  child: Text(
-                    [text, if (stale) strings.listStale].join('\n'),
-                    style: context.sizes.meta(colors.textSecondary),
-                  ),
+                  child: Text(text, style: context.sizes.meta(colors.textSecondary)),
                 ),
               ),
               if (canFeedback)

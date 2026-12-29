@@ -1377,6 +1377,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pump();
     // 溢出会作为异常让测试失败。
+    await tester.ensureVisible(find.textContaining('件需要你').first);
     await tester.tapOn(find.textContaining('件需要你').first);
     await tester.tapOn(find.text('按状态'));
     await tester.drag(find.byType(SessionsPage), const Offset(0, -300));

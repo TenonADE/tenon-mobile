@@ -164,6 +164,7 @@ void main() {
     desk.emit(updated(2, plan('p', {'读代码': ItemStatus.completed, '跑验证': ItemStatus.completed})));
     await tester.show(inside('计划 2/2'));
     desk.cut();
+    await tester.waitOffline();
     await tester.show(inside('上次同步的状态'));
     expect(inside('计划 2/2'), findsOneWidget);
     expect(inside('42%'), findsOneWidget);

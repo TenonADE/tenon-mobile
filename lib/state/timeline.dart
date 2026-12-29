@@ -102,9 +102,9 @@ class Timeline {
   /// 手里各轮的结果，还在进行的没有。
   final _ends = <String, TurnOutcome>{};
   final _remoteRuns = <String, ({String peerId, String runtimeId})>{};
-  final _runIds = <String, String>{};
+  final _turns = <String, Turn>{};
 
-  ({String peerId, String runtimeId})? remoteOf(String turnId) => _remoteRuns[_runIds[turnId]];
+  ({String peerId, String runtimeId})? remoteOf(String turnId) => _remoteRuns[_turns[turnId]?.runId];
 
   void _rememberRun(Run run) {
     if (run.peerId case final peerId?) _remoteRuns[run.id] = (peerId: peerId, runtimeId: run.runtimeId);
@@ -329,6 +329,48 @@ class Timeline {
 
   List<TimelineRow> get rows => _rows ??= _group();
 
+  /// 只截取已合并增量的最后一页。缓存没有翻页位置，真实订阅重新取快照。
+  Snapshot recent(Session session, int limit) {
+    final items = [
+      for (final entry in _entries.values.skip(max(0, _entries.length - limit)))
+        switch (entry.value) {
+          UserMessageItem item when item.attachments != null => UserMessageItem.fromJson(
+            item.toJson()..remove('attachments'),
+          ),
+          ToolItem item when item.imageVersion != null => ToolItem.fromJson(item.toJson()..remove('imageVersion')),
+          final item => item,
+        },
+    ];
+    final ids = {for (final item in items) ?item.turnId, ?activeTurnId};
+    final turns = <Turn>[];
+    for (final id in ids) {
+      final turn = _turns[id];
+      if (turn == null) continue;
+      final end = _ends[id];
+      turns.add(
+        end == null || turn.status != ExecutionStatus.running
+            ? turn
+            : Turn.fromJson({
+                ...turn.toJson(),
+                'status': end.status.value,
+                'endedAt': ?endedAt(id),
+                'error': ?end.error?.toJson(),
+                'reason': ?end.reason,
+              }),
+      );
+    }
+    return Snapshot(
+      sessionId: session.id,
+      cursor: _cursor,
+      entities: [session, ...turns],
+      items: items,
+      truncatedItems: [
+        for (final item in items)
+          if (_truncated.contains(item.id)) item.id,
+      ],
+    );
+  }
+
   /// 把更早的一页接在前面。
   void prepend(Snapshot page) {
     before = page.before;
@@ -352,7 +394,7 @@ class Timeline {
     _ends.addAll(newer._ends);
     _pluginTurns.addAll(newer._pluginTurns);
     _remoteRuns.addAll(newer._remoteRuns);
-    _runIds.addAll(newer._runIds);
+    _turns.addAll(newer._turns);
     _times.addAll(newer._times);
     if (newer._entries.keys.every((id) => _entries.containsKey(id) && !newer._truncated.contains(id))) {
       _status = newer._status;
@@ -380,7 +422,7 @@ class Timeline {
         if (turn.runId != _latestRunId) usage = null;
         _latestRunId = turn.runId;
         activeTurnId = turn.id;
-        _runIds[turn.id] = turn.runId;
+        _turns[turn.id] = turn;
         _rows = null;
         _times[turn.id] = (start: turn.startedAt, end: null);
         _status = ExecutionStatus.running;
@@ -456,7 +498,7 @@ class Timeline {
     page.entities.whereType<Run>().forEach(_rememberRun);
     for (final turn in page.entities.whereType<Turn>()) {
       final Turn(:id, :origin, :status, :startedAt, :endedAt) = turn;
-      _runIds[id] ??= turn.runId;
+      _turns[id] ??= turn;
       // 手里的更新，不用页里的盖掉。
       _times[id] ??= (start: startedAt, end: endedAt);
       if (id != activeTurnId && status != ExecutionStatus.running) {

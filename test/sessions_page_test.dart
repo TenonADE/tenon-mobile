@@ -98,11 +98,11 @@ void main() {
     await launch(tester, [desk]);
 
     await tester.show(mark('进行中'));
-    // 只有一台电脑时写“项目”，不提电脑名。
-    for (final text in ['项目', '直连', 'tenon', '无项目', '整理下载文件夹', '写周报']) {
+    // 只有一台也显示电脑名。
+    for (final text in ['书房的 Mac', '直连', 'tenon', '无项目', '整理下载文件夹', '写周报']) {
       expect(find.text(text), findsOneWidget);
     }
-    expect(find.text('书房的 Mac'), findsNothing);
+    expect(find.text('项目'), findsNothing);
     expect(find.text('内部步骤'), findsNothing);
     expect(find.bySemanticsLabel('“整理下载文件夹”的子对话'), findsNothing);
 
@@ -119,9 +119,9 @@ void main() {
       await desk.host.close();
       await desk.host.sockets.last.close();
     });
-    await tester.show(find.textContaining('正在重连'));
+    await tester.waitOffline();
     expect(find.text('离线'), findsOneWidget);
-    expect(find.textContaining('下面是上次同步的状态。'), findsOneWidget);
+    expect(find.textContaining('下面是上次同步的状态。'), findsNothing);
     // 离线时不能改，不弹菜单。
     await hold(tester, '新任务');
     expect(sheet, findsNothing);
@@ -136,7 +136,7 @@ void main() {
     await tester.tapOn(find.text('tenon'));
     expect(find.text('写周报'), findsNothing);
     expect(mark('等你处理'), findsOneWidget);
-    await tester.tapOn(find.text('项目'));
+    await tester.tapOn(find.text('书房的 Mac'));
     expect(find.text('tenon'), findsNothing);
     expect(mark('等你处理'), findsOneWidget);
     final folded = await tester.runAsync(() => const FlutterSecureStorage().read(key: 'view'));
@@ -163,7 +163,7 @@ void main() {
       top(tester, '2 件需要你'),
       tester.getTopLeft(need('写周报')).dy,
       tester.getTopLeft(need('跑测试')).dy,
-      top(tester, '项目'),
+      tester.getTopLeft(find.text('书房的 Mac').last).dy,
     ];
     expect(order, [...order]..sort());
     await tester.tapOn(find.text('2 件需要你'));
@@ -1366,7 +1366,8 @@ void main() {
     await tester.show(find.text('进行中 1'));
     expect(find.text('运行中'), findsOneWidget);
     desk.cut();
-    await tester.show(find.textContaining('下面是上次同步的状态。'));
+    await tester.waitOffline();
+    expect(find.textContaining('正在重连'), findsNothing);
     expect(find.text('运行中'), findsNothing);
     expect(find.text('未同步'), findsOneWidget);
     expect(find.text('未同步 1'), findsOneWidget);

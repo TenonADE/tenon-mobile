@@ -569,6 +569,14 @@ extension RealSockets on WidgetTester {
     expect(ready(), isTrue);
   }
 
+  /// 配对时用的是真实 socket，断开时的计时器也在真实时钟上。
+  Future<void> waitOffline() async {
+    final computers = widget<TenonApp>(find.byType(TenonApp)).computers;
+    await waitFor(() => computers.all.any((computer) => computer.buffering));
+    await runAsync(() => Future<void>.delayed(const Duration(seconds: 5)));
+    await pump();
+  }
+
   /// 外接键盘按住 [modifier] 再按 Enter，返回 App 有没有接住。[repeats] 是长按时重复的次数。
   Future<bool> pressEnter({LogicalKeyboardKey? modifier, int repeats = 0}) async {
     if (modifier != null) await sendKeyDownEvent(modifier);

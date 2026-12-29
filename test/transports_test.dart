@@ -109,6 +109,25 @@ void main() {
   int pings(FakeLink link) => link.sent.whereType<Ping>().length;
 
   group('拨号', () {
+    test('回前台后才收到断开通知，直连和中继只立即拨一次', () {
+      run(() {
+        final first = open(direct, host: beating);
+        client
+          ..pause()
+          ..resume();
+        first.drop();
+        flush();
+        expect((count(direct), count(relay)), (2, 2));
+        open(direct, host: beating).drop();
+        flush();
+        expect((count(direct), count(relay)), (2, 2));
+        clock.elapse(const Duration(milliseconds: 250));
+        expect((count(direct), count(relay)), (3, 2));
+        clock.elapse(const Duration(milliseconds: 750));
+        expect(count(relay), 3);
+      });
+    });
+
     test('已知地址先协商好就放弃中继，不打洞也不重拨中继', () {
       run(() {
         expect((count(direct), count(webRtc), count(relay)), (1, 0, 1));

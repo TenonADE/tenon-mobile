@@ -108,7 +108,7 @@ class PlanTap extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 640),
               builder: (_) => _PlanSheet(conversation, plan, where: where),
             ),
-            child: builder(context, _PlanLine(plan, timeline, live: conversation.live)),
+            child: builder(context, _PlanLine(plan, timeline, live: conversation.showLive)),
           ),
         ),
       },
@@ -190,7 +190,7 @@ class _PlanSheetState extends State<_PlanSheet> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.conversation,
+    listenable: Listenable.merge([widget.conversation, widget.conversation.computer]),
     builder: (context, _) {
       final timeline = widget.conversation.timeline!;
       return ListenableBuilder(
@@ -219,7 +219,7 @@ class _PlanSheetState extends State<_PlanSheet> {
                   child: widget.where,
                 ),
                 const SizedBox(height: 14),
-                PlanSteps(_plan, timeline, live: widget.conversation.live),
+                PlanSteps(_plan, timeline, live: widget.conversation.showLive),
               ],
             ),
           );

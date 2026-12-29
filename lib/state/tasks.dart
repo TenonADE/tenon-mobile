@@ -122,13 +122,13 @@ class Task {
       const {TaskStatus.waiting, TaskStatus.running, TaskStatus.background, TaskStatus.stale}.contains(status) ||
       children.any((task) => task.busy);
 
-  /// 确实还在进行。断线的不知道现在怎样，不算。
+  /// 缓冲期内保留运行中的位置。
   late final bool running =
-      computer.live && const {TaskStatus.waiting, TaskStatus.running, TaskStatus.background}.contains(status) ||
+      computer.showRunning && const {TaskStatus.waiting, TaskStatus.running, TaskStatus.background}.contains(status) ||
       children.any((task) => task.running);
 
   late final TaskStatus status = () {
-    final live = computer.live;
+    final live = computer.showRunning;
     if (_waiting) return TaskStatus.waiting;
     if (_result == ExecutionStatus.running) return live ? TaskStatus.running : TaskStatus.stale;
     if (due) return TaskStatus.unread;
