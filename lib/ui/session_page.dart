@@ -108,7 +108,7 @@ class _SessionPageState extends State<SessionPage> {
     _lifecycle.dispose();
     _changes.removeListener(_checkSeen);
     _inside.dispose();
-    _conversation.close();
+    _conversation.close(page: true);
     super.dispose();
   }
 

@@ -210,9 +210,10 @@ class Conversation extends ChangeNotifier {
     );
   }
 
-  void close() {
+  /// [page] 为 true 时是会话页关掉，没发出的选择作废。上级会话可能还在显示它的待办。
+  void close({bool page = false}) {
+    if (page) _nextConfig = null;
     if (--_viewers > 0) return;
-    _nextConfig = null;
     _unsubscribe?.call();
     _unsubscribe = null;
     live = false;

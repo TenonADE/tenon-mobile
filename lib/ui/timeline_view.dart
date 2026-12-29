@@ -143,7 +143,15 @@ class TimelineViewState extends State<TimelineView> {
   }
 
   /// 停在末尾，最新的内容都在画面里。自动滚动时分界线滚完才移动，所以只看位置。
-  bool get atEnd => _placed && _scroll.position.extentAfter < 1;
+  ///
+  /// 末尾替别的会话显示的卡片可能占满一屏，有它们时改看对话自己的最后一行露出来没有。
+  bool get atEnd {
+    if (!_placed) return false;
+    final last = widget.inside.isEmpty ? -1 : _rows.lastIndexWhere((row) => row.entries.isNotEmpty);
+    if (last < 0) return _scroll.position.extentAfter < 1;
+    final bottom = _boundsOf(last)?.bottom;
+    return bottom != null && bottom >= widget.inset + _peek && bottom <= context.size!.height;
+  }
 
   /// [initial] 是没点过时的状态。
   bool isOpen(String id, {bool initial = false}) => _expanded.contains(id) != initial;
@@ -217,8 +225,9 @@ class TimelineViewState extends State<TimelineView> {
   /// 一行在画面里的位置，离画面太远、没有排版时为 null。
   Rect? _boundsOf(int index) {
     final row = _rows[index];
-    final key = _insideKeys[row.id] ?? GlobalObjectKey(row.entries.first);
-    final card = key.currentContext?.findRenderObject() as RenderBox?;
+    // 末尾的卡片离画面太远、还没排版过时没有键。
+    final key = row.entries.isEmpty ? _insideKeys[row.id] : GlobalObjectKey(row.entries.first);
+    final card = key?.currentContext?.findRenderObject() as RenderBox?;
     if (card == null || !card.attached) return null;
     return card.localToGlobal(Offset.zero, ancestor: context.findRenderObject()) & card.size;
   }
