@@ -54,10 +54,7 @@ class Timeline {
           lastEnd = (turnId: id, status: EndStatus.cancelled, error: null, reason: null);
       }
     }
-    if (snapshot.usage case final usage? when usage.runId == _latestRunId) {
-      _costUsd = usage.costUsd;
-      context = _contextOf(usage);
-    }
+    if (snapshot.usage?.runId == _latestRunId) usage = snapshot.usage;
   }
 
   /// 这个对话从哪里分出。话题从主对话开出，不算。
@@ -107,14 +104,13 @@ class Timeline {
   int? get activeSince => _times[activeTurnId]?.start;
   int? endedAt(String id) => _times[id]?.end;
 
-  // 费用随最新运行累计，不按轮拆分，不从更早的分页回填。
   String? _latestRunId;
-  num? _costUsd;
+
+  /// 最新运行报告的用量，每次没带的项沿用上次的。费用随运行累计，不按轮拆分，不从更早的分页回填。
+  UsageUpdated? usage;
 
   /// 最新运行的上下文占用，Agent 没报告时为 null。
-  ContextUsage? context;
-
-  static ContextUsage? _contextOf(UsageUpdated usage) => switch (usage) {
+  ContextUsage? get context => switch (usage) {
     UsageUpdated(:final contextUsedTokens?, :final contextLimitTokens?) when contextLimitTokens > 0 => (
       used: contextUsedTokens,
       limit: contextLimitTokens,
@@ -123,7 +119,7 @@ class Timeline {
   };
   bool get refreshed =>
       _items.whereType<ContextRefreshItem>().any((item) => item.status == ContextRefreshItemStatus.completed);
-  num? costOf(String id) => id == (activeTurnId ?? lastEnd?.turnId) ? _costUsd : null;
+  num? costOf(String id) => id == (activeTurnId ?? lastEnd?.turnId) ? usage?.costUsd : null;
 
   int? sentAt(UserMessageItem item) {
     if (item.startedAt != null) return item.startedAt;
@@ -291,8 +287,7 @@ class Timeline {
     activeTurnId = newer.activeTurnId;
     lastEnd = newer.lastEnd;
     _latestRunId = newer._latestRunId;
-    _costUsd = newer._costUsd;
-    context = newer.context;
+    usage = newer.usage;
     background = newer.background;
     _ends.addAll(newer._ends);
     _times.addAll(newer._times);
@@ -309,21 +304,15 @@ class Timeline {
     _cursor = event.seq;
     switch (event) {
       case RunStarted(:final run) when run.id != _latestRunId:
-        final hadUsage = _costUsd != null || context != null;
-        _costUsd = null;
-        context = null;
+        final hadUsage = usage != null;
+        usage = null;
         _latestRunId = null;
         return hadUsage;
-      case UsageUpdated(:final runId, :final costUsd) when runId == _latestRunId:
-        final before = (_costUsd, context);
-        _costUsd = costUsd ?? _costUsd;
-        context = _contextOf(event) ?? context;
-        return before != (_costUsd, context);
+      case UsageUpdated(:final runId) when runId == _latestRunId:
+        usage = UsageUpdated.fromJson({...?usage?.toJson(), ...event.toJson()});
+        return true;
       case TurnStarted(:final turn):
-        if (turn.runId != _latestRunId) {
-          _costUsd = null;
-          context = null;
-        }
+        if (turn.runId != _latestRunId) usage = null;
         _latestRunId = turn.runId;
         activeTurnId = turn.id;
         _times[turn.id] = (start: turn.startedAt, end: null);
