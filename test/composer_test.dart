@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/ui/app_shell.dart';
+import 'package:tenon_mobile/ui/appearance_page.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/uploads.dart';
@@ -233,6 +235,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('自动'), findsOneWidget);
     expect(find.text('25%'), findsOneWidget);
+  });
+
+  testWidgets('没发送就打开别的页面，回来恢复原来的权限，写的话还在；弹层不算离开', (tester) async {
+    final (_, computers) = await open(tester);
+    await tester.enterText(input, '还没发');
+    await tester.tapOn(find.text('自动'));
+    await tester.tapOn(find.text('编辑前询问'));
+    await tester.pumpAndSettle();
+    await tester.tapOn(find.text('编辑前询问'));
+    await dismiss(tester);
+    expect(find.text('编辑前询问'), findsOneWidget);
+    AppShell.open(tester.element(input), AppearancePage(computers.appearance, computers.view));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(AppearancePage))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('自动'), findsOneWidget);
+    expect(find.text('还没发'), findsOneWidget);
   });
 
   testWidgets('放不下时先省用量的文字，权限名称写全', (tester) async {
