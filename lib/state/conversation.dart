@@ -51,17 +51,10 @@ class Conversation extends ChangeNotifier {
     : draft = draft ?? MessageInput(),
       _drafts = drafts,
       box = drafts?.box(computer!.host.id, sessionId) ?? Outbox() {
-    uploads.files.addAll(box.files);
+    drafts?.bindUploads(uploads, box);
     batch.value = box.answers ?? _outgoing?.answers;
     _sentBatch = _outgoing?.answers;
     interrupted = _outgoing != null;
-    uploads.addListener(() {
-      final files = uploads.files.where((file) => file.progress == null).toList();
-      if (files.length != box.files.length || !box.files.every(files.contains)) {
-        box.files = files;
-        _drafts?.changed();
-      }
-    });
     batch.addListener(() {
       if (box.answers != null) {
         box.answers = batch.value;
@@ -406,6 +399,8 @@ class Conversation extends ChangeNotifier {
   bool get canSend =>
       !sending &&
       timeline != null &&
+      !isLongText(draft.text) &&
+      draft.supported(_client) &&
       uploads.ready &&
       uploads.files.length <= maxUploads &&
       (draft.text.trim().isNotEmpty || uploads.files.isNotEmpty || _readyBatch != null);
@@ -429,18 +424,18 @@ class Conversation extends ChangeNotifier {
     await send();
   }
 
-  SendMode mode(String text, List<PartnerRef> partners) {
+  SendMode mode(String text, bool hasMentions) {
     if (_outgoing != null || _awaitTurn != null) return SendMode.queue;
     if (!running) return SendMode.send;
     if (!steers ||
-        partners.isNotEmpty && !_client.supports((f) => f.steerReferences) ||
+        hasMentions && !_client.supports((f) => f.steerReferences) ||
         RegExp(r'^/[^\s/]+(\s|$)').hasMatch(text.trim())) {
       return SendMode.queue;
     }
     return SendMode.steer;
   }
 
-  SendMode get sendMode => mode(draft.text, draft.partners);
+  SendMode get sendMode => mode(draft.text, draft.hasMentions);
 
   Future<void> send({bool queue = false}) async {
     if (!canSend) return;
@@ -454,6 +449,7 @@ class Conversation extends ChangeNotifier {
       text: draft.text.trim(),
       files: [...uploads.files],
       partners: draft.partners,
+      mentions: draft.mentions,
       answers: answers,
       skips: answers == null ? timeline?.openBatch?.id : null,
       config: _nextConfig ?? (direct ? null : current?.config),
@@ -482,12 +478,20 @@ class Conversation extends ChangeNotifier {
 
   Future<void> sendFirst(Draft first, List<UploadFile> files) {
     draft
+      ..mentions = first.mentions
       ..partners = first.partners
       ..text = first.text;
     uploads.files.addAll(files);
     box.files = [...files];
     return _post(
-      Queued(id: newRequestId(), direct: true, text: first.text, files: files, partners: first.partners),
+      Queued(
+        id: newRequestId(),
+        direct: true,
+        text: first.text,
+        files: files,
+        partners: first.partners,
+        mentions: first.mentions,
+      ),
       SendMode.send,
     );
   }
@@ -526,7 +530,9 @@ class Conversation extends ChangeNotifier {
       live && (_unsubscribe == null || _caughtUp) && !_client.paused && _client.transport != null && _available;
 
   bool _supported(Queued item) =>
-      (item.files.isEmpty || uploads.supported) && (item.partners.isEmpty || _client.supports((f) => f.partners));
+      (item.files.isEmpty || uploads.supported) &&
+      supportsMentions(_client, item.partners, item.mentions) &&
+      (item.sent is! SteerTurn || !item.hasMentions || _client.supports((f) => f.steerReferences));
 
   /// 先核对在途请求。响应早于 TurnStarted 时不能拿上一轮的结束状态推进下一条。
   void pump({bool resume = false}) {
@@ -563,7 +569,7 @@ class Conversation extends ChangeNotifier {
 
   void sendNow(Queued item) {
     if (!canPost(item)) return;
-    final how = mode(item.text, item.partners);
+    final how = mode(item.text, item.hasMentions);
     if (how != SendMode.queue) unawaited(_post(item, how));
   }
 
@@ -596,6 +602,10 @@ class Conversation extends ChangeNotifier {
       batch.value = box.answers = answers;
     }
     if (identical(_sentBatch, answers) && stillOpen) _sentBatch = null;
+    draft.mentions = [
+      ...item.mentions,
+      ...draft.mentions.where((m) => !item.mentions.any((ref) => ref.id == m.id && ref.peerId == m.peerId)),
+    ];
     draft.partners = [...item.partners, ...draft.partners.where((p) => !item.partners.any((ref) => ref.id == p.id))];
     draft.text = [
       if (answers != null && !stillOpen)
@@ -605,7 +615,9 @@ class Conversation extends ChangeNotifier {
       if (draft.text.isNotEmpty) draft.text,
     ].join('\n');
     uploads.files.insertAll(0, item.files);
-    box.files = uploads.files.where((file) => file.progress == null).toList();
+    box.files = uploads.savedFiles;
+    // 重启后取回的文字附件要重新确认电脑上还有没有。
+    unawaited(uploads.resume());
     final current = session;
     if ((editing || _nextConfig == null) &&
         current != null &&
@@ -657,6 +669,9 @@ class Conversation extends ChangeNotifier {
         interrupted = true;
         return;
       }
+      // 旧队列和待核对的原命令也要守住上限。
+      final text = command is SendTurn ? command.text : (command as SteerTurn).text;
+      if (isLongText(text)) throw const RequestFailed(CommandError(code: 'FrameTooLarge', message: 'Text too long'));
       final result = await _client.request<CommandResult>(command, requestId: item.id);
       box.items.remove(item);
       if (item.direct) {

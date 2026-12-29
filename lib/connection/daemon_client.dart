@@ -52,7 +52,7 @@ class DaemonClient {
   static const features = PeerFeatures(
     sessionManagement: true,
     sessionImport: true,
-    sessionCollaboration: true, // 派活授权和取消委派共用这项协商。
+    sessionCollaboration: true, // 引用对话、派活授权和取消委派共用这项协商。
     questionBatches: true,
     backgroundTasks: true,
     sessionActivity: true,
@@ -81,6 +81,8 @@ class DaemonClient {
     topics: true,
     partners: true,
     inputCommands: true,
+    fileSearch: true,
+    remoteProjects: true,
     steerReferences: true,
     favoriteModels: true,
     logExport: true,

@@ -26,6 +26,7 @@ import 'question_batch_card.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
 import 'runtime_info.dart';
+import 'session_links.dart';
 import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
@@ -401,8 +402,9 @@ class _UserMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final references = (item.references?.length ?? 0) + (item.remoteReferences?.length ?? 0);
+    final host = SessionScope.maybeOf(context)?.computer;
     final notes = [
-      if (references > 0) strings.references(references),
+      if (references > 0 && host == null) strings.references(references),
       // 基础中继不传附件，只有附件的消息由电脑换成这个占位符。
       if (item.text == '[附件]' && RequestScope.of(context).conversation.ordinary) strings.attachmentRelay,
     ];
@@ -410,6 +412,7 @@ class _UserMessage extends StatelessWidget {
       spokenText(item),
       id: '${item.id}/text',
       partners: item.partners ?? const [],
+      links: references > 0 && host != null ? SessionLinks(host, item) : null,
       notes: notes,
       attachments: item.attachments ?? const [],
       canCopy: !timeline.incomplete(item),
@@ -432,6 +435,7 @@ class Bubble extends StatelessWidget {
     super.key,
     this.id,
     this.partners = const [],
+    this.links,
     this.notes = const [],
     this.attachments = const [],
     this.time,
@@ -441,6 +445,7 @@ class Bubble extends StatelessWidget {
   final String text;
   final String? id;
   final List<PartnerRef> partners;
+  final Widget? links;
   final List<String> notes;
   final List<Attachment> attachments;
   final String? time;
@@ -474,7 +479,7 @@ class Bubble extends StatelessWidget {
             spacing: SpaceTokens.space8,
             children: [
               if (attachments.isNotEmpty) MessageAttachments(attachments, mine: true),
-              if (text.isNotEmpty || notes.isNotEmpty)
+              if (text.isNotEmpty || notes.isNotEmpty || links != null)
                 Align(
                   alignment: Alignment.centerRight,
                   child: CustomPaint(
@@ -491,6 +496,7 @@ class Bubble extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 4,
                         children: [
+                          ?links,
                           for (final note in notes) Text(note, style: context.sizes.meta(colors.mineSecondary)),
                           if (text.isNotEmpty)
                             LongText(

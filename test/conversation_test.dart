@@ -129,16 +129,19 @@ void main() {
   });
 
   for (final running in [null, 't1']) {
-    test('内容超过一帧时${running == null ? '发送' : '插话'}失败，保留输入，改短后可以再发', () async {
+    test('超长内容在${running == null ? '发送' : '插话'}前拦截，保留输入，改短后可以再发', () async {
       await open(running: running);
       // 按 UTF-8 字节算超出，按字数算没有。
       final text = '长' * (400 * 1024);
       conversation.draft.text = text;
+      expect(conversation.canSend, isFalse);
       await conversation.send();
       expect(conversation.draft.text, text);
       expect(conversation.sending, isFalse);
       expect(conversation.interrupted, isFalse);
-      expect((conversation.failure!.error! as CommandError).code, 'FrameTooLarge');
+      expect(conversation.failure, isNull);
+      expect(conversation.box.items, isEmpty);
+      expect(link().closed, isFalse);
       await reconnect();
       expect([...sent<SendTurn>(), ...sent<SteerTurn>()], isEmpty);
       conversation.draft.text = '短';

@@ -95,9 +95,10 @@ void main() {
     expect(find.byType(PartnerRow), findsNothing);
     expect(text(tester), '改完让 @代码审查 ');
 
-    // 再选一次也只带一个。
+    // 已选的不再列出，重复写名字也只带一个。
     await mention(tester);
-    await tester.tapOn(row('代码审查'));
+    expect(row('代码审查'), findsNothing);
+    await type(tester, '改完让 @代码审查 @代码审查');
     await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
     expect(sent<SendTurn>(desk).single.text, '改完让 @代码审查 @代码审查');
@@ -353,7 +354,7 @@ void main() {
     await type(tester, '@审查');
     expect(row('代码审查'), findsOneWidget);
     expect(await tester.pressEnter(modifier: LogicalKeyboardKey.metaLeft), isTrue);
-    expect(row('代码审查'), findsOneWidget);
+    expect(text(tester), '@代码审查 ');
 
     await type(tester, '改完了');
     desk.cut();
