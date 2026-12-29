@@ -298,7 +298,7 @@ class _Step extends StatelessWidget {
     final note = context.sizes.meta(colors.textTertiary);
     if (step is ReasoningItem) {
       final body = _thought(step.text).body;
-      return [if (body.isNotEmpty) MarkdownText(body, small: true)];
+      return [if (body.isNotEmpty) MarkdownText(body, id: step.id, small: true)];
     }
     final ToolItem(:kind, :command, :cwd, :output, :exitCode, :content, :locations, :rawInput) = step as ToolItem;
     final RequestScope(conversation: Conversation(:ordinary), :directory) = RequestScope.of(context);

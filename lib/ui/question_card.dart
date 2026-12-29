@@ -153,7 +153,7 @@ class QuestionCard extends StatelessWidget {
                 final messenger = ScaffoldMessenger.of(context);
                 // 先确认同意前往，电脑接受后才打开。断线后核对出的结果不会自动打开。
                 if (await submit(const QuestionAnswer(selected: ['accept'], text: ''))) {
-                  await _open(url, strings, messenger);
+                  await openUrl(url, strings, messenger);
                 }
               },
       ),
@@ -221,7 +221,7 @@ class _Answered extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         line,
-        TextButton(onPressed: () => _open(url, strings, ScaffoldMessenger.of(context)), child: Text(strings.urlOpen)),
+        TextButton(onPressed: () => openUrl(url, strings, ScaffoldMessenger.of(context)), child: Text(strings.urlOpen)),
       ],
     );
   }
@@ -303,7 +303,8 @@ Uri? _safeUrl(String raw) {
   return url.host.isEmpty || url.userInfo.isNotEmpty ? null : url;
 }
 
-Future<void> _open(Uri url, Strings strings, ScaffoldMessengerState messenger) async {
+/// 用系统浏览器打开，打不开时提示。
+Future<void> openUrl(Uri url, Strings strings, ScaffoldMessengerState messenger) async {
   try {
     if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
   } on PlatformException {

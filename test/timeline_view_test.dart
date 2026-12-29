@@ -1398,8 +1398,11 @@ void main() {
 
     /// 画面里每条消息的位置。
     Map<String, Offset> positions(WidgetTester tester) => {
-      for (final element in find.textContaining(RegExp('^第 .* 条')).hitTestable().evaluate())
-        (element.widget as Text).textSpan!.toPlainText(): tester.getTopLeft(find.byWidget(element.widget)),
+      for (final element in find.textContaining(RegExp('^第 .* 条')).evaluate())
+        if ((Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio).contains(
+          tester.getCenter(find.byWidget(element.widget)),
+        ))
+          (element.widget as Text).textSpan!.toPlainText(): tester.getTopLeft(find.byWidget(element.widget)),
     };
 
     testWidgets('离开头不到一屏时才取，接上后正在看的内容不动', (tester) async {

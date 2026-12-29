@@ -1312,6 +1312,15 @@
     }
   },
   "showLess": "收起",
+  "showMoreLines": "再显示 {count} 行",
+  "@showMoreLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "collapseCode": "收起代码",
   "rename": "改名",
   "taskName": "对话名称",
   "save": "保存",

@@ -478,6 +478,8 @@
   "subagentNumber": "Subagent {number}",
   "showMore": "Show {count} more",
   "showLess": "Show less",
+  "showMoreLines": "{count, plural, one{Show {count} more line} other{Show {count} more lines}}",
+  "collapseCode": "Collapse code",
   "rename": "Rename",
   "taskName": "Chat name",
   "save": "Save",
