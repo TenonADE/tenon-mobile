@@ -4,8 +4,8 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/model_config.dart';
 import 'choose.dart';
+import 'fold.dart';
 import 'harness_mark.dart';
-import 'line_icon.dart';
 import 'segments.dart';
 import 'theme.dart';
 
@@ -284,17 +284,17 @@ class _ModelSheetState extends State<_ModelSheet> {
                               style: context.sizes.ui(colors.textSecondary),
                             ),
                           ),
-                          LineIcon(
-                            _expanded ? LineIcons.caretDown : LineIcons.caretRight,
-                            size: 16,
-                            color: colors.textTertiary,
-                          ),
+                          FoldCaret(_expanded, size: 16, color: colors.textTertiary),
                         ],
                       ),
                     ),
                   ),
                 ),
-                if (_expanded) ...others.map(row),
+                Fold(
+                  open: _expanded,
+                  builder: (_) =>
+                      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: others.map(row).toList()),
+                ),
               ],
               if (matched.isEmpty)
                 Padding(

@@ -7,6 +7,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/model_config.dart';
+import 'fold.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
 import 'model_picker.dart';
@@ -439,11 +440,7 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
                             child: Row(
                               spacing: SpaceTokens.space8,
                               children: [
-                                LineIcon(
-                                  _showUpdateError ? LineIcons.caretDown : LineIcons.caretRight,
-                                  size: context.sizes.icon,
-                                  color: colors.error,
-                                ),
+                                FoldCaret(_showUpdateError, size: context.sizes.icon, color: colors.error),
                                 Expanded(
                                   child: Text(
                                     strings.runtimeUpdateFailed,
@@ -455,8 +452,9 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
                           ),
                         ),
                       ),
-                      if (_showUpdateError)
-                        Padding(
+                      Fold(
+                        open: _showUpdateError,
+                        builder: (context) => Padding(
                           padding: const EdgeInsets.fromLTRB(
                             SpaceTokens.space12,
                             0,
@@ -469,6 +467,7 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
                             child: SelectableText(failure, style: context.sizes.code(colors.textPrimary)),
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ),

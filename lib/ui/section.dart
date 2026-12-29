@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/strings.dart';
 import 'app_shell.dart';
 import 'card.dart';
+import 'fold.dart';
 import 'line_icon.dart';
 import 'round_button.dart';
 import 'theme.dart';
@@ -208,11 +209,7 @@ class SettingRow extends StatelessWidget {
                     ),
                   ?trailing,
                   if (onTap != null && trailing == null)
-                    LineIcon(
-                      expanded == true ? LineIcons.caretDown : LineIcons.caretRight,
-                      size: context.sizes.icon,
-                      color: colors.textTertiary,
-                    ),
+                    FoldCaret(expanded == true, size: context.sizes.icon, color: colors.textTertiary),
                 ],
               ),
               if (description case final text?) Text(text, style: context.sizes.meta(colors.textSecondary)),

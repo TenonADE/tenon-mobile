@@ -6,6 +6,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import 'brief.dart';
 import 'choose.dart';
+import 'fold.dart';
 import 'handoff_entries.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
@@ -180,7 +181,7 @@ class DelegationBrief extends StatelessWidget {
                 height: 44,
                 child: IconButton(
                   tooltip: open ? strings.showLess : strings.delegationExpand,
-                  icon: LineIcon(open ? LineIcons.caretUp : LineIcons.caretDown, size: 18, color: colors.textSecondary),
+                  icon: FoldCaret(open, flip: true, size: 18, color: colors.textSecondary),
                   onPressed: () => view.toggle(context, id),
                 ),
               ),

@@ -14,6 +14,7 @@ import 'choose.dart';
 import 'delegation_brief.dart';
 import 'domo_tasks_page.dart';
 import 'files_page.dart';
+import 'fold.dart';
 import 'git_page.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
@@ -372,7 +373,7 @@ class _OverviewState extends State<OverviewSheet> {
 
   Widget _more(bool open, String label, VoidCallback toggle) => TextButton.icon(
     onPressed: () => setState(toggle),
-    icon: LineIcon(open ? LineIcons.caretUp : LineIcons.caretDown, size: context.sizes.icon),
+    icon: FoldCaret(open, flip: true, size: context.sizes.icon),
     label: Text(open ? Strings.of(context).showLess : label),
   );
 

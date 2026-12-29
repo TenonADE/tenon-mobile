@@ -8,7 +8,7 @@ import '../state/computer.dart';
 import '../state/tasks.dart';
 import 'avatar_set.dart';
 import 'domo_avatar.dart';
-import 'line_icon.dart';
+import 'fold.dart';
 import 'place_icon.dart';
 import 'project_face.dart';
 import 'task_row.dart';
@@ -147,11 +147,7 @@ class TallRow extends StatelessWidget {
                             spacing: 2,
                             children: [
                               Text(topics, style: meta),
-                              LineIcon(
-                                open ? LineIcons.caretDown : LineIcons.caretRight,
-                                size: 12,
-                                color: colors.textTertiary,
-                              ),
+                              FoldCaret(open, size: 12, color: colors.textTertiary),
                             ],
                           ),
                         ),

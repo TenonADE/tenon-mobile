@@ -8,6 +8,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/timeline.dart';
 import 'delegation_brief.dart';
+import 'fold.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'session_page.dart';
@@ -86,30 +87,24 @@ class _BackgroundBarState extends State<BackgroundBar> {
           strings.backgroundCount(jobs.length),
           null,
           onTap: () => setState(() => _open = !_open),
-          trailing: LineIcon(_open ? LineIcons.caretDown : LineIcons.caretUp, size: context.sizes.icon),
+          trailing: FoldCaret(!_open, flip: true, size: context.sizes.icon),
         ),
-        AnimatedSize(
-          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
-          alignment: Alignment.topCenter,
-          child: !_open
-              ? const SizedBox(width: double.infinity)
-              : ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight:
-                        (MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom).clamp(
-                          220.0,
-                          880.0,
-                        ) *
-                        .2,
-                  ),
-                  child: ListView.builder(
-                    primary: false,
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    itemCount: jobs.length,
-                    itemBuilder: (_, index) => _row(jobs[index]),
-                  ),
-                ),
+        Fold(
+          open: _open,
+          builder: (context) => ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight:
+                  (MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom).clamp(220.0, 880.0) *
+                  .2,
+            ),
+            child: ListView.builder(
+              primary: false,
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: jobs.length,
+              itemBuilder: (_, index) => _row(jobs[index]),
+            ),
+          ),
         ),
       ],
     );
