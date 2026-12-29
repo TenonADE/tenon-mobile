@@ -46,13 +46,15 @@ class NewTaskPage extends StatefulWidget {
 
 class _NewTaskPageState extends State<NewTaskPage> {
   /// 依次取：先选好的，首页选中的，写到一半的，第一台连着的。
-  late Computer _computer = () {
+  late final _picked = ValueNotifier<Computer>(() {
     final all = widget.computers.shown;
     return widget.computer ??
         all.where((item) => item.newTask.written).firstOrNull ??
         all.where((item) => item.status == ConnectionStatus.open).firstOrNull ??
         all.first;
-  }();
+  }());
+
+  Computer get _computer => _picked.value;
 
   final _time = switch (DateTime.now().hour) {
     < 5 => 'night',
@@ -84,6 +86,12 @@ class _NewTaskPageState extends State<NewTaskPage> {
     } else if (widget.group != null || widget.projectId != null) {
       _task.pickProject(widget.projectId);
     }
+  }
+
+  @override
+  void dispose() {
+    _picked.dispose();
+    super.dispose();
   }
 
   @override
@@ -137,7 +145,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       from.text.clear();
       from.uploads.clear();
     }
-    setState(() => _computer = next);
+    setState(() => _picked.value = next);
     to.load();
   }
 
@@ -333,7 +341,11 @@ class _NewTaskPageState extends State<NewTaskPage> {
     context,
     strings.project,
     () => _projectOptions(strings),
-    listenable: Listenable.merge([widget.computers, for (final computer in widget.computers.shown) computer.newTask]),
+    listenable: Listenable.merge([
+      _picked,
+      widget.computers,
+      for (final computer in widget.computers.shown) computer.newTask,
+    ]),
     header: many
         ? () => [
             OptionTitle(strings.computer),
