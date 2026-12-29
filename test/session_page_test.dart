@@ -9,7 +9,9 @@ import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/connection/dial.dart' show Transport;
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/computer.dart';
+import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_mobile/ui/brief.dart';
+import 'package:tenon_mobile/ui/delegation_brief.dart';
 import 'package:tenon_mobile/ui/card.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
@@ -761,6 +763,127 @@ void main() {
   });
 
   group('委派的任务', () {
+    test('同一对话有卡片才隐藏对应的委派步骤，失败、其他工具和未匹配的调用保留', () {
+      ToolItem call(String id, String title, {String? key = 'd', ItemStatus status = ItemStatus.completed}) =>
+          ToolItem.fromJson({
+            ...command(id, title, status: status).toJson(),
+            'rawInput': {'delegationId': ?key},
+          });
+      final timeline = Timeline(
+        snapshot(0, [
+          command('a', 'ls'),
+          call('run', 'tenon / delegate', status: ItemStatus.running),
+          call('retry', 'tenon__delegate'),
+          call('late', 'mcp__tenon__delegate', key: null),
+          call('fail', 'tenon / delegate', status: ItemStatus.failed),
+          call('other', 'mcp__other__delegate'),
+          call('cancel', 'tenon__cancel'),
+          call('missing', 'mcp__tenon__delegate', key: 'other'),
+        ]),
+      );
+      Iterable<String> steps() => timeline.rows.first.entries.map((entry) => entry.value.id);
+      expect(steps(), hasLength(8));
+      timeline.apply(added(1, _delegation(item: {'turnId': 'next'})));
+      expect(steps(), ['a', 'late', 'fail', 'other', 'cancel', 'missing']);
+      expect(timeline.apply(updated(2, call('late', 'mcp__tenon__delegate'))), isTrue);
+      expect(timeline.apply(updated(3, call('run', 'tenon / delegate', status: ItemStatus.failed))), isTrue);
+      expect(steps(), ['a', 'run', 'fail', 'other', 'cancel', 'missing']);
+    });
+
+    testWidgets('同轮相邻的委派仅隔一条细线，正文、过程行和换轮都分开，每条独立展开', (tester) async {
+      final desk = await start(tester);
+      DelegationItem card(String id, {String turn = 't'}) =>
+          _delegation(more: {'id': id, 'permissionMode': 'auto'}, item: {'id': id, 'task': id, 'turnId': turn});
+      desk.items['s'] = [
+        card('甲'),
+        card('乙'),
+        agent('a', '说明'),
+        card('丙'),
+        command('c', 'ls'),
+        card('丁'),
+        card('戊', turn: 'next'),
+      ];
+      await tester.openChat([desk], find.text('乙'));
+      Finder row(String title) => find.ancestor(of: find.text(title), matching: find.byType(DelegationBrief));
+      double gap(String a, String b) => tester.getTopLeft(row(b)).dy - tester.getBottomLeft(row(a)).dy;
+      expect(gap('甲', '乙'), 1);
+      expect(gap('乙', '丙'), greaterThan(1));
+      expect(gap('丙', '丁'), greaterThan(1));
+      expect(gap('丁', '戊'), greaterThan(1));
+      await tester.tapOn(find.descendant(of: row('乙'), matching: find.byTooltip('展开')));
+      expect(find.descendant(of: row('乙'), matching: find.textContaining('权限 · 自动')), findsOneWidget);
+      expect(find.byTooltip('收起'), findsOneWidget);
+      expect(gap('甲', '乙'), 1);
+    });
+
+    testWidgets('取消且没回复只占一行，点展开才看到未提交结论和权限', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        _delegation(
+          state: 'cancelled',
+          more: {'permissionMode': 'full-access'},
+          item: {
+            'status': 'cancelled',
+            'startedAt': 1000,
+            'endedAt': 4000,
+            'receipt': {
+              'turnId': 'x',
+              'revision': 1,
+              'status': 'cancelled',
+              'text': '',
+              'summary': {'submitted': false, 'text': ''},
+            },
+          },
+        ),
+      ];
+      await tester.openChat([desk], find.text('已取消'));
+      expect(tester.getSize(find.byType(DelegationBrief)).height, 44);
+      expect(tester.getSize(find.byTooltip('展开')), const Size(44, 44));
+      expect(find.text('3 秒'), findsOneWidget);
+      expect(find.textContaining('无回复'), findsNothing);
+      expect(find.textContaining('没有提交结论'), findsNothing);
+      expect(find.textContaining('完全访问'), findsNothing);
+      await tester.tapOn(find.byTooltip('展开'));
+      expect(find.textContaining('Agent 没有提交结论'), findsOneWidget);
+      expect(find.textContaining('权限 · 完全访问'), findsOneWidget);
+      await tester.tapOn(find.byTooltip('收起'));
+      expect(tester.getSize(find.byType(DelegationBrief)).height, 44);
+    });
+
+    testWidgets('失败原因和交接去向不用展开就能看到', (tester) async {
+      final desk = await start(tester);
+      desk.sessions.add(session('next', title: '接手测试'));
+      desk.items['s'] = [
+        _delegation(state: 'failed', item: {'takenOverBy': 'next', 'reason': '编译失败'}),
+      ];
+      await tester.openChat([desk], find.text('编译失败'));
+      expect(find.text('已由“接手测试”接手'), findsOneWidget);
+    });
+
+    testWidgets('部分完成和遇阻用结论状态，不写已完成', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        for (final (state, outcome) in [('reported', 'partial'), ('completed', 'blocked')])
+          _delegation(
+            state: state,
+            more: {'id': outcome},
+            item: {
+              'id': outcome,
+              'receipt': {
+                'turnId': 'x',
+                'revision': 1,
+                'status': 'completed',
+                'text': '完整回复',
+                'summary': {'submitted': true, 'text': '测试记录', 'outcome': outcome},
+              },
+            },
+          ),
+      ];
+      await tester.openChat([desk], find.text('只做完一部分'));
+      expect(find.text('遇到阻碍，没法继续'), findsOneWidget);
+      expect(find.text('已完成'), findsNothing);
+    });
+
     testWidgets('标明状态、Agent、电脑和独立工作区，点开那台电脑上的对话', (tester) async {
       final desk = await start(tester);
       final other = await start(tester, name: '机房的 Mac');
@@ -777,12 +900,16 @@ void main() {
         ..runtimes = [runtime('r', harness: 'codex')]
         ..sessions = [session('child', title: '跑测试的对话')];
       await tester.openChat([desk, other], find.text('跑测试'));
-      await tester.show(_notes('进行中 · 委派给 Codex · 机房的 Mac · 独立工作区'));
+      await tester.show(find.text('Codex · 机房的 Mac'));
+      expect(find.text('进行中'), findsOneWidget);
+      expect(find.textContaining('独立工作区'), findsNothing);
+      await tester.tapOn(find.byTooltip('展开'));
+      expect(find.textContaining('独立工作区 · /w'), findsOneWidget);
       await tester.tapOn(find.text('跑测试'));
       expect(find.text('跑测试的对话'), findsOneWidget);
     });
 
-    testWidgets('派给搭档时写明搭档的名字，仍看得出是哪个 Agent', (tester) async {
+    testWidgets('委派给搭档时只写搭档名，本机省略电脑名', (tester) async {
       final desk = await start(tester);
       desk
         ..runtimes = [runtime('r', harness: 'codex')]
@@ -793,10 +920,12 @@ void main() {
             },
           ),
         ];
-      await tester.openChat([desk], _notes('进行中 · 委派给搭档“代码审查” · Codex · 书房的 Mac'));
+      await tester.openChat([desk], find.text('代码审查'));
+      expect(find.descendant(of: find.byType(DelegationBrief), matching: find.textContaining('书房的 Mac')), findsNothing);
       tester.platformDispatcher.localesTestValue = const [Locale('en')];
       await tester.pumpAndSettle();
-      expect(find.textContaining('Delegation to partner “代码审查”'), findsOneWidget);
+      expect(find.text('代码审查'), findsOneWidget);
+      expect(find.text('In progress'), findsOneWidget);
     });
 
     testWidgets('没和手机配对的电脑写明打不开，不露出设备 ID', (tester) async {
@@ -819,9 +948,9 @@ void main() {
         ),
       ];
       await tester.openChat([desk], find.text('跑测试'));
-      expect(_notes('进行中 · 另一台电脑'), findsOneWidget);
+      expect(find.text('Agent · 另一台电脑'), findsOneWidget);
       expect(find.text('这台设备没有和那台电脑配对，在这里打不开这个对话'), findsOneWidget);
-      expect(find.text('1 件事等你处理'), findsOneWidget);
+      expect(find.text('1 件事等你处理，请到那台电脑上的子对话处理'), findsOneWidget);
       expect(find.textContaining('点开对话'), findsNothing);
     });
 
@@ -848,9 +977,34 @@ void main() {
           ),
         ];
         await tester.openChat([desk], find.text('跑测试'));
-        expect(find.text(count == 1 ? '1 thing needs you' : '2 things need you'), findsOneWidget);
+        expect(find.textContaining(count == 1 ? '1 thing needs you' : '2 things need you'), findsOneWidget);
       }
     });
+
+    for (final state in ['reported', 'running', 'awaiting_input']) {
+      testWidgets('委派 $state 时，决定提示与内容只在本轮结束后显示', (tester) async {
+        final desk = await start(tester);
+        desk.items['s'] = [
+          _delegation(
+            state: state,
+            item: {
+              'receipt': {
+                'turnId': 'x',
+                'revision': 1,
+                'status': 'completed',
+                'text': '完整回复',
+                'summary': {'submitted': true, 'outcome': 'blocked', 'text': '等待选择', 'decision': '是否切换方案'},
+              },
+            },
+          ),
+        ];
+        await tester.openChat([desk], find.text('跑测试'));
+        final visible = state == 'reported' ? findsOneWidget : findsNothing;
+        expect(find.text('需要你决定'), visible);
+        expect(find.text('是否切换方案'), visible);
+        if (state != 'reported') expect(find.text(state == 'running' ? '进行中' : '等待输入'), findsOneWidget);
+      });
+    }
 
     testWidgets('显示交回的结论、遗留问题和要用户决定的事，可以看完整回复', (tester) async {
       final desk = await start(tester);
@@ -875,12 +1029,20 @@ void main() {
         ),
       ];
       await tester.openChat([desk], find.text('改好了两处'));
-      for (final text in ['只做完一部分', '遗留问题 1', '还差文档', '需要你决定', '要不要升级依赖']) {
+      expect(find.text('已完成'), findsNothing);
+      expect(find.text('只做完一部分'), findsNothing);
+      expect(find.text('还差文档'), findsNothing);
+      expect(find.text('完整的回复'), findsNothing);
+      for (final text in ['遗留问题 1', '需要你决定', '要不要升级依赖']) {
         expect(find.text(text), findsOneWidget);
       }
-      await tester.tapOn(find.text('查看完整回复'));
+      await tester.tapOn(find.text('展开'));
       expect(find.text('完整的回复'), findsOneWidget);
       expect(find.text('改好了两处'), findsNothing);
+      expect(find.text('还差文档'), findsOneWidget);
+      await tester.tapOn(find.text('收起'));
+      expect(find.text('改好了两处'), findsOneWidget);
+      expect(find.text('还差文档'), findsNothing);
     });
 
     testWidgets('断线后写明是上次同步的状态，没有授权的写明已拒绝', (tester) async {
@@ -900,10 +1062,13 @@ void main() {
           item: {'id': 'denied'},
         ),
       ];
-      await tester.openChat([desk], _notes('进行中 · 书房的 Mac'));
-      expect(_notes('已取消 · 书房的 Mac · 创建授权：拒绝'), findsOneWidget);
+      await tester.openChat([desk], find.text('已取消'));
+      expect(find.textContaining('创建授权'), findsNothing);
+      final denied = find.ancestor(of: find.text('已取消'), matching: find.byType(DelegationBrief));
+      await tester.tapOn(find.descendant(of: denied, matching: find.byTooltip('展开')));
+      expect(find.textContaining('创建授权：拒绝'), findsOneWidget);
       desk.cut();
-      await tester.show(_notes('进行中 · 上次同步的状态 · 书房的 Mac'));
+      await tester.show(find.text('上次同步的状态'));
     });
   });
 
@@ -979,7 +1144,7 @@ void main() {
       // 只有自己写的那一个是标签。
       expect(find.text('下一层'), findsNothing);
       expect(find.text('运行中'), findsOneWidget);
-      await tester.tapOn(find.text('查看完整回复'));
+      await tester.tapOn(find.text('展开'));
       expect(find.textContaining('全文下一层', findRichText: true), findsOneWidget);
       expect(find.text('运行中'), findsOneWidget);
       await tester.tapOn(find.text('另一个').first);

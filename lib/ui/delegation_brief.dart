@@ -13,7 +13,7 @@ import 'session_page.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
 
-/// 派出的任务：做到哪了，在哪台电脑、由哪个 Agent 做，交回了什么。点开头打开那个对话。
+/// 委派标题进入子对话，展开按钮只控制这一条的正文和详情。
 class DelegationBrief extends StatelessWidget {
   const DelegationBrief(this.item, {super.key});
 
@@ -21,119 +21,217 @@ class DelegationBrief extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final strings = Strings.of(context);
-    final colors = context.colors;
     final computer = SessionScope.of(context).computer;
-    final live = RequestScope.of(context).live;
-    final DelegationItem(:delegation, :task, :receipt, :pending, :reason) = item;
+    final peerId = item.delegation.targetPeerId;
     return ListenableBuilder(
-      listenable: Listenable.merge([computer, ?_peer(context)]),
-      builder: (context, _) {
-        final peerId = delegation.targetPeerId;
-        final target = peerId == null ? computer : computer.peer(peerId);
-        final harness = target?.harnesses[delegation.runtimeId];
-        final child = childOf(computer, delegation);
-        final decision = delegation.permissionRequest?.decision;
-        final ended = const {
-          DelegationState.completed,
-          DelegationState.failed,
-          DelegationState.cancelled,
-        }.contains(delegation.state);
-        final note = context.sizes.meta(colors.textSecondary);
-        return BriefBox(
-          children: [
-            BriefHead(
-              LineIcons.paperPlaneTilt,
-              firstLine(task),
-              notes: [
-                TextSpan(
-                  text: delegation.cancelPending == true
-                      ? strings.delegationCancelPending
-                      : strings.delegationStatus(delegation.state.value),
-                  style: TextStyle(color: delegationColor(colors, delegation.state), fontWeight: FontWeight.w600),
-                ),
-                if (!live && !ended) TextSpan(text: strings.lastSynced),
-                if (delegation.partner case final partner?) ...[
-                  TextSpan(text: strings.delegationToPartner(partner.name)),
-                  if (harness != null) TextSpan(text: capitalize(harness)),
-                ] else if (harness != null)
-                  TextSpan(text: strings.delegationTo(capitalize(harness))),
-                TextSpan(text: target?.host.name ?? strings.otherComputer),
-                if (delegation.workspace != null) TextSpan(text: strings.delegationWorkspace),
-                if (decision != null)
-                  TextSpan(text: strings.delegationDecided(strings.approvalOption(decision.value))),
-              ],
-              onTap: child == null
-                  ? null
-                  : () => SessionPage.open(context, child.computer, child.session, title: firstLine(task)),
-            ),
-            if (pending != null && pending.isNotEmpty)
-              Text(
-                child == null
-                    ? strings.delegationPendingOnly(pending.length)
-                    : strings.delegationPending(pending.length),
-                style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
-              ),
-            if (delegation.state == DelegationState.unknown) Text(strings.delegationUnknownNote, style: note),
-            if (delegation.cancelPending == true) Text(strings.delegationCancelPendingNote, style: note),
-            if (target == null) Text(strings.delegationUnpaired, style: note),
-            ...switch (receipt) {
-              // 拒绝授权的原因就是用户自己选的，不用再说。
-              null => [if (reason != null && decision != DelegationDecision.deny) Text(reason, style: note)],
-              DelegationReceipt(:final summary?) => _result(context, receipt, summary),
-              _ => [
-                Text(
-                  [
-                    firstLine(receipt.text),
-                    receipt.reason ?? '',
-                    strings.delegationNoReply,
-                  ].firstWhere((text) => text.isNotEmpty),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.sizes.ui(colors.textBody),
-                ),
-              ],
-            },
-          ],
-        );
-      },
+      listenable: Listenable.merge([computer, if (peerId != null) computer.peer(peerId)]),
+      builder: (context, _) => _build(context, computer, peerId == null ? computer : computer.peer(peerId)),
     );
   }
 
-  Listenable? _peer(BuildContext context) => switch (item.delegation.targetPeerId) {
-    null => null,
-    final peerId => SessionScope.of(context).computer.peer(peerId),
-  };
-
-  /// 交回的结论。没有提交时是从最后的回复截取的，全文展开再看。
-  List<Widget> _result(BuildContext context, DelegationReceipt receipt, ResultSummary summary) {
+  Widget _build(BuildContext context, Computer computer, Computer? target) {
     final strings = Strings.of(context);
-    final ResultSummary(:submitted, :outcome, :text, :openIssues, :decision) = summary;
-    final fullId = '${item.id}/full';
-    final open = context.findAncestorStateOfType<TimelineViewState>()?.isOpen(fullId) ?? false;
-    return [
-      // 正常做完的不用再说一遍，状态已经写在开头。
-      if (outcome != ResultOutcome.done)
-        Text(
-          submitted && outcome != null ? strings.resultOutcome(outcome.value) : strings.resultNotSubmitted,
-          style: context.sizes.meta(context.colors.textSecondary),
-        ),
-      if (open)
-        MarkdownText(receipt.text, foreign: true)
-      else
-        LongText(
-          '${item.id}/summary',
-          [text, receipt.reason ?? '', strings.delegationNoReply].firstWhere((text) => text.isNotEmpty),
-        ),
-      if (openIssues?.isNotEmpty ?? false) OpenIssues(openIssues!),
-      if (decision != null) NeedsDecision(decision),
-      if (receipt.text.isNotEmpty)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FoldButton(fullId, open: strings.resultBrief, closed: strings.resultFull),
-        ),
+    final colors = context.colors;
+    final sizes = context.sizes;
+    final note = sizes.meta(colors.textSecondary);
+    final DelegationItem(:id, :delegation, :task, :receipt, :pending, :takenOverBy) = item;
+    final Delegation(:state, :permissionRequest, :targetPeerId, :projectId) = delegation;
+    final child = childOf(computer, delegation);
+    final harness = target?.harnesses[delegation.runtimeId] ?? permissionRequest?.harness;
+    final assignee = delegation.partner?.name ?? (harness == null ? strings.assistant : capitalize(harness));
+    final title = firstLine(task);
+    final live = RequestScope.of(context).live;
+    final ended = const {DelegationState.completed, DelegationState.failed, DelegationState.cancelled}.contains(state);
+    final offline = targetPeerId != null && target != null && !target.usable;
+    final result = receipt?.summary;
+    // 本轮结束就显示结论状态。续聊会保留上轮回执，但不再提示用户处理上轮的决定。
+    final currentResult = state == DelegationState.reported || state == DelegationState.completed ? result : null;
+    final issues = result?.openIssues ?? const <String>[];
+    final failure = state == DelegationState.failed ? item.reason ?? receipt?.reason : null;
+    final reply = receipt?.text.trim() ?? '';
+    final summary = result?.text.trim() ?? '';
+    final preview = summary.isEmpty ? reply : summary;
+    final body = preview.isNotEmpty && preview != failure;
+    final view = context.findAncestorStateOfType<TimelineViewState>();
+    final open = view?.isOpen(id) ?? true;
+    final (status, color) = switch (currentResult) {
+      ResultSummary(decision: != null) => (strings.resultDecision, colors.waiting),
+      ResultSummary(:final outcome?) when outcome != ResultOutcome.done => (
+        strings.resultOutcome(outcome.value),
+        colors.textSecondary,
+      ),
+      _ when delegation.cancelPending == true => (strings.delegationCancelPending, colors.textSecondary),
+      _ => (strings.delegationStatus(state.value), delegationColor(colors, state) ?? colors.textSecondary),
+    };
+    final permission = delegation.permissionMode ?? receipt?.permissionMode;
+    final project = target?.projects.where((p) => p.id == projectId && p.kind != ProjectKind.scratch).firstOrNull;
+    final details = [
+      if (permission != null)
+        '${strings.permission} · ${strings.permissionMode(permission.value.replaceAll('-', '_'))}',
+      if (permissionRequest?.decision case final choice?)
+        strings.delegationDecided(strings.approvalOption(choice.value)),
+      if (delegation.effectiveAccess case final access?) strings.delegationAccess(access.name),
+      if (project != null) '${strings.project} · ${project.name}',
+      if (delegation.workspace case final workspace?) '${strings.delegationWorkspace} · ${workspace.path}',
+      if (delegation.base case final base?) '${strings.delegationBase} · ${base.value}',
+      if (takenOverBy == null)
+        if (receipt != null && receipt.partial != true)
+          receipt.deliveredToTurnId == null ? strings.delegationUndelivered : strings.delegationDelivered
+        else if (receipt == null && ended && item.notification == DelegationNotification.none)
+          strings.delegationNotSent,
+      if (result?.submitted == false) strings.resultNotSubmitted,
     ];
+    final toggle = !body && view != null && (details.isNotEmpty || issues.isNotEmpty);
+    final messages = [
+      if (pending != null && pending.isNotEmpty)
+        Text(
+          targetPeerId != null && (child == null || offline)
+              ? strings.delegationPendingRemote(pending.length)
+              : child == null
+              ? strings.delegationPendingOnly(pending.length)
+              : strings.delegationPending(pending.length),
+          style: sizes.meta(colors.waiting, weight: FontWeight.w600),
+        ),
+      if (currentResult?.decision case final decision?) NeedsDecision(decision),
+      if (failure != null && failure.isNotEmpty) Text(failure, style: sizes.ui(colors.error)),
+      if (state == DelegationState.unknown) Text(strings.delegationUnknownNote, style: note),
+      if (delegation.cancelPending == true) Text(strings.delegationCancelPendingNote, style: note),
+      if (target == null)
+        Text(strings.delegationUnpaired, style: note)
+      else if (offline && state != DelegationState.unknown)
+        Text(strings.delegationOffline, style: note),
+      if (takenOverBy != null)
+        Text(switch (computer.find(takenOverBy, on: computer)?.session.title) {
+          null || '' => strings.handoffTo,
+          final name => strings.delegationTakenOver(name),
+        }, style: note),
+      if (body)
+        if (open) MarkdownText(reply.isEmpty ? summary : reply, foreign: true) else _Preview(preview),
+      if (issues.isNotEmpty)
+        if (open) OpenIssues(issues) else Text('${strings.openIssues} ${issues.length}', style: note),
+      if (open && details.isNotEmpty) Text(details.join('\n'), style: note),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          alignment: Alignment.centerRight,
+          children: [
+            InkWell(
+              borderRadius: TenonRadius.md,
+              onTap: child == null
+                  ? null
+                  : () => SessionPage.open(context, child.computer, child.session, title: title),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  children: [
+                    LineIcon(LineIcons.paperPlaneTilt, size: sizes.icon, color: colors.link),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                          ),
+                          Text(
+                            [
+                              assignee,
+                              if (targetPeerId != null) target?.host.name ?? strings.otherComputer,
+                            ].join(' · '),
+                            style: note,
+                          ),
+                          Text(status, style: sizes.meta(color, weight: FontWeight.w600)),
+                          if (!live && !ended) Text(strings.lastSynced, style: note),
+                          if (item.startedAt case final start? when item.endedAt != null || live && !ended)
+                            _Elapsed(start, item.endedAt),
+                        ],
+                      ),
+                    ),
+                    if (toggle) SizedBox(width: child == null ? 44 : 52),
+                    if (child != null) ...[
+                      const SizedBox(width: 8),
+                      LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (toggle)
+              Positioned(
+                right: child == null ? 4 : 44,
+                width: 44,
+                height: 44,
+                child: IconButton(
+                  tooltip: open ? strings.showLess : strings.delegationExpand,
+                  icon: LineIcon(open ? LineIcons.caretUp : LineIcons.caretDown, size: 18, color: colors.textSecondary),
+                  onPressed: () => view.toggle(context, id),
+                ),
+              ),
+          ],
+        ),
+        if (messages.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(12, 0, 12, body && view != null ? 0 : 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: messages),
+          ),
+        if (body && view != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FoldButton(id, open: strings.showLess, closed: strings.delegationExpand),
+            ),
+          ),
+      ],
+    );
   }
+}
+
+/// 保留结论中的对话链接，收起时只露出两行。
+class _Preview extends StatelessWidget {
+  const _Preview(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.sizes.body(context.colors.textBody);
+    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: line * 2),
+      child: SingleChildScrollView(
+        primary: false,
+        physics: const NeverScrollableScrollPhysics(),
+        child: MarkdownText(text, foreign: true),
+      ),
+    );
+  }
+}
+
+/// 只刷新进行中的计时，避免每秒重新排版回复。
+class _Elapsed extends StatelessWidget {
+  const _Elapsed(this.start, this.end);
+  final int start;
+  final int? end;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<void>(
+    stream: end == null ? Stream<void>.periodic(const Duration(seconds: 1)) : null,
+    builder: (context, _) {
+      final until = end ?? DateTime.now().millisecondsSinceEpoch;
+      if (until < start) return const SizedBox.shrink();
+      return Text(
+        durationText(Strings.of(context), Duration(milliseconds: until - start)),
+        style: context.sizes.meta(context.colors.textSecondary),
+      );
+    },
+  );
 }
 
 /// 执行派出的任务的对话。还没开始，或在没配对的电脑上时为 null。

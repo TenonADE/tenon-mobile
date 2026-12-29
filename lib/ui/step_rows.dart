@@ -152,14 +152,11 @@ List<String> _pathsOf(ToolItem tool) {
   }.toList();
 }
 
-/// Claude 是 mcp__tenon__delegate，Pi 和 Grok 可能是 tenon__delegate，Codex 是 tenon / delegate。
-final _tenonTool = RegExp(r'^(?:mcp__tenon__|tenon__|tenon / )([a-z_]+)$');
-
 /// Tenon 自己的工具在界面上的说法，已经是完整的动作。同一个工具能做几件事时按 op 区分，其他工具返回 null。
 String? _tenonLabel(Strings strings, SessionItem step) {
   if (step is! ToolItem) return null;
   if (step.title == 'wait_agent') return strings.waitAgent;
-  final name = _tenonTool.firstMatch(step.title)?.group(1);
+  final name = tenonToolName(step);
   if (name == null) return null;
   final byOp = switch (step.rawInput) {
     {'op': final String op} => strings.tenonTool('${name}__$op'),

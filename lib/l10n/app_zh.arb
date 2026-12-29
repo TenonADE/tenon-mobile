@@ -556,8 +556,7 @@
   "briefMore": "展开全部",
   "openIssues": "遗留问题",
   "resultDecision": "需要你决定",
-  "resultFull": "查看完整回复",
-  "resultBrief": "只看结论",
+  "delegationExpand": "展开",
   "resultOutcome": "{outcome, select, partial{只做完一部分} other{遇到阻碍，没法继续}}",
   "@resultOutcome": {
     "placeholders": {
@@ -566,11 +565,39 @@
       }
     }
   },
-  "resultNotSubmitted": "没有提交摘要，以下截自最后的回复",
+  "resultNotSubmitted": "Agent 没有提交结论",
   "delegationWorkspace": "独立工作区",
   "delegationCancelPending": "取消待确认",
-  "delegationNoReply": "（无回复）",
-  "delegationPendingOnly": "{count} 件事等你处理",
+  "delegationAccess": "{access, select, readOnly{授权 · 只读} collaborate{授权 · 协作} other{授权 · 完全}}",
+  "@delegationAccess": {
+    "placeholders": {
+      "access": {
+        "type": "String"
+      }
+    }
+  },
+  "delegationBase": "任务起点",
+  "delegationDelivered": "结果已交给本对话",
+  "delegationUndelivered": "本对话尚未确认收到结果",
+  "delegationNotSent": "结果不会自动交回",
+  "delegationTakenOver": "已由“{name}”接手",
+  "@delegationTakenOver": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "delegationOffline": "暂时连不上那台电脑",
+  "delegationPendingRemote": "{count} 件事等你处理，请到那台电脑上的子对话处理",
+  "@delegationPendingRemote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "delegationPendingOnly": "{count} 件事等你处理，请到子对话处理",
   "@delegationPendingOnly": {
     "placeholders": {
       "count": {

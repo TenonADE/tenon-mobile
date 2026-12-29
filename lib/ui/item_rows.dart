@@ -198,7 +198,7 @@ class _Subagent extends StatelessWidget {
         final ms = item.durationMs ?? (start != null && end != null ? end - start : null);
         final stats = [
           if (item.toolCount case final count?) strings.childTools(count),
-          if (ms != null && ms >= 0) _durationText(strings, Duration(milliseconds: ms)),
+          if (ms != null && ms >= 0) durationText(strings, Duration(milliseconds: ms)),
         ].join(' · ');
         return ListenableBuilder(
           listenable: computer,
@@ -456,12 +456,12 @@ class Bubble extends StatelessWidget {
   }
 }
 
-String _durationText(Strings strings, Duration elapsed) => elapsed.inMinutes == 0
+String durationText(Strings strings, Duration elapsed) => elapsed.inMinutes == 0
     ? strings.childSeconds(elapsed.inSeconds)
     : strings.childMinutes(elapsed.inMinutes, (elapsed.inSeconds % 60).toString().padLeft(2, '0'));
 
 String _turnDuration(Strings strings, Duration elapsed) =>
-    elapsed.inHours == 0 ? _durationText(strings, elapsed) : strings.turnHours(elapsed.inHours, elapsed.inMinutes % 60);
+    elapsed.inHours == 0 ? durationText(strings, elapsed) : strings.turnHours(elapsed.inHours, elapsed.inMinutes % 60);
 
 String? turnCost(BuildContext context, Timeline timeline, String id) {
   final usd = timeline.costOf(id);

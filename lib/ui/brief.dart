@@ -199,10 +199,7 @@ class NeedsDecision extends StatelessWidget {
     final colors = context.colors;
     return _Block(
       color: colors.waitingSurface,
-      children: [
-        Text(Strings.of(context).resultDecision, style: context.sizes.ui(colors.waiting, weight: FontWeight.w600)),
-        Text(text, style: context.sizes.ui(colors.textPrimary)),
-      ],
+      children: [Text(text, style: context.sizes.ui(colors.textPrimary))],
     );
   }
 }
