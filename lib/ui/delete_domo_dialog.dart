@@ -23,9 +23,7 @@ DomoDeleteImpact domoDeleteImpact(
   Iterable<Session> extraSessions = const [],
 }) {
   // 按会话 ID 去重合并同机内存会话与已归档列表，优先保留内存里更新的会话对象。
-  final byId = <String, Session>{
-    for (final session in computer.sessions ?? const <Session>[]) session.id: session,
-  };
+  final byId = <String, Session>{for (final session in computer.sessions ?? const <Session>[]) session.id: session};
   for (final session in extraSessions) {
     byId.putIfAbsent(session.id, () => session);
   }
@@ -79,7 +77,9 @@ DomoDeleteImpact domoDeleteImpact(
     // 已归档会话不计入进行中数量。
     if (session.kind != SessionKind.subagent && !isArchived(session)) {
       final running =
-          computer.activityOf(id)?.status == ExecutionStatus.running || (chat?.running ?? false) || (chat?.sending ?? false);
+          computer.activityOf(id)?.status == ExecutionStatus.running ||
+          (chat?.running ?? false) ||
+          (chat?.sending ?? false);
       if (running) runningCount++;
       final backgroundCount = session.backgroundTasks?.length ?? (session.background == true ? 1 : 0);
       runningCount += backgroundCount;
@@ -164,12 +164,12 @@ class DeleteDomoSection extends StatelessWidget {
                     children: [
                       Expanded(child: Text(s.domoDeleteDesc, style: context.sizes.meta(colors.textSecondary))),
                       OutlinedButton(
-                        onPressed: disabled
-                            ? null
-                            : () => _openDialog(context, name),
+                        onPressed: disabled ? null : () => _openDialog(context, name),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: colors.error,
-                          side: BorderSide(color: (disabled ? colors.textTertiary : colors.error).withValues(alpha: 0.45)),
+                          side: BorderSide(
+                            color: (disabled ? colors.textTertiary : colors.error).withValues(alpha: 0.45),
+                          ),
                           shape: const StadiumBorder(),
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           minimumSize: const Size(0, 34),
@@ -195,24 +195,14 @@ class DeleteDomoSection extends StatelessWidget {
     final deleted = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => _DeleteDomoDialog(
-        computers: computers,
-        computer: computer,
-        session: session,
-        name: name,
-      ),
+      builder: (context) => _DeleteDomoDialog(computers: computers, computer: computer, session: session, name: name),
     );
     if (deleted == true) onDeleted();
   }
 }
 
 class _DeleteDomoDialog extends StatefulWidget {
-  const _DeleteDomoDialog({
-    required this.computers,
-    required this.computer,
-    required this.session,
-    required this.name,
-  });
+  const _DeleteDomoDialog({required this.computers, required this.computer, required this.session, required this.name});
 
   final Computers computers;
   final Computer computer;
@@ -307,10 +297,7 @@ class _DeleteDomoDialogState extends State<_DeleteDomoDialog> {
 
               // Domo 身份条
               DecoratedBox(
-                decoration: BoxDecoration(
-                  color: sunken,
-                  borderRadius: TenonRadius.md,
-                ),
+                decoration: BoxDecoration(color: sunken, borderRadius: TenonRadius.md),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   child: Row(
@@ -352,10 +339,7 @@ class _DeleteDomoDialogState extends State<_DeleteDomoDialog> {
               if (impact.runningCount > 0) ...[
                 const SizedBox(height: 10),
                 DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.waitingSurface,
-                    borderRadius: TenonRadius.md,
-                  ),
+                  decoration: BoxDecoration(color: colors.waitingSurface, borderRadius: TenonRadius.md),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     child: Row(
@@ -381,10 +365,7 @@ class _DeleteDomoDialogState extends State<_DeleteDomoDialog> {
               // 红 / 灰两块对照
               const SizedBox(height: 10),
               DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.errorSurface,
-                  borderRadius: TenonRadius.md,
-                ),
+                decoration: BoxDecoration(color: colors.errorSurface, borderRadius: TenonRadius.md),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   child: Column(
@@ -401,17 +382,17 @@ class _DeleteDomoDialogState extends State<_DeleteDomoDialog> {
               ),
               const SizedBox(height: 8),
               DecoratedBox(
-                decoration: BoxDecoration(
-                  color: sunken,
-                  borderRadius: TenonRadius.md,
-                ),
+                decoration: BoxDecoration(color: sunken, borderRadius: TenonRadius.md),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 4,
                     children: [
-                      Text(s.domoDeleteWillKeep, style: context.sizes.meta(colors.textSecondary, weight: FontWeight.w600)),
+                      Text(
+                        s.domoDeleteWillKeep,
+                        style: context.sizes.meta(colors.textSecondary, weight: FontWeight.w600),
+                      ),
                       Text('• ${s.domoDeleteKeepNative}', style: context.sizes.meta(colors.textSecondary)),
                       Text(
                         '• ${impact.remoteTasks > 0 ? s.domoDeleteKeepCodeAndRemote(impact.remoteTasks) : s.domoDeleteKeepCode}',

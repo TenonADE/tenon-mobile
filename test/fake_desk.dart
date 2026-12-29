@@ -447,9 +447,17 @@ class FakeDesk {
           }
         }
       }
-      sessions = [for (final s in sessions) if (!dropped.contains(s.id)) s];
+      sessions = [
+        for (final s in sessions)
+          if (!dropped.contains(s.id)) s,
+      ];
       final ids = dropped.toList();
-      reply(Response(requestId: message.requestId, result: SessionDeleted(sessionIds: ids)));
+      reply(
+        Response(
+          requestId: message.requestId,
+          result: SessionDeleted(sessionIds: ids),
+        ),
+      );
       reply(SessionsDeleted(sessionIds: ids));
       reply(const ListChanged(list: ListChangedList.sessions));
       return;

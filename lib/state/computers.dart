@@ -361,19 +361,20 @@ class Computers extends ChangeNotifier {
   }
 
   Computer _track(PairedHost host) {
-    final computer = Computer(
-      host,
-      _identity,
-      _drafts,
-      _seen,
-      _choices,
-      ContentCache(vault, host),
-      onHostChanged: _save,
-      all: () => all,
-    )..addListener(() {
-      _alignGroups();
-      notifyListeners();
-    });
+    final computer =
+        Computer(
+          host,
+          _identity,
+          _drafts,
+          _seen,
+          _choices,
+          ContentCache(vault, host),
+          onHostChanged: _save,
+          all: () => all,
+        )..addListener(() {
+          _alignGroups();
+          notifyListeners();
+        });
     _deletedSubs[computer] = computer.deletedSessions.listen((ids) => _clearDeleted(computer, ids));
     return computer;
   }
