@@ -177,18 +177,21 @@ class _FigureState extends State<_Figure> with SingleTickerProviderStateMixin {
           color: all.background(figure, color, Theme.of(context).brightness),
           child: SizedBox.square(
             dimension: size,
-            child: Flow.unwrapped(
-              clipBehavior: Clip.none,
-              delegate: _Layers(this, figure, mood, still: _still),
-              // 各状态的图层都先备好，换状态时不会闪一下。
-              children: [
-                for (final layer in all.layers)
-                  Image.asset(
-                    figure.asset(layer),
-                    cacheWidth: DomoAvatar._pixels(context, size),
-                    excludeFromSemantics: true,
-                  ),
-              ],
+            child: Padding(
+              padding: EdgeInsets.all(size * (1 - all.scale) / 2),
+              child: Flow.unwrapped(
+                clipBehavior: Clip.none,
+                delegate: _Layers(this, figure, mood, still: _still),
+                // 各状态的图层都先备好，换状态时不会闪一下。
+                children: [
+                  for (final layer in all.layers)
+                    Image.asset(
+                      figure.asset(layer),
+                      cacheWidth: DomoAvatar._pixels(context, size * all.scale),
+                      excludeFromSemantics: true,
+                    ),
+                ],
+              ),
             ),
           ),
         ),

@@ -295,7 +295,7 @@ class WhereLine extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 3,
         children: [
-          PlaceIcon.computer(computer, size: style.fontSize!),
+          PlaceIcon.computer(computer, size: style.fontSize!, glyph: context.sizes.glyphSmall),
           Flexible(child: Text(computer.host.name)),
         ],
       );

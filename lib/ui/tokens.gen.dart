@@ -209,6 +209,9 @@ abstract final class SizeTokens {
   static const icon = <double>[18.0, 18.0, 20.0];
   static const iconToolbar = <double>[22.0, 22.0, 24.0];
   static const iconNav = <double>[24.0, 24.0, 26.0];
+  static const glyph = <double>[18.0, 20.0, 22.0];
+  static const glyphComputer = <double>[20.0, 22.0, 24.0];
+  static const glyphSmall = <double>[12.0, 14.0, 16.0];
   static const indent = <double>[27.0, 27.0, 30.0];
   static const button = <double>[42.0, 44.0, 48.0];
   static const stepRow = <double>[28.0, 30.0, 34.0];

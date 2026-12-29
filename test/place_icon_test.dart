@@ -9,10 +9,11 @@ import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 void main() {
-  Future<void> show(WidgetTester tester, Widget child) async {
+  Future<void> show(WidgetTester tester, Widget child, {TextStep step = TextStep.standard}) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: themeOf(Brightness.light, TenonColors.light, const TenonSizes(TextStep.standard)),
+        themeAnimationDuration: Duration.zero,
+        theme: themeOf(Brightness.light, TenonColors.light, TenonSizes(step)),
         home: Center(child: child),
       ),
     );
@@ -43,19 +44,37 @@ void main() {
     }
   });
 
-  testWidgets('存过颜色的图标照常显示，按放大后的尺寸解码，占位不变', (tester) async {
+  testWidgets('存过颜色的图标照常显示，按画出来的大小解码，占位不变', (tester) async {
     await show(
       tester,
       const PlaceIcon(
         BuiltinIcon(name: 'rocket', color: 'red'),
         fallback: 'folder',
-        size: 20,
+        size: 18,
       ),
     );
     expect(shown(tester), ['rocket']);
-    expect(tester.getSize(find.byType(PlaceIcon)), const Size.square(20));
-    expect(tester.getSize(find.byType(RawImage)).width, closeTo(23.2, 0.01));
-    expect(tester.widget<RawImage>(find.byType(RawImage)).image!.width, 70);
+    expect(tester.getSize(find.byType(PlaceIcon)), const Size.square(18));
+    expect(tester.getSize(find.byType(RawImage)), const Size.square(20));
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image!.width, 60);
+  });
+
+  testWidgets('画出来的大小随字号换档，在占位里居中，大于和小于占位都一样', (tester) async {
+    for (final (step, side) in [(TextStep.small, 18.0), (TextStep.standard, 20.0), (TextStep.large, 22.0)]) {
+      for (final slot in [16.0, 24.0]) {
+        for (final icon in [null, const EmojiIcon(emoji: '🦊')]) {
+          await show(
+            tester,
+            PlaceIcon(icon, fallback: 'folder', size: slot),
+            step: step,
+          );
+          final drawn = tester.getRect(icon == null ? find.byType(RawImage) : find.byType(FittedBox));
+          expect(drawn.size, Size.square(side), reason: '$step $slot');
+          expect(drawn.center, tester.getCenter(find.byType(PlaceIcon)));
+          expect(tester.getSize(find.byType(PlaceIcon)), Size.square(slot));
+        }
+      }
+    }
   });
 
   testWidgets('没选过和不认识的名字显示默认图标', (tester) async {

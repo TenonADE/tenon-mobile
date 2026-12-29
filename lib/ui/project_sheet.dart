@@ -487,7 +487,10 @@ class _DisplaySheetState extends State<_DisplaySheet> {
 
   /// 照现在填的样子画头像。
   Widget _preview() {
-    if (_device) return PlaceIcon(_deviceIcon, fallback: 'server', size: context.sizes.avatar);
+    if (_device) {
+      final size = context.sizes.avatar;
+      return PlaceIcon(_deviceIcon, fallback: 'server', size: size, glyph: size);
+    }
     const size = 92.0;
     if (_photo case (:final image, :final crop) when _kind == _Kind.image) {
       return SizedBox.square(
