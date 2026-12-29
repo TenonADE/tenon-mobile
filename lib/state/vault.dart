@@ -203,6 +203,10 @@ class Vault {
 
   Future<void> saveUsage(Map<String, Object?> settings) => _write('usage', jsonEncode(settings));
 
+  Future<Map<String, Object?>> updates() => _object('android-updates');
+
+  Future<void> saveUpdates(Map<String, Object?> settings) => _write('android-updates', jsonEncode(settings));
+
   /// 见 `Appearance`。
   Future<Map<String, Object?>> appearance() => _object(_appearance);
 
