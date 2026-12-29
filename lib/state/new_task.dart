@@ -42,11 +42,14 @@ class NewTask extends ChangeNotifier {
   /// 正在创建，完成时给出会话，没建成时为 null。
   Future<Session?>? starting;
 
-  /// 正在创建的对话开着自动批准，基础中继不收，也就核对不了。
+  /// 原创建请求需要的能力，换途径后仍要核对。
   bool _unattendedSent = false;
+  bool _remoteSent = false;
 
   /// 连上了，但走的是基础中继，核对不了开着自动批准的新对话。
-  bool get uncheckable => interrupted && _unattendedSent && _computer.client.transport != null && ordinary;
+  bool get awaitingRemote => interrupted && _remoteSent && !_computer.supportsRemotes;
+  bool get uncheckable =>
+      !awaitingRemote && interrupted && _unattendedSent && _computer.client.transport != null && ordinary;
 
   bool _loaded = false;
 
@@ -59,8 +62,25 @@ class NewTask extends ChangeNotifier {
   bool scratch = false;
 
   String? _runtimeId;
+  String? _peerId;
+
+  RemoteRuntime? get _lastRemote {
+    final host = _computer.host.id;
+    final peer = _computer.choices.peerOf(host);
+    if (peer == null) return null;
+    final r = _computer.remoteAgent(peer, _computer.choices.runtimeOf(host)!);
+    return _computer.canRun(r) ? r : null;
+  }
+
+  RemoteTarget? get remote {
+    final peer = _runtimeId == null ? _lastRemote?.peerId : _peerId;
+    return peer == null ? null : RemoteTarget(peerId: peer);
+  }
+
   SessionConfig? _config;
   bool _unattended = false;
+
+  String? get remoteName => remote == null ? null : _computer.remoteName(remote!.peerId);
 
   List<Project> get projects => [
     for (final project in _computer.projects)
@@ -80,9 +100,20 @@ class NewTask extends ChangeNotifier {
 
   /// 依次取选好的、上次用的、第一个能用的。排在前面的还在检测时先不定，免得换来换去。
   Runtime? get runtime {
+    if (_peerId case final peer?) {
+      final r = _computer.remoteAgent(peer, _runtimeId!);
+      return _computer.canRun(r) ? r!.runtime : null;
+    }
+    if (_runtimeId == null) {
+      final last = _lastRemote;
+      if (last != null) return last.runtime;
+    }
     final all = runtimes ?? const <Runtime>[];
     final first = [
-      for (final id in [_runtimeId, _computer.choices.runtimeOf(_computer.host.id)])
+      for (final id in [
+        _runtimeId,
+        if (_computer.choices.peerOf(_computer.host.id) == null) _computer.choices.runtimeOf(_computer.host.id),
+      ])
         ...all.where((item) => item.id == id),
       ...all,
     ].where((item) => usable(item) || _checking(item)).firstOrNull;
@@ -93,7 +124,7 @@ class NewTask extends ChangeNotifier {
   SessionConfig get config => switch (runtime) {
     null => const SessionConfig(),
     final runtime => switch (_config) {
-      null => _computer.choices.configOf(runtime),
+      null => _computer.choices.configOf(runtime, remote: remote),
       final picked => completeConfig(runtime, picked),
     },
   };
@@ -131,15 +162,16 @@ class NewTask extends ChangeNotifier {
   }
 
   /// 换 Agent 后用它上次的那一套。
-  void pickRuntime(String id) {
-    if (id != runtime?.id) _pick(id, null);
+  void pickRuntime(String id, [RemoteTarget? target]) {
+    if (id == runtime?.id && target?.peerId == remote?.peerId) return;
+    _pick(id, target?.peerId, null);
   }
 
-  void configure(SessionConfig config) => _pick(runtime!.id, config);
+  void configure(SessionConfig config) => _pick(runtime!.id, remote?.peerId, config);
 
-  /// 模型、选项和权限是对着某个 Agent 选的，一起记住。
-  void _pick(String? runtimeId, SessionConfig? config) {
+  void _pick(String? runtimeId, String? peerId, SessionConfig? config) {
     _runtimeId = runtimeId;
+    _peerId = peerId;
     _config = config;
     notifyListeners();
   }
@@ -153,7 +185,7 @@ class NewTask extends ChangeNotifier {
       runtimes = (await _computer.client.request<ListRuntimesResult>(const ListRuntimes())).runtimes;
       loadError = null;
       // 选好的 Agent 刚刚不能用了，模型和权限也一起作废。
-      if (_runtimeId != null && runtime?.id != _runtimeId) _pick(null, null);
+      if (_peerId == null && _runtimeId != null && runtime?.id != _runtimeId) _pick(null, null, null);
       for (final runtime in runtimes!) {
         if (_checking(runtime) || (recheck && !usable(runtime))) unawaited(_check(runtime.id));
       }
@@ -194,7 +226,7 @@ class NewTask extends ChangeNotifier {
 
   /// 重新连上或换了途径后，核对断线时正在创建的对话。
   void confirm() {
-    if (!uncheckable) _resolve(true);
+    if (!uncheckable && (!_remoteSent || _computer.supportsRemotes)) _resolve(true);
   }
 
   /// 不再等核对，内容留着给用户改。
@@ -224,6 +256,7 @@ class NewTask extends ChangeNotifier {
     final command = CreateSession(
       projectId: project?.id,
       runtimeId: runtime!.id,
+      remote: remote,
       config: config.toJson().isEmpty ? null : config,
       unattended: unattended ? true : null,
     );
@@ -231,6 +264,7 @@ class NewTask extends ChangeNotifier {
     final requestId = newRequestId();
     failure = null;
     _unattendedSent = command.unattended == true;
+    _remoteSent = command.remote != null;
     Session? session;
     while (session == null) {
       try {
@@ -255,7 +289,7 @@ class NewTask extends ChangeNotifier {
         return null;
       }
     }
-    _computer.choices.remember(_computer.host.id, command.runtimeId, config);
+    _computer.choices.remember(_computer.host.id, command.runtimeId, config, remote: command.remote);
     text.clear();
     uploads.clear([for (final file in files) file.id]);
     unawaited(_computer.conversation(session.id).sendFirst(message, files));
@@ -269,7 +303,7 @@ class NewTask extends ChangeNotifier {
     }
     starting = null;
     _unattended = false;
-    _pick(null, null);
+    _pick(null, null, null);
     return session;
   }
 }

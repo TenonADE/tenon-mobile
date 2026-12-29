@@ -74,6 +74,23 @@ void main() {
     expect(link.sent.whereType<Request>(), isEmpty);
   });
 
+  test('没协商 remoteRun 时不发远端命令，避免退回同名本机 Agent', () async {
+    final link = await open();
+    const remote = RemoteTarget(peerId: 'other');
+    for (final command in const <Command>[
+      ListRemoteRuntimes(),
+      CreateSession(runtimeId: 'r', remote: remote),
+      Handoff(sessionId: 's', toRuntimeId: 'r', remote: remote),
+      ListCommands(runtimeId: 'r', remote: remote),
+    ]) {
+      await expectLater(
+        client.request(command),
+        throwsA(isA<RequestFailed>().having((error) => error.isCode('PeerUnsupported'), 'unsupported', isTrue)),
+      );
+    }
+    expect(link.sent.whereType<Request>(), isEmpty);
+  });
+
   test('先握手，之后才能发命令', () async {
     client.start();
     await settle();

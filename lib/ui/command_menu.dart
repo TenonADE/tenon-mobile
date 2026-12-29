@@ -89,17 +89,23 @@ class CommandMenuState extends State<CommandMenu> {
     final chat = widget.chat;
     final session = chat?.session;
     final task = chat == null ? computer.newTask : null;
-    final remote = session?.remote?.peerId;
-    final target = (computer, chat?.sessionId, task?.project?.id, session?.runtimeId ?? task?.runtime?.id, remote);
+    final next = chat?.handoff;
+    final picking = next?.runtime != null;
+    final agent = picking ? next!.runtime!.id : session?.runtimeId ?? task?.runtime?.id;
+    final peer = picking ? next!.remote : session?.remote ?? task?.remote;
+    final remote = peer?.peerId;
+    final target = (computer, chat?.sessionId, task?.project?.id, agent, remote);
     if (target == _target) return;
     _target = target;
     _commands = [];
     _loading = true;
     _incomplete = false;
-    final request = chat != null
+    final request = chat != null && !picking
         ? ListCommands(sessionId: chat.sessionId)
-        : ListCommands(projectId: task!.project?.id, runtimeId: task.runtime?.id);
-    if (remote != null) _read(const ListCommands(), local: true);
+        : peer != null && !computer.supportsRemotes
+        ? const ListCommands()
+        : ListCommands(projectId: session?.projectId ?? task?.project?.id, runtimeId: agent, remote: peer);
+    if (remote != null && computer.supportsRemotes) _read(const ListCommands(), local: true);
     _read(request);
   }
 
@@ -136,7 +142,7 @@ class CommandMenuState extends State<CommandMenu> {
         ? widget.computer.newTask.runtime?.harness
         : session == null
         ? null
-        : chat.runtime?.harness;
+        : chat.handoff.runtime?.harness ?? chat.runtime?.harness;
     final agent = harness == null || harness.isEmpty
         ? s.commandAssistant
         : harness[0].toUpperCase() + harness.substring(1);

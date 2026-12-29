@@ -89,8 +89,7 @@ class Computer extends ChangeNotifier {
       onListChanged: (list) => switch (list) {
         ListChangedList.projects => _projects.run(),
         ListChangedList.sessions => _sessions.run(),
-        // 手机不读远程 Agent 目录，电脑不会推送。
-        ListChangedList.remoteRuntimes => null,
+        ListChangedList.remoteRuntimes => loadRemotes(),
       },
       onActivities: (activities) {
         for (final activity in activities) {
@@ -175,6 +174,46 @@ class Computer extends ChangeNotifier {
 
   /// 连上时读到的 Agent。
   List<Runtime> runtimes = const [];
+
+  /// 由项目所在电脑汇总，不要求手机直接配对 Agent 所在的电脑。
+  List<RemoteRuntime> remotes = const [];
+  String? remoteError;
+  int _remoteRead = 0;
+  bool get supportsRemotes => usable && client.remoteRun;
+
+  Future<void> loadRemotes() async {
+    final read = ++_remoteRead;
+    if (!supportsRemotes) return;
+    try {
+      final result = await client.request<RemoteRuntimes>(const ListRemoteRuntimes());
+      if (read != _remoteRead) return;
+      remotes = result.runtimes.where((r) => r.remoteExecution == true).toList();
+      remoteError = null;
+    } on Disconnected {
+      return;
+    } on Exception catch (error) {
+      if (read != _remoteRead) return;
+      remoteError = '$error';
+    }
+    notifyListeners();
+  }
+
+  RemoteRuntime? remoteAgent(String peerId, String id) =>
+      remotes.where((r) => r.peerId == peerId && r.runtime.id == id).firstOrNull;
+
+  bool canRun(RemoteRuntime? r) =>
+      supportsRemotes &&
+      remoteError == null &&
+      r != null &&
+      r.access == PeerAccess.full &&
+      r.remoteExecutionEnabled == true &&
+      NewTask.usable(r.runtime);
+
+  Runtime? agent(String id, RemoteTarget? remote) => remote == null
+      ? runtimeById(id)
+      : remoteAgent(remote.peerId, id)?.runtime ?? peer(remote.peerId)?.runtimeById(id);
+
+  String? remoteName(String peerId) => nameOf(peerId) ?? remotes.where((r) => r.peerId == peerId).firstOrNull?.name;
 
   /// 各 Agent 的名称，按 Runtime ID 查。
   Map<String, String> harnesses = const {};
@@ -389,12 +428,12 @@ class Computer extends ChangeNotifier {
   /// 会话的模型请求，读过的留着，再打开时先显示。
   UsageHistory usageOf(String sessionId) => _usages[sessionId] ??= UsageHistory(client, sessionId);
 
-  /// 普通对话里改了模型或权限，新对话也跟着用。话题、派出的任务、Domo 和在其他电脑上跑的不算。
+  /// 普通对话里改了模型或权限，新对话也跟着用。话题、派出的任务和 Domo 不算。
   void _remember(String sessionId, SessionConfig config) {
     final session = sessions?.where((item) => item.id == sessionId).firstOrNull;
     if (session == null || session.kind == SessionKind.subagent || coordinates(session)) return;
-    if (session.topicOf != null || session.delegatedFrom != null || session.remote != null) return;
-    choices.remember(host.id, session.runtimeId, config);
+    if (session.topicOf != null || session.delegatedFrom != null) return;
+    choices.remember(host.id, session.runtimeId, config, remote: session.remote);
   }
 
   /// 开关自动批准。打开后电脑立即批准正在等的请求。
@@ -465,6 +504,7 @@ class Computer extends ChangeNotifier {
     // 换了途径，请求没有中断，只有按连接订阅的列表要重读。
     final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
+    _remoteRead++;
     if (next != ConnectionStatus.open) live = false;
     if (device != null) _setDevice(device);
     if (next == ConnectionStatus.open) {
@@ -472,6 +512,9 @@ class Computer extends ChangeNotifier {
       if (!switched || client.supports((f) => f.plugins)) unawaited(_readPlugins());
       // 按连接订阅的 Agent 目录在切换连接途径后也必须重新订阅，才能继续收到 RuntimeUpdated。
       unawaited(_readRuntimes());
+      remotes = const [];
+      remoteError = null;
+      unawaited(loadRemotes());
       unawaited(_readPartners());
       _projects.run();
       _sessions.run();

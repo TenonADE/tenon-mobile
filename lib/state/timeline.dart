@@ -179,6 +179,9 @@ class Timeline {
   /// 手里的全部条目，包括已加载的一段之前的。
   Iterable<SessionItem> get _items => _outside.values.followedBy(_entries.values).map((entry) => entry.value);
 
+  bool get hasUserMessage => _items.any((item) => item is UserMessageItem);
+  bool get spoken => before != null || _items.any((item) => item is UserMessageItem || item is AgentMessageItem);
+
   Entry? entry(String id) => _entries[id] ?? _outside[id];
 
   SessionItem? item(String id) => entry(id)?.value;

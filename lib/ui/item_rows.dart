@@ -16,6 +16,7 @@ import 'choose.dart';
 import 'delegation_brief.dart';
 import 'feedback_page.dart';
 import 'found_mark.dart';
+import 'handoff_entries.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
@@ -93,18 +94,8 @@ class ItemRow extends StatelessWidget {
       SubagentItem() => _Subagent(item),
       DelegationItem() =>
         isWaiting(item) ? DelegationCard(item, incomplete: timeline.incomplete(item)) : DelegationBrief(item),
-      HandoffItem() || HandoffToItem() => Center(
-        child: WallNote(
-          child: Text(
-            item is HandoffItem ? strings.handoff : strings.handoffTo,
-            style: context.sizes.meta(colors.textSecondary),
-          ),
-        ),
-      ),
-      ContextRefreshItem(:final status) => InfoLine(
-        LineIcons.stack,
-        status == ContextRefreshItemStatus.failed ? strings.contextRefreshFailed : strings.contextRefreshDone,
-      ),
+      HandoffItem() || ContextRefreshItem() => ContextCard(item),
+      HandoffToItem(:final toSessionId) => HandoffLink(toSessionId),
       CompactionItem(:final status) => InfoLine(LineIcons.arrowsInSimple, strings.compaction(status.value)),
       PluginActivityItem(:final pluginId, :final phase, :final status) => InfoLine(
         LineIcons.puzzlePiece,
