@@ -7,6 +7,7 @@ import 'action_sheet.dart';
 import 'app_shell.dart';
 import 'file_paths.dart';
 import 'line_icon.dart';
+import 'new_task_page.dart';
 import 'round_button.dart';
 import 'session_page.dart';
 import 'session_panel_page.dart';
@@ -67,6 +68,15 @@ class SessionPanelMenu extends StatelessWidget {
       onPressed: () => showActionSheet(context, strings.sessionMore, [
         if (fileRoots(computer, session).isNotEmpty)
           SheetItem(strings.filesTitle, icon: LineIcons.folder, onTap: () => _open(context, computer, session)),
+        if (computer.canOpenTopic(session))
+          SheetItem(
+            strings.topicOpen,
+            icon: LineIcons.chats,
+            onTap: () => AppShell.open(
+              context,
+              NewTaskPage(AppShell.of(context).widget.computers, computer: computer, main: session),
+            ),
+          ),
         if (settings case final settings?) SheetItem(strings.domoTitle, icon: LineIcons.gearSix, onTap: settings),
       ]),
     );

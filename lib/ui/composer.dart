@@ -19,6 +19,7 @@ import 'action_sheet.dart';
 import 'background_bar.dart';
 import 'card.dart';
 import 'choose.dart';
+import 'context_hint.dart';
 import 'harness_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
@@ -46,6 +47,7 @@ abstract class ComposerChoices {
   /// 改动什么时候生效，写在选择页的标题旁边。
   String? note(Strings strings) => null;
 
+  bool get showUnattended => true;
   bool get unattended;
 
   /// 走基础中继，看不全要批准的内容，自动批准只能关。
@@ -75,6 +77,7 @@ class Composer extends StatelessWidget {
     this.noAgent = '',
     this.locked = false,
     this.background,
+    this.contextHint,
     this.rim,
   });
 
@@ -107,6 +110,7 @@ class Composer extends StatelessWidget {
   /// 模型现在不能改。
   final bool locked;
   final Widget? background;
+  final Widget? contextHint;
   final Widget? rim;
 
   @override
@@ -142,6 +146,7 @@ class Composer extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (queued && !compact) QueueTray(conversation, height: height),
+        ?contextHint,
         MentionField(
           computer,
           draft,
@@ -345,6 +350,7 @@ class ChatComposer extends StatelessWidget {
         return Composer(
           computer,
           choices,
+          contextHint: session.readOnly ? null : ContextHint(computer, session, conversation),
           background: timeline == null
               ? null
               : BackgroundBar(computer, timeline, session.id, live: online && conversation.live),
@@ -889,8 +895,8 @@ class _PermissionSheetState extends State<_PermissionSheet> {
               onPick: choices.configure,
             ))
               OptionRow(option, icon: icon),
-          divider,
-          MergeSemantics(
+          if (choices.showUnattended) divider,
+          if (choices.showUnattended) MergeSemantics(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
               child: Row(
