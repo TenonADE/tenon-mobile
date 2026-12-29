@@ -149,6 +149,25 @@ int _maxLines(bool awaiting) => awaiting ? 2 : 1;
 
 bool _isRunning(SessionItem step) => const {ItemStatus.pending, ItemStatus.running}.contains(_statusOf(step));
 
+/// 只改显示文字。目录来自会话所在的电脑，主目录也按路径本身识别。
+String displayPath(String path, String? root, {int? line}) {
+  final file = path.replaceAll(r'\', '/');
+  final dir = root?.replaceAll(r'\', '/').replaceFirst(RegExp(r'/$'), '');
+  final windows = RegExp(r'^[a-zA-Z]:/').hasMatch(file);
+  bool starts(String value, String prefix) =>
+      windows ? value.toLowerCase().startsWith(prefix.toLowerCase()) : value.startsWith(prefix);
+  String short() {
+    if (dir != null && !file.split('/').contains('..')) {
+      if (starts(file, '$dir/')) return file.substring(dir.length + 1);
+      final task = RegExp(r'^(.*-tasks/[^/]+)/(.+)$').firstMatch(file);
+      if (task != null && (starts(dir, '${task[1]}/') || starts(file, '$dir-tasks/'))) return task[2]!;
+    }
+    return file.replaceFirst(RegExp(r'^(?:/(?:Users|home)|[a-z]:/Users)/[^/]+(?=/|$)', caseSensitive: false), '~');
+  }
+
+  return line == null ? short() : '${short()}:$line';
+}
+
 List<String> _pathsOf(ToolItem tool) {
   final diffs = tool.content.whereType<DiffContent>();
   return {
@@ -188,7 +207,7 @@ String stepDetail(Strings strings, SessionItem step) {
     }
     return title;
   }
-  final files = [for (final path in _pathsOf(step)) path.split('/').last];
+  final files = [for (final path in _pathsOf(step)) path.split(RegExp(r'[/\\]')).last];
   return files.isEmpty ? title : files.join(', ');
 }
 
@@ -328,13 +347,14 @@ class _Step extends StatelessWidget {
           !embedded &&
           path != null &&
           (step.title == 'image_view' || imagePath.hasMatch(path)))
-        SessionPicture(name: path.split('/').last, itemId: step.id),
+        SessionPicture(name: path.split(RegExp(r'[/\\]')).last, itemId: step.id),
       if (!hasDiff)
-        for (final ToolLocation(:path, :line) in locations) Text(line == null ? path : '$path:$line', style: note),
+        for (final ToolLocation(:path, :line) in locations) Text(displayPath(path, directory, line: line), style: note),
       if (command != null || outputs.isNotEmpty)
         _Block(step.id, command: command == null ? null : unwrapShell(command), outputs: outputs),
       if (step.outputTruncated == true) Text(strings.relayClipped, style: note),
-      if (cwd != null && directory != null && cwd != directory) Text(strings.approvalCwd(cwd), style: note),
+      if (cwd != null && directory != null && cwd != directory)
+        Text(strings.approvalCwd(displayPath(cwd, directory)), style: note),
       if (exitCode != null && exitCode != 0) Text(strings.exitCode(exitCode), style: note),
       for (final (index, item) in content.indexed)
         if (item is DiffContent)
@@ -716,7 +736,7 @@ class DiffView extends StatelessWidget {
         Row(
           spacing: 8,
           children: [
-            Expanded(child: Text(diff.path, style: note)),
+            Expanded(child: Text(displayPath(diff.path, RequestScope.of(context).directory), style: note)),
             if (full && diff.oldText == '') Text(strings.newFile, style: note),
             if (count) DiffCount([diff]),
           ],
