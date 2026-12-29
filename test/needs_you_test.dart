@@ -1,41 +1,43 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/main.dart';
-import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/state/needs_you.dart';
+import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_mobile/ui/needs_you_row.dart';
 import 'package:tenon_mobile/ui/request_rows.dart';
-import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_desk.dart';
+import 'fake_host.dart';
 import 'items.dart';
 
-/// 会话 `s` 里等处理的审批，标题里带 [id]。
-SessionItem _settled(String id, {String? device}) => SessionItem.fromJson({
-  ...approval(id).toJson(),
-  'status': 'answered',
-  'decision': 'allowOnce',
-  if (device != null) 'answeredOn': {'deviceId': 'd', 'name': device},
-});
+/// 对话 [from] 派出的任务。
+Map<String, Object?> _from(String from) => {
+  'delegatedFrom': {'sessionId': from, 'delegationId': 'd-$from'},
+};
+
+SessionItem _settled(String id) =>
+    SessionItem.fromJson({...approval(id).toJson(), 'status': 'answered', 'decision': 'allowOnce'});
 
 void main() {
-  late FakeDesk desk;
-  late Computers computers;
-  var seq = 1;
+  TestWidgetsFlutterBinding.ensureInitialized();
 
-  /// 打开状态视图，[items] 是任务 `s` 的内容。
-  Future<void> launch(WidgetTester tester, List<SessionItem> items) async {
+  Future<FakeDesk> start() {
+    useRealNetwork();
+    return FakeDesk.start();
+  }
+
+  Iterable<C> sent<C extends Command>(FakeDesk desk) => desk.commands.whereType<C>();
+
+  // 点击落在哪里只有界面测得到。
+  testWidgets('连点一行时，第二下不会落到弹层的按钮上', (tester) async {
     tester.usePhone();
-    seq = 1;
-    desk = (await tester.runAsync(() {
-      useRealNetwork();
-      return FakeDesk.start();
-    }))!;
+    final desk = (await tester.runAsync(start))!;
     desk
       ..sessions = [session('s', title: '发布新版')]
-      ..activities = [activity('s', status: ExecutionStatus.running, waiting: items.length)]
-      ..items['s'] = items;
-    computers = await tester.pairWith([desk]);
+      ..activities = [activity('s', status: ExecutionStatus.running, waiting: 1)]
+      ..items['s'] = [approval('a')];
+    final computers = await tester.pairWith([desk]);
     await tester.pumpWidget(TenonApp(computers));
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());
@@ -44,270 +46,201 @@ void main() {
     });
     await tester.waitFor(() => computers.all.single.sessions != null);
     await tester.tapOn(find.text('按状态'));
-  }
 
-  /// 卡片刚出现或移位后要等一会儿才接受点击。
-  Future<void> wait(WidgetTester tester) => tester.pump(const Duration(milliseconds: 320));
-
-  Future<void> openSheet(WidgetTester tester) async {
-    desk.credited.clear();
-    await tester.tapOn(need('发布新版'));
-    await tester.waitFor(() => desk.credited.contains('s'));
-    await wait(tester);
-  }
-
-  Future<void> update(WidgetTester tester, SessionItem item) async =>
-      desk.send(StreamData(streamId: 's', event: updated(++seq, item)));
-
-  Iterable<T> sent<T extends Command>() => desk.commands.whereType<T>();
-
-  final sheet = find.byType(BottomSheet);
-  Finder button(String id, String label) => find.descendant(
-    of: find.ancestor(of: find.text('要继续吗 $id'), matching: find.byType(RequestCard)),
-    matching: find.text(label),
-  );
-
-  testWidgets('点开才订阅并只取一条，几件都处理完后自己收起并取消订阅', (tester) async {
-    await launch(tester, [approval('a'), approval('b')]);
-    expect(sent<Subscribe>(), isEmpty);
-
-    await openSheet(tester);
-    expect(sent<GetSnapshot>().single.limit, 1);
-    await tester.tapOn(button('a', '本次允许'));
-    await tester.waitFor(() => sent<DecideApproval>().isNotEmpty);
-    final before = tester.getRect(button('b', '本次允许'));
-    await update(tester, _settled('a'));
-    await tester.show(find.textContaining('已允许（本次）'));
-    expect(tester.getRect(button('b', '本次允许')), before);
-    await wait(tester);
-    await tester.ensureVisible(button('b', '拒绝'));
+    final row = find.descendant(of: find.byType(NeedsYouRow), matching: find.text('发布新版'));
+    final allow = find.descendant(of: find.byType(RequestCard), matching: find.text('本次允许'));
+    await tester.tapOn(row);
+    await tester.show(allow);
+    await tester.tap(allow, warnIfMissed: false);
     await tester.pump();
-    await tester.tapOn(button('b', '拒绝'));
-    await tester.waitFor(() => sent<DecideApproval>().length == 2);
-    expect(sent<DecideApproval>().last.approvalId, 'b');
-
-    desk.push(activity('s', status: ExecutionStatus.running));
-    await update(tester, _settled('b'));
-    await tester.show(find.text('这里没有要处理的事了'));
-    await tester.waitFor(() => sheet.evaluate().isEmpty);
-    expect(find.byType(NeedsYouRow), findsNothing);
-    expect(find.textContaining('需要你'), findsNothing);
-    expect(find.text('运行中 1'), findsOneWidget);
-    await tester.waitFor(() => sent<Unsubscribe>().isNotEmpty);
+    expect(sent<DecideApproval>(desk), isEmpty);
   });
 
-  testWidgets('连点一行时，第二下不会落到弹层的按钮上', (tester) async {
-    await launch(tester, [approval('a')]);
-    await tester.tapOn(need('发布新版'));
-    await tester.show(button('a', '本次允许'));
-    await tester.tap(button('a', '本次允许'));
-    await tester.pump();
-    expect(sent<DecideApproval>(), isEmpty);
-  });
-
-  testWidgets('在别处处理后写明是哪台设备，期间又有新的就不收起', (tester) async {
-    await launch(tester, [approval('a')]);
-    await openSheet(tester);
-    await update(tester, _settled('a', device: '客厅的 Mac'));
-    await tester.show(find.textContaining('已在 客厅的 Mac 上允许'));
-    await update(tester, approval('b'));
-    await tester.show(button('b', '本次允许'));
-    await tester.pump(const Duration(seconds: 3));
-    expect(sheet, findsOneWidget);
-    expect(find.text('这里没有要处理的事了'), findsNothing);
-  });
-
-  testWidgets('打开时已经处理完，说明后收起；任务被删除时写明，不再显示卡片', (tester) async {
-    await launch(tester, []);
-    desk.push(activity('s', waiting: 1));
-    await tester.tapOn(need('发布新版'));
-    await tester.show(find.text('这里没有要处理的事了'));
-    await tester.waitFor(() => sheet.evaluate().isEmpty);
-
-    desk.items['s'] = [approval('a')];
-    await openSheet(tester);
-    expect(button('a', '本次允许'), findsOneWidget);
-    desk.changeSessions([]);
-    await tester.show(find.text('这个对话已经删除或归档。'));
-    expect(find.byType(RequestCard), findsNothing);
-    expect(find.text('打开对话'), findsNothing);
-  });
-
-  testWidgets('断线时不能提交，写明原因', (tester) async {
-    await launch(tester, [approval('a')]);
-    await openSheet(tester);
-    await tester.runAsync(() async {
-      await desk.host.close();
-      await desk.host.sockets.last.close();
-    });
-    await tester.show(find.text('连上电脑后才能提交。'));
-    expect(find.descendant(of: sheet, matching: find.textContaining('正在重连')), findsNothing);
-    await tester.tapOn(button('a', '本次允许'));
-    expect(sent<DecideApproval>(), isEmpty);
-  });
-
-  testWidgets('提问卡可以直接回答，任务里没发的话写明会一起发出', (tester) async {
-    await launch(tester, [batch('q')]);
-    computers.all.single.conversation('s').draft.text = '先别上线';
-    await openSheet(tester);
-    expect(find.text('你在这个对话里写了还没发的话会和回答一起发出：先别上线'), findsOneWidget);
-    await tester.tapOn(find.text('全部按推荐'));
-    await tester.waitFor(() => sent<SendTurn>().isNotEmpty);
-    final SendTurn(:text, :answers) = sent<SendTurn>().single;
-    expect((text, answers!.itemId, answers.results.map((result) => result.option).join()), ('先别上线', 'q', '00'));
-  });
-
-  testWidgets('进入任务时按整屏重新取，回来后马上再点开也能处理', (tester) async {
-    await launch(tester, [approval('a')]);
-    await openSheet(tester);
-    await tester.tapOn(find.text('打开对话'));
-    await tester.waitFor(() => sent<GetSnapshot>().length == 2);
-    expect(sent<GetSnapshot>().last.limit, 50);
-
-    // 会话页退场的动画还没放完。
-    await tester.show(find.byTooltip('返回'));
-    await tester.tap(find.byTooltip('返回'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tapAt(tester.getCenter(need('发布新版')));
-    await tester.waitFor(() => find.byType(SessionPage).evaluate().isEmpty);
-    await update(tester, _settled('a', device: '客厅的 Mac'));
-    await tester.show(find.descendant(of: sheet, matching: find.textContaining('已在 客厅的 Mac 上允许')));
-  });
-
-  testWidgets('处理后断线，会话页仍看上次的整屏，卡片是处理后的结果', (tester) async {
-    await launch(tester, [
-      agent('m1', '先跑测试', status: ItemStatus.completed),
-      approval('a'),
-      agent('m2', '等你确认', status: ItemStatus.completed),
-    ]);
-    // 先完整打开过一次。
-    await openSheet(tester);
-    await tester.tapOn(find.text('打开对话'));
-    await tester.show(find.text('先跑测试'));
-    await tester.tapOn(find.byTooltip('返回'));
-    await openSheet(tester);
-    expect(sent<GetSnapshot>().last.limit, 1);
-    await tester.tapOn(button('a', '本次允许'));
-    await tester.waitFor(() => sent<DecideApproval>().isNotEmpty);
-    await update(tester, _settled('a'));
-    await tester.waitFor(() => sheet.evaluate().isEmpty);
-
-    desk.cut();
-    await tester.waitFor(() => !computers.all.single.healthy);
-    await tester.tapOn(need('发布新版'));
-    await tester.tapOn(find.text('打开对话'));
-    expect(find.text('先跑测试'), findsOneWidget);
-    expect(find.text('等你确认'), findsOneWidget);
-    expect(find.textContaining('已允许（本次）'), findsOneWidget);
-    expect(find.byType(RequestCard), findsNothing);
-  });
-
-  testWidgets('只在弹层里取到过新回复时，断线后看旧内容不算看过', (tester) async {
-    List<Entity> latest(int updatedAt) => [
-      session('s', title: '发布新版', updatedAt: updatedAt),
-      turn('t$updatedAt', ExecutionStatus.completed),
-    ];
-    await launch(tester, [agent('m1', '先跑测试', status: ItemStatus.completed), batch('a')]);
-    desk.entities['s'] = latest(5);
-    // 先完整打开过一次。
-    await openSheet(tester);
-    await tester.tapOn(find.text('打开对话'));
-    await tester.show(find.text('先跑测试'));
-    await tester.tapOn(find.byTooltip('返回'));
-
-    final computer = computers.all.single;
+  testWidgets('又来一件时原来的卡片上移，紧接着的点击不算，停稳后才能点', (tester) async {
+    tester.usePhone();
+    final desk = (await tester.runAsync(start))!;
     desk
-      ..items['s'] = [
-        agent('m1', '先跑测试', status: ItemStatus.completed),
-        batch('a', status: QuestionBatchItemStatus.answered),
-        agent('m2', '新的回复', status: ItemStatus.completed),
-        batch('b'),
+      ..coordinator = 'lead'
+      ..sessions = [domo('s', title: '管家'), session('job', more: _from('s'))]
+      ..activities = [activity('job', status: ExecutionStatus.running, waiting: 1)]
+      ..items['s'] = [for (var i = 0; i < 20; i++) user('u$i', '第 $i 件'), agent('hi', '已经派出去了')]
+      ..items['job'] = [approval('a')];
+    Finder allow(String id) => find.descendant(
+      of: find.ancestor(of: find.text('要继续吗 $id'), matching: find.byType(RequestCard)),
+      matching: find.text('本次允许'),
+    );
+    await tester.openChat([desk], allow('a'));
+    await tester.waitFor(() => desk.credited.contains('job'));
+    await tester.pump(const Duration(milliseconds: 320));
+    final before = tester.getCenter(allow('a'));
+    desk
+      ..items['two'] = [approval('b')]
+      ..push(activity('two', waiting: 1))
+      ..changeSessions([...desk.sessions, session('two', more: _from('s'))]);
+    await tester.show(allow('b'));
+    expect(tester.getCenter(allow('a')).dy, lessThan(before.dy));
+    // 正要点原来那一件。
+    await tester.tapAt(before);
+    await tester.tap(allow('b'), warnIfMissed: false);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(sent<DecideApproval>(desk), isEmpty);
+    await tester.tapOn(allow('b'));
+    await tester.waitFor(() => sent<DecideApproval>(desk).isNotEmpty);
+    expect(sent<DecideApproval>(desk).single.sessionId, 'two');
+  });
+
+  test('多层子 Agent 和 Domo 派出的归到所属对话，别处的不算在这一页，审批发给实际会话', () async {
+    final desk = await start();
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('lead', title: '管家'),
+        session('job', more: _from('lead')),
+        session('main'),
+        session('kid', parent: 'main'),
+        session('deep', parent: 'kid'),
+        session('other'),
       ]
-      ..entities['s'] = latest(9)
-      ..push(activity('s', status: ExecutionStatus.completed, waiting: 1, updatedAt: 9));
-    await tester.waitFor(() => computer.unseen('s'));
-    await openSheet(tester);
-    await tester.tapAt(const Offset(20, 20));
-    await tester.waitFor(() => sheet.evaluate().isEmpty);
-
-    desk.cut();
-    await tester.waitFor(() => !computer.healthy);
-    await tester.tapOn(need('发布新版'));
-    await tester.tapOn(find.text('打开对话'));
-    expect(find.text('先跑测试'), findsOneWidget);
-    expect(find.text('新的回复'), findsNothing);
-    await tester.pump(const Duration(seconds: 1));
-    expect(computer.unseen('s'), isTrue);
-  });
-
-  testWidgets('只在弹层里看过的会话，断线时进去说明看不到，连上后取整屏', (tester) async {
-    await launch(tester, [agent('m1', '先跑测试', status: ItemStatus.completed), approval('a')]);
-    await openSheet(tester);
-    final restore = desk.cut();
-    await tester.show(find.text('连上电脑后才能提交。'));
-    expect(button('a', '本次允许'), findsOneWidget);
-    await tester.tapOn(find.text('打开对话'));
-    expect(find.text('连上后才能看到这个对话的内容。'), findsNothing);
-    await tester.waitOffline();
-    expect(find.text('连上后才能看到这个对话的内容。'), findsOneWidget);
-    expect(find.byType(RequestCard), findsNothing);
-    restore();
-    await tester.show(find.text('先跑测试'));
-    expect(button('a', '本次允许'), findsOneWidget);
-  });
-
-  testWidgets('弹层开着时断线，恢复后能接着处理；期间归档的写明并删除草稿', (tester) async {
-    await launch(tester, [approval('a')]);
-    final computer = computers.all.single;
-    computer.conversation('s').draft.text = '先别上线';
-    expect(await tester.savedDrafts(), {'s': '先别上线'});
-    await openSheet(tester);
-    var restore = desk.cut();
-    await tester.show(find.text('连上电脑后才能提交。'));
-    restore();
-    await tester.waitFor(() => find.text('连上电脑后才能提交。').evaluate().isEmpty);
-    await tester.tapOn(button('a', '本次允许'));
-    await tester.waitFor(() => sent<DecideApproval>().isNotEmpty);
-
-    restore = desk.cut();
-    await tester.waitFor(() => !computer.healthy);
-    desk.sessions = [];
-    restore();
-    await tester.show(find.text('这个对话已经删除或归档。'));
-    expect(find.byType(RequestCard), findsNothing);
-    expect(await tester.savedDrafts(), isEmpty);
-  });
-
-  testWidgets('多层子 Agent 的待办合到所属对话，审批分别发给实际会话', (tester) async {
-    await launch(tester, []);
-    desk
-      ..items['x'] = [approval('x')]
-      ..items['y'] = [approval('y')]
       ..activities = [
-        for (final id in ['x', 'y', 'z']) activity(id, waiting: 1),
+        for (final id in ['job', 'kid', 'deep', 'other']) activity(id, waiting: 1),
       ]
-      ..changeSessions([
-        session('z', parent: 'other', createdAt: 9),
-        session('y', parent: 'x', createdAt: 5),
-        session('x', parent: 's', createdAt: 5),
-        session('other', title: '写周报'),
-        session('s', title: '发布新版'),
-      ]);
-    await tester.show(need('写周报'));
-    expect(need('发布新版'), findsOneWidget);
-    expect(find.text('需要你 2'), findsOneWidget);
-    expect(find.text('2 件需要你'), findsOneWidget);
-    await tester.tapOn(need('发布新版'));
-    await tester.show(button('x', '本次允许'));
-    await tester.show(button('y', '拒绝'));
-    await wait(tester);
-    await tester.tapOn(button('x', '本次允许'));
-    await tester.tapOn(button('y', '拒绝'));
-    await tester.waitFor(() => sent<DecideApproval>().length == 2);
-    expect(sent<DecideApproval>().map((c) => (c.sessionId, c.approvalId, c.decision)), [
-      ('x', 'x', ApprovalDecision.allowOnce),
-      ('y', 'y', ApprovalDecision.deny),
-    ]);
+      ..items['deep'] = [approval('a')];
+    final computers = await pairAll([desk]);
+    List<String> inside(String id) => [for (final task in needsInside(computers.tasks(), id)) task.session.id];
+    Map<String, List<String>> elsewhere(String id) => {
+      for (final entry in needsElsewhere(computers.tasks(), id))
+        entry.task.session.id: [for (final source in entry.sources) source.session.id],
+    };
+
+    expect(inside('main'), unorderedEquals(['kid', 'deep']));
+    expect(inside('lead'), ['job']);
+    expect(inside('other'), isEmpty);
+    expect(elsewhere('main').keys, unorderedEquals(['job', 'other']));
+    expect(elsewhere('lead')['main'], unorderedEquals(['kid', 'deep']));
+    expect(elsewhere('other').keys, isNot(contains('other')));
+
+    final chat = await openSession(computers, desk, 'deep');
+    await chat.respond(
+      'a',
+      DecideApproval(sessionId: chat.sessionId, approvalId: 'a', decision: ApprovalDecision.deny),
+    );
+    expect(sent<DecideApproval>(desk).single.sessionId, 'deep');
+  });
+
+  test('会话页只为等处理的订阅并各取一条，新来的接在后面，处理完取消订阅；进入时重取整屏', () async {
+    final desk = await start();
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [domo('s'), session('job', more: _from('s')), session('two', more: _from('s'))]
+      ..activities = [activity('job', status: ExecutionStatus.running, waiting: 1)]
+      ..items['job'] = [for (var i = 0; i < 5; i++) user('j$i', '第 $i 条'), approval('a')]
+      ..items['two'] = [approval('b')];
+    final computers = await pairAll([desk]);
+    final needs = InsideNeeds(computers, () => computers.all, 's');
+    addTearDown(needs.dispose);
+    List<String> ids() => [for (final (task, _) in needs.entries) task.session.id];
+    List<int> limits(String id) => [
+      for (final item in sent<GetSnapshot>(desk))
+        if (item.sessionId == id) item.limit!,
+    ];
+    await until(() => desk.credited.contains('job'));
+    expect(ids(), ['job']);
+    expect(limits('job'), [1]);
+    expect(limits('two'), isEmpty);
+
+    desk.push(activity('two', waiting: 1));
+    await until(() => desk.credited.contains('two'));
+    expect(ids(), ['job', 'two']);
+
+    // 卡片还在时进入那个任务，返回后仍跟着。
+    final chat = await openSession(computers, desk, 'job');
+    await until(() => chat.timeline?.item('j0') != null);
+    expect(limits('job'), [1, 50]);
+    chat.close(page: true);
+    expect(chat.live, isTrue);
+
+    desk.push(activity('job', status: ExecutionStatus.running));
+    await until(() => ids().length == 1 && !chat.live);
+    expect(ids(), ['two']);
+
+    // 出错的要打开那个对话看，不订阅。
+    desk.push(activity('two', status: ExecutionStatus.failed, updatedAt: 9));
+    await until(() => needs.entries.single.$2 == null);
+    computers.all.single.markSeen(computers.all.single.activityOf('two'));
+    await until(() => ids().isEmpty);
+  });
+
+  test('弹层只取一条，断线后会话页仍是上次的整屏，卡片是处理后的结果', () async {
+    final desk = await start();
+    desk
+      ..sessions = [session('s')]
+      ..items['s'] = [agent('m1', '先跑测试'), approval('a'), agent('m2', '等你确认')];
+    final computers = await pairAll([desk]);
+    final chat = await openSession(computers, desk);
+    chat.close(page: true);
+    await until(() => sent<Unsubscribe>(desk).isNotEmpty);
+
+    desk.credited.clear();
+    chat.open(limit: 1);
+    await until(() => chat.live && desk.credited.contains('s'));
+    expect(chat.timeline!.item('m1'), isNull);
+    desk.emit(updated(2, _settled('a')));
+    await until(() => !isWaiting(chat.timeline!.item('a')!));
+    chat.close();
+
+    desk.cut();
+    await until(() => !computers.all.single.healthy);
+    chat.open(offline: true);
+    expect([
+      for (final id in ['m1', 'm2']) chat.timeline!.item(id),
+    ], everyElement(isNotNull));
+    expect(isWaiting(chat.timeline!.item('a')!), isFalse);
+  });
+
+  test('只在弹层里取到过新回复时，断线后看到的旧内容和新摘要对不上，不能算看过', () async {
+    final desk = await start();
+    List<Entity> latest(int at) => [session('s', updatedAt: at), turn('t$at', ExecutionStatus.completed)];
+    desk
+      ..sessions = [session('s')]
+      ..items['s'] = [agent('m1', '先跑测试')]
+      ..entities['s'] = latest(5);
+    final computers = await pairAll([desk]);
+    final computer = computers.all.single;
+    final chat = await openSession(computers, desk);
+    chat.close(page: true);
+
+    desk
+      ..items['s'] = [agent('m1', '先跑测试'), agent('m2', '新的回复'), batch('b')]
+      ..entities['s'] = latest(9)
+      ..credited.clear()
+      ..push(activity('s', status: ExecutionStatus.completed, waiting: 1, updatedAt: 9));
+    await until(() => computer.unseen('s'));
+    chat.open(limit: 1);
+    await until(() => chat.live && desk.credited.contains('s'));
+    chat.close();
+
+    desk.cut();
+    await until(() => !computer.healthy);
+    chat.open(offline: true);
+    expect(chat.timeline!.item('m1'), isNotNull);
+    expect(chat.timeline!.matches(computer.activityOf('s')!), isFalse);
+  });
+
+  test('只在弹层里看过的会话，断线时没有内容可看，连上后取整屏', () async {
+    final desk = await start();
+    desk
+      ..sessions = [session('s')]
+      ..items['s'] = [agent('m1', '先跑测试'), approval('a')];
+    final computers = await pairAll([desk]);
+    final chat = computers.all.single.conversation('s')..open(limit: 1);
+    await until(() => chat.live);
+    final restore = desk.cut();
+    await until(() => !computers.all.single.healthy);
+    chat.close();
+    chat.open(offline: true);
+    expect(chat.timeline, isNull);
+    restore();
+    await until(() => chat.timeline?.item('m1') != null);
   });
 }

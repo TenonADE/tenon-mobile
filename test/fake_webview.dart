@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:ui';
 
-import 'package:flutter/widgets.dart' show BuildContext, Focus, SizedBox, Widget;
+import 'package:flutter/widgets.dart' show BuildContext, SizedBox, Widget;
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
-/// 代替系统的 WebView，不渲染网页，记下 App 发给用量页的消息。
+/// 代替系统的 WebView，不渲染网页，记下 App 发给网页的消息。
 class FakeWebView extends WebViewPlatform {
-  bool focus = false;
   final posts = <Map<String, Object?>>[];
   late void Function(JavaScriptMessage) _receive;
 
@@ -22,7 +22,7 @@ class FakeWebView extends WebViewPlatform {
       _Navigation(params);
 
   @override
-  PlatformWebViewWidget createPlatformWebViewWidget(PlatformWebViewWidgetCreationParams params) => _View(params, focus);
+  PlatformWebViewWidget createPlatformWebViewWidget(PlatformWebViewWidgetCreationParams params) => _View(params);
 }
 
 class _Controller extends PlatformWebViewController {
@@ -65,11 +65,22 @@ class _Navigation extends PlatformNavigationDelegate {
 }
 
 class _View extends PlatformWebViewWidget {
-  _View(super.params, this.focus) : super.implementation();
-
-  final bool focus;
+  _View(super.params) : super.implementation();
 
   @override
-  Widget build(BuildContext context) =>
-      focus ? const Focus(autofocus: true, child: SizedBox.expand()) : const SizedBox.expand();
+  Widget build(BuildContext context) => const SizedBox.expand();
+}
+
+/// 代替系统浏览器，记下 App 打开的网址。
+class FakeBrowser extends UrlLauncherPlatform {
+  final opened = <String>[];
+
+  @override
+  Null get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    opened.add(url);
+    return true;
+  }
 }

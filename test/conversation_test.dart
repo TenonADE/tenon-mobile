@@ -603,4 +603,42 @@ void main() {
     expect(conversation.running, isFalse);
     expect(conversation.stopping, isFalse);
   });
+
+  test('取消委派只发一次，失败可以重试，受理后等条目更新', () async {
+    const host = Welcome(
+      versions: protocolVersions,
+      version: 4,
+      features: PeerFeatures(snapshotPaging: true, sessionCollaboration: true),
+    );
+    await open(items: [delegation()], host: host);
+    final task = delegation().delegation;
+    Delegation current() => conversation.timeline!.delegation('d')!.delegation;
+    void cancel() => conversation.cancelDelegation(current()).ignore();
+
+    cancel();
+    cancel();
+    final command = sent<CancelDelegation>().single.command as CancelDelegation;
+    expect((command.sessionId, command.delegationId), ('s', task.id));
+    await fail<CancelDelegation>('CancelFailed');
+    expect(conversation.cancellation(current())!.failure, isNotNull);
+
+    cancel();
+    link().reply<CancelDelegation>(const Ok());
+    await settle();
+    cancel();
+    expect(sent<CancelDelegation>(), hasLength(2));
+
+    // 换了一版条目，但还在等那台电脑确认。
+    await receive(updated(2, delegation(state: 'unknown', revision: 2, cancelPending: true)));
+    cancel();
+    await receive(updated(3, delegation(state: 'cancelled', revision: 3)));
+    cancel();
+    expect(sent<CancelDelegation>(), hasLength(2));
+  });
+
+  test('没协商会话协作时不发取消委派', () async {
+    await open(items: [delegation()]);
+    await conversation.cancelDelegation(conversation.timeline!.delegation('d')!.delegation);
+    expect(sent<CancelDelegation>(), isEmpty);
+  });
 }

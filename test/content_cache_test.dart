@@ -6,9 +6,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
-import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/content_cache.dart';
 import 'package:tenon_mobile/state/outbox.dart';
@@ -104,42 +102,41 @@ void main() {
     expect(computers.tasks().find('s')!.status, TaskStatus.running);
   });
 
-  testWidgets('冷启动展示缓存，收到真实快照前不标已读、不发队列、不清草稿', (tester) async {
-    tester.usePhone();
+  test('冷启动展示缓存，收到真实快照前不标已读、不发队列、不清草稿', () async {
     final answer = desk.host.onMessage;
-    await tester.runAsync(() async {
-      desk
-        ..sessions = [
-          session(
-            's',
-            title: '上次的标题',
-            more: {
-              'group': {'id': 'g', 'name': '分组', 'updatedAt': 1},
-            },
-          ),
-          session('other'),
-        ]
-        ..runtimes = [runtime('r', harness: 'codex')]
-        ..entities['s'] = [turn('t', ExecutionStatus.running)]
-        ..items['s'] = [for (var i = 0; i < 51; i++) user('u$i', '历史消息'), agent('a', '上次的')];
-      final computer = await computers.pair(desk.host.link());
-      await until(() => computer.live && computer.projects.isNotEmpty && computer.runtimes.isNotEmpty);
-      final chat = computer.conversation('s')..open(opened: computer.sessions!.first);
-      await until(() => desk.credited.contains('s'));
-      desk.emit(delta(2, 'a', '消息'));
-      desk.emit(ended(3, 't'));
-      desk.push(activity('s', status: ExecutionStatus.completed));
-      await until(() => chat.timeline?.lastEnd != null && computer.unseen('s'));
-      chat.close(page: true);
-      chat.draft.text = '未提交';
-      chat.box.items.add(Queued(id: 'q', text: '待发', files: [], partners: []));
-      await computer.cache.flush();
-      computers.pause();
-      computers.dispose();
-      desk.host.onMessage = (_, _) {};
-      desk.commands.clear();
-      computers = await Computers.load();
-    });
+    desk
+      ..sessions = [
+        session(
+          's',
+          title: '上次的标题',
+          more: {
+            'group': {'id': 'g', 'name': '分组', 'updatedAt': 1},
+          },
+        ),
+        session('other'),
+      ]
+      ..runtimes = [runtime('r', harness: 'codex')]
+      ..entities['s'] = [turn('t', ExecutionStatus.running)]
+      ..items['s'] = [for (var i = 0; i < 51; i++) user('u$i', '历史消息'), agent('a', '上次的')];
+    final first = await computers.pair(desk.host.link());
+    await until(() => first.live && first.projects.isNotEmpty && first.runtimes.isNotEmpty);
+    final opened = first.conversation('s')..open(opened: first.sessions!.first);
+    await until(() => desk.credited.contains('s'));
+    desk
+      ..emit(delta(2, 'a', '消息'))
+      ..emit(ended(3, 't'))
+      ..push(activity('s', status: ExecutionStatus.completed));
+    await until(() => opened.timeline?.lastEnd != null && first.unseen('s'));
+    opened.close(page: true);
+    opened.draft.text = '未提交';
+    opened.box.items.add(Queued(id: 'q', text: '待发', files: [], partners: []));
+    await first.cache.flush();
+    computers.pause();
+    computers.dispose();
+    desk.host.onMessage = (_, _) {};
+    desk.commands.clear();
+
+    computers = await Computers.load();
     final computer = computers.all.single;
     final chat = computer.conversation('s');
     expect(computer.live, isFalse);
@@ -148,31 +145,29 @@ void main() {
     expect(computer.sessions, hasLength(2));
     expect(computer.sessions!.first.group?.name, '分组');
     expect(computers.tasks().find('s')!.status, TaskStatus.unread);
-    await tester.pumpWidget(TenonApp(computers));
-    await tester.pump();
-    expect(find.text('正在连接'), findsOneWidget);
-    await tester.tapOn(find.text('上次的标题'));
-    await tester.show(find.text('上次的消息'));
+    chat.open(opened: computer.sessions!.first, offline: true);
     expect(chat.timeline, isNull);
+    expect((chat.displayTimeline!.item('a')! as AgentMessageItem).text, '上次的消息');
     expect(chat.displayTimeline!.before, 'u2');
     expect(chat.draft.text, '未提交');
     expect(chat.box.items.single.text, '待发');
     expect(chat.canSend, isFalse);
+    // 离开也不清提醒。
+    computer.leave('s');
     expect(computer.unseen('s'), isTrue);
     expect(desk.commands, isEmpty);
 
     Request? held;
-    await tester.runAsync(() async {
-      desk.host.onMessage = answer;
-      desk.sessions = [session('s', title: '新标题')];
-      desk.answer = (request) {
+    desk
+      ..host.onMessage = answer
+      ..sessions = [session('s', title: '新标题')]
+      ..answer = (request) {
         if (request.command is! GetSnapshot) return null;
         held = request;
         return const Pong();
       };
-      computer.client.reconnect();
-    });
-    await tester.waitFor(() => computer.live && held != null);
+    computer.client.reconnect();
+    await until(() => computer.live && held != null);
     expect(computer.sessions!.single.title, '新标题');
     await chat.loadOlder();
     expect(desk.commands.whereType<GetSnapshot>().single.before, isNull);
@@ -182,15 +177,13 @@ void main() {
     desk.send(
       Response(
         requestId: held!.requestId,
-        result: snapshot(3, [agent('a', '电脑的新消息')], running: 'next'),
+        result: snapshot(3, [agent('b', '电脑的新消息')], running: 'next'),
       ),
     );
-    await tester.show(find.text('电脑的新消息'));
-    expect(find.text('上次的消息'), findsNothing);
+    await until(() => chat.timeline != null);
+    expect(chat.displayTimeline!.item('a'), isNull);
     expect(desk.commands.whereType<SendTurn>(), isEmpty);
-    expect(chat.timeline!.rows, hasLength(1));
-    await tester.pumpWidget(const SizedBox());
-    await tester.runAsync(computer.cache.flush);
+    await computer.cache.flush();
   });
 
   test('最近打开的 20 个对话各留最后 50 条，归档和删除时清理，移除后迟到写入无效', () async {

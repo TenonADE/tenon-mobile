@@ -523,6 +523,8 @@ flutter build web
 flutter run -d web-server --web-port 8080   # 打开 http://localhost:8080
 ```
 
+业务规则、状态、权限、协议和数据保存用普通 `test`，直接测 `lib/state` 等处的对象。样式、布局、文案和交互观感由人看，不写自动测试。`testWidgets` 只留给单测够不到的主线：误触审批、误发消息、已读判断和网页消息越权。测试不真等，用假时钟或传入更短的时长。
+
 改了 `../design/tokens/` 或 `../design/wall/` 后重新生成颜色和圆角、复制背景压印，加 `--check` 只检查是否过期。需要 Node 24，先在 `../design` 运行 `pnpm install`。平时构建不需要检出 `design`。
 
 ```sh

@@ -55,16 +55,20 @@ abstract interface class Link {
   void close();
 }
 
+/// relay 最多等电脑 10 秒，之后才给出原因，手机要等得更久。
+const relayTimeout = Duration(seconds: 15);
+
 /// 同时连接所有已知地址，或单独连接 [relay]。按连上的先后逐个握手。
 ///
 /// 握手不能并行：同一份邀请只能用一次，后到的那条会被当成重复使用。
 /// 电脑明确拒绝时抛出 [ConnectionRejected]，其余失败抛出 [DialFailure]。
-/// [cancelled] 完成时放弃所有连接，按失败结束。
+/// [cancelled] 完成时放弃所有连接，按失败结束。[timeout] 不传时直连等 5 秒，relay 等 [relayTimeout]。
 Future<(HostHello, Link)> dial(
   Iterable<String> addresses,
   ClientHandshake Function() startHandshake, {
   HostRelay? relay,
   Future<void>? cancelled,
+  Duration? timeout,
 }) async {
   if (relay != null && addresses.isNotEmpty) throw ArgumentError('Dial direct addresses first');
   final opened = StreamController<_Socket>();
@@ -102,14 +106,13 @@ Future<(HostHello, Link)> dial(
       for (final address in addresses.toSet())
         connect(
           _open(Uri.parse('ws://$address'), address: address),
-          const Duration(seconds: 5),
+          timeout ?? const Duration(seconds: 5),
           (_) => DialFailure.unreachable,
         ),
       if (relay != null)
         connect(
           _open(Uri.parse('${relay.url}/client'), protocols: ['tenon-relay.v1', relay.routeId]),
-          // relay 最多等电脑 10 秒，之后才给出原因。
-          const Duration(seconds: 15),
+          timeout ?? relayTimeout,
           (error) => error is WebSocketChannelException && isRateLimited(error)
               ? DialFailure.relayLimited
               : DialFailure.relayUnreachable,
