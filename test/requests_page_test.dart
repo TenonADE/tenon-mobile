@@ -16,16 +16,21 @@ import 'fake_desk.dart';
 import 'fake_webview.dart';
 import 'items.dart';
 
-PluginInfo plugin({bool enabled = true, bool builtin = true}) => PluginInfo(
+PluginInfo plugin({bool enabled = true, bool builtin = true, bool failed = false}) => PluginInfo(
   builtin: builtin,
   enabled: enabled,
-  status: enabled ? PluginInfoStatus.idle : PluginInfoStatus.disabled,
+  status: failed
+      ? PluginInfoStatus.failed
+      : enabled
+      ? PluginInfoStatus.idle
+      : PluginInfoStatus.disabled,
   manifest: const PluginManifest(
     id: 'requests',
     name: 'Requests',
     version: '0.1.0',
     api: 1,
     entry: 'main.js',
+    activation: PluginManifestActivation.onDemand,
     contributes: PluginContributions(
       panels: [
         PluginPanel(
@@ -123,7 +128,9 @@ void main() {
     desk.answer = (request) {
       final result = switch (request.command) {
         ListPlugins() => PluginList(
-          plugins: [plugin(enabled: problem != 'disabled', builtin: problem != 'external')],
+          plugins: [
+            plugin(enabled: problem != 'disabled', builtin: problem != 'external', failed: problem == 'failed'),
+          ],
         ),
         OpenPluginPanel() => PluginPanelOpened(
           streamId: 'panel-${++streams}',
@@ -308,6 +315,17 @@ void main() {
     await tester.pump();
     await init(tester);
     expect(desk.commands.whereType<OpenPluginPanel>(), hasLength(3));
+  });
+
+  testWidgets('插件上次启动失败时，打开和重试都重新启动它；开着时失败就停下', (tester) async {
+    final desk = await open(tester, problem: 'failed');
+    await enter(tester, '全部');
+    await init(tester);
+    expect(desk.commands.whereType<OpenPluginPanel>(), hasLength(1));
+    desk.send(PluginUpdated(pluginId: 'requests', plugin: plugin(failed: true)));
+    await tester.tapOn(find.text('重试'));
+    await init(tester);
+    expect(desk.commands.whereType<OpenPluginPanel>(), hasLength(2));
   });
 
   testWidgets('没有请求时两个入口都不显示', (tester) async {

@@ -35,7 +35,8 @@ class SessionPanel {
     _subscription = panels.events.listen(_event);
     try {
       final list = await panels.watch();
-      if (_generation == 0) _plugin(list.plugins.where((p) => p.manifest.id == command.pluginId).firstOrNull);
+      if (_generation != 0) return;
+      _plugin(list.plugins.where((p) => p.manifest.id == command.pluginId).firstOrNull, entering: true);
     } on Exception {
       if (_generation == 0) _reset(PanelProblem.failed);
     }
@@ -56,12 +57,15 @@ class SessionPanel {
     }
   }
 
-  void _plugin(PluginInfo? plugin) {
+  /// 用时才启动的插件，上次失败后由打开面板重新启动。之后再失败就停下，等用户重试。
+  void _plugin(PluginInfo? plugin, {bool entering = false}) {
     if (plugin == null || plugin.builtin != true || plugin.manifest.id != command.pluginId) {
       return _reset(PanelProblem.outdated);
     }
     if (!plugin.enabled || plugin.status == PluginInfoStatus.disabled) return _reset(PanelProblem.disabled);
-    if (plugin.status == PluginInfoStatus.failed) return _reset(PanelProblem.failed);
+    if (plugin.status == PluginInfoStatus.failed && !(entering && plugin.manifest.activation != null)) {
+      return _reset(PanelProblem.failed);
+    }
     final view = plugin.manifest.contributes.panels?.where((p) => p.id == command.viewId).firstOrNull;
     if (view?.kind != PluginPanelKind.web) return _reset(PanelProblem.outdated);
     if (_stream != null || _opening) return;
