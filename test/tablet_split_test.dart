@@ -889,6 +889,24 @@ void main() {
     }
   });
 
+  testWidgets('分栏撤销稍后提醒，不切换右栏的对话', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [session('a', title: '写周报'), session('b', title: '订机票')];
+    await launch(tester, desk);
+    await tester.tapOn(_inList('订机票'));
+    final chat = tester.state(find.byType(SessionPage));
+    await tester.longPress(_inList('写周报'));
+    await tester.pump();
+    await tester.tapOn(find.descendant(of: find.byType(BottomSheet), matching: find.text('稍后提醒')));
+    await tester.tapOn(find.text('明天早上'));
+    await tester.tapOn(find.text('撤销'));
+    final changes = desk.commands.whereType<UpdateSession>();
+    await tester.waitFor(() => changes.length == 2);
+    expect(changes.first.snoozedUntil!.value, isNotNull);
+    expect(changes.last.snoozedUntil!.value, isNull);
+    expect(tester.state(find.byType(SessionPage)), same(chat));
+  });
+
   group('归档', () {
     Future<(FakeDesk, Computer)> prepare(WidgetTester tester) async {
       final desk = await start(tester);
@@ -1016,11 +1034,13 @@ void main() {
       expect(_inChat('写周报'), findsOneWidget);
     });
 
-    testWidgets('单列时归档没有撤销', (tester) async {
+    testWidgets('单列时撤销归档，恢复列表，不打开对话', (tester) async {
       await prepare(tester);
       await tester.resize(_portrait);
       await archive(tester, '写周报');
-      expect(find.text('撤销'), findsNothing);
+      await tester.tapOn(find.text('撤销'));
+      await tester.show(_inList('写周报'));
+      expect(find.byType(SessionPage), findsNothing);
     });
   });
 

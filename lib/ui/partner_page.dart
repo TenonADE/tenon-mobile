@@ -6,6 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
+import '../state/computers.dart';
 import '../state/model_config.dart';
 import '../state/new_task.dart';
 import 'choose.dart';
@@ -18,8 +19,9 @@ import 'tokens.gen.dart';
 
 /// 新建或编辑一台电脑上的搭档，[partner] 为 null 时是新建。
 class PartnerPage extends StatefulWidget {
-  const PartnerPage(this.computer, {super.key, this.partner});
+  const PartnerPage(this.computers, this.computer, {super.key, this.partner});
 
+  final Computers computers;
   final Computer computer;
   final Partner? partner;
 
@@ -34,13 +36,17 @@ class _PartnerPageState extends State<PartnerPage> {
   static const _instructionsLimit = 4000;
 
   /// 没存成时再存仍用同一个，不会多出一个搭档。
-  late final String _id = widget.partner?.id ?? newUuid();
+  late final String _id;
+  late final AppLifecycleListener _lifecycle;
+  bool _left = false;
+  bool _saved = false;
   late final _name = TextEditingController(text: widget.partner?.name);
   late final _description = TextEditingController(text: widget.partner?.description);
   late final _instructions = TextEditingController(text: widget.partner?.instructions);
   String? _runtimeId;
   SessionConfig _picked = const SessionConfig();
-  bool _busy = false;
+  Future<void>? _saving;
+  bool get _busy => _saving != null;
   String? _failure;
 
   /// 刚打开时的内容，用来判断有没有改过。
@@ -97,10 +103,21 @@ class _PartnerPageState extends State<PartnerPage> {
       }
     }
     _original = _content;
+    final draft = widget.computers.partnerDraft(_computer, widget.partner?.id);
+    _id = draft?.id ?? widget.partner?.id ?? newUuid();
+    if (draft != null) {
+      _name.text = draft.name;
+      _description.text = draft.description ?? '';
+      _instructions.text = draft.instructions ?? '';
+      _runtimeId = draft.runtimeId.isEmpty ? null : draft.runtimeId;
+      _picked = draft.config;
+    }
+    _lifecycle = AppLifecycleListener(onHide: _keepDraft);
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _name.dispose();
     _description.dispose();
     _instructions.dispose();
@@ -148,34 +165,83 @@ class _PartnerPageState extends State<PartnerPage> {
     if (confirmed == true && mounted) await _submit(_computer.removePartner(_id));
   }
 
-  /// 有没保存的内容时，先问要不要丢掉。
+  /// 切到后台时也保存。新建时可能还没有可选的 Agent。
+  void _keepDraft() {
+    if (!_saved && !_left) widget.computers.setPartnerDraft(_computer, widget.partner?.id, _draft);
+  }
+
+  /// 没改过时为 null。
+  Partner? get _draft => _content == _original
+      ? null
+      : Partner(
+          id: _id,
+          name: _name.text,
+          runtimeId: _runtimeId ?? '',
+          config: _picked,
+          description: _description.text,
+          instructions: _instructions.text,
+        );
+
   Future<void> _leave() async {
+    _keepDraft();
+    _left = true;
+    final draft = _draft;
+    if (_saved || draft == null) return;
     final strings = Strings.of(context);
-    final confirmed = await showConfirm(
-      context,
-      title: strings.partnerLeaveTitle,
-      body: strings.partnerLeaveBody,
-      decline: strings.partnerLeaveKeep,
-      action: strings.partnerLeaveAction,
-      danger: true,
+    final navigator = Navigator.of(context);
+    final page = widget;
+    final messenger = ScaffoldMessenger.of(context);
+    // 保存中退回时，只有没存成才留草稿和提示。这时再新建的是另一个搭档，不能接着用这份的 ID。
+    if (_saving case final request?) {
+      page.computers.setPartnerDraft(page.computer, page.partner?.id, null);
+      try {
+        await request;
+        return;
+      } on Exception {
+        if (page.computers.partnerDraft(page.computer, page.partner?.id) == null) {
+          page.computers.setPartnerDraft(page.computer, page.partner?.id, draft);
+        }
+        if (!messenger.mounted) return;
+      }
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [Text(strings.partnerLeft), Text(strings.partnerLeftHint)],
+        ),
+        persist: false,
+        action: SnackBarAction(
+          label: strings.partnerBack,
+          onPressed: () {
+            if (page.computers.all.contains(page.computer) &&
+                page.computers.partnerDraft(page.computer, page.partner?.id) != null) {
+              navigator.push(MaterialPageRoute<void>(builder: (_) => page));
+            }
+          },
+        ),
+      ),
     );
-    if (confirmed == true && mounted) Navigator.pop(context);
   }
 
   /// 成功后离开，没成功时留下填好的内容和原因。
   Future<void> _submit(Future<void> request) async {
     final strings = Strings.of(context);
     setState(() {
-      _busy = true;
+      _saving = request;
       _failure = null;
     });
     try {
       await request;
-      if (mounted) Navigator.pop(context);
+      _saved = true;
+      if (_left || !mounted) return;
+      widget.computers.setPartnerDraft(_computer, widget.partner?.id, null);
+      Navigator.pop(context);
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
-        _busy = false;
+        _saving = null;
         _failure = switch (error) {
           Disconnected() => strings.changeInterrupted,
           RequestFailed() when error.isCode('PartnerNameTaken') => strings.changeFailed(strings.partnerNameTaken),
@@ -196,9 +262,8 @@ class _PartnerPageState extends State<PartnerPage> {
         child: ListenableBuilder(
           listenable: Listenable.merge([_computer, _name, _description, _instructions]),
           builder: (context, _) => PopScope(
-            canPop: _content == _original,
             onPopInvokedWithResult: (popped, _) {
-              if (!popped && !_busy) _leave();
+              if (popped) _leave();
             },
             child: _body(context),
           ),

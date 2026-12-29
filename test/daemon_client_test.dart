@@ -84,6 +84,7 @@ void main() {
       'projectRemoval': true,
       'projectDirectories': true,
       'sessionManagement': true,
+      'sessionImport': true,
       'sessionOrganization': true,
       'sessionCollaboration': true,
       'questionBatches': true,

@@ -57,7 +57,7 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
   void _openPartner([Partner? partner]) => Navigator.of(
     context,
     rootNavigator: true,
-  ).push(MaterialPageRoute<void>(builder: (_) => PartnerPage(widget.computer, partner: partner)));
+  ).push(MaterialPageRoute<void>(builder: (_) => PartnerPage(widget.computers, widget.computer, partner: partner)));
 
   Future<void> _remove() async {
     final computer = widget.computer;

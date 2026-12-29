@@ -1588,6 +1588,12 @@
   "snoozeMonday": "下周一早上",
   "snoozeCustom": "自选时间…",
   "snoozePast": "这个时间已经过去了，请选以后的。",
+  "snoozeDone": "稍后提醒：{when}",
+  "@snoozeDone": {
+    "placeholders": {
+      "when": {"type": "String"}
+    }
+  },
   "snoozeDue": "提醒时间到了",
   "tomorrowAt": "明天 {time}",
   "@tomorrowAt": {
@@ -1850,6 +1856,35 @@
   },
   "themeEmpty": "主题里至少要有 light 或 dark 一套。",
   "activityView": "按状态",
+  "importChat": "导入对话…",
+  "importTitle": "导入对话",
+  "importReminder": "请先在终端里退出这个对话，避免两边同时写入。",
+  "importSearch": "搜索对话标题",
+  "importFilter": "按 Agent 筛选",
+  "importAll": "全部 Agent",
+  "importLoading": "正在读取对话…",
+  "importEmpty": "没有可导入的对话",
+  "importLoadFailed": "读取对话失败",
+  "importMissing": "没能读取 {names} 的对话。",
+  "@importMissing": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "importBusy": "正在导入…",
+  "importFailed": "导入对话失败：{reason}",
+  "@importFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "importOrdinary": "基础中继不能导入对话，请换到直连或完整中继。",
+  "importOutdated": "电脑上的 Tenon 版本太旧，更新后才能导入对话。",
+  "importProjectGone": "这个项目已移除或换了目录，请重新选择。",
   "editProject": "编辑项目",
   "editOne": "编辑 {name}",
   "@editOne": {
@@ -1992,10 +2027,9 @@
   "partnerDescriptionHint": "其他 Agent 挑搭档时会参考，比如“只读审查改动，找出会出错的地方”",
   "partnerInstructions": "提示词（选填）",
   "partnerInstructionsHint": "加在 Agent 原有的系统提示后面，不会替换它",
-  "partnerLeaveTitle": "放弃没保存的内容？",
-  "partnerLeaveBody": "离开后，这一页刚填的内容不会保留。",
-  "partnerLeaveKeep": "继续编辑",
-  "partnerLeaveAction": "放弃",
+  "partnerLeft": "搭档还没保存",
+  "partnerLeftHint": "你填的内容还在，回去可以继续修改或保存。",
+  "partnerBack": "回去",
   "partnerDelete": "删除搭档",
   "partnerDeleteTitle": "删除搭档“{name}”？",
   "@partnerDeleteTitle": {

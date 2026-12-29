@@ -375,6 +375,7 @@ class FakeDesk {
           features: PeerFeatures(
             relayService: true,
             sessionManagement: manages,
+            sessionImport: settings.sessionImport,
             sessionCollaboration: collaboration,
             sessionOrganization: organizes,
             projectRemoval: true,

@@ -219,7 +219,7 @@ void main() {
     expect(savable(tester), isFalse);
   });
 
-  testWidgets('改过没保存时返回先确认，没改过直接返回', (tester) async {
+  testWidgets('改过没保存时直接返回，提示能回去，保存后草稿清空', (tester) async {
     final (desk, _) = await open(tester, partners: [review]);
     final back = find.byTooltip('返回');
     await tester.tapOn(find.text('代码审查'));
@@ -230,14 +230,88 @@ void main() {
     await tester.enterText(input(2), '写到一半');
     await tester.pump();
     await tester.tapOn(back);
-    expect(find.text('放弃没保存的内容？'), findsOneWidget);
-    await tester.tapOn(find.text('继续编辑'));
-    expect(find.text('写到一半'), findsOneWidget);
-    await tester.tapOn(back);
-    await tester.tapOn(find.text('放弃'));
-    await tester.waitFor(() => find.byType(PartnerPage).evaluate().isEmpty);
+    await tester.show(find.text('搭档还没保存'));
     expect(sent<SavePartner>(desk), isEmpty);
+    await tester.tapOn(find.text('回去'));
+    expect(find.text('写到一半'), findsOneWidget);
+    await tester.tapOn(saveButton());
+    await tester.waitFor(() => find.byType(PartnerPage).evaluate().isEmpty);
+    expect(sent<SavePartner>(desk).single.partner.instructions, '写到一半');
+    await tester.tapOn(find.text('代码审查'));
+    await tester.tapOn(back);
+    expect(find.text('搭档还没保存'), findsNothing);
   });
+
+  testWidgets('新建草稿和已有搭档分开，下次进入能接着改', (tester) async {
+    final (_, computers) = await open(tester, partners: [review]);
+    await tester.tapOn(find.text('新建搭档'));
+    await tester.enterText(input(0), '未完成');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final saved = await computers.vault.partnerDrafts();
+    expect(Partner.fromJson(saved[computers.all.single.host.id]!['']).name, '未完成');
+    await tester.tapOn(find.text('代码审查'));
+    expect(find.text('未完成'), findsNothing);
+    await tester.tapOn(find.byTooltip('返回'));
+    await tester.tapOn(find.text('新建搭档'));
+    expect(find.text('未完成'), findsOneWidget);
+  });
+
+  for (final fails in [false, true]) {
+    testWidgets('保存中离开后再新建，用新的 ID；${fails ? '没存成时留下草稿' : '存成后不影响正在写的'}', (tester) async {
+      final (desk, computers) = await open(tester);
+      final held = <Request>[];
+      desk.answer = (request) {
+        if (request.command is! SavePartner) return null;
+        held.add(request);
+        return const Pong();
+      };
+      await tester.tapOn(find.text('新建搭档'));
+      await tester.enterText(input(0), '第一个');
+      await tester.pump();
+      await tester.tap(saveButton());
+      await tester.waitFor(() => held.isNotEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.waitFor(() => find.byType(PartnerPage).evaluate().isEmpty);
+      final first = (held.single.command as SavePartner).partner;
+      final id = held.single.requestId;
+      if (fails) {
+        desk.send(
+          Error(
+            requestId: id,
+            error: const CommandError(code: 'PartnerNameTaken', message: ''),
+          ),
+        );
+        await tester.show(find.text('搭档还没保存'));
+        expect(computers.partnerDraft(computers.all.single, null)?.name, '第一个');
+        return;
+      }
+      await tester.tapOn(find.text('新建搭档'));
+      expect(find.text('第一个'), findsNothing);
+      await tester.enterText(input(0), '第二个');
+      await tester.pump();
+      desk.send(
+        Response(
+          requestId: id,
+          result: const PartnerList(partners: []),
+        ),
+      );
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      await tester.tap(saveButton());
+      await tester.waitFor(() => held.length == 2);
+      final second = (held.last.command as SavePartner).partner;
+      expect(second.name, '第二个');
+      expect(second.id, isNot(first.id));
+      desk.send(
+        Response(
+          requestId: held.last.requestId,
+          result: const PartnerList(partners: []),
+        ),
+      );
+      await tester.waitFor(() => find.byType(PartnerPage).evaluate().isEmpty);
+    });
+  }
 
   testWidgets('删除前先确认，写明已经派出的活不受影响', (tester) async {
     final (desk, _) = await open(tester, partners: [review]);
