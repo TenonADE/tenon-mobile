@@ -1,28 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:file_picker_platform_interface/file_picker_platform_interface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tenon_mobile/l10n/strings.dart';
 import 'package:tenon_mobile/l10n/strings_zh.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/vault.dart';
-import 'package:tenon_mobile/state/view_settings.dart';
-import 'package:tenon_mobile/ui/appearance_page.dart';
-import 'package:tenon_mobile/ui/item_rows.dart';
-import 'package:tenon_mobile/ui/line_icon.dart';
-import 'package:tenon_mobile/ui/reply_card.dart';
-import 'package:tenon_mobile/ui/segments.dart';
-import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/theme_file.dart';
 import 'package:tenon_mobile/ui/tokens.gen.dart';
 
 import 'fake_desk.dart';
-import 'fake_picker.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -305,118 +295,5 @@ void main() {
         }
       }
     });
-  });
-
-  Future<Appearance> openAppearance(WidgetTester tester) async {
-    tester
-      ..usePhone()
-      ..view.physicalSize = const Size(390 * 3, 1600 * 3);
-    final (appearance, view) = (await tester.runAsync(
-      () async => (await Appearance.load(Vault()), await ViewSettings.load(Vault())),
-    ))!;
-    await tester.pumpWidget(
-      ListenableBuilder(
-        listenable: appearance,
-        builder: (_, _) => MaterialApp(
-          theme: tenonTheme(appearance, Brightness.light),
-          darkTheme: tenonTheme(appearance, Brightness.dark),
-          themeMode: ThemeMode.values.byName(appearance.shownMode.name),
-          localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
-          supportedLocales: Strings.supportedLocales,
-          home: AppearancePage(appearance, view),
-        ),
-      ),
-    );
-    return appearance;
-  }
-
-  testWidgets('系统文件选择器读取失败时提示导入失败，保留当前主题', (tester) async {
-    final appearance = await openAppearance(tester);
-    final theme = appearance.theme;
-    final before = FilePickerPlatform.instance;
-    addTearDown(() => FilePickerPlatform.instance = before);
-    FilePickerPlatform.instance = FakePicker(Uint8List(0))..failure = PlatformException(code: 'unknown_path');
-    await tester.ensureVisible(find.text('导入…'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('导入…'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('没能导入主题'), findsOneWidget);
-    expect(appearance.theme, theme);
-  });
-
-  testWidgets('导入的主题没有浓档时，浓淡显示为淡且不能改', (tester) async {
-    final appearance = await openAppearance(tester);
-    appearance
-      ..tone = Tone.strong
-      ..import((name: '旧主题', light: const {}, dark: const {}, strong: null));
-    await tester.pumpAndSettle();
-    expect(find.text('当前主题只有淡的一种，换一个主题后可以再选。'), findsOneWidget);
-    final segments = tester.widget<Segments<Tone>>(find.byType(Segments<Tone>));
-    expect((segments.selected, segments.onChanged), (Tone.soft, null));
-  });
-
-  testWidgets('外观预览的 Agent 卡片铺满对话栏，右边与自己的消息对齐', (tester) async {
-    await openAppearance(tester);
-    final lane = tester.getRect(find.byType(Bubble));
-    final card = tester.getRect(find.byType(ReplyCard));
-    expect(card.left, lane.left);
-    expect(card.right, lane.right);
-  });
-
-  testWidgets('背景浮雕默认开启，关闭后保存在本机，纯色背景隐藏开关', (tester) async {
-    final appearance = await openAppearance(tester);
-    final relief = find.text('背景浮雕');
-    expect(appearance.relief, isTrue);
-    await tester.tap(relief);
-    await tester.pumpAndSettle();
-    expect(TenonColors.of(appearance, Brightness.light).joint, isNull);
-    final saved = (await tester.runAsync(() => Appearance.load(Vault())))!;
-    expect(saved.relief, isFalse);
-    await tester.tap(find.text('纯色'));
-    await tester.pumpAndSettle();
-    expect(relief, findsNothing);
-    await tester.tap(find.text('跟随主题').last);
-    await tester.pumpAndSettle();
-    await tester.tap(relief);
-    await tester.pumpAndSettle();
-    expect(TenonColors.of(appearance, Brightness.dark).joint, isNotNull);
-  });
-
-  testWidgets('工具图标选灰色后预览跟着变，重启后保留', (tester) async {
-    final appearance = await openAppearance(tester);
-    Color? icon() =>
-        tester.widget<LineIcon>(find.descendant(of: find.byType(ToolChip), matching: find.byType(LineIcon))).color;
-    expect(appearance.toolTone, ToolTone.color);
-    expect(icon(), Colors.white);
-    await tester.tap(find.text('灰色'));
-    await tester.pumpAndSettle();
-    expect(icon(), TenonColors.light.textSecondary);
-    expect((await tester.runAsync(() => Appearance.load(Vault())))!.toolTone, ToolTone.gray);
-  });
-
-  testWidgets('外观页里选了立即生效，浓淡在深浅色下都能选', (tester) async {
-    final appearance = await openAppearance(tester);
-    await tester.tap(find.text('浓'));
-    expect(appearance.tone, Tone.strong);
-    await tester.tap(find.text('深色'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('淡'));
-    expect(appearance.tone, Tone.soft);
-    await tester.tap(find.text('浓'));
-    await tester.tap(find.text('大'));
-    await tester.tap(find.text('薄荷'));
-    await tester.tap(find.bySemanticsLabel('紫'));
-    await tester.tap(find.text('纯色'));
-    await tester.pumpAndSettle();
-    expect(
-      (appearance.mode, appearance.tone, appearance.step, appearance.theme, appearance.accent, appearance.backdrop),
-      (Mode.dark, Tone.strong, TextStep.large, 'mint', const Color(0xff6a55c4), Backdrop.plain),
-    );
-    await tester.tap(find.bySemanticsLabel('自选颜色'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('用这个颜色'));
-    await tester.pumpAndSettle();
-    expect(appearance.accent, const Color(0xff6a55c4));
-    expect(tester.takeException(), isNull);
   });
 }

@@ -64,8 +64,20 @@ SessionConfig withOption(SessionConfig config, String id, Object value) => Sessi
   planMode: config.planMode,
 );
 
-/// 换权限，退出计划模式。[mode] 为 null 时跟随默认。
-SessionConfig withMode(SessionConfig config, PermissionMode? mode) =>
+/// 实际会用的一档：选过又支持就用 [mode]，否则优先自动，其次编辑前询问，再没有就用唯一的一档。
+/// 和协议的 defaultPermission 一致，电脑也按它补。没有档位的 Agent 为 null。
+PermissionMode? modeFor(Runtime runtime, PermissionMode? mode) {
+  final modes = runtime.capabilities.permissionModes;
+  return [mode, PermissionMode.auto, PermissionMode.approvalRequired].where(modes.contains).firstOrNull ??
+      modes.firstOrNull;
+}
+
+/// 沿用 [mode]，不支持时留空，由电脑按模型定下具体一档。
+PermissionMode? carryMode(Runtime runtime, PermissionMode? mode) =>
+    runtime.capabilities.permissionModes.contains(mode) ? mode : null;
+
+/// 换权限，退出计划模式。
+SessionConfig withMode(SessionConfig config, PermissionMode mode) =>
     SessionConfig(modelId: config.modelId, options: config.options, permissionMode: mode);
 
 /// 进计划模式。原来的权限留着，同意方案后电脑会恢复它。
@@ -83,14 +95,13 @@ SessionConfig completeConfig(Runtime runtime, SessionConfig config) =>
       final model => withModel(runtime, config, model.id),
     };
 
-/// 新对话开始时的配置：沿用 [saved]。模型已经没有时用 Agent 的默认模型，Agent 没说明就用第一个。
+/// 新对话开始时的配置：沿用 [saved]。模型已经没有时用 Agent 的默认模型，Agent 没说明就用第一个。权限没选过或不支持时留空。
 SessionConfig startConfig(Runtime runtime, [SessionConfig saved = const SessionConfig()]) {
-  final RuntimeCapabilities(:permissionModes, :planMode) = runtime.capabilities;
   final config = SessionConfig(
     modelId: saved.modelId,
     options: saved.options,
-    permissionMode: permissionModes.contains(saved.permissionMode) ? saved.permissionMode : null,
-    planMode: planMode && saved.planMode == true ? true : null,
+    permissionMode: carryMode(runtime, saved.permissionMode),
+    planMode: runtime.capabilities.planMode && saved.planMode == true ? true : null,
   );
   final model =
       findModel(runtime, saved.modelId) ??

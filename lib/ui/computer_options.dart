@@ -33,9 +33,7 @@ class _ComputerOptionsState extends State<ComputerOptions> {
   Computer get _computer => widget.computer;
   DaemonClient get _client => _computer.client;
 
-  bool? _delegation;
-  AgentApproval? _approval;
-  bool _denied = false;
+  GlobalDelegationTools? _delegation;
   bool? _cards;
   bool? _proxy;
   AssistSettings? _assist;
@@ -52,11 +50,10 @@ class _ComputerOptionsState extends State<ComputerOptions> {
   void didUpdateWidget(ComputerOptions old) {
     super.didUpdateWidget(old);
     if (widget.transport == old.transport) return;
-    _delegation = _cards = _proxy = null;
-    _approval = null;
+    _cards = _proxy = null;
+    _delegation = null;
     _assist = null;
     _percent = null;
-    _denied = false;
     _readAll();
   }
 
@@ -67,7 +64,6 @@ class _ComputerOptionsState extends State<ComputerOptions> {
     if (widget.tidyOnly) return;
     // 全局委派是基础命令，没有单独的能力位。
     _read(const GetGlobalDelegationTools());
-    if (supports((f) => f.agentApproval)) _read(const GetAgentApproval());
     if (supports((f) => f.assistSettings)) _read(const GetAssistSettings());
     if (supports((f) => f.instructionSettings) &&
         supports((f) => f.questionCards) &&
@@ -81,10 +77,8 @@ class _ComputerOptionsState extends State<ComputerOptions> {
     if (!mounted) return;
     setState(() {
       switch (result) {
-        case GlobalDelegationTools(:final enabled):
-          _delegation = enabled;
-        case AgentApproval():
-          _approval = result;
+        case GlobalDelegationTools():
+          _delegation = result;
         case InstructionSettings(:final questionCards):
           _cards = questionCards;
         case ProxySettings(:final system):
@@ -106,10 +100,6 @@ class _ComputerOptionsState extends State<ComputerOptions> {
       if (!mounted || error is Disconnected) return;
       if (error is RequestFailed) {
         if (error.isCode('PeerUnsupported') || error.error is UnsupportedCapability) return;
-        if (command is GetAgentApproval && error.isCode('PermissionDenied')) {
-          setState(() => _denied = true);
-          return;
-        }
       }
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(Strings.of(context).settingsReadFailed('$error'))));
@@ -127,22 +117,8 @@ class _ComputerOptionsState extends State<ComputerOptions> {
     if (!_saving.add(command.runtimeType)) return;
     setState(() {});
     try {
-      // 协议要求两项一起写。临提交再读另一项，不用进页面时的旧值覆盖它。
-      if (command case SetAgentApproval(:final sessions, :final superAgent)) {
-        final changeSessions = sessions != _approval!.sessions;
-        final latest = await _client.request<AgentApproval>(const GetAgentApproval());
-        // 已经离开页面也要写完，否则关掉的审批其实还开着。
-        _apply(latest);
-        command = SetAgentApproval(
-          sessions: changeSessions ? sessions : latest.sessions,
-          superAgent: changeSessions ? latest.superAgent : superAgent,
-        );
-      }
       _apply(await _client.request<CommandResult>(command));
     } on Exception catch (error) {
-      if (mounted && command is SetAgentApproval && error is RequestFailed && error.isCode('PermissionDenied')) {
-        setState(() => _denied = true);
-      }
       if (messenger.mounted) {
         messenger.showSnackBar(
           SnackBar(content: Text(error is Disconnected ? strings.changeInterrupted : strings.changeFailed('$error'))),
@@ -153,8 +129,8 @@ class _ComputerOptionsState extends State<ComputerOptions> {
     }
   }
 
-  Widget _toggle(String label, String description, bool value, Command command) {
-    final enabled = !_saving.contains(command.runtimeType) && !(command is SetAgentApproval && _denied);
+  Widget _toggle(String label, String description, bool value, Command command, {bool locked = false}) {
+    final enabled = !_saving.contains(command.runtimeType) && !locked;
     return MergeSemantics(
       child: SettingRow(
         label,
@@ -209,28 +185,21 @@ class _ComputerOptionsState extends State<ComputerOptions> {
             title: s.proxyGroup,
             children: [_toggle(s.systemProxy, s.systemProxyDesc, proxy, SetProxySettings(system: !proxy))],
           ),
-        if (_delegation != null || _approval != null || _denied)
+        if (_delegation case GlobalDelegationTools(:final enabled, :final requireApproval))
           Section(
             title: s.collaboration,
             divided: true,
             children: [
-              if (_delegation case final enabled?)
-                _toggle(s.delegationTools, s.delegationToolsDesc, enabled, SetGlobalDelegationTools(enabled: !enabled)),
-              if (_approval case AgentApproval(:final sessions, :final superAgent)) ...[
+              _toggle(s.delegationTools, s.delegationToolsDesc, enabled, SetGlobalDelegationTools(enabled: !enabled)),
+              // 旧版电脑没有这一项。协作关着时它不生效。
+              if (requireApproval != null)
                 _toggle(
-                  s.approvalChats,
-                  s.approvalChatsDesc,
-                  sessions,
-                  SetAgentApproval(sessions: !sessions, superAgent: superAgent),
+                  s.requireApproval,
+                  s.requireApprovalDesc,
+                  requireApproval,
+                  SetGlobalDelegationTools(enabled: enabled, requireApproval: !requireApproval),
+                  locked: !enabled,
                 ),
-                _toggle(
-                  s.approvalDomo,
-                  s.approvalDomoDesc,
-                  superAgent,
-                  SetAgentApproval(sessions: sessions, superAgent: !superAgent),
-                ),
-              ],
-              if (_denied) _note(s.approvalDenied),
             ],
           ),
         if (_percent case final percent?)

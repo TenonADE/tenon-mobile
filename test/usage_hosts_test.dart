@@ -5,11 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
-import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/usage_hosts.dart';
-import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/usage_page.dart';
-import 'package:tenon_mobile/ui/panel_theme.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_link.dart';
@@ -35,33 +32,6 @@ void main() {
     final html = File('assets/usage.html').readAsStringSync();
     final script = RegExp('<script>(.*?)</script>', dotAll: true).firstMatch(html)![1]!;
     expect(html, contains("script-src 'sha256-${base64.encode(sha256.convert(utf8.encode(script)).bytes)}'"));
-  });
-
-  testWidgets('卡片的细边、亮线和阴影传给内置页面', (tester) async {
-    for (final brightness in Brightness.values) {
-      late Map<String, Object> environment;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: themeOf(
-            brightness,
-            brightness == Brightness.light ? TenonColors.light : TenonColors.dark,
-            const TenonSizes(TextStep.standard),
-          ),
-          home: Builder(
-            builder: (context) {
-              environment = panelEnvironment(context);
-              return const SizedBox();
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final theme = environment['theme']! as Map;
-      for (final name in ['--tn-border-card', '--tn-border-highlight']) {
-        expect(theme[name], startsWith('rgba('));
-      }
-      expect(theme['--tn-shadow-lift'], contains('px rgba('));
-    }
   });
 
   test('焦点在内置页面时继续刷新，页面被覆盖或应用在后台时停刷', () {

@@ -54,8 +54,6 @@ abstract class ComposerChoices {
   bool get showUnattended => true;
   bool get unattended;
 
-  /// 走基础中继，看不全要批准的内容，自动批准只能关。
-  bool get ordinary;
   String unattendedHint(Strings strings);
 
   /// 开关自动批准，现在不能改时为 null。
@@ -487,9 +485,6 @@ class _ChatChoices extends ComposerChoices {
   bool get unattended => showUnattended && _latest.unattended == true;
 
   @override
-  bool get ordinary => computer.client.ordinary;
-
-  @override
   String unattendedHint(Strings strings) => strings.unattendedHint;
 
   @override
@@ -817,7 +812,7 @@ class PermissionButton extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final ComposerChoices(:runtime, :config) = choices;
-    final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
+    final mode = runtime == null ? config.permissionMode : modeFor(runtime, config.permissionMode);
     final plan = config.planMode == true;
     final full = !plan && mode == PermissionMode.fullAccess;
     final color = full ? colors.error : colors.textSecondary;
@@ -850,7 +845,12 @@ class PermissionButton extends StatelessWidget {
               ),
               Flexible(
                 child: Text(
-                  plan ? strings.permissionMode('plan') : modeName(strings, mode),
+                  plan
+                      ? strings.permissionMode('plan')
+                      // 没有档位的 Agent 只剩自动批准可选。
+                      : mode == null
+                      ? strings.permission
+                      : modeName(strings, mode),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.sizes.ui(color),
@@ -910,7 +910,6 @@ class _PermissionSheetState extends State<_PermissionSheet> {
     final colors = context.colors;
     final choices = widget.choices;
     final on = choices.unattended;
-    final locked = choices.ordinary && !on;
     final divider = Divider(height: 9, thickness: 1, indent: 20, endIndent: 20, color: colors.borderSubtle);
     return SafeArea(
       child: ListView(
@@ -925,12 +924,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
             ),
           ),
           if (choices.runtime case final runtime?)
-            for (final (icon, option) in permissionOptions(
-              strings,
-              runtime.capabilities,
-              choices.config,
-              onPick: choices.configure,
-            ))
+            for (final (icon, option) in permissionOptions(strings, runtime, choices.config, onPick: choices.configure))
               OptionRow(option, icon: icon),
           if (choices.showUnattended) divider,
           if (choices.showUnattended)
@@ -948,7 +942,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
                         children: [
                           Text(strings.unattended, style: context.sizes.ui(colors.textPrimary)),
                           Text(
-                            locked ? strings.unattendedOrdinary : choices.unattendedHint(strings),
+                            choices.unattendedHint(strings),
                             style: context.sizes.meta(colors.textSecondary),
                           ),
                           if (_failure case final failure?)
@@ -962,7 +956,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
                     Switch(
                       value: on,
                       onChanged: switch (choices.onUnattended) {
-                        final change? when !locked && !_busy => (enabled) => _setUnattended(change, enabled),
+                        final change? when !_busy => (enabled) => _setUnattended(change, enabled),
                         _ => null,
                       },
                     ),

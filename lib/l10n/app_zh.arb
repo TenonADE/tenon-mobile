@@ -82,7 +82,6 @@
     }
   },
   "newTaskInterrupted": "新建时断线了。连上后会先核对，不会建出两个对话。",
-  "newTaskUnchecked": "新建时断线了，还不确定建好没有。现在走基础中继，核对不了开着自动批准的新对话，换到直连或完整中继后会自动核对。点这里不等了，继续编辑。",
   "newTaskUnconfirmed": "不确定建好没有，内容还留着。请先看看对话列表，再决定要不要重发。",
   "computer": "电脑",
   "projects": "项目",
@@ -220,16 +219,7 @@
   "optionDefault": "默认",
   "optionOn": "开启",
   "optionOff": "关闭",
-  "permissionDefault": "跟随默认",
-  "permissionDefaultHint": "现在是“{mode}”",
-  "@permissionDefaultHint": {
-    "placeholders": {
-      "mode": {
-        "type": "String"
-      }
-    }
-  },
-  "permissionHint": "{mode, select, approval_required{只读操作直接做，改文件和运行命令都先问你} auto_accept_edits{改文件直接做，运行命令先问你} auto{Agent 自己判断，有把握的命令和改动直接做，拿不准再问你} full_access{改文件、运行任何命令都直接做，不再问你} plan{先给方案，你同意后再动手} other{沿用你在电脑上给这个 Agent 设好的方式}}",
+  "permissionHint": "{mode, select, approval_required{只读操作直接做，改文件和运行命令都先问你} auto_accept_edits{改文件直接做，运行命令先问你} auto{Agent 自己判断，有把握的命令和改动直接做，拿不准再问你} full_access{改文件、运行任何命令都直接做，不再问你} plan{先给方案，你同意后再动手} other{由 Agent 决定}}",
   "@permissionHint": {
     "placeholders": {
       "mode": {
@@ -759,7 +749,6 @@
       }
     }
   },
-  "topicPermission": "权限高于主对话，不能选",
   "topicSameAssistant": "和主对话一样",
   "briefMore": "展开全部",
   "openIssues": "遗留问题",
@@ -780,14 +769,6 @@
   "cancelDelegationFailed": "取消委派失败",
   "cancelDelegationUnconfirmed": "没收到取消结果，请核对任务状态。",
   "delegationCancelPending": "取消待确认",
-  "delegationAccess": "{access, select, readOnly{授权 · 只读} collaborate{授权 · 协作} other{授权 · 完全}}",
-  "@delegationAccess": {
-    "placeholders": {
-      "access": {
-        "type": "String"
-      }
-    }
-  },
   "delegationBase": "任务起点",
   "delegationDelivered": "结果已交给本对话",
   "delegationUndelivered": "本对话尚未确认收到结果",
@@ -1255,7 +1236,7 @@
       }
     }
   },
-  "permissionMode": "{mode, select, approval_required{编辑前询问} auto_accept_edits{接受编辑} auto{自动} full_access{完全访问} plan{仅计划} other{跟随 Agent}}",
+  "permissionMode": "{mode, select, approval_required{编辑前询问} auto_accept_edits{接受编辑} auto{自动} full_access{完全访问} plan{仅计划} other{由 Agent 决定}}",
   "@permissionMode": {
     "placeholders": {
       "mode": {
@@ -1428,7 +1409,7 @@
   "retry": "重试",
   "olderDone": "已到开头",
   "fromEarlier": "来自更早的内容，还在等你处理",
-  "approvalIncomplete": "内容不全，请到电脑上查看完整内容",
+  "approvalIncomplete": "部分内容没有显示，拿不准时先到电脑上查看完整内容",
   "pagingUpgrade": "{name} 上的 Tenon 版本太旧，这台设备打不开这个对话。请升级那台电脑上的 Tenon。",
   "@pagingUpgrade": {
     "placeholders": {
@@ -2221,12 +2202,9 @@
   "computerEditOffline": "这台电脑离线，连上后才能改。这里是上次的内容。",
   "collaboration": "协作与审批",
   "delegationTools": "与其他 Agent 协作",
-  "delegationToolsDesc": "需要时把一部分工作交给其他 Agent，也可以交给其他电脑。",
-  "approvalChats": "普通对话的 Agent 审批",
-  "approvalChatsDesc": "默认关闭。开启后，委派子任务的 Agent 可以替你对子任务的请求选“本次允许”。关闭时都由你决定。",
-  "approvalDomo": "Domo 审批",
-  "approvalDomoDesc": "默认开启。开启后，Domo 可以替你对它委派的任务选“本次允许”。关闭时都由你决定。提问、密码、表单和网址确认始终交给你，你也随时可以抢先回答。",
-  "approvalDenied": "当前连接没有权限修改，只能查看。",
+  "delegationToolsDesc": "Agent 可以把工作交给其他 Agent 或其他电脑，也能和你 @ 的对话互发消息。关闭后，@ 其他对话只能读内容，不能让 Agent 替你回复对方。Domo 和你 @ 的搭档不受影响。",
+  "requireApproval": "协作需要审批",
+  "requireApprovalDesc": "默认关闭，派活和发消息都不问你。子任务的请求先由派出它的 Agent 判断，拿不准，或涉及删数据、花钱、发布时再问你。开启后，派更高权限的任务和子任务的请求都由你决定。Domo 和你 @ 的搭档不受影响。",
   "instructionsGroup": "基础说明与提问",
   "questionCards": "使用统一提问卡",
   "questionCardsDesc": "默认关闭。打开后，各 Agent 在普通对话和 Domo 主对话中用同一种提问卡，每个对话约多占 260 tokens。已有对话从你的下一条消息起生效。话题始终使用提问卡，委派的任务不使用。",
@@ -2446,9 +2424,8 @@
   "permissionNext": "从下一条消息开始生效",
   "permissionNextTurn": "这一轮结束后才生效",
   "unattended": "自动批准",
-  "unattendedHint": "Agent 再请你批准时自动同意。打开后马上生效，正在等的也会同意。提问仍等你回答。",
-  "unattendedNewHint": "Agent 请你批准时自动同意，提问仍等你回答。",
-  "unattendedOrdinary": "现在走基础中继，看不到完整内容，不能打开。",
+  "unattendedHint": "Agent 再请你批准时自动同意。打开后马上生效，正在等的也会同意。提问和退出计划模式仍等你回答。",
+  "unattendedNewHint": "Agent 请你批准时自动同意，提问和退出计划模式仍等你回答。",
   "composerAdd": "添加",
   "composerPhoto": "照片",
   "composerFile": "文件",
