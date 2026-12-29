@@ -187,39 +187,26 @@ List<Option> modeOptions(
     ),
 ];
 
-/// 可以选的各档权限和图标，包括跟随默认和计划模式。完全访问排在最后。
+/// 可以选的各档权限和图标，包括计划模式。完全访问排在最后。
 List<(LineIconData, Option)> permissionOptions(
   Strings strings,
-  RuntimeCapabilities capabilities,
+  Runtime runtime,
   SessionConfig config, {
   required ValueChanged<SessionConfig> onPick,
 }) {
-  final RuntimeCapabilities(:permissionModes, :defaultPermissionMode, :planMode) = capabilities;
+  final RuntimeCapabilities(:permissionModes, :planMode) = runtime.capabilities;
   final plan = config.planMode == true;
   (LineIconData, Option) row(PermissionMode mode) => (
     modeIcon(mode),
     modeOptions(
       strings,
       [mode],
-      plan ? null : config.permissionMode,
+      plan ? null : modeFor(runtime, config.permissionMode),
       onPick: (mode) => onPick(withMode(config, mode)),
     ).single,
   );
   bool late(PermissionMode mode) => mode == PermissionMode.auto || mode == PermissionMode.fullAccess;
   return [
-    if (permissionModes.isNotEmpty || planMode)
-      (
-        modeIcon(null),
-        (
-          title: strings.permissionDefault,
-          detail: defaultPermissionMode == null
-              ? modeHint(strings, null)
-              : strings.permissionDefaultHint(modeName(strings, defaultPermissionMode)),
-          selected: !plan && config.permissionMode == null,
-          danger: false,
-          onTap: () => onPick(withMode(config, null)),
-        ),
-      ),
     for (final mode in permissionModes)
       if (!late(mode)) row(mode),
     if (planMode)

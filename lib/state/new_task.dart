@@ -5,7 +5,6 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import 'computer.dart';
-import 'conversation.dart';
 import 'drafts.dart';
 import 'message_input.dart';
 import 'model_config.dart';
@@ -52,18 +51,15 @@ class NewTask extends ChangeNotifier {
   Future<Session?>? starting;
 
   /// 原创建请求需要的能力，换途径后仍要核对。
-  bool _unattendedSent = false;
   bool _remoteSent = false;
 
-  /// 连上了，但走的是基础中继，核对不了开着自动批准的新对话。
+  /// 连上了，但走的是基础中继，核对不了用其他电脑上的 Agent 的新对话。
   bool get awaitingRemote => interrupted && _remoteSent && !_computer.supportsRemotes;
-  bool get uncheckable =>
-      !awaitingRemote && interrupted && _unattendedSent && _computer.client.transport != null && ordinary;
 
   bool _loaded = false;
 
-  /// 等着核对。完成时为 false 表示不等了。
-  Completer<bool>? _recheck;
+  /// 等着核对。
+  Completer<void>? _recheck;
 
   String? _projectId;
 
@@ -152,11 +148,8 @@ class NewTask extends ChangeNotifier {
     },
   };
 
-  /// 走基础中继，看不全要批准的内容，不能打开自动批准。
-  bool get ordinary => _computer.client.ordinary;
-
   /// 建好的对话开着自动批准。只管这一次，不记成上次的选择。
-  bool get unattended => _unattended && !ordinary;
+  bool get unattended => _unattended;
 
   set unattended(bool value) {
     _unattended = value;
@@ -185,18 +178,14 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 换 Agent 后用它上次的那一套。话题优先沿用主对话的权限，不支持时跟随 Agent。
+  /// 换 Agent 后用它上次的那一套。话题沿用主对话的权限，不支持时留空。
   void pickRuntime(String id, [RemoteTarget? target]) {
     if (id == runtime?.id && target?.peerId == remote?.peerId) return;
     if (main case final parent?) {
       final next = runtimes!.firstWhere((r) => r.id == id);
       final SessionConfig(:permissionMode, :planMode) = parent.config;
-      final RuntimeCapabilities(:permissionModes, planMode: plans) = next.capabilities;
-      final config = withMode(
-        _computer.choices.configOf(next),
-        permissionModes.contains(permissionMode) ? permissionMode : null,
-      );
-      _pick(id, null, plans && planMode == true ? withPlan(config) : config);
+      final config = _computer.choices.modelOf(next, permissionMode: carryMode(next, permissionMode));
+      _pick(id, null, next.capabilities.planMode && planMode == true ? withPlan(config) : config);
     } else {
       _pick(id, target?.peerId, null);
     }
@@ -261,17 +250,10 @@ class NewTask extends ChangeNotifier {
 
   /// 重新连上或换了途径后，核对断线时正在创建的对话。
   void confirm() {
-    if (!uncheckable && (!_remoteSent || _computer.supportsRemotes) && (main == null || supportsTopic)) _resolve(true);
-  }
-
-  /// 不再等核对，内容留着给用户改。
-  void stopWaiting() {
-    if (uncheckable) _resolve(false);
-  }
-
-  void _resolve(bool check) {
-    _recheck?.complete(check);
-    _recheck = null;
+    if ((!_remoteSent || _computer.supportsRemotes) && (main == null || supportsTopic)) {
+      _recheck?.complete();
+      _recheck = null;
+    }
   }
 
   /// 建好会话并发出第一条消息。没建成时内容留在这里，建成后就算没发出去也在会话的输入框里。
@@ -305,7 +287,6 @@ class NewTask extends ChangeNotifier {
     // 断线后用同一个请求 ID 核对，电脑不会建两次。
     final requestId = newRequestId();
     failure = null;
-    _unattendedSent = command is CreateSession && command.unattended == true;
     _remoteSent = command is CreateSession && command.remote != null;
     Session? session;
     while (session == null) {
@@ -314,14 +295,9 @@ class NewTask extends ChangeNotifier {
       } on Disconnected {
         interrupted = true;
         notifyListeners();
-        final check = await (_recheck = Completer()).future;
+        await (_recheck = Completer()).future;
         interrupted = false;
-        if (!check) {
-          failure = const ActionFailure(unconfirmed: true);
-          starting = null;
-        }
         notifyListeners();
-        if (!check) return null;
       } on Exception catch (error) {
         failure = error;
         starting = null;

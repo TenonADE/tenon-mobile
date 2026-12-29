@@ -10,11 +10,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/state/computers.dart';
+import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
-import 'package:tenon_mobile/ui/card.dart';
-import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/home_page.dart';
-import 'package:tenon_mobile/ui/needs_you_row.dart';
 import 'package:tenon_mobile/ui/session_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -50,39 +48,24 @@ ActivitySummary activity(String id, {ExecutionStatus? status, int waiting = 0, i
     ActivitySummary(sessionId: id, status: status, waitingCount: waiting, updatedAt: updatedAt, text: text);
 
 /// 在会话 [sessionId] 的条目 [itemId] 里搜到 [word]，[text] 是它所在的那句话。
-MessageMatch match(
-  String sessionId,
-  String itemId,
-  String text,
-  String word, {
-  MessageMatchRole role = MessageMatchRole.assistant,
-  int? at,
-  bool? archived,
-  String? title,
-}) => MessageMatch(
+MessageMatch match(String sessionId, String itemId, String text, String word) => MessageMatch(
   sessionId: sessionId,
   itemId: itemId,
-  role: role,
-  startedAt: at,
+  role: MessageMatchRole.assistant,
   snippet: text,
   matchStart: text.indexOf(word),
   matchEnd: text.indexOf(word) + word.length,
-  archived: archived,
-  projectId: archived == null ? null : 'p',
-  title: title,
 );
 
 /// 一个 Domo，要把 [FakeDesk.coordinator] 设为 `lead`。
-Session domo(String id, {String? title, int? updatedAt, Map<String, Object?>? avatar}) => session(
+Session domo(String id, {String? title}) => session(
   id,
   title: title,
   projectId: 'tmp',
-  updatedAt: updatedAt,
   more: {
     'plugins': [
       {'pluginId': 'lead'},
     ],
-    if (avatar != null) 'superAgentSettings': {'avatar': avatar},
   },
 );
 
@@ -182,16 +165,10 @@ class FakeDesk {
 
   /// 会话 `s` 的模型请求，从新到旧。
   List<UsageRecord> requests = [];
-
-  /// 为 false 时模拟不能查请求历史的旧版电脑。
-  bool usageHistory = true;
   bool pluginPanels = false;
 
   /// 为 false 时模拟没有活动摘要的旧版电脑。
   bool reportsActivity = true;
-
-  /// 为 false 时模拟不能分页的旧版电脑。
-  bool paging = true;
   bool collaboration = false;
   bool fileSearch = false;
   bool remoteProjects = false;
@@ -200,43 +177,19 @@ class FakeDesk {
   bool attachments = true;
   final _received = <String, int>{};
   RelayTier? relayTier;
-
-  /// 为 false 时模拟没有三种置顶、稍后提醒和分组的旧版电脑。
-  bool organizes = true;
-
-  /// 为 false 时模拟不能改名和归档的旧版电脑。
-  bool manages = true;
-
-  /// 为 false 时模拟不能改名称和图标的旧版电脑。
-  bool displaySettings = true;
   PeerFeatures settings = const PeerFeatures();
-
-  /// 为 false 时模拟不能改项目头像的旧版电脑。
-  bool projectAvatars = true;
-
-  /// 为 false 时模拟不能开话题的旧版电脑。
-  bool topics = true;
 
   /// 这台电脑上的搭档，为 null 时模拟没有搭档的旧版电脑。
   List<Partner>? partners = [];
 
-  /// 为 false 时模拟不能浏览文件夹的旧版电脑。
-  bool projectDirectories = true;
-
   bool heartbeat = false;
   int pings = 0;
-
-  /// 为 false 时模拟不支持导出日志的旧版电脑。
-  bool logExport = true;
 
   /// 搜消息内容的结果，为 null 时模拟不能搜的旧版电脑。
   Future<MessageMatches> Function(SearchMessages command)? search;
 
   /// 手机不再等结果的请求。
   final cancelled = <String>[];
-
-  /// 电脑握手时告知的 daemon 版本。
-  String? daemonVersion;
 
   /// `ReadLogs` 返回的日志数据，为 null 时返回空日志。
   LogData? logs;
@@ -249,15 +202,6 @@ class FakeDesk {
 
   /// 能让会话成为 Domo 的插件。
   String? coordinator;
-
-  /// 插件的名称，没写时就是它的 ID。
-  Object? pluginName;
-
-  /// 各 Domo 上传的头像，按会话 ID 查。
-  final avatars = <String, AvatarData>{};
-
-  /// 各项目上传的头像，按项目 ID 查。
-  final projectImages = <String, AvatarData>{};
 
   /// 返回不为 null 时代替默认的回复。
   Message? Function(Request request)? answer;
@@ -380,17 +324,16 @@ class FakeDesk {
           versions: protocolVersions,
           version: 4,
           relayTier: relayTier,
-          daemon: daemonVersion == null ? null : DaemonInfo(version: daemonVersion!),
           features: PeerFeatures(
             relayService: true,
-            sessionManagement: manages,
+            sessionManagement: true,
             sessionImport: settings.sessionImport,
             sessionCollaboration: collaboration,
-            sessionOrganization: organizes,
+            sessionOrganization: true,
             projectRemoval: true,
-            projectDirectories: projectDirectories && relayTier != RelayTier.ordinary,
-            displaySettings: displaySettings,
-            projectAvatars: projectAvatars,
+            projectDirectories: relayTier != RelayTier.ordinary,
+            displaySettings: true,
+            projectAvatars: true,
             plugins: relayTier != RelayTier.ordinary,
             superAgentSettings: settings.superAgentSettings,
             builtinPlugins: settings.builtinPlugins,
@@ -406,20 +349,20 @@ class FakeDesk {
             contextRefresh: settings.contextRefresh,
             backgroundTasks: true,
             sessionActivity: reportsActivity,
-            snapshotPaging: paging,
+            snapshotPaging: true,
             sessionImages: sessionImages && relayTier != RelayTier.ordinary,
             attachments: attachments && relayTier != RelayTier.ordinary,
             heartbeat: heartbeat,
-            topics: topics,
+            topics: true,
             partners: partners != null,
             inputCommands: true,
             steerReferences: steerReferences,
             fileSearch: fileSearch && relayTier != RelayTier.ordinary,
             remoteProjects: remoteProjects || settings.remoteProjects == true,
             favoriteModels: true,
-            logExport: logExport,
+            logExport: true,
             messageSearch: search != null,
-            usageHistory: usageHistory,
+            usageHistory: true,
             pluginPanels: pluginPanels && relayTier != RelayTier.ordinary,
           ),
         ),
@@ -447,7 +390,7 @@ class FakeDesk {
         ),
       );
     }
-    if (message.command case ReadAvatar(:final sessionId) when !avatars.containsKey(sessionId)) {
+    if (message.command case ReadAvatar()) {
       return reply(
         Error(
           requestId: message.requestId,
@@ -457,8 +400,6 @@ class FakeDesk {
     }
     final result = switch (message.command) {
       UploadAttachment chunk => _upload(chunk),
-      ReadAvatar(:final sessionId) => avatars[sessionId]!,
-      ReadProjectAvatar(:final projectId) => projectImages[projectId]!,
       ListProjects() => ListProjectsResult(projects: projects),
       ListPlugins() => PluginList(
         plugins: [
@@ -467,7 +408,7 @@ class FakeDesk {
               'type': 'PluginInfo',
               'manifest': {
                 'id': id,
-                'name': pluginName ?? id,
+                'name': id,
                 'version': '1.0.0',
                 'api': 1,
                 'entry': 'index.js',
@@ -542,20 +483,37 @@ void useRealNetwork() {
   );
 }
 
-/// 行尾状态为 [label] 的标记。
-Finder mark(String label) =>
-    find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.label == label, description: label);
+/// 和 [desks] 配好对，等列表都读到。测试结束时断开。
+Future<Computers> pairAll(List<FakeDesk> desks) async {
+  final computers = await Computers.load();
+  addTearDown(() async {
+    computers.dispose();
+    for (final desk in desks) {
+      await desk.host.close();
+    }
+  });
+  for (final desk in desks) {
+    await computers.pair(desk.invite ?? desk.host.link());
+  }
+  await until(
+    () => computers.all.every(
+      (computer) =>
+          computer.live && computer.projects.isNotEmpty && computer.harnesses.length == computer.runtimes.length,
+    ),
+  );
+  return computers;
+}
 
-/// [finder] 里背景上的卡片，每个是一张或其中的一段。
-Finder cardsIn(Finder finder) => find.descendant(
-  of: finder,
-  matching: find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is CardPainter),
-);
+/// 打开第一台电脑上的会话 [id]，等内容和订阅都追平。
+Future<Conversation> openSession(Computers computers, FakeDesk desk, [String id = 's']) async {
+  final computer = computers.all.first;
+  final chat = computer.conversation(id)..open(opened: computer.find(id, on: computer)!.session);
+  await until(() => chat.live && desk.credited.contains(id));
+  return chat;
+}
 
-/// “需要你”里标题为 [title] 的那一行。按项目时同一个对话在项目里还有一行。
-Finder need(String title) => find.descendant(of: find.byType(NeedsYouRow), matching: find.text(title));
-
-CardPainter painterOf(Element card) => (card.widget as CustomPaint).painter! as CardPainter;
+/// 让本机和真实 socket 上已经发出的消息都处理完。
+Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 30));
 
 extension RealSockets on WidgetTester {
   /// 中文界面，390×844。
@@ -575,21 +533,10 @@ extension RealSockets on WidgetTester {
     expect(ready(), isTrue);
   }
 
-  /// 配对时用的是真实 socket，断开时的计时器也在真实时钟上。
-  Future<void> waitOffline() async {
-    final computers = widget<TenonApp>(find.byType(TenonApp)).computers;
-    await waitFor(() => computers.all.any((computer) => computer.buffering));
-    await runAsync(() => Future<void>.delayed(const Duration(seconds: 5)));
-    await pump();
-  }
-
-  /// 外接键盘按住 [modifier] 再按 Enter，返回 App 有没有接住。[repeats] 是长按时重复的次数。
-  Future<bool> pressEnter({LogicalKeyboardKey? modifier, int repeats = 0}) async {
+  /// 外接键盘按住 [modifier] 再按 Enter，返回 App 有没有接住。
+  Future<bool> pressEnter({LogicalKeyboardKey? modifier}) async {
     if (modifier != null) await sendKeyDownEvent(modifier);
-    var handled = await sendKeyDownEvent(LogicalKeyboardKey.enter);
-    for (var i = 0; i < repeats; i++) {
-      handled = await sendKeyRepeatEvent(LogicalKeyboardKey.enter) && handled;
-    }
+    final handled = await sendKeyDownEvent(LogicalKeyboardKey.enter);
     await sendKeyUpEvent(LogicalKeyboardKey.enter);
     if (modifier != null) await sendKeyUpEvent(modifier);
     await pump();
@@ -610,17 +557,6 @@ extension RealSockets on WidgetTester {
     await tap(finder);
     await pump();
     await pump(const Duration(seconds: 1));
-  }
-
-  /// 磁盘上第一台电脑的草稿。计时可能走测试时钟或真实时钟，都等过了停顿时间再读。
-  Future<Object?> savedDrafts() async {
-    await pump(const Duration(milliseconds: 400));
-    final text = await runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      return const FlutterSecureStorage().read(key: 'drafts');
-    });
-    final all = jsonDecode(text ?? '{}') as Map<String, Object?>;
-    return all.values.firstOrNull ?? const <String, Object?>{};
   }
 
   /// 打开第一台电脑上的会话 `s`，等它显示出 [until]。
@@ -645,22 +581,6 @@ extension RealSockets on WidgetTester {
     await pump(const Duration(seconds: 1));
     await waitFor(() => until.evaluate().isNotEmpty);
     return computers;
-  }
-
-  /// 各张卡片里的文字，按从上到下。
-  List<List<String>> cards() {
-    final parts = find.byType(ReplyCard).evaluate().toList()
-      ..sort((a, b) => getTopLeft(find.byWidget(a.widget)).dy.compareTo(getTopLeft(find.byWidget(b.widget)).dy));
-    final all = <List<String>>[];
-    for (final part in parts) {
-      if ((part.widget as ReplyCard).first) all.add([]);
-      final texts = find.descendant(of: find.byWidget(part.widget), matching: find.byType(RichText));
-      all.last.addAll([
-        for (final text in widgetList<RichText>(texts))
-          if (text.text.toPlainText() case final plain when !RegExp('[\ue000-\uf8ff]').hasMatch(plain)) plain,
-      ]);
-    }
-    return all;
   }
 
   Future<Computers> pairWith(List<FakeDesk> desks) async => (await runAsync(() async {
