@@ -68,13 +68,31 @@ void main() {
 
     testWidgets('看到末尾才算，往上翻时来的回复回到末尾才算', (tester) async {
       final desk = await start(tester);
-      desk.items['s'] = [for (var i = 0; i < 40; i++) agent('a$i', '第 $i 段')];
-      final computer = (await tester.openChat([desk], find.text('第 39 段'))).all.first;
+      desk.items['s'] = [for (var i = 0; i < 25; i++) agent('a$i', '第 $i 段')];
+      final computers = await tester.openChat([desk], find.text('第 24 段'));
+      final computer = computers.all.first;
       await tester.waitFor(() => desk.credited.contains('s'));
       expect(await finish(tester, desk, computer, 1), isTrue);
 
       await tester.drag(find.byType(TimelineView), const Offset(0, 300));
       await tester.pump(const Duration(seconds: 1));
+      // 分界线靠近第一条时，不能多滚出一屏空白。
+      final view = find.byType(TimelineView);
+      for (final cards in [true, false]) {
+        computers.appearance.replyCards = cards;
+        await tester.pumpAndSettle();
+        if (!cards) {
+          await tester.drag(view, const Offset(0, 300));
+          await tester.pumpAndSettle();
+        }
+        final position = tester
+            .state<ScrollableState>(find.descendant(of: view, matching: find.byType(Scrollable)).first)
+            .position;
+        position.jumpTo(position.minScrollExtent);
+        await tester.pumpAndSettle();
+        final top = tester.getTopLeft(find.byKey(const ValueKey('a0'))).dy - tester.getTopLeft(view).dy;
+        expect(top, closeTo(tester.widget<TimelineView>(view).inset, 0.1));
+      }
       expect(await finish(tester, desk, computer, 2), isFalse);
       await tester.tapOn(find.byTooltip('回到底部'));
       expect(computer.unseen('s'), isFalse);
