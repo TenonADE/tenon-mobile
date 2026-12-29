@@ -5,6 +5,7 @@ import '../l10n/strings.dart';
 import '../state/computers.dart';
 import 'app_shell.dart';
 import 'away_page.dart';
+import 'confirm.dart';
 import 'card.dart';
 import 'line_icon.dart';
 import 'round_button.dart';
@@ -50,7 +51,14 @@ class _PairPageState extends State<PairPage> {
   Future<void> _submit([String? scan]) async {
     if (_busy) return;
     if (_keep && !widget.computers.vault.keeps) {
-      final keep = await _askToKeep();
+      final strings = Strings.of(context);
+      final keep = await showConfirm(
+        context,
+        title: strings.pairKeepAsk,
+        body: strings.pairKeepAskBody,
+        decline: strings.pairKeepDecline,
+        action: strings.pairKeepAccept,
+      );
       if (!mounted || keep == null) return;
       _keep = keep;
     }
@@ -88,27 +96,6 @@ class _PairPageState extends State<PairPage> {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  /// 返回要不要保存，取消配对时为 null。
-  Future<bool?> _askToKeep() => showDialog<bool>(
-    context: context,
-    builder: (context) {
-      final strings = Strings.of(context);
-      return AlertDialog(
-        title: Text(strings.pairKeepAsk),
-        scrollable: true,
-        content: Text(strings.pairKeepAskBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-          ),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(strings.pairKeepDecline)),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(strings.pairKeepAccept)),
-        ],
-      );
-    },
-  );
 
   @override
   Widget build(BuildContext context) {

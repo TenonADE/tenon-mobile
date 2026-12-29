@@ -40,7 +40,8 @@ void main() {
 
     await submit();
     expect(find.textContaining('能用这个浏览器的人都能操作你的电脑'), findsOneWidget);
-    await t.tap(find.text('取消'));
+    // 点外面就是不配对。
+    await t.tapAt(const Offset(195, 20));
     await t.pumpAndSettle();
     expect(find.textContaining('无法识别这份邀请'), findsNothing);
     expect(kept(), isTrue);
