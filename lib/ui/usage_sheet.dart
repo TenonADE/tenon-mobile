@@ -332,9 +332,38 @@ class _Injected extends StatefulWidget {
 }
 
 class _InjectedState extends State<_Injected> {
-  late final _result = widget.computer.client.request<SessionInjections>(
-    GetSessionInjections(sessionId: widget.sessionId),
-  );
+  late Future<SessionInjections> _result = _read();
+  bool _disconnected = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.computer.addListener(_retry);
+  }
+
+  @override
+  void dispose() {
+    widget.computer.removeListener(_retry);
+    super.dispose();
+  }
+
+  Future<SessionInjections> _read() async {
+    try {
+      return await widget.computer.client.request(GetSessionInjections(sessionId: widget.sessionId));
+    } on Disconnected {
+      _disconnected = true;
+      rethrow;
+    }
+  }
+
+  /// 断线时没读到的，重连后再读。
+  void _retry() {
+    if (!_disconnected || widget.computer.status != ConnectionStatus.open) return;
+    _disconnected = false;
+    setState(() {
+      _result = _read();
+    });
+  }
 
   String _purpose(Strings strings, Injection item) {
     if (item.name == 'roleInstructions') return strings.injectedRole;

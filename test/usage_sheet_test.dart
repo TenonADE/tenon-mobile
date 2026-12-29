@@ -152,6 +152,18 @@ void main() {
     expect(text('1.2K'), findsOneWidget);
   });
 
+  testWidgets('断线时没读到附加的内容，重连后自动读到', (tester) async {
+    tester.usePhone();
+    final desk = await open(tester);
+    final restore = desk.cut();
+    await tester.tapOn(text('明细'));
+    await tester.tapOn(text('Tenon 附加的内容'));
+    await tester.waitFor(() => text('没能读取').evaluate().isNotEmpty);
+    restore();
+    await tester.waitFor(() => text('Tenon 的工具').evaluate().isNotEmpty);
+    expect(text('没能读取'), findsNothing);
+  });
+
   testWidgets('点选或滑动逐次看，新请求到了仍停在选中的那次', (tester) async {
     tester.usePhone();
     final desk = await open(tester);
