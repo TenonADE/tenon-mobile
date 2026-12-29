@@ -101,7 +101,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/joint.dart` | 把压印素材画成一张可平铺的图 |
 | `lib/ui/card.dart` | 背景上的卡片共用的底、细边和阴影。整页里的卡片用 `PageCard`，单列时在灰底上没有细边 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
-| `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页；从搜索进入或重取快照后按消息定位 |
+| `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页，翻到首条即停，翻页结束显示“已到开头”；从搜索进入或重取快照后按消息定位 |
 | `lib/ui/found_mark.dart` | 对话里标出搜到的那条消息和命中的词 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，一轮的文件改动在 `changes_card.dart`，审批和派活授权在 `request_rows.dart`，话题的提议和交回在 `topic_rows.dart`，委派的任务在 `delegation_brief.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
 | `lib/ui/markdown.dart` | Agent 写的 Markdown，按空行分块，流式输出时只重新解析最后一块。链接的点按和长按也在这里 |
