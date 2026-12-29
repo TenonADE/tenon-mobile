@@ -7,7 +7,6 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
-import '../state/conversation.dart';
 import '../state/new_task.dart';
 import '../state/tasks.dart';
 import '../state/uploads.dart';
@@ -241,12 +240,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
           _Notice(strings.topicUpgrade, colors.waitingSurface),
         if (_task.awaitingRemote && _computer.usable)
           _Notice(remoteProblem(strings, _computer)!, colors.waitingSurface)
-        else if (_task.uncheckable)
-          _Notice(strings.newTaskUnchecked, colors.waitingSurface, onTap: _task.stopWaiting)
         else if (interrupted && !_computer.buffering)
           _Notice(strings.newTaskInterrupted, colors.waitingSurface)
-        else if (failure is ActionFailure)
-          _Notice(strings.newTaskUnconfirmed, colors.errorSurface)
         else if (failure != null)
           _Notice(strings.newTaskFailed(_describe(strings, failure)), colors.errorSurface),
         if (!remote && loadError != null)
@@ -433,9 +428,6 @@ class _NewChoices extends ComposerChoices {
 
   @override
   bool get unattended => task.unattended;
-
-  @override
-  bool get ordinary => task.ordinary;
 
   @override
   String unattendedHint(Strings strings) => strings.unattendedNewHint;

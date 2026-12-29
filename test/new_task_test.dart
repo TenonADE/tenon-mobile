@@ -139,8 +139,8 @@ void main() {
       };
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
-    await tester.tapOn(find.text('接受编辑'));
-    expect(find.text('Agent 请你批准时自动同意，提问仍等你回答。'), findsOneWidget);
+    await tester.tapOn(find.text('自动'));
+    expect(find.text('Agent 请你批准时自动同意，提问和退出计划模式仍等你回答。'), findsOneWidget);
     await tester.tapOn(find.byType(Switch));
     expect(task.unattended, isTrue);
     await dismiss(tester);
@@ -153,16 +153,16 @@ void main() {
     expect(task.unattended, isFalse);
   });
 
-  testWidgets('基础中继下新对话打不开自动批准', (tester) async {
+  testWidgets('基础中继下新对话也能打开自动批准', (tester) async {
     final desk = await start(tester);
     desk
       ..relayTier = RelayTier.ordinary
       ..runtimes = [runtime('claude')];
     final computers = await launch(tester, [desk]);
     await open(tester, computers.all.single);
-    await tester.tapOn(find.text('接受编辑'));
-    expect(find.text('现在走基础中继，看不到完整内容，不能打开。'), findsOneWidget);
-    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+    await tester.tapOn(find.text('自动'));
+    await tester.tapOn(find.byType(Switch));
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
   });
 
   testWidgets('新对话按选中的项目和 Agent 读取命令，选中填入，不列会话操作', (tester) async {
@@ -461,18 +461,34 @@ void main() {
 
     task.pickRuntime('codex');
     await tester.pump();
-    await tester.tapOn(find.text('接受编辑'));
+    await tester.tapOn(find.text('自动'));
     expect(find.text('完全访问'), findsOneWidget);
     expect(find.text('仅计划'), findsNothing);
   });
 
-  testWidgets('不知道默认权限时写明沿用电脑上的设置', (tester) async {
+  testWidgets('没选过权限时显示具体一档，没有可跟随的选项', (tester) async {
     final desk = await start(tester);
-    desk.runtimes = [runtime('claude', defaultMode: null)];
+    desk.runtimes = [
+      runtime('claude', defaultMode: null),
+      runtime('ask', modes: ['approval-required', 'full-access'], defaultMode: 'full-access'),
+      runtime('pi', modes: ['full-access'], defaultMode: null),
+      runtime('cursor', modes: [], defaultMode: null),
+    ];
     final computers = await launch(tester, [desk]);
-    await open(tester, computers.all.single);
-    await tester.tapOn(find.text('跟随 Agent'));
-    await tester.show(find.text('沿用你在电脑上给这个 Agent 设好的方式'));
+    final task = await open(tester, computers.all.single);
+    // 只显示，不代选：默认模型可能用不了自动，由电脑定。
+    expect(task.config.permissionMode, isNull);
+    await tester.tapOn(find.text('自动'));
+    expect(find.textContaining('跟随'), findsNothing);
+    await tester.tapAt(const Offset(10, 60));
+    await tester.pumpAndSettle();
+    for (final (id, label) in [('ask', '编辑前询问'), ('pi', '完全访问')]) {
+      task.pickRuntime(id);
+      await tester.pump();
+      expect(find.text(label), findsOneWidget);
+      expect(task.config.permissionMode, isNull);
+    }
+    expect(modeFor(desk.runtimes.last, null), isNull);
   });
 
   testWidgets('不可用的 Agent 说明原因，不能选', (tester) async {
@@ -582,45 +598,30 @@ void main() {
     await tester.show(find.byType(SessionPage));
   });
 
-  for (final waits in [true, false]) {
-    testWidgets('开着自动批准新建时断线，基础中继核对不了，${waits ? '换回完整连接后再核对，只建一次' : '可以不等，内容留着'}', (tester) async {
-      final desk = await start(tester);
-      final ids = <String>[];
-      desk
-        ..runtimes = [runtime('claude')]
-        ..answer = (request) {
-          if (request.command is! CreateSession) return null;
-          ids.add(request.requestId);
-          if (ids.length > 1) return Response(requestId: request.requestId, result: session('new'));
-          desk.relayTier = RelayTier.ordinary;
-          Future.microtask(desk.host.sockets.last.close);
-          return const Pong();
-        };
-      final computers = await launch(tester, [desk]);
-      final task = await open(tester, computers.all.single);
-      task.unattended = true;
-      await tester.enterText(find.byType(TextField), '写周报');
-      await tester.pump();
-      await tester.tapOn(find.byTooltip('发送'));
-      final notice = find.textContaining('核对不了开着自动批准的新对话');
-      await tester.show(notice);
-      expect(ids, hasLength(1));
-      if (waits) {
-        desk.relayTier = null;
-        await tester.runAsync(desk.host.sockets.last.close);
-        await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
-        expect(ids, hasLength(2));
-        expect(ids.toSet(), hasLength(1));
-        await tester.show(find.byType(SessionPage));
-      } else {
-        await tester.tapOn(notice);
-        await tester.show(find.textContaining('不确定建好没有，内容还留着'));
-        expect(task.starting, isNull);
-        expect(find.text('写周报'), findsOneWidget);
-        expect(ids, hasLength(1));
-      }
-    });
-  }
+  testWidgets('开着自动批准新建时断线，换到基础中继也能核对，只建一次', (tester) async {
+    final desk = await start(tester);
+    final ids = <String>[];
+    desk
+      ..runtimes = [runtime('claude')]
+      ..answer = (request) {
+        if (request.command is! CreateSession) return null;
+        ids.add(request.requestId);
+        if (ids.length > 1) return Response(requestId: request.requestId, result: session('new'));
+        desk.relayTier = RelayTier.ordinary;
+        Future.microtask(desk.host.sockets.last.close);
+        return const Pong();
+      };
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    task.unattended = true;
+    await tester.enterText(find.byType(TextField), '写周报');
+    await tester.pump();
+    await tester.tapOn(find.byTooltip('发送'));
+    await tester.waitFor(() => sent<SendTurn>(desk).isNotEmpty);
+    expect(ids, hasLength(2));
+    expect(ids.toSet(), hasLength(1));
+    await tester.show(find.byType(SessionPage));
+  });
 
   testWidgets('没建成时留在新建页，文字还在，并说明原因', (tester) async {
     final desk = await start(tester);

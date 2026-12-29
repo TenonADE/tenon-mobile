@@ -71,7 +71,6 @@ class DelegationBrief extends StatelessWidget {
         '${strings.permission} · ${strings.permissionMode(permission.value.replaceAll('-', '_'))}',
       if (permissionRequest?.decision case final choice?)
         strings.delegationDecided(strings.approvalOption(choice.value)),
-      if (delegation.effectiveAccess case final access?) strings.delegationAccess(access.name),
       if (project != null) '${strings.project} · ${project.name}',
       if (delegation.workspace case final workspace?) '${strings.delegationWorkspace} · ${workspace.path}',
       if (delegation.base case final base?) '${strings.delegationBase} · ${base.value}',

@@ -339,11 +339,10 @@ void main() {
     expect(tester.widget<LineIcon>(icon).color, colors.error);
   });
 
-  testWidgets('走基础中继时自动批准只能关，照片和文件先说明不能发', (tester) async {
+  testWidgets('走基础中继时照常能开自动批准，照片和文件先说明不能发', (tester) async {
     await open(tester, tier: RelayTier.ordinary);
     await tester.tapOn(find.text('自动'));
-    expect(find.text('现在走基础中继，看不到完整内容，不能打开。'), findsOneWidget);
-    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNotNull);
     await dismiss(tester);
     await tester.tapOn(find.byTooltip('添加'));
     await tester.tapOn(find.text('照片'));

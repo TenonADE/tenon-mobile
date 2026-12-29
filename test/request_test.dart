@@ -544,18 +544,18 @@ void main() {
 
   group('内容被截短的审批', () {
     const allows = ['本次允许', '本对话允许', '总是允许'];
-    const warning = '内容不全，请到电脑上查看完整内容';
+    const warning = '部分内容没有显示，拿不准时先到电脑上查看完整内容';
     final tool = command('tool', '… && rm -rf build', status: ItemStatus.pending);
     final full = command('tool', 'git push && rm -rf build', status: ItemStatus.pending);
 
-    void expectAllowed(WidgetTester tester, bool allowed) {
-      expect(find.text(warning), allowed ? findsNothing : findsOneWidget);
-      expect([for (final label in allows) enabled(tester, label)], everyElement(allowed));
+    void expectComplete(WidgetTester tester, bool complete) {
+      expect(find.text(warning), complete ? findsNothing : findsOneWidget);
+      expect([for (final label in allows) enabled(tester, label)], everyElement(isTrue));
       expect(enabled(tester, '拒绝'), isTrue);
     }
 
     for (final outside in [false, true]) {
-      testWidgets('${outside ? '窗口外' : '窗口里'}的只能拒绝，两条都收到完整内容后才能允许', (tester) async {
+      testWidgets('${outside ? '窗口外' : '窗口里'}的写明内容不全，两条都收到完整内容后去掉', (tester) async {
         final items = [tool, approval('a')];
         await open(
           tester,
@@ -564,35 +564,29 @@ void main() {
               ? snapshot(1, [user('u', '最近')], running: 't', before: 'u', outside: items, truncated: ['tool', 'a'])
               : snapshot(1, items, running: 't', truncated: ['tool', 'a']),
         );
-        expectAllowed(tester, false);
-        await tester.tap(find.text('本次允许'));
-        await settle(tester);
-        expect(sent<DecideApproval>(), isEmpty);
+        expectComplete(tester, false);
         await receive(tester, updated(2, full));
-        expectAllowed(tester, false);
+        expectComplete(tester, false);
         await receive(tester, updated(3, approval('a')));
-        expectAllowed(tester, true);
+        expectComplete(tester, true);
       });
     }
 
-    testWidgets('基础中继省略了审批材料时不能允许，恢复完整材料后才能允许', (tester) async {
+    testWidgets('基础中继省略了审批材料时写明，仍由用户决定', (tester) async {
       final omitted = ApprovalItem.fromJson({...approval('a').toJson(), 'detailsOmitted': true});
       await open(tester, [full, omitted]);
-      expectAllowed(tester, false);
-      await tester.tap(find.text('本次允许'));
-      await settle(tester);
-      expect(sent<DecideApproval>(), isEmpty);
-      await receive(tester, updated(2, approval('a')));
-      expectAllowed(tester, true);
+      expectComplete(tester, false);
+      await tap(tester, '本次允许');
+      expect((sent<DecideApproval>().single.command as DecideApproval).decision, ApprovalDecision.allowOnce);
     });
 
-    testWidgets('只有工具被截短时也不能允许，拒绝照常提交', (tester) async {
+    testWidgets('只有工具被截短时也写明，拒绝照常提交', (tester) async {
       await open(
         tester,
         const [],
         first: snapshot(1, [tool, approval('a')], running: 't', truncated: ['tool']),
       );
-      expectAllowed(tester, false);
+      expectComplete(tester, false);
       await tap(tester, '拒绝');
       expect((sent<DecideApproval>().single.command as DecideApproval).decision, ApprovalDecision.deny);
     });
@@ -1168,21 +1162,15 @@ void main() {
     expect(find.text('委派给搭档“代码审查” · Pi'), findsOneWidget);
   });
 
-  testWidgets('派活授权的内容被截短时只能拒绝，收到完整内容后才能授权', (tester) async {
+  testWidgets('派活授权的内容被截短时写明，仍由用户决定', (tester) async {
     await open(tester, const [], first: snapshot(1, [_delegation()], truncated: ['d-item']));
-    expect(find.text('内容不全，请到电脑上查看完整内容'), findsOneWidget);
+    expect(find.text('部分内容没有显示，拿不准时先到电脑上查看完整内容'), findsOneWidget);
     expect(
       [
         for (final label in ['本次允许', '本对话允许', '拒绝']) enabled(tester, label),
       ],
-      [false, false, true],
+      [true, true, true],
     );
-    await tester.tap(find.text('本次允许'));
-    await settle(tester);
-    expect(sent<DecideDelegation>(), isEmpty);
-    await receive(tester, updated(2, _delegation()));
-    expect(find.text('内容不全，请到电脑上查看完整内容'), findsNothing);
-    await wait(tester);
     await tap(tester, '本次允许');
     expect((sent<DecideDelegation>().single.command as DecideDelegation).decision, DelegationDecision.allowOnce);
   });

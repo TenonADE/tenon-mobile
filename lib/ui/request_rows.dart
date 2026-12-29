@@ -80,7 +80,7 @@ class ApprovalCard extends StatelessWidget {
   /// 要确认的那次工具调用。
   final SessionItem? tool;
 
-  /// 内容被截短，看不全就不能允许，只能拒绝。
+  /// 内容被截短，由用户决定要不要允许。
   final bool incomplete;
 
   static bool _allows(ApprovalDecision decision) =>
@@ -144,7 +144,7 @@ class ApprovalCard extends StatelessWidget {
               ActionButton(
                 strings.approvalOption(option.value),
                 primary: option == ApprovalDecision.allowOnce,
-                onPressed: submit == null || (missing && _allows(option))
+                onPressed: submit == null
                     ? null
                     : () => submit(DecideApproval(sessionId: sessionId, approvalId: item.id, decision: option)),
               ),
@@ -192,7 +192,7 @@ class ApprovalCard extends StatelessWidget {
   }
 }
 
-/// 内容被截短，不能允许。
+/// 内容被截短时的提醒。
 class _Incomplete extends StatelessWidget {
   const _Incomplete();
 
@@ -209,7 +209,7 @@ class DelegationCard extends StatelessWidget {
 
   final DelegationItem item;
 
-  /// 内容被截短，看不全就不能授权，只能拒绝。
+  /// 内容被截短，由用户决定要不要授权。
   final bool incomplete;
 
   @override
@@ -240,7 +240,7 @@ class DelegationCard extends StatelessWidget {
             ActionButton(
               strings.approvalOption(decision.value),
               primary: decision == DelegationDecision.allowOnce,
-              onPressed: submit == null || (incomplete && decision != DelegationDecision.deny)
+              onPressed: submit == null
                   ? null
                   : () =>
                         submit(DecideDelegation(sessionId: sessionId, delegationId: delegation.id, decision: decision)),
