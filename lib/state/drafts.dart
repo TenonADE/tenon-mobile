@@ -126,6 +126,19 @@ class Drafts {
     if (before != _all.length + _boxes.length + _git.length) changed();
   }
 
+  /// 会话永久删除时，强制清理对应的草稿、待发队列和 Git 草稿。
+  void dropSessions(String hostId, Set<String> ids, {String topicPrefix = r'$topic:'}) {
+    final before = _all.length + _boxes.length + _git.length;
+    bool matches((String, String) key, Object _) =>
+        key.$1 == hostId &&
+        (ids.contains(key.$2) ||
+            (key.$2.startsWith(topicPrefix) && ids.contains(key.$2.substring(topicPrefix.length))));
+    _all.removeWhere(matches);
+    _boxes.removeWhere(matches);
+    _git.removeWhere(matches);
+    if (before != _all.length + _boxes.length + _git.length) changed();
+  }
+
   void forget(String hostId) {
     prune(hostId, (_) => false);
     flush();

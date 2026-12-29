@@ -179,6 +179,9 @@ class FakeDesk {
   RelayTier? relayTier;
   PeerFeatures settings = const PeerFeatures();
 
+  /// 为 false 时模拟不支持永久删除 Domo 的旧版电脑。
+  bool sessionDeletion = true;
+
   /// 这台电脑上的搭档，为 null 时模拟没有搭档的旧版电脑。
   List<Partner>? partners = [];
 
@@ -354,6 +357,7 @@ class FakeDesk {
             attachments: attachments && relayTier != RelayTier.ordinary,
             heartbeat: heartbeat,
             topics: true,
+            sessionDeletion: sessionDeletion,
             partners: partners != null,
             inputCommands: true,
             steerReferences: steerReferences,
@@ -389,6 +393,74 @@ class FakeDesk {
           ),
         ),
       );
+    }
+    if (message.command case UpdateSession(:final sessionId, archived: true)) {
+      final target = sessions.where((s) => s.id == sessionId).firstOrNull;
+      final coord = coordinator ?? 'super-agent';
+      if (target != null && target.topicOf == null && target.plugins?.any((p) => p.pluginId == coord) == true) {
+        return reply(
+          Error(
+            requestId: message.requestId,
+            error: const CommandError(code: 'Forbidden', message: 'Domo sessions cannot be archived'),
+          ),
+        );
+      }
+    }
+    if (message.command case DeleteSession(:final sessionId)) {
+      if (!sessionDeletion) {
+        return reply(
+          Error(
+            requestId: message.requestId,
+            error: const CommandError(code: 'PeerUnsupported', message: 'Upgrade the daemon to delete Domo sessions'),
+          ),
+        );
+      }
+      final target = sessions.where((s) => s.id == sessionId).firstOrNull;
+      if (target == null) {
+        return reply(
+          Error(
+            requestId: message.requestId,
+            error: const CommandError(code: 'NotFound', message: 'Unknown session'),
+          ),
+        );
+      }
+      final coord = coordinator ?? 'super-agent';
+      if (target.topicOf != null || target.plugins?.any((p) => p.pluginId == coord) != true) {
+        return reply(
+          Error(
+            requestId: message.requestId,
+            error: const CommandError(code: 'Forbidden', message: 'Only Domo sessions can be deleted'),
+          ),
+        );
+      }
+      final dropped = <String>{sessionId};
+      var grew = true;
+      while (grew) {
+        grew = false;
+        for (final s in sessions) {
+          if (dropped.contains(s.id)) continue;
+          final parentId =
+              s.parentSessionId ?? s.topicOf ?? (s.delegatedFrom?.peerId == null ? s.delegatedFrom?.sessionId : null);
+          if (parentId != null && dropped.contains(parentId)) {
+            dropped.add(s.id);
+            grew = true;
+          }
+        }
+      }
+      sessions = [
+        for (final s in sessions)
+          if (!dropped.contains(s.id)) s,
+      ];
+      final ids = dropped.toList();
+      reply(
+        Response(
+          requestId: message.requestId,
+          result: SessionDeleted(sessionIds: ids),
+        ),
+      );
+      reply(SessionsDeleted(sessionIds: ids));
+      reply(const ListChanged(list: ListChangedList.sessions));
+      return;
     }
     if (message.command case ReadAvatar()) {
       return reply(

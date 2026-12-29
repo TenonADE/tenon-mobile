@@ -114,6 +114,7 @@ void main() {
       'projectRemoval': true,
       'projectDirectories': true,
       'sessionManagement': true,
+      'sessionDeletion': true,
       'sessionImport': true,
       'sessionOrganization': true,
       'sessionCollaboration': true,

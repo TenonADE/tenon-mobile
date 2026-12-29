@@ -41,6 +41,7 @@ class DaemonClient {
     this.onRuntimeUpdated,
     this.onPartners,
     this.onPlugin,
+    this.onSessionsDeleted,
     this.retryDelays = const [
       Duration(milliseconds: 250),
       Duration(milliseconds: 500),
@@ -94,6 +95,7 @@ class DaemonClient {
     logExport: true,
     messageSearch: true,
     usageHistory: true,
+    sessionDeletion: true,
   );
 
   static const _relayDelays = [
@@ -158,6 +160,7 @@ class DaemonClient {
   /// 电脑推送的全部搭档。
   final void Function(List<Partner> partners)? onPartners;
   final void Function(PluginUpdated update)? onPlugin;
+  final void Function(List<String> sessionIds)? onSessionsDeleted;
   final viewChanged = ValueNotifier<PluginViewChanged?>(null);
 
   /// 直连第 n 次重试前的等待时间，超出后取最后一项。
@@ -547,6 +550,8 @@ class DaemonClient {
         onActivities(activities);
       case ListChanged(:final list):
         onListChanged(list);
+      case SessionsDeleted(:final sessionIds):
+        onSessionsDeleted?.call(sessionIds);
       case ActivityUpdated(:final activity):
         onActivities([activity]);
       // 按收帧顺序应用改名响应和其他设备的推送。

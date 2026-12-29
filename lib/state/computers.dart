@@ -151,6 +151,9 @@ class Computers extends ChangeNotifier {
 
   /// 未提交的反馈草稿，仅保留在内存里，不落盘。
   final feedback = FeedbackStore();
+  final _deleted = StreamController<(Computer, Set<String>)>.broadcast();
+  final _deletedSubs = <Computer, StreamSubscription<Set<String>>>{};
+  Stream<(Computer, Set<String>)> get deletedSessions => _deleted.stream;
   late List<Computer> all;
 
   /// 用户选了只显示的那一台，为 null 时显示全部。
@@ -277,6 +280,7 @@ class Computers extends ChangeNotifier {
   /// 只删除手机上的记录，断开连接，普通草稿随之删除，队列保留。电脑上的配对要在电脑上撤销。
   Future<void> remove(Computer computer) async {
     all = [...all]..remove(computer);
+    unawaited(_deletedSubs.remove(computer)?.cancel());
     computer.dispose();
     final removed = computer.cache.remove();
     _drafts.forget(computer.host.id);
@@ -323,6 +327,11 @@ class Computers extends ChangeNotifier {
 
   @override
   void dispose() {
+    for (final sub in _deletedSubs.values) {
+      unawaited(sub.cancel());
+    }
+    _deletedSubs.clear();
+    unawaited(_deleted.close());
     for (final computer in all) {
       computer.dispose();
     }
@@ -330,20 +339,44 @@ class Computers extends ChangeNotifier {
     super.dispose();
   }
 
+  void _clearDeleted(Computer computer, Set<String> ids) {
+    final hostId = computer.host.id;
+    var roleChanged = false;
+    var termChanged = false;
+    if (_roleDrafts[hostId] case final map?) {
+      for (final id in ids) {
+        if (map.remove(id) != null) roleChanged = true;
+      }
+      if (map.isEmpty) _roleDrafts.remove(hostId);
+    }
+    if (_terminals[hostId] case final map?) {
+      for (final id in ids) {
+        if (map.remove(id) != null) termChanged = true;
+      }
+      if (map.isEmpty) _terminals.remove(hostId);
+    }
+    if (roleChanged) unawaited(vault.saveRoleDrafts(_roleDrafts));
+    if (termChanged) unawaited(vault.saveTerminals(_terminals));
+    if (!_deleted.isClosed) _deleted.add((computer, ids));
+  }
+
   Computer _track(PairedHost host) {
-    return Computer(
-      host,
-      _identity,
-      _drafts,
-      _seen,
-      _choices,
-      ContentCache(vault, host),
-      onHostChanged: _save,
-      all: () => all,
-    )..addListener(() {
-      _alignGroups();
-      notifyListeners();
-    });
+    final computer =
+        Computer(
+          host,
+          _identity,
+          _drafts,
+          _seen,
+          _choices,
+          ContentCache(vault, host),
+          onHostChanged: _save,
+          all: () => all,
+        )..addListener(() {
+          _alignGroups();
+          notifyListeners();
+        });
+    _deletedSubs[computer] = computer.deletedSessions.listen((ids) => _clearDeleted(computer, ids));
+    return computer;
   }
 
   /// 给项目分组或对话分组改名，[name] 为 null 时解散。成员可能都已移除或归档，所以发给每一台已连接的电脑。
