@@ -15,6 +15,7 @@ class Queued {
     this.answers,
     this.skips,
     this.runtimeId,
+    this.peerId,
     this.config,
     this.direct = false,
     this.sent,
@@ -29,13 +30,14 @@ class Queued {
   final BatchDraft? answers;
   final String? skips;
   final String? runtimeId;
+  final String? peerId;
   final SessionConfig? config;
 
   /// 空闲时直接发送，确认前输入框仍显示原文。
   bool direct;
   Command? sent;
 
-  Command command(String sessionId, String? turnId, String? runtime) {
+  Command command(String sessionId, String? turnId, String? runtime, [String? peer]) {
     final ids = files.isEmpty ? null : [for (final file in files) file.id];
     final refs = partners.isEmpty ? null : partners;
     final local = [
@@ -55,7 +57,7 @@ class Queued {
             remoteReferences: remote.isEmpty ? null : remote,
             attachments: ids,
             answers: answers?.answers,
-            config: runtimeId == runtime ? config : null,
+            config: runtimeId == runtime && peerId == peer ? config : null,
           )
         : SteerTurn(
             sessionId: sessionId,
@@ -78,6 +80,7 @@ class Queued {
     'answers': ?answers?.answers,
     'skips': ?skips,
     'runtimeId': ?runtimeId,
+    'peerId': ?peerId,
     'config': ?config,
     'sent': ?sent,
     if (direct) 'direct': true,
@@ -92,8 +95,10 @@ class Queued {
     answers: readAnswers(json['answers']),
     skips: json['skips'],
     runtimeId: json['runtimeId'],
+    peerId: json['peerId'],
     config: json['config'] == null ? null : SessionConfig.fromJson(json['config']),
     sent: switch (json['sent']) {
+      {'type': 'Handoff', 'sessionId': final id} when id == sessionId => Handoff.fromJson(json['sent']),
       {'type': 'SendTurn', 'sessionId': final id} when id == sessionId => SendTurn.fromJson(json['sent']),
       {'type': 'SteerTurn', 'sessionId': final id} when id == sessionId => SteerTurn.fromJson(json['sent']),
       null => null,

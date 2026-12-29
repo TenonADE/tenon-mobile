@@ -17,10 +17,12 @@ import '../state/timeline.dart';
 import '../state/uploads.dart';
 import '../state/usage.dart';
 import 'action_sheet.dart';
+import 'agent_picker.dart';
 import 'background_bar.dart';
 import 'card.dart';
 import 'choose.dart';
 import 'context_hint.dart';
+import 'handoff_hint.dart';
 import 'harness_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
@@ -42,6 +44,7 @@ abstract class ComposerChoices {
 
   /// 还没读到、没有能用的，或在没配对的电脑上时为 null。
   Runtime? get runtime;
+  String? get remoteName => null;
   SessionConfig get config;
   void configure(SessionConfig config);
 
@@ -106,7 +109,7 @@ class Composer extends StatelessWidget {
   /// 现在要代替发送的停止按钮。
   final Widget? Function()? stop;
 
-  /// 换 Agent。已有的对话不能换。
+  /// 模型选择页标题上的“换 Agent”。
   final VoidCallback? onAgent;
 
   /// 没有能用的 Agent 时，换 Agent 的按钮上写什么。
@@ -167,13 +170,7 @@ class Composer extends StatelessWidget {
             child: Column(
               children: [
                 ?background,
-                if (chat?.handoff.runtime case final next?)
-                  TextButton(
-                    onPressed: sending ? null : chat!.keepAgent,
-                    child: Text(
-                      '${Strings.of(context).domoSwitch(next.harness)} · ${MaterialLocalizations.of(context).cancelButtonLabel}',
-                    ),
-                  ),
+                if (conversation?.handoff.runtime != null) HandoffHint(conversation!),
                 CardBox(
                   lift: false,
                   child: Column(
@@ -352,7 +349,7 @@ class ChatComposer extends StatelessWidget {
       builder: (context, _) {
         final Conversation(:running, :stopping, :sending, :timeline, :draft, :uploads) = conversation;
         final online = computer.usable;
-        final choices = _ChatChoices(computer, conversation, session, conversation.handoff.runtime ?? runtime);
+        final choices = _ChatChoices(computer, conversation, session, runtime);
         return Composer(
           computer,
           choices,
@@ -374,6 +371,18 @@ class ChatComposer extends StatelessWidget {
               : strings.inputHint,
           sending: sending,
           cramped: cramped,
+          onAgent: conversation.canSwitch
+              ? () => chooseAgent(
+                  context,
+                  computer,
+                  id: choices.runtime?.id,
+                  remote: choices.remote,
+                  onPick: conversation.pickAgent,
+                  blocked: conversation.switchSupported ? null : strings.handoffOld,
+                )
+              : null,
+          noAgent: strings.changeAssistant,
+          locked: sending,
           onSend: () => online && conversation.canSend ? onSend : null,
           sendLabel: switch (conversation.sendMode) {
             SendMode.send => null,
@@ -384,7 +393,9 @@ class ChatComposer extends StatelessWidget {
           stop: () =>
               running &&
                   !sending &&
-                  (draft.text.isEmpty && uploads.files.isEmpty || isLongText(draft.text)) &&
+                  (conversation.handoff.runtime != null ||
+                      draft.text.isEmpty && uploads.files.isEmpty ||
+                      isLongText(draft.text)) &&
                   !conversation.canSend
               ? _RoundAction(
                   label: strings.stop,
@@ -403,7 +414,7 @@ class ChatComposer extends StatelessWidget {
                       // 放不下时用量先省去文字，权限的名称要看得到。
                       ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: constraints.maxWidth - 4 - _UsageButton.minWidth),
-                        child: PermissionButton(choices),
+                        child: PermissionButton(choices, enabled: !conversation.switching),
                       ),
                       Expanded(
                         child: Align(
@@ -430,14 +441,18 @@ class ChatComposer extends StatelessWidget {
 
 /// 已有对话的模型和权限随下一条消息生效，自动批准马上生效。
 class _ChatChoices extends ComposerChoices {
-  const _ChatChoices(this.computer, this.conversation, this.session, this.runtime);
+  const _ChatChoices(this.computer, this.conversation, this.session, this.original);
 
   final Computer computer;
   final Conversation conversation;
   final Session session;
 
+  final Runtime? original;
   @override
-  final Runtime? runtime;
+  Runtime? get runtime => conversation.handoff.runtime ?? conversation.runtime ?? original;
+  RemoteTarget? get remote => conversation.handoff.runtime == null ? _latest.remote : conversation.handoff.remote;
+  @override
+  String? get remoteName => remote == null ? null : computer.remoteName(remote!.peerId);
 
   Session get _latest => computer.sessions?.where((item) => item.id == session.id).firstOrNull ?? session;
 
@@ -453,8 +468,12 @@ class _ChatChoices extends ComposerChoices {
   @override
   String note(Strings strings) => conversation.running ? strings.permissionNextTurn : strings.permissionNext;
 
+  /// 要交接到新对话时不沿用，这时打开会批准原对话的请求。
   @override
-  bool get unattended => _latest.unattended == true;
+  bool get showUnattended => conversation.handoff.runtime == null || conversation.inPlace;
+
+  @override
+  bool get unattended => showUnattended && _latest.unattended == true;
 
   @override
   bool get ordinary => computer.client.ordinary;
@@ -731,7 +750,8 @@ class _ModelButton extends StatelessWidget {
     final ComposerChoices(:runtime, :config) = choices;
     final model = findModel(runtime, config.modelId ?? runtime?.defaultModelId);
     final option = model?.optionDescriptors.where(isEffort).firstOrNull;
-    final name = runtime == null ? noAgent : model?.label ?? config.modelId ?? strings.defaultModel;
+    final label = runtime == null ? noAgent : model?.label ?? config.modelId ?? strings.defaultModel;
+    final name = choices.remoteName == null ? label : '$label · ${choices.remoteName}';
     final effort = option == null ? null : optionValue(strings, option, config.options?[option.id]);
     final style = context.sizes.ui(colors.textPrimary);
     return LayoutBuilder(

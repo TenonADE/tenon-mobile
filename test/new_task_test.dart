@@ -740,6 +740,53 @@ void main() {
     expect(sent<CreateSession>(desk).single.projectId, isNull);
   });
 
+  testWidgets('新对话的模型页能选项目电脑提供的远端 Agent', (tester) async {
+    final desk = await start(tester);
+    desk.settings = const PeerFeatures(remoteRun: true);
+    desk.answer = (req) => req.command is ListRemoteRuntimes
+        ? Response(
+            requestId: req.requestId,
+            result: RemoteRuntimes(
+              runtimes: [
+                RemoteRuntime(
+                  peerId: 'peer',
+                  name: '工作站',
+                  runtime: runtime('codex'),
+                  remoteExecution: true,
+                  remoteExecutionEnabled: true,
+                  access: .full,
+                ),
+              ],
+            ),
+          )
+        : null;
+    final computers = await launch(tester, [desk]);
+    final task = await open(tester, computers.all.single);
+    await openAgents(tester, 'SMALL');
+    await tester.tapOn(find.text('工作站 · Codex'));
+    expect(task.remote?.peerId, 'peer');
+    await dismiss(tester);
+    expect(find.text('SMALL · 工作站'), findsOneWidget);
+  });
+
+  testWidgets('没有能用的 Agent 时提供安装链接，登录命令可以复制', (tester) async {
+    final desk = await start(tester);
+    desk.runtimes = [runtime('claude', status: 'not-installed'), runtime('codex', status: 'not-logged-in')];
+    final computers = await launch(tester, [desk]);
+    await open(tester, computers.all.single);
+    await tester.show(find.text('怎么安装'));
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.tapOn(find.byTooltip('复制 codex login'));
+    expect(copied, 'codex login');
+    expect(find.text('重新检测'), findsOneWidget);
+  });
+
   testWidgets('没有能用的 Agent 时写明，点开看原因', (tester) async {
     final desk = await start(tester);
     desk.runtimes = [runtime('claude', status: 'not-installed')];

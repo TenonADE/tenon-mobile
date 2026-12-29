@@ -37,13 +37,19 @@ class QuestionBatchCard extends StatelessWidget {
     };
     final left = questions.length - draft.answered;
     // 输入框里的照片和文件一起发出，要等它们传完。
-    final canSend = online && !batchLocked && uploads.ready;
+    final switching = conversation.handoff.runtime != null;
+    final otherChat = switching && !conversation.inPlace;
+    final canSend = online && !batchLocked && uploads.ready && !otherChat && conversation.switchReady;
     final note = !supportsBatch
         ? strings.batchUpgrade
         : !online
         ? strings.submitOffline
         : batchLocked
         ? strings.submitting
+        : otherChat
+        ? strings.handoffBatch
+        : switching && !conversation.switchReady
+        ? strings.domoBusy
         : !uploads.ready
         ? strings.attachPending
         : left > 0 && draft.answered > 0

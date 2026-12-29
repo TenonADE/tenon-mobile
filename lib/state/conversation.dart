@@ -7,7 +7,6 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import 'batch_draft.dart';
 import 'computer.dart';
-import 'domo_handoff.dart';
 import 'drafts.dart';
 import 'message_input.dart';
 import 'outbox.dart';
@@ -15,6 +14,8 @@ import 'reply.dart';
 import 'session_images.dart';
 import 'timeline.dart';
 import 'uploads.dart';
+
+part 'handoff.dart';
 
 /// 发送或停止没有成功。
 class ActionFailure {
@@ -67,12 +68,12 @@ class Conversation extends ChangeNotifier {
   final Outbox box;
   final Drafts? _drafts;
   final Computer? computer;
-  Session? get session => computer?.find(sessionId, on: computer)?.session;
+  Session? _opened;
+  Session? get session => computer?.find(sessionId, on: computer)?.session ?? _opened;
   Runtime? get runtime {
     final current = session;
     if (current == null) return null;
-    final remote = current.remote;
-    return (remote == null ? computer : computer?.peer(remote.peerId))?.runtimeById(current.runtimeId);
+    return computer?.agent(current.runtimeId, current.remote);
   }
 
   bool get steers => runtime?.capabilities.steer ?? true;
@@ -95,13 +96,14 @@ class Conversation extends ChangeNotifier {
   /// 随消息发出的照片和文件。
   late final uploads = Uploads(_client)..addListener(notifyListeners);
 
-  final handoff = DomoHandoff();
+  final handoff = AgentHandoff();
 
   /// 改过的模型和权限，随下一轮发出。读到电脑上已经生效的会话，或没发送就离开后清掉。
   SessionConfig? _nextConfig;
 
   /// [_nextConfig] 是给哪个 Agent 选的。
   String? _nextRuntimeId;
+  String? _nextPeerId;
 
   /// 电脑已经收下 [_nextConfig]。
   bool _configured = false;
@@ -110,14 +112,17 @@ class Conversation extends ChangeNotifier {
   SessionConfig configOf(Session session) => _nextConfig ?? session.config;
 
   void configure(Session session, SessionConfig config) {
+    if (switching) return;
     _nextConfig = config;
     _nextRuntimeId = session.runtimeId;
+    _nextPeerId = session.remote?.peerId;
     _configured = false;
     notifyListeners();
   }
 
   /// 下一条消息换 [runtime] 来接着做。
   void switchAgent(Session session, Runtime runtime, RemoteTarget? remote, SessionConfig config) {
+    if (sending) return;
     if (handoff.runtime == null) handoff.before = _nextConfig;
     handoff
       ..runtime = runtime
@@ -127,7 +132,7 @@ class Conversation extends ChangeNotifier {
 
   /// 不换 Agent 了，之前给原来的 Agent 改的模型和权限照旧。
   void keepAgent() {
-    if (handoff.runtime == null) return;
+    if (handoff.runtime == null || switching) return;
     _nextConfig = handoff.before;
     handoff.clear();
     notifyListeners();
@@ -135,6 +140,8 @@ class Conversation extends ChangeNotifier {
 
   /// 去了别的对话或页面，没发出的选择恢复原样。已经提交的消息自己带着配置。
   void leave() {
+    handoff.open = null;
+    if (switching) return;
     handoff.clear();
     if (_nextConfig == null) return;
     _nextConfig = null;
@@ -143,7 +150,11 @@ class Conversation extends ChangeNotifier {
 
   /// 读到了新的 [session]。改动已经生效，或在别处换了 Agent 时不再留着。
   void settle(Session session) {
-    if (_nextConfig == null || !_configured && session.runtimeId == _nextRuntimeId) return;
+    if (switching ||
+        _nextConfig == null ||
+        !_configured && session.runtimeId == _nextRuntimeId && session.remote?.peerId == _nextPeerId) {
+      return;
+    }
     handoff.clear();
     _nextConfig = null;
     notifyListeners();
@@ -217,13 +228,14 @@ class Conversation extends ChangeNotifier {
 
   final _replies = <String, Reply>{};
 
-  bool get sending => handoff.busy || _outgoing?.direct == true;
+  bool get sending => _outgoing?.direct == true;
 
   /// 发送途中断线，不知道电脑收到没有，连上后会核对。
   bool interrupted = false;
 
   /// 连上了，但基础中继核对不了带附件的消息。
-  bool get uncheckable => interrupted && _client.transport != null && _outgoing!.files.isNotEmpty && !uploads.supported;
+  bool get uncheckable =>
+      interrupted && !switching && _client.transport != null && _outgoing!.files.isNotEmpty && !uploads.supported;
 
   /// 不再等核对，内容留着给用户改。
   void stopWaiting() {
@@ -271,7 +283,8 @@ class Conversation extends ChangeNotifier {
   /// 开始订阅，先取最近 [limit] 条。等用户处理的条目不论多早都会一起给出。
   ///
   /// 连着时重新取快照，不先显示过时的状态。[offline] 为 true 时先显示会话页上次的内容，连上后更新。
-  void open({int limit = DaemonClient.pageSize, bool offline = false}) {
+  void open({Session? opened, int limit = DaemonClient.pageSize, bool offline = false}) {
+    if (opened != null) _opened = opened;
     _viewers++;
     // 队列或别的页面已经取够了就接着用。只取了一条的，会话页打开要重取整屏。
     if (_unsubscribe != null && limit <= _limit && loadFailure == null) return;
@@ -349,8 +362,14 @@ class Conversation extends ChangeNotifier {
 
   /// [page] 为 true 时是会话页关掉，没发出的选择作废。上级会话可能还在显示它的待办。
   void close({bool page = false}) {
-    if (page) handoff.clear();
-    if (page) _nextConfig = null;
+    if (page) {
+      handoff.open = null;
+      _opened = null;
+      if (!switching) {
+        handoff.clear();
+        _nextConfig = null;
+      }
+    }
     if (--_viewers > 0) return;
     if (!_listed || box.items.isEmpty) _detach();
   }
@@ -421,12 +440,15 @@ class Conversation extends ChangeNotifier {
 
   bool get canSend =>
       !sending &&
+      switchReady &&
       timeline != null &&
       !isLongText(draft.text) &&
       draft.supported(_client) &&
       uploads.ready &&
       uploads.files.length <= maxUploads &&
-      (draft.text.trim().isNotEmpty || uploads.files.isNotEmpty || _readyBatch != null);
+      (draft.text.trim().isNotEmpty ||
+          uploads.files.isNotEmpty ||
+          _readyBatch != null && (handoff.runtime == null || inPlace));
 
   /// 改提问卡 [item] 里第 [index] 题的填写。
   void pick(QuestionBatchItem item, int index, BatchPick Function(BatchPick pick) change) {
@@ -442,7 +464,7 @@ class Conversation extends ChangeNotifier {
 
   /// 从提问卡上发送，输入框里的话一起发出。[recommended] 为 true 时没答的题都按推荐。
   Future<void> sendBatch(QuestionBatchItem item, {bool recommended = false}) async {
-    if (batchLocked) return;
+    if (batchLocked || handoff.runtime != null && !inPlace) return;
     if (recommended) batch.value = _draftOf(item).recommended();
     await send();
   }
@@ -460,12 +482,12 @@ class Conversation extends ChangeNotifier {
 
   SendMode get sendMode => mode(draft.text, draft.hasMentions);
 
-  Future<void> send({bool queue = false}) async {
+  Future<void> send({bool queue = false, ValueChanged<Session>? open}) async {
     if (!canSend) return;
-    if (handoff.runtime != null && !await handoff.apply(this, notifyListeners)) return;
+    final next = handoff.runtime;
     final mode = sendMode;
     final current = session;
-    final answers = _readyBatch;
+    final answers = next != null && !inPlace ? null : _readyBatch;
     final direct = mode == SendMode.send;
     final item = Queued(
       id: newRequestId(),
@@ -478,9 +500,16 @@ class Conversation extends ChangeNotifier {
       skips: answers == null ? timeline?.openBatch?.id : null,
       config: _nextConfig ?? (direct ? null : current?.config),
       runtimeId: current?.runtimeId ?? _nextRuntimeId,
+      peerId: current?.remote?.peerId,
     );
     failure = null;
     if (answers != null) _sentBatch = answers;
+    if (next != null) {
+      handoff.open = open;
+      item.sent = Handoff(sessionId: sessionId, toRuntimeId: next.id, remote: handoff.remote, config: _nextConfig);
+      box.items.insert(0, item);
+      return _deliver(item, posting: true);
+    }
     if (!direct) {
       draft.clear();
       uploads.clear();
@@ -554,6 +583,7 @@ class Conversation extends ChangeNotifier {
       live && (_unsubscribe == null || _caughtUp) && !_client.paused && _client.transport != null && _available;
 
   bool _supported(Queued item) =>
+      (item.sent is! Handoff || (item.sent as Handoff).remote == null || computer!.supportsRemotes) &&
       (item.files.isEmpty || uploads.supported) &&
       supportsMentions(_client, item.partners, item.mentions) &&
       (item.sent is! SteerTurn || !item.hasMentions || _client.supports((f) => f.steerReferences));
@@ -589,7 +619,7 @@ class Conversation extends ChangeNotifier {
     unawaited(_post(next, SendMode.send));
   }
 
-  bool canPost(Queued item) => _ready && box.items.contains(item) && _supported(item);
+  bool canPost(Queued item) => !switching && _ready && box.items.contains(item) && _supported(item);
 
   void sendNow(Queued item) {
     if (!canPost(item)) return;
@@ -599,7 +629,7 @@ class Conversation extends ChangeNotifier {
 
   void remove(Queued item, {bool edit = false}) {
     // 换 Agent 期间输入框里的正等着发出，这时退回会并成一条。
-    if (edit && handoff.busy) return;
+    if (edit && switching) return;
     if (item.sent != null || !box.items.remove(item)) return;
     if (edit) {
       // 空闲时直接发送的内容还占着输入框。先转到托盘里等确认，避免确认时清掉退回的文字。
@@ -648,6 +678,7 @@ class Conversation extends ChangeNotifier {
     if ((editing || _nextConfig == null) &&
         current != null &&
         item.runtimeId == current.runtimeId &&
+        item.peerId == current.remote?.peerId &&
         item.config != null) {
       configure(current, item.config!);
     }
@@ -673,6 +704,7 @@ class Conversation extends ChangeNotifier {
       sessionId,
       how == SendMode.steer ? timeline!.activeTurnId : null,
       session?.runtimeId ?? _nextRuntimeId,
+      session?.remote?.peerId,
     );
     return _deliver(item, posting: true);
   }
@@ -682,6 +714,7 @@ class Conversation extends ChangeNotifier {
     _delivering = true;
     final command = item.sent!;
     final before = session?.config;
+    Session? target;
     interrupted = false;
     failure = null;
     notifyListeners();
@@ -695,31 +728,42 @@ class Conversation extends ChangeNotifier {
         interrupted = true;
         return;
       }
-      // 旧队列和待核对的原命令也要守住上限。
-      final text = command is SendTurn ? command.text : (command as SteerTurn).text;
-      if (isLongText(text)) throw const RequestFailed(CommandError(code: 'FrameTooLarge', message: 'Text too long'));
-      final result = await _client.request<CommandResult>(command, requestId: item.id);
-      box.items.remove(item);
-      if (item.direct) {
-        draft.clear();
-        uploads.clear([for (final file in item.files) file.id]);
-        box.answers = null;
-      }
-      if (command case SendTurn(:final config?)) {
-        _configured = identical(config, _nextConfig);
-        if (item.direct ||
-            before?.modelId != config.modelId ||
-            before?.permissionMode != config.permissionMode ||
-            before?.planMode != config.planMode ||
-            !mapEquals(before?.options, config.options)) {
-          onConfigured?.call(config);
+      if (command is Handoff) {
+        final result = await _client.request<Session>(command, requestId: item.id);
+        if (!computer!.all().contains(computer)) return;
+        if (result.runtimeId != command.toRuntimeId ||
+            result.remote?.peerId != command.remote?.peerId ||
+            result.id == sessionId && !inPlace) {
+          throw const FormatException('Unexpected handoff target');
         }
-      }
-      if (command is SendTurn &&
-          result is Turn &&
-          result.status == ExecutionStatus.running &&
-          timeline?.hasTurn(result.id) == false) {
-        _awaitTurn = result.id;
+        target = result;
+      } else {
+        // 旧队列和待核对的原命令也要守住上限。
+        final text = command is SendTurn ? command.text : (command as SteerTurn).text;
+        if (isLongText(text)) throw const RequestFailed(CommandError(code: 'FrameTooLarge', message: 'Text too long'));
+        final result = await _client.request<CommandResult>(command, requestId: item.id);
+        box.items.remove(item);
+        if (item.direct) {
+          draft.clear();
+          uploads.clear([for (final file in item.files) file.id]);
+          box.answers = null;
+        }
+        if (command case SendTurn(:final config?)) {
+          _configured = identical(config, _nextConfig);
+          if (item.direct ||
+              before?.modelId != config.modelId ||
+              before?.permissionMode != config.permissionMode ||
+              before?.planMode != config.planMode ||
+              !mapEquals(before?.options, config.options)) {
+            onConfigured?.call(config);
+          }
+        }
+        if (command is SendTurn &&
+            result is Turn &&
+            result.status == ExecutionStatus.running &&
+            timeline?.hasTurn(result.id) == false) {
+          _awaitTurn = result.id;
+        }
       }
     } on Disconnected {
       interrupted = true;
@@ -731,10 +775,50 @@ class Conversation extends ChangeNotifier {
     } finally {
       _delivering = false;
       if (box.items.isEmpty) box.paused = false;
-      notifyListeners();
+      if (target == null) notifyListeners();
     }
+    if (target != null) return _continueWith(target, item, command as Handoff);
     await _save();
     pump();
+  }
+
+  /// 收到交接结果后用新的 ID 发第一句。保存第一句时一并移除交接请求。
+  Future<void> _continueWith(Session target, Queued item, Handoff command) {
+    final host = computer!;
+    final open = handoff.open;
+    handoff.clear();
+    _nextConfig = null;
+    box.items.remove(item);
+    host.putSession(target);
+    if (target.id == sessionId) {
+      return _post(
+        Queued(
+          id: newRequestId(),
+          direct: true,
+          text: item.text,
+          files: item.files,
+          mentions: item.mentions,
+          partners: item.partners,
+          answers: item.answers,
+          skips: item.skips,
+        ),
+        SendMode.send,
+      );
+    }
+    if (session?.delegatedFrom == null) {
+      host.choices.remember(host.host.id, command.toRuntimeId, command.config!, remote: command.remote);
+    }
+    draft.clear();
+    uploads.clear([for (final file in item.files) file.id]);
+    final sent = host.conversation(target.id).sendFirst((
+      text: item.text,
+      partners: item.partners,
+      mentions: item.mentions,
+    ), item.files);
+    if (_viewers == 0 && box.items.isEmpty) _detach();
+    notifyListeners();
+    open?.call(target);
+    return sent;
   }
 
   void _refused(Queued item, RequestFailed? error) {

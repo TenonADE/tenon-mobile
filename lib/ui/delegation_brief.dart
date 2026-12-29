@@ -6,6 +6,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import 'brief.dart';
 import 'choose.dart';
+import 'handoff_entries.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
@@ -115,11 +116,7 @@ class DelegationBrief extends StatelessWidget {
         Text(strings.delegationUnpaired, style: note)
       else if (offline && state != DelegationState.unknown)
         Text(strings.delegationOffline, style: note),
-      if (takenOverBy != null)
-        Text(switch (computer.find(takenOverBy, on: computer)?.session.title) {
-          null || '' => strings.handoffTo,
-          final name => strings.delegationTakenOver(name),
-        }, style: note),
+      if (takenOverBy != null) HandoffLink(takenOverBy, task: true),
       if (body)
         if (open) MarkdownText(reply.isEmpty ? summary : reply, id: '$id/text', foreign: true) else _Preview(preview),
       if (issues.isNotEmpty)

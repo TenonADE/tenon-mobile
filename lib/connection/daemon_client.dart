@@ -67,7 +67,7 @@ class DaemonClient {
     directChannel: true,
     directAssist: true,
     plugins: true,
-    remoteRun: true,
+    remoteRun: true, // 远端目录、创建、交接和命令列表。
     projectPlugins: true,
     builtinPlugins: true,
     superAgentSettings: true,
@@ -321,19 +321,30 @@ class DaemonClient {
   bool supports(bool? Function(PeerFeatures features) feature) =>
       feature(features) == true && feature(_hostFeatures) == true;
 
+  bool get remoteRun => !ordinary && supports((f) => f.remoteRun);
+
   /// 发送命令并等待结果。电脑返回错误时抛出 [RequestFailed]，断线时抛出 [Disconnected]。
   ///
   /// 断线后不知道写操作有没有执行时，用同一个 [requestId] 重发，电脑不会执行两次。
   Future<T> request<T extends CommandResult>(Command command, {String? requestId}) async {
     requestId ??= newRequestId();
+    final remote =
+        command is ListRemoteRuntimes ||
+        command is CreateSession && command.remote != null ||
+        command is Handoff && command.remote != null ||
+        command is ListCommands && command.remote != null;
     while (true) {
       final connection = _current;
       if (connection == null) throw const Disconnected();
+      // 途径变了也要重新检查。旧版可能忽略 remote，把任务交给本机同名 Agent。
+      if (remote && !remoteRun) {
+        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'remoteRun'));
+      }
       try {
         return await connection.request(command, requestId);
       } on Disconnected {
         // 换了途径，旧连接没等到结果就断了：在新连接上重发。
-        if (_current == null || _current == connection) rethrow;
+        if (_current == null || _current == connection || remote && !remoteRun) rethrow;
       }
     }
   }

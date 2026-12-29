@@ -9,6 +9,7 @@ import 'vault.dart';
 class LastChoices {
   LastChoices._(this._vault, Map<String, Object?> saved)
     : _runtimes = {...?(saved['runtimes'] as Map?)?.cast<String, String>()},
+      _peers = {...?(saved['peers'] as Map?)?.cast<String, String>()},
       _configs = {
         for (final MapEntry(:key, :value) in ((saved['configs'] as Map?) ?? const {}).entries)
           key as String: SessionConfig.fromJson(value),
@@ -21,23 +22,34 @@ class LastChoices {
   /// 各台电脑上次用的 Agent。
   final Map<String, String> _runtimes;
 
-  /// 键是 Runtime ID，里面带着所在的电脑，同一个 Agent 在不同电脑上分开记。
+  final Map<String, String> _peers;
+  String? peerOf(String hostId) => _peers[hostId];
+
+  /// 同名的远端 Agent 按电脑区分。
+  String _key(String id, String? peer) => peer == null ? id : '$peer/$id';
+
   final Map<String, SessionConfig> _configs;
 
   String? runtimeOf(String hostId) => _runtimes[hostId];
 
   /// 这个 Agent 上次用的整套配置。没记过时用它的默认模型。
-  SessionConfig configOf(Runtime runtime) => startConfig(runtime, _configs[runtime.id] ?? const SessionConfig());
+  SessionConfig configOf(Runtime runtime, {RemoteTarget? remote}) =>
+      startConfig(runtime, _configs[_key(runtime.id, remote?.peerId)] ?? const SessionConfig());
 
   /// 只取上次的模型和选项，权限用 [permissionMode]。
-  SessionConfig modelOf(Runtime runtime, {PermissionMode? permissionMode}) {
-    final SessionConfig(:modelId, :options) = configOf(runtime);
+  SessionConfig modelOf(Runtime runtime, {PermissionMode? permissionMode, RemoteTarget? remote}) {
+    final SessionConfig(:modelId, :options) = configOf(runtime, remote: remote);
     return SessionConfig(modelId: modelId, options: options, permissionMode: permissionMode);
   }
 
-  void remember(String hostId, String runtimeId, SessionConfig config) {
+  void remember(String hostId, String runtimeId, SessionConfig config, {RemoteTarget? remote}) {
     _runtimes[hostId] = runtimeId;
-    _configs[runtimeId] = config;
-    unawaited(_vault.saveChoices({'runtimes': _runtimes, 'configs': _configs}));
+    if (remote == null) {
+      _peers.remove(hostId);
+    } else {
+      _peers[hostId] = remote.peerId;
+    }
+    _configs[_key(runtimeId, remote?.peerId)] = config;
+    unawaited(_vault.saveChoices({'runtimes': _runtimes, if (_peers.isNotEmpty) 'peers': _peers, 'configs': _configs}));
   }
 }
