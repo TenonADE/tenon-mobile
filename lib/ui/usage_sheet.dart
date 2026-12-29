@@ -15,6 +15,7 @@ import 'choose.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'quota_bar.dart';
+import 'requests_page.dart';
 import 'runtime_info.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -109,7 +110,8 @@ class _UsageSheetState extends State<UsageSheet> {
                     _Quota(capitalize(runtime!.harness), windows, first: !showContext, roomy: roomy),
                   if (records.isNotEmpty || cost != null)
                     _Tokens(records, timeline, cost: cost, harness: runtime?.harness, roomy: roomy),
-                  if (records.isNotEmpty) _Requests(records),
+                  if (records.isNotEmpty)
+                    _Requests(records, (record) => openRequests(context, widget.computer, widget.session, record)),
                 ],
               );
             },
@@ -125,7 +127,7 @@ class _Section extends StatelessWidget {
   const _Section(this.title, {this.aside, this.first = false, required this.children});
 
   final String title;
-  final String? aside;
+  final Widget? aside;
   final bool first;
   final List<Widget> children;
 
@@ -152,7 +154,7 @@ class _Section extends StatelessWidget {
                 header: true,
                 child: Text(title, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
               ),
-              if (aside case final aside?) Text(aside, style: _meta(context, colors.textTertiary)),
+              ?aside,
             ],
           ),
           const SizedBox(height: SpaceTokens.space4),
@@ -450,7 +452,10 @@ class _Quota extends StatelessWidget {
     return _Section(
       strings.usageQuotaOf(name),
       first: first,
-      aside: strings.usageUpdatedAt(formatQuotaTime(strings, windows.map((window) => window.updatedAt).reduce(min))),
+      aside: Text(
+        strings.usageUpdatedAt(formatQuotaTime(strings, windows.map((window) => window.updatedAt).reduce(min))),
+        style: _meta(context, colors.textTertiary),
+      ),
       children: [
         Table(
           columnWidths: const {0: FlexColumnWidth()},
@@ -615,7 +620,9 @@ class _Tokens extends StatelessWidget {
 
 /// 最近的请求，从旧到新，每列上面是速度，下面是输入。点选或左右滑动逐次看，默认是最新一次。
 class _Requests extends StatefulWidget {
-  const _Requests(this.records);
+  const _Requests(this.records, this.open);
+
+  final ValueChanged<UsageRecord?> open;
 
   /// 从新到旧，至少一条。
   final List<UsageRecord> records;
@@ -653,7 +660,7 @@ class _RequestsState extends State<_Requests> {
     };
     _skip = pickedAt == 0 ? 0 : max(_skip, pickedAt - _most + 1);
     final shown = records.skip(_skip).take(_most).toList().reversed.toList();
-    // 选中的那次请求，下面的说明和以后打开完整内容都用它。
+    // 选中的那次请求，下面的说明和打开完整内容都用它。
     final current = records[pickedAt];
     final at = shown.indexOf(current);
     final highest = shown.map((record) => record.request.totalInput).reduce(max);
@@ -707,8 +714,15 @@ class _RequestsState extends State<_Requests> {
       );
     }
 
+    Widget action(String label, UsageRecord? record) => TextButton(
+      style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+      onPressed: () => widget.open(record),
+      child: Text(label, style: context.sizes.ui(colors.link)),
+    );
+
     return _Section(
       strings.usageRequests,
+      aside: action(strings.requestsAll, null),
       children: [
         Text(strings.usageInputHint, style: _meta(context, colors.textTertiary)),
         const SizedBox(height: SpaceTokens.space8),
@@ -768,6 +782,7 @@ class _RequestsState extends State<_Requests> {
             ],
           ),
         ),
+        Align(alignment: Alignment.centerRight, child: action(strings.requestContent, current)),
       ],
     );
   }

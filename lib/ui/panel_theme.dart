@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 把当前 Flutter 主题中用量页使用的 token 传给内置面板，不在网页里复制主题表。
-Map<String, Object> usageEnvironment(BuildContext context) {
+/// 把当前 Flutter 主题中面板使用的 token 传给内置面板，不在网页里复制主题表。
+Map<String, Object> panelEnvironment(BuildContext context) {
   final colors = context.colors;
   final sizes = context.sizes;
   final scale = MediaQuery.textScalerOf(context);
@@ -13,12 +13,15 @@ Map<String, Object> usageEnvironment(BuildContext context) {
     'title': sizes.title(colors.textPrimary),
     'body': sizes.body(colors.textBody),
     'ui': sizes.ui(colors.textBody),
+    'code': sizes.code(colors.textBody),
     'meta': sizes.meta(colors.textSecondary),
     'micro': sizes.micro(colors.textSecondary),
   };
   const tokens = [
     'accent.default',
     'accent.link',
+    'accent.focus',
+    'status.running',
     'accent.text',
     'surface.app',
     'surface.raised',
@@ -65,6 +68,9 @@ Map<String, Object> usageEnvironment(BuildContext context) {
       '--tn-radius-lg': '${RadiusTokens.radiusLg}px',
       '--tn-radius-xl': '${RadiusTokens.radiusXl}px',
       '--tn-radius-full': '${RadiusTokens.radiusFull}px',
+      '--tn-font-mono': 'ui-monospace,Menlo,monospace',
+      '--tn-space-4': '${SpaceTokens.space4}px',
+      '--tn-space-8': '${SpaceTokens.space8}px',
       '--tn-space-12': '${SpaceTokens.space12}px',
       '--tn-space-16': '${SpaceTokens.space16}px',
       '--tn-size-icon': '${sizes.icon}px',

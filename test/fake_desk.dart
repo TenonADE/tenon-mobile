@@ -183,6 +183,7 @@ class FakeDesk {
 
   /// 为 false 时模拟不能查请求历史的旧版电脑。
   bool usageHistory = true;
+  bool pluginPanels = false;
 
   /// 为 false 时模拟没有活动摘要的旧版电脑。
   bool reportsActivity = true;
@@ -399,6 +400,7 @@ class FakeDesk {
             logExport: logExport,
             messageSearch: search != null,
             usageHistory: usageHistory,
+            pluginPanels: pluginPanels && relayTier != RelayTier.ordinary,
           ),
         ),
       );

@@ -9,7 +9,7 @@ import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/usage_hosts.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/usage_page.dart';
-import 'package:tenon_mobile/ui/usage_theme.dart';
+import 'package:tenon_mobile/ui/panel_theme.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'fake_link.dart';
@@ -49,7 +49,7 @@ void main() {
           ),
           home: Builder(
             builder: (context) {
-              environment = usageEnvironment(context);
+              environment = panelEnvironment(context);
               return const SizedBox();
             },
           ),
@@ -153,6 +153,19 @@ void main() {
       hosts.sync([]);
       expect(published(), isEmpty);
       expect((link.request<ClosePluginPanel>().command as ClosePluginPanel).streamId, 'stream');
+    });
+
+    test('平板切到用量后返回，其他面板的订阅还在', () async {
+      await open();
+      final panels = client.panels!;
+      final second = panels.watch();
+      link.reply<ListPlugins>(PluginList(plugins: [usage()]));
+      await second;
+      hosts.dispose();
+      bool stopped() => (link.request<ListPlugins>().command as ListPlugins).subscribe == false;
+      expect(stopped(), isFalse);
+      panels.unwatch();
+      expect(stopped(), isTrue);
     });
 
     test('断线和换连接不重放旧请求，退出后才完成的打开要关闭', () async {
