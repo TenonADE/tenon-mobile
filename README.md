@@ -29,11 +29,13 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/appearance.dart` | 这台手机上的外观：深浅、浓淡、字号、工具图标、主题、强调色和背景 |
 | `lib/state/feedback.dart` | 反馈页的内存草稿、附件校验、电脑日志读取和提交流程；平台信息与日志尾部解压在 `feedback_platform.dart` |
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
-| `lib/state/session_images.dart` | 向对话所在的电脑取缩略图和分段原图，用户点按后加载外部图片 |
+| `lib/state/session_images.dart` | 分段读取对话图片和附件，缓存附件，用户点按后加载外部图片 |
 | `lib/ui/mention_field.dart` | 输入框的 @ 搭档、命令菜单和外接键盘操作 |
 | `lib/ui/command_menu.dart` | 读取、分组、筛选和选择输入框命令 |
 | `lib/ui/queue_tray.dart` | 输入框上方的待发内容和操作 |
-| `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览、重试与全屏缩放 |
+| `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览与重试 |
+| `lib/ui/message_attachments.dart` | 我的消息和来源卡片里的图片缩略图与文件 |
+| `lib/ui/attachment_preview.dart` | 全屏看图、阅读文字附件、系统分享与保存 |
 | `lib/state/uploads.dart` | 一个输入框里要带的照片和文件：分段上传、断线续传、重试和移除 |
 | `lib/ui/composer.dart` | 对话和新对话共用的输入区 `Composer`：附件、正文、加号、模型、发送；已有对话的 `ChatComposer` 另有停止，下沿是权限和用量 |
 | `lib/ui/usage_sheet.dart` | 点输入区的用量按钮弹出的明细：上下文、额度、token 合计和最近的请求 |
@@ -201,6 +203,9 @@ final cancel = computer.client.subscribe(
 - 委派的任务的第一句由派出它的 Agent 写，电脑没有标 `origin`，由 `Timeline.assignerOf` 按 `delegatedFrom` 认出。子 Agent 的会话里都是上级 Agent 写的。
 - 插件唤醒的一轮里只有第一条是插件写的，之后是用户的插话（`Timeline.wakeOf`）。手里最早的一条前面还有内容时先当作用户写的，上一页接上后再定。
 - 委派的任务请求批准时唤醒的那一条（`origin.kind` 为 `delegation`）只写哪个任务在请求批准，不显示原文，那是写给 Agent 的，带着各种 ID。
+- 我的消息和其他对话、委派、话题、插件发来的消息都在正文前列出附件。图片在前，文件显示名称和大小。需要电脑支持 `attachments`，用 `ReadAttachment` 每段最多取 512 KiB，单个文件最多 20 MiB。电脑没有单独的附件缩略图，图片滚到可见时逐张读取并缩小，文件点开才读。同一台电脑最多在内存缓存 32 个附件、共 32 MiB。基础中继省略附件，对话里说明原因，换到直连或完整中继会重取消息。
+- 点图片全屏查看，左右滑、点箭头或按方向键在同一条消息的图片间循环，放大后拖动只移动图片。回复插图和工具图片各自单独打开。可以保存原图，手机也可以用系统分享面板交给相册等应用，具体选项由系统提供，无需相册权限。
+- 文字附件在 App 内按 UTF-8 分段显示，HTML 和 SVG 只显示原文。其他文件点开直接选保存位置。文件名只取最后一段。手机用系统文件选择器，网页版用浏览器下载，没有扩展名时补 `.bin`。读取或保存失败后可以重试。
 - 回复里的 Markdown 插图、图片链接和普通图片网址支持预览。对话所在电脑支持 `sessionImages` 时先取缩略图，点击后按相同版本分段取原图，全屏可双指缩放。支持 PNG、JPEG、GIF 和 WebP，单图最多 20 MiB。旧版电脑保留文字。外部网址标明域名，用户点按才由手机请求。仅连接 HTTP 或 HTTPS 默认端口的公网地址，最多跳转 3 次，每次重新校验，不允许 HTTPS 降级。长按图片标题可复制原地址。网页版无法固定目标 IP，外部图片保留为可复制的链接。
 - 长按正文选字，用系统样式的手柄和菜单，一次只选一条消息里的内容。我的消息和其他对话写来的正文也一样，长消息要先展开。选中时才取得焦点，点正文和拖动列表不会收起键盘。
   - 横向拖动滚动代码块和表格，竖向拖动滚动列表，都不选字。在 Android 上从选中的那条消息慢慢拖动列表会取消选中，从别处拖动不影响。
