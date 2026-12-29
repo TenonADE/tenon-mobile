@@ -58,7 +58,7 @@ writeFileSync(join(out, "scan/reader.js"), await library("iife/reader/index.js",
 writeFileSync(join(out, "scan/zxing_reader.wasm"), await library("reader/zxing_reader.wasm", "8451d7fe72f3d8e9ced56c7b6805e8bab88a0c218bfcd25c47c0a999e8188f3d"));
 
 // 内置面板的 iframe 会继承这里的限制。外层放行各自的脚本，面板内再由自己的 CSP 限制。
-const scripts = ["usage", "requests"].map(name =>
+const scripts = ["usage", "requests", "files"].map(name =>
   /script-src ('sha256-[^']+')/.exec(readFileSync(join(root, "assets", name + ".html"), "utf8"))[1]);
 const policy = [
   "default-src 'none'", `script-src 'self' 'wasm-unsafe-eval' ${scripts.join(" ")}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",

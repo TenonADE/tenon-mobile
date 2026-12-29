@@ -15,6 +15,7 @@ import 'composer.dart';
 import 'connection_notice.dart';
 import 'domo_tasks_page.dart';
 import 'feedback_page.dart';
+import 'files_page.dart';
 import 'harness_mark.dart';
 import 'home_page.dart';
 import 'inside_rows.dart';
@@ -408,6 +409,7 @@ class _Header extends StatelessWidget {
             ),
           ),
           if (computer._isAgent(session)) DomoTasksButton(computer, session),
+          if (fileRoots(computer, session).isNotEmpty) SessionPanelMenu(computer, session),
         ],
       ),
     );

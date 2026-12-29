@@ -23,6 +23,8 @@ class SessionPanelPage extends StatefulWidget {
     required this.title,
     required this.accepts,
     this.target,
+    this.acceptsState,
+    this.closeOnBack = false,
     super.key,
   });
 
@@ -32,6 +34,8 @@ class SessionPanelPage extends StatefulWidget {
   final String Function(Strings) title;
   final bool Function(Map<String, Object?>) accepts;
   final PluginLink? target;
+  final bool Function(Object?)? acceptsState;
+  final bool closeOnBack;
 
   @override
   State<SessionPanelPage> createState() => _SessionPanelPageState();
@@ -133,6 +137,12 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
 
   void _receive(Map<String, Object?> message) {
     if (!mounted || _surface == null) return;
+    final fields = switch (message['type']) {
+      'copy' || 'send' => 3,
+      'update' => 2,
+      _ => 1,
+    };
+    if (message.length != fields) return;
     switch (message) {
       // 系统在后台回收并重新加载了网页，旧通道不能接到空白的新页面上。
       case {'type': 'loaded'} when _ready:
@@ -151,12 +161,15 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
       case {'type': 'failed'}:
         _failed();
       case {'type': 'update', 'change': {'state': final state}}:
-        _state = state;
+        if (_ready && (message['change'] as Map).length == 1 && (widget.acceptsState?.call(state) ?? true)) {
+          _state = state;
+        }
       case {'type': 'close'} when ModalRoute.isCurrentOf(context) == true:
         Navigator.pop(context);
-      case {'type': 'copy', 'text': final String text, 'id': final int id} when _ready:
+      case {'type': 'copy', 'text': final String text, 'id': final int id} when _ready && id > 0:
         unawaited(_copy(_surface!, id, text));
-      case {'type': 'send' || 'received'}:
+      case {'type': 'send', 'id': int id} when id > 0:
+      case {'type': 'received'}:
         unawaited(_panel!.receive(message));
     }
   }
@@ -193,7 +206,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
       null => null,
     };
     return PopScope(
-      canPop: !_ready || widget.target != null,
+      canPop: !_ready || widget.closeOnBack,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _surface?.post({'type': 'back'});
       },

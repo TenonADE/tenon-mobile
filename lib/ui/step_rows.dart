@@ -14,6 +14,7 @@ import '../state/shell.dart';
 import '../state/timeline.dart';
 import 'brief.dart';
 import 'choose.dart';
+import 'files_page.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
@@ -283,6 +284,12 @@ class _Step extends StatelessWidget {
     final repeats = step is ToolItem ? step.command != null : _thought((step as ReasoningItem).text).repeats;
     final full = sections.isEmpty || (open && !repeats);
     final detail = _stepTitle(strings, step, view);
+    final file =
+        step is ToolItem &&
+            view == null &&
+            !const {ToolKind.execute, ToolKind.search, ToolKind.fetch, ToolKind.delete}.contains(kind)
+        ? _pathsOf(step).singleOrNull
+        : null;
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -343,6 +350,13 @@ class _Step extends StatelessWidget {
                 denied ? strings.approvalDecision('deny') : strings.itemStatus(status.value),
                 style: context.sizes.meta(colors.textTertiary),
               ),
+            if (file != null && step is ToolItem)
+              ?fileButton(
+                context,
+                file,
+                line: step.locations.where((l) => l.path == file).firstOrNull?.line,
+                compact: true,
+              ),
             if (!_isRunning(step))
               ?_took(timeline.elapsedOf([step]))
             else if (!awaiting)
@@ -376,6 +390,7 @@ class _Step extends StatelessWidget {
     }
 
     final hasDiff = content.any((item) => item is DiffContent);
+    final severalFiles = hasDiff && _pathsOf(step).length > 1;
     final images = step.status == ItemStatus.completed && RequestScope.of(context).conversation.images.supported;
     final embedded = content.whereType<RefContent>().any((item) => item.uri.startsWith('tenon-image:'));
     final path = locations.singleOrNull?.path;
@@ -398,7 +413,16 @@ class _Step extends StatelessWidget {
           (step.title == 'image_view' || imagePath.hasMatch(path)))
         SessionPicture(name: path.split(RegExp(r'[/\\]')).last, itemId: step.id),
       if (!hasDiff)
-        for (final ToolLocation(:path, :line) in locations) Text(displayPath(path, directory, line: line), style: note),
+        for (final ToolLocation(:path, :line) in locations)
+          Row(
+            children: [
+              Expanded(
+                child: Text(displayPath(path, directory, line: line), style: note),
+              ),
+              if (kind != ToolKind.delete && (locations.length > 1 || kind == ToolKind.search))
+                ?fileButton(context, path, line: line, compact: true),
+            ],
+          ),
       if (command != null || outputs.isNotEmpty)
         _Block(step.id, command: command == null ? null : unwrapShell(command), outputs: outputs),
       if (step.outputTruncated == true) Text(strings.relayClipped, style: note),
@@ -408,7 +432,18 @@ class _Step extends StatelessWidget {
       for (final (index, item) in content.indexed)
         if (item is DiffContent)
           // 只改了一个文件时，增减行数已经写在上面。
-          DiffView(item, count: content.length > 1)
+          DiffView(
+            item,
+            count: content.length > 1,
+            openFile: kind != ToolKind.delete && severalFiles
+                ? fileButton(
+                    context,
+                    item.path,
+                    line: locations.where((l) => l.path == item.path).firstOrNull?.line,
+                    compact: true,
+                  )
+                : null,
+          )
         else if (item case RefContent(:final title, :final uri))
           if (!uri.startsWith('tenon-image:'))
             Text('$title\n$uri', style: note)
@@ -765,9 +800,10 @@ class DiffCount extends StatelessWidget {
 
 /// 一个文件的补丁。审批标出新文件，汇总卡已有路径和行数。
 class DiffView extends StatelessWidget {
-  const DiffView(this.diff, {super.key, this.full = false, this.count = true, this.header = true});
+  const DiffView(this.diff, {super.key, this.openFile, this.full = false, this.count = true, this.header = true});
 
   final DiffContent diff;
+  final Widget? openFile;
   final bool full;
   final bool count;
   final bool header;
@@ -793,6 +829,7 @@ class DiffView extends StatelessWidget {
             Expanded(child: Text(displayPath(diff.path, RequestScope.of(context).directory), style: note)),
             if (full && diff.oldText == '') Text(strings.newFile, style: note),
             if (count) DiffCount([diff]),
+            ?openFile,
           ],
         ),
         ...body,

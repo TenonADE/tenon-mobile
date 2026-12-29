@@ -18,6 +18,7 @@ void openRequests(BuildContext context, Computer computer, Session session, Usag
       pluginId: 'requests',
       title: (s) => s.requestsTitle,
       target: target,
+      closeOnBack: target != null,
       accepts: (payload) => requestAllowed(payload, target),
     ),
   );
