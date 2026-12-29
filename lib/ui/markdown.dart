@@ -9,6 +9,7 @@ import '../l10n/strings.dart';
 import '../state/session_images.dart';
 import 'chat_link.dart';
 import 'code_block.dart';
+import 'files_page.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
 import 'selectable_body.dart';
@@ -254,7 +255,10 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
       try {
         final path = Uri.decodeComponent(uri.path);
         final name = label == '$uri' && path.split('/').last.isNotEmpty ? path.split('/').last : label;
-        return _external(uri) ? SessionPicture(name: name, url: uri) : SessionPicture(name: name, path: path);
+        if (_external(uri)) return SessionPicture(name: name, url: uri);
+        final picture = SessionPicture(name: name, path: path);
+        if (widget.foreign) return picture;
+        return Builder(builder: (context) => Wrap(children: [picture, ?fileButton(context, path)]));
       } on FormatException {
         // 无法解码的地址保留替代文字。
       }
@@ -267,10 +271,14 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Strings.of(context).linkCopied)));
   }
 
-  /// 和桌面端一样只打开网址。指向电脑文件的和其他协议的点了只复制。
+  /// 网址交给系统，当前对话目录的文件交给文件面板，其他地址只复制。
   void _open(String href) {
     final url = RegExp('^https?://', caseSensitive: false).hasMatch(href) ? Uri.tryParse(href) : null;
-    url == null ? _copy(href) : openUrl(url, Strings.of(context), ScaffoldMessenger.of(context));
+    if (url != null) {
+      openUrl(url, Strings.of(context), ScaffoldMessenger.of(context));
+      return;
+    }
+    if (widget.foreign || !openFileLink(context, href)) _copy(href);
   }
 
   @override

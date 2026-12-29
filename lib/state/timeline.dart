@@ -292,6 +292,10 @@ class Timeline {
   bool incomplete(SessionItem item) =>
       _truncated.contains(item.id) || (item is ApprovalItem && _truncated.contains(item.parentItemId));
 
+  /// 汇总卡沿用最后一次改动的操作和定位信息。
+  final _diffTools = <DiffContent, ToolItem>{};
+  ToolItem? toolFor(DiffContent diff) => _diffTools[diff];
+
   List<TimelineRow> get rows => _rows ??= _group();
 
   /// 把更早的一页接在前面。
@@ -477,6 +481,7 @@ class Timeline {
     final delegated = {for (final item in _items.whereType<DelegationItem>()) item.delegation.id};
     final rows = <TimelineRow>[];
     final tails = <String, int>{};
+    _diffTools.clear();
     final edits = <String, List<DiffContent>>{};
     final failures = <String, TurnOutcome>{};
     String? turnId;
@@ -494,7 +499,10 @@ class Timeline {
       turnId = item.turnId ?? turnId;
       if (turnId != null && turnId != activeTurnId) {
         if (item is ToolItem && _hasChanges(item)) {
-          (edits[turnId] ??= []).addAll(item.content.whereType<DiffContent>());
+          for (final diff in item.content.whereType<DiffContent>()) {
+            (edits[turnId] ??= []).add(diff);
+            _diffTools[diff] = item;
+          }
         }
         // 同一条报错只在轮末写一次，其他错误条目保留。
         final end = failures[turnId] ?? _ends[turnId];
