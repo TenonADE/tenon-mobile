@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 app-icon.swift 生成 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1236" android:viewportHeight="1236">
+    <group android:translateX="106" android:translateY="106">
+        <path android:fillColor="#3d82ff" android:pathData="M305 267H719A36 36 0 0 1 755 303V443A36 36 0 0 1 719 479H605V625A24 24 0 0 1 581 649H443A24 24 0 0 1 419 625V479H305A36 36 0 0 1 269 443V303A36 36 0 0 1 305 267Z" />
+        <path android:fillColor="#fff" android:pathData="M305 503H382A16 16 0 0 1 398 519V642A28 28 0 0 0 426 670H599A28 28 0 0 0 627 642V519A16 16 0 0 1 643 503H719A36 36 0 0 1 755 539V723A36 36 0 0 1 719 759H305A36 36 0 0 1 269 723V539A36 36 0 0 1 305 503Z" />
+    </group>
+</vector>

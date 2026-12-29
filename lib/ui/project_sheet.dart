@@ -651,7 +651,7 @@ class _Input extends StatelessWidget {
       maxLength: maxLength,
       autocorrect: false,
       textInputAction: TextInputAction.done,
-      style: context.sizes.ui(colors.textPrimary),
+      style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
       decoration: InputDecoration(
         prefixIcon: Padding(
           padding: EdgeInsets.only(left: filled ? 12 : 16, right: 10),

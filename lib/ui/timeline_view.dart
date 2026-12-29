@@ -56,6 +56,12 @@ class TimelineViewState extends State<TimelineView> {
   final _scroll = ScrollController();
   final _expanded = <String>{};
 
+  /// 我的消息整行会重建，正文留着原来的，选中的文字不丢。
+  final _texts = <String, GlobalKey>{};
+
+  /// 打开这一页后进行过的轮次。
+  final _liveTurns = <String>{};
+
   /// 下段第一行的 ID，为 null 时停在底部跟随。
   String? _splitId;
 
@@ -139,7 +145,13 @@ class TimelineViewState extends State<TimelineView> {
   /// 停在末尾，最新的内容都在画面里。自动滚动时分界线滚完才移动，所以只看位置。
   bool get atEnd => _placed && _scroll.position.extentAfter < 1;
 
-  bool isOpen(String id) => _expanded.contains(id);
+  /// [initial] 是没点过时的状态。
+  bool isOpen(String id, {bool initial = false}) => _expanded.contains(id) != initial;
+
+  GlobalKey textKey(String id) => _texts.putIfAbsent(id, GlobalKey.new);
+
+  /// 看着它输出的那一轮，结束后也算。
+  bool isLive(String turnId) => _liveTurns.contains(turnId);
 
   /// 展开或收起，点的那一行留在原位。
   void toggle(BuildContext context, String id) {
@@ -152,6 +164,8 @@ class TimelineViewState extends State<TimelineView> {
     if (isOpen(id) &&
         item != null &&
         item.entries.first.value is UserMessageItem &&
+        // 消息里的代码块收起时，标题就在手指下，不用挪。
+        id == '${item.entries.first.value.id}/text' &&
         row is RenderBox &&
         row.localToGlobal(Offset.zero, ancestor: this.context.findRenderObject()).dy < widget.inset) {
       _reveal(item.id);
@@ -315,6 +329,7 @@ class TimelineViewState extends State<TimelineView> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final timeline = widget.timeline;
+    if (timeline.activeTurnId case final turn?) _liveTurns.add(turn);
     final status = TurnStatus.visible(timeline, live: RequestScope.of(context).live);
     _rows = [
       // 翻到开头才有分叉的地方。

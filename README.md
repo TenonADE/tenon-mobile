@@ -2,7 +2,7 @@
 
 Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各自选定中继。手机按已配对电脑保存地址和路由，重连时同时尝试已知地址和中继。协议类型和握手来自 `../protocol/dart`。
 
-打开就是对话列表，顶上可以选只看一台电脑，右边是搜索、用量和设置。平板横屏时左右分栏，左边是图标栏和对话列表，右边是对话。界面上“任务”只指 Domo 派出去的事，其余都叫对话。现在能配对和移除电脑、断线自动重连、在直连、WebRTC 和 relay 之间切换、按项目或按状态查看各台电脑上的对话，置顶、稍后提醒、分组、改名、归档和恢复，查看 Domo 委派的任务，改项目的名称和头像，新建对话，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。Domo 委派的任务和 Agent 自带的子 Agent 等用户处理时，在上级对话里直接处理。Agent 自带的子 Agent 可以点开查看，只能处理它的审批和提问，不能发消息。
+打开就是对话列表，顶上可以选只看一台电脑，右边是搜索、用量和设置。平板横屏时左右分栏，左边是图标栏和对话列表，右边是对话。界面上“任务”只指 Domo 派出去的事，其余都叫对话。现在能配对和移除电脑、断线自动重连、在直连、WebRTC 和 relay 之间切换、按项目或按状态查看各台电脑上的对话，置顶、稍后提醒、分组、改名、归档和恢复，查看 Domo 委派的任务，添加项目，改项目的名称和头像，新建对话，在“需要你”里直接审批、回答和处理派活授权，进入会话看消息、发消息、插话和停止，处理审批、提问、话题的提问卡和派活授权。Domo 委派的任务和 Agent 自带的子 Agent 等用户处理时，在上级对话里直接处理。Agent 自带的子 Agent 可以点开查看，只能处理它的审批和提问，不能发消息。
 
 ## 目录
 
@@ -32,12 +32,14 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览、重试与全屏缩放 |
 | `lib/state/uploads.dart` | 一个输入框里要带的照片和文件：分段上传、断线续传、重试和移除 |
 | `lib/ui/composer.dart` | 对话和新对话共用的输入区 `Composer`：附件、正文、加号、模型、发送；已有对话的 `ChatComposer` 另有停止，下沿是权限和用量 |
+| `lib/ui/usage_sheet.dart` | 点输入区的用量按钮弹出的明细：上下文、额度、token 合计和最近的请求 |
 | `lib/ui/model_picker.dart` | 选模型、思考深度和其他选项 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
 | `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版存在 Cache Storage |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及往前翻页、发送、插话、停止和断线后的核对 |
 | `lib/state/new_task.dart` | 在一台电脑上新建对话：第一条消息、附件、默认选择、创建和断线后的核对 |
+| `lib/state/usage.dart` | 一个会话的模型请求：读取、合计、命中率和输出速度，算法和桌面端 `lib/usage.ts` 一致 |
 | `lib/state/reply.dart` | 对一条审批、提问或派活授权的填写内容、提交和断线后的核对 |
 | `lib/state/batch_draft.dart` | 提问卡填到一半的回答 |
 | `lib/ui/app_shell.dart` | 首页外面的一层，里面有自己的 `Navigator`。首页打开的对话、新建和设置各页都用 `AppShell.open` 或 `SessionPage.open`；确认框在外层，盖住时对话不算看过。平板横屏的分栏也在这里：同一个 `Navigator` 装右栏，首页、搜索、已归档和设置首页移到左栏，旋转时各页不重建。分栏时整个窗口的背景由它画，右栏各页透明，滑动时才带上自己那一块 |
@@ -53,8 +55,9 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/project_face.dart` | 项目的头像和单行列表里的项目图标，自动分配的颜色和字母在这里算 |
 | `lib/ui/edge_fade.dart` | 列表在边缘逐渐隐去 |
 | `lib/ui/domo_avatar.dart` | Domo 的头像：内置形象的动画，以及上传的图片。形象、底色和动作的计算在 `avatar_set.dart` |
+| `lib/ui/directory_sheet.dart` | 添加项目的底部弹层，逐级浏览电脑上的文件夹；做不了时的原因也在这里 |
 | `lib/ui/project_sheet.dart` | 编辑项目的底部弹层：名称和四种头像 |
-| `lib/ui/task_menus.dart` | 长按对话、分组和项目的菜单，左滑的操作。底部菜单在 `action_sheet.dart`，提醒时间在 `snooze.dart` |
+| `lib/ui/task_menus.dart` | 长按对话、分组、项目和电脑的菜单，左滑的操作。底部菜单在 `action_sheet.dart`，提醒时间在 `snooze.dart` |
 | `lib/ui/session_list_page.dart` | 搜索页和已归档页，分栏时盖在左栏的列表上 |
 | `lib/ui/needs_you_sheet.dart` | 从“需要你”点开的底部弹层，用会话里的卡片处理一个会话的事 |
 | `lib/ui/inside_rows.dart` | 消息流末尾的卡片：Domo 委派的任务和子 Agent 等用户处理的事 |
@@ -69,6 +72,9 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
 | `lib/ui/timeline_view.dart` | 消息流的滚动：在底部时跟随，上翻后不动，离开头不到一屏时取更早一页 |
 | `lib/ui/item_rows.dart` | 每种条目怎么显示。工具调用在 `step_rows.dart`，审批和派活授权在 `request_rows.dart`，话题的提议和交回在 `topic_rows.dart`，委派的任务在 `delegation_brief.dart`，提问和 MCP 表单、链接在 `question_card.dart`，提问卡在 `question_batch_card.dart` |
+| `lib/ui/markdown.dart` | Agent 写的 Markdown，按空行分块，流式输出时只重新解析最后一块。链接的点按和长按也在这里 |
+| `lib/ui/code_block.dart` | 代码块：标题、复制、收起和语法高亮。分词用 `opal`，配色和桌面端一样是 GitHub 的两套 |
+| `lib/ui/selectable_body.dart` | 长按选字的一条正文：什么时候取得焦点，复制时怎么分行 |
 | `lib/ui/appearance_page.dart` | 设置 → 外观。取色在 `color_sheet.dart`，主题文件的校验和导出在 `theme_file.dart` |
 | `lib/ui/feedback_page.dart` | 设置 → 反馈，也可从对话错误提示和连接失败提示带上错误码打开 |
 | `lib/ui/theme.dart` | 主题：按外观设置算出颜色、字号和尺寸，接到 Flutter。组件用 `context.colors` 和 `context.sizes` 取，不写数值 |
@@ -185,6 +191,11 @@ final cancel = computer.client.subscribe(
 - 插件唤醒的一轮里只有第一条是插件写的，之后是用户的插话（`Timeline.wakeOf`）。手里最早的一条前面还有内容时先当作用户写的，上一页接上后再定。
 - 委派的任务请求批准时唤醒的那一条（`origin.kind` 为 `delegation`）只写哪个任务在请求批准，不显示原文，那是写给 Agent 的，带着各种 ID。
 - 回复里的 Markdown 插图、图片链接和普通图片网址支持预览。对话所在电脑支持 `sessionImages` 时先取缩略图，点击后按相同版本分段取原图，全屏可双指缩放。支持 PNG、JPEG、GIF 和 WebP，单图最多 20 MiB。旧版电脑保留文字。外部网址标明域名，用户点按才由手机请求。仅连接 HTTP 或 HTTPS 默认端口的公网地址，最多跳转 3 次，每次重新校验，不允许 HTTPS 降级。长按图片标题可复制原地址。网页版无法固定目标 IP，外部图片保留为可复制的链接。
+- 长按正文选字，用系统样式的手柄和菜单，一次只选一条消息里的内容。我的消息和其他对话写来的正文也一样，长消息要先展开。选中时才取得焦点，点正文和拖动列表不会收起键盘。
+  - 横向拖动滚动代码块和表格，竖向拖动滚动列表，都不选字。在 Android 上从选中的那条消息慢慢拖动列表会取消选中，从别处拖动不影响。
+  - 自己带长按操作的内容优先：在链接上长按是复制地址，在图片标题上长按是复制原地址，都不选字。
+- 点 `http`、`https` 网址用系统浏览器打开，和桌面端一致。指向电脑文件的链接和其他协议不打开，点了只复制。
+- 代码块的规则和桌面端一致：标题写文件名或语言，超过 20 行先收起，只留 7 行。看着它输出的不收起，这一轮结束后也不变。展开状态由 `TimelineView` 记住，离开页面后不保留。
 - 思考和工具调用的摘要在右侧叠放最近三步的图标，更多步骤用“+N”标出。展开后每一步有自己的图标，明细行高跟随桌面字号档位，整行可点。读图详情只在成功后展开时请求图片，工作目录外的读取以所属电脑核对的工具记录为准。新增和更新记忆显示当时提交的条目、项目及正文。编辑步骤点开看本轮补丁，保留行号、增减行和截断提示，不查询当前 Git 工作区。
 - 子 Agent 启动时逐个显示卡片，展示名称、实时工具数和用时，各自结束后保留原位。点卡片查看只读执行详情。顶栏显示上级名称和子 Agent，底部显示只读提示和返回按钮。点上级名称或返回按钮逐层返回，保留父页的滚动和展开状态。
 - 回复里的 `tenon://delegation/<ID>` 和 `tenon://session/<ID>` 显示成带标题和状态的标签（`chat_link.dart`），点击打开。委派的任务在当前对话里找，对话在全部电脑的列表里找，找不到时只显示文字。结论、回执和来信是其他对话写的原文（`MarkdownText.foreign`），里面委派的任务的 ID 在这里可能指到别的任务，只显示文字。标签的点击范围由 `ChatLinkTaps` 扩大到 44，不影响排版。
@@ -250,7 +261,7 @@ final cancel = computer.client.subscribe(
 
 规则见 `../docs/decisions.md` 的“侧栏”，读写见 `../protocol/docs/v4.md` 的“置顶、稍后提醒和分组”（`sessionOrganization`）。每次列表或摘要变化时由 `Tasks` 整体重新归类，两种视图和“需要你”共用结果。
 
-- 旧版电脑没有 `sessionOrganization` 时只提供全局置顶，用 `pinned` 读写，不显示稍后提醒和分组。电脑离线时对话和分组不弹菜单，也不能左滑；项目的菜单只剩编辑，点开后写明原因。
+- 旧版电脑没有 `sessionOrganization` 时只提供全局置顶，用 `pinned` 读写，不显示稍后提醒和分组。电脑离线时对话和分组不弹菜单，也不能左滑；项目的菜单只剩新建对话和编辑，点开后写明原因。
 - 电脑不通知提醒到期。首页每分钟重新归类一次，有提醒先到期就提前，回到前台时立即归类。
 - 看过到期的对话并返回后，`Computer.leave()` 清除提醒。没清成时仍算到期，下次看过再清。
 - “未读”和“出错还没看过”由手机自己判断：App 在前台、会话页在最上面、停在末尾，而且手里的内容正好到摘要说的这一步时，记下最近一轮的状态和时间（`SessionPage`），之后有一项不同就是新的。摘要和消息流分开推送，摘要常常先到，所以用 `Timeline.matches()` 对最近一轮的状态和起止时间，不看连接状态。第一次读到一台电脑的列表时，已有的都算看过。只记在这台手机上，在电脑上看过的不会同步过来。
@@ -275,6 +286,13 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 动作按全局时间播放，相位由会话 ID 错开，所以列表重排、刷新或重建后都接着原来的位置。
 - 每一帧由上一次绘制触发，没画出来就停：滚出屏幕、被别的页盖住或 App 进后台时都不再请求新的帧，重新画出来时接着动。
 - 上传的图片在读到会话列表后用 `ReadAvatar` 读取，按图片 `id` 存在内存里，不再使用时删掉。没读到时显示默认形象，下次读列表时再读。项目的图片用 `ReadProjectAvatar`（`projectAvatars`），规则相同，没读到时显示字母。
+
+添加项目（`directory_sheet.dart`）从新对话页的项目列表或首页电脑那一行打开：
+
+- 用 `ListDirectory` 浏览，省略路径时从那台电脑的用户目录开始，列出哪些、怎么排由电脑决定，和桌面端一样。`AddProject` 对已经添加过的文件夹返回现有项目，手机直接选中它。
+- 读不到时留在原来的文件夹，写明原因，可以接着选。电脑上的权限问题（`PermissionDenied`）单独说明。
+- 需要 `sessionManagement` 和 `projectDirectories`（`Computer.browsable`）。基础中继下电脑不开放后者。离线、基础中继和旧版各有说明（`addProjectProblem()`）。弹层开着时恢复了就自动接着读。
+- 从首页添加后，打开已选好这个项目的新对话页。
 
 编辑项目从项目的长按菜单打开，协议见 `../protocol/docs/v4.md` 的“项目头像”：
 
@@ -321,11 +339,20 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 对话的输入区（`composer.dart`）的规则见 `../docs/decisions.md` 的“手机端”：
 
-- 改过的模型和权限先记在 `Conversation`，随下一条 `SendTurn` 带出，电脑收下后以会话自己的配置为准。`SteerTurn` 不能带配置，留到下一轮，正在回复时选择页写明“这一轮结束后才生效”。自动批准单独发 `SetUnattended`，新建时随 `CreateSession.unattended` 带上，建好后恢复为关，不记成上次的选择。
+- 改过的模型和权限先记在 `Conversation`，随下一条 `SendTurn` 带出，电脑收下后以会话自己的配置为准。没发送就离开对话或打开别的页面时恢复原样，弹层和切到后台不算，写好的内容留着。`SteerTurn` 不能带配置，留到下一轮，正在回复时选择页写明“这一轮结束后才生效”。自动批准单独发 `SetUnattended`，新建时随 `CreateSession.unattended` 带上，建好后恢复为关，不记成上次的选择。
 - 附件 ID 用 UUID，按 512 KB 分段用 `UploadAttachment` 上传，断线后从电脑确认的位置接着传。太大的或模型不认的照片（例如 HEIC）先改成 JPEG 或 PNG，其余原样传。
 - 带附件的消息发送途中断线，又只连上基础中继时核对不了：保留原请求，换到能传附件的途径后自动核对，用户也可以不等，内容留在输入框里。
 - 基础中继不能传附件，也不能新开自动批准。没有协商到 `attachments` 的旧版电脑，点照片或文件时提示升级。
 - 没发出的附件只在内存里，App 重启后不保留。
+
+用量明细（`usage_sheet.dart`）的内容、算法和文案与桌面端一致，规则见 `../docs/decisions.md`：
+
+- 请求历史由 `UsageHistory` 用 `ListUsageRequests` 读取，打开明细时才读，读过的留在 `Computer.usageOf`。开着时有新用量、一轮开始或结束、重连后再读，只读到已有的最新一条。
+- 没有协商到 `usageHistory` 的旧版电脑只显示上下文和额度。
+- 上下文和额度都没有、但有请求记录的 Agent（例如 Grok），用量按钮显示柱状图标。
+- 整块图都能点，按手指所在的一列算，也可以左右滑。选中的按记录认，不按位置，有新请求时不变，快被挤出最近 24 次时图停在它那里。`_RequestsState` 里的 `current` 就是选中的 `UsageRecord`。
+- 选中那次的说明按最长的一条留高度，换着看时抽屉不跳动。读屏时每一列是一个按钮，读出同样的说明。
+- 小屏或大字号放不下时，token 用量改成每项一行，额度的恢复时间换到下一行。
 
 移除电脑只删除手机上的记录。撤销配对的命令只能在电脑本机使用，手机不能撤销自己。
 
@@ -388,6 +415,12 @@ node ../design/build.mjs domo=assets/domo
 
 用量页由相邻的 `plugins/usage` 生成，平时构建直接使用仓库内置资源。改动后在插件仓库运行 `node build-mobile.mjs`，加 `--check` 可核对同步。依赖和记录口径见插件仓的 README。
 
+App 图标以桌面的 `../desktop/build/icon.svg` 为准，改了它以后在 macOS 上重新生成安卓、iOS 和网页版的图标，平时构建不需要检出 `desktop`。网页图标内容变了要在 `app-icon.swift`、`web/manifest.json` 和 `web/index.html` 里一起换文件名，否则已添加到主屏幕的可能不更新。
+
+```sh
+swift app-icon.swift ../desktop/build/icon.svg
+```
+
 ### 网页版
 
 给暂时装不了 App 的用户用，和 App 是同一套代码。布局按窗口大小判断，拖动窗口就能看手机和平板的样子。构建部署用的文件：
@@ -400,6 +433,7 @@ node build-web.mjs   # 输出在 build/web，引擎和字体都在里面，页�
 - HTTPS 页面不能连局域网的 `ws://` 地址，电脑要开启中继，连上后照常尝试 WebRTC 直连。邀请里没有中继时直接说明。用 `http://localhost` 开发时可以直连。
 - 配对页默认勾选保存，配对前弹框说明风险，用户同意后才存进浏览器，在公用或别人的设备上可以选“不保存”。没保存时密钥、电脑、草稿和设置都只在内存里，见 `Vault`。同意一次后，这个浏览器新添加的电脑也会保存，移除全部电脑后清空。没保存的配对仍留在电脑的已配对设备里，要在电脑上撤销。
 - 保存的内容在 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。所以要用单独的域名部署，`build-web.mjs` 还会在 `index.html` 里写入 CSP，只允许自己的脚本。新增外部接口时要一起改。
+- 输入框的字号都经过 `context.sizes.input`，网页版至少 16。引擎把字号写到隐藏的输入框上，小于 16 时 iOS 的浏览器会在聚焦时放大整个页面，并且不会复原。
 - 离线缓存在 `service-worker.js`，只有 `build-web.mjs` 会生成 `sw.js`，开发时没有。打开时先用本地的，新版本在后台下载完，下次打开生效。
 - Safari 不能自己识别二维码，用 `scan/` 里的 zxing-wasm。版本由 `mobile_scanner` 指定，升级插件后要核对新文件并改 `build-web.mjs` 里的哈希。
 - 同一浏览器开了几个标签页时，一页保存或移除电脑后，其他页会重新载入，避免互相覆盖。

@@ -142,7 +142,7 @@ class _Question extends StatelessWidget {
                       inputFormatters: [LengthLimitingTextInputFormatter(2000)],
                       minLines: 1,
                       maxLines: 5,
-                      style: context.sizes.ui(colors.textPrimary),
+                      style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
                       decoration: InputDecoration(
                         hintText: strings.batchOwn,
                         hintStyle: TextStyle(color: colors.textTertiary),

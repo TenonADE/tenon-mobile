@@ -49,7 +49,7 @@ class Conversation extends ChangeNotifier {
   /// 随消息发出的照片和文件。
   late final uploads = Uploads(_client)..addListener(notifyListeners);
 
-  /// 改过的模型和权限，随下一轮发出。读到电脑上已经生效的会话后清掉。
+  /// 改过的模型和权限，随下一轮发出。读到电脑上已经生效的会话，或没发送就离开后清掉。
   SessionConfig? _nextConfig;
 
   /// [_nextConfig] 是给哪个 Agent 选的。
@@ -65,6 +65,13 @@ class Conversation extends ChangeNotifier {
     _nextConfig = config;
     _nextRuntimeId = session.runtimeId;
     _configured = false;
+    notifyListeners();
+  }
+
+  /// 去了别的对话或页面，没发出的选择恢复原样。已经提交的消息自己带着配置。
+  void leave() {
+    if (_nextConfig == null) return;
+    _nextConfig = null;
     notifyListeners();
   }
 
@@ -205,6 +212,7 @@ class Conversation extends ChangeNotifier {
 
   void close() {
     if (--_viewers > 0) return;
+    _nextConfig = null;
     _unsubscribe?.call();
     _unsubscribe = null;
     live = false;
@@ -363,6 +371,7 @@ class Conversation extends ChangeNotifier {
 
   Future<void> _deliver(Command command, [String? id]) async {
     final requestId = id ?? newRequestId();
+    final config = _nextConfig;
     _outgoing = (requestId: requestId, command: command);
     final attachments = switch (command) {
       SendTurn(:final attachments) || SteerTurn(:final attachments) => attachments,
@@ -396,7 +405,7 @@ class Conversation extends ChangeNotifier {
             answers: answers,
             partners: partners,
             attachments: attachments,
-            config: _nextConfig,
+            config: config,
           ),
         );
       }
