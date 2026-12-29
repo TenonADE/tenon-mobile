@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'dart:ui';
 
-import 'package:flutter/widgets.dart' show BuildContext, SizedBox, Widget;
+import 'package:flutter/widgets.dart' show BuildContext, Focus, SizedBox, Widget;
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 /// 代替系统的 WebView，不渲染网页，记下 App 发给用量页的消息。
 class FakeWebView extends WebViewPlatform {
+  bool focus = false;
   final posts = <Map<String, Object?>>[];
   late void Function(JavaScriptMessage) _receive;
 
@@ -21,7 +22,7 @@ class FakeWebView extends WebViewPlatform {
       _Navigation(params);
 
   @override
-  PlatformWebViewWidget createPlatformWebViewWidget(PlatformWebViewWidgetCreationParams params) => _View(params);
+  PlatformWebViewWidget createPlatformWebViewWidget(PlatformWebViewWidgetCreationParams params) => _View(params, focus);
 }
 
 class _Controller extends PlatformWebViewController {
@@ -64,8 +65,11 @@ class _Navigation extends PlatformNavigationDelegate {
 }
 
 class _View extends PlatformWebViewWidget {
-  _View(super.params) : super.implementation();
+  _View(super.params, this.focus) : super.implementation();
+
+  final bool focus;
 
   @override
-  Widget build(BuildContext context) => const SizedBox.expand();
+  Widget build(BuildContext context) =>
+      focus ? const Focus(autofocus: true, child: SizedBox.expand()) : const SizedBox.expand();
 }

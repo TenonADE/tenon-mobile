@@ -173,6 +173,77 @@ void main() {
     }
   });
 
+  Future<void> shortcut(WidgetTester tester, LogicalKeyboardKey key, {bool apple = false}) async {
+    final modifier = apple ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(modifier);
+    await tester.sendKeyEvent(key);
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('分栏快捷键在输入框里可用，左右栏的菜单打开时暂停', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [session('s', title: '写周报')];
+    await launch(tester, desk);
+    await tester.tapOn(_inList('写周报'));
+    await tester.enterText(_input, '草稿');
+    await shortcut(tester, LogicalKeyboardKey.keyB);
+    expect(find.byType(SessionsPage), findsNothing);
+    await shortcut(tester, LogicalKeyboardKey.keyK);
+    expect(find.byType(SessionListPage), findsOneWidget);
+    expect(_inChat('草稿'), findsOneWidget);
+    final search = find.descendant(of: find.byType(SessionListPage), matching: find.byType(TextField));
+    await tester.enterText(search, '周报');
+    await tester.showKeyboard(_input);
+    await shortcut(tester, LogicalKeyboardKey.keyK);
+    expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
+    expect(tester.widget<TextField>(search).controller!.text, '周报');
+    await shortcut(tester, LogicalKeyboardKey.bracketLeft);
+    expect(find.byType(SessionListPage), findsNothing);
+
+    for (final cover in [
+      () => tester.longPress(_inList('写周报')),
+      () async =>
+          unawaited(showModalBottomSheet<void>(context: tester.element(_input), builder: (_) => const Text('盖着'))),
+    ]) {
+      await cover();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await shortcut(tester, LogicalKeyboardKey.keyN);
+      expect(find.byType(NewTaskPage, skipOffstage: false), findsNothing);
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await back(tester);
+    }
+    await shortcut(tester, LogicalKeyboardKey.keyN);
+    expect(find.byType(NewTaskPage), findsOneWidget);
+    await shortcut(tester, LogicalKeyboardKey.comma);
+    expect(find.byType(AppearancePage), findsOneWidget);
+    await shortcut(tester, LogicalKeyboardKey.bracketLeft);
+    expect(find.byType(NewTaskPage), findsOneWidget);
+  });
+
+  testWidgets('网页面板聚焦时按 Ctrl+N 不打开新建页', (tester) async {
+    fakeWeb().focus = true;
+    await launch(tester, await start(tester));
+    await tester.tapOn(_entry('用量'));
+    await tester.waitFor(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    await tester.pump();
+    await shortcut(tester, LogicalKeyboardKey.keyN);
+    expect(find.byType(UsagePage), findsOneWidget);
+    expect(find.byType(NewTaskPage), findsNothing);
+  });
+
+  testWidgets('iPad 单列用 ⌘ 新建和返回，Ctrl 不生效', (tester) async {
+    await launch(tester, await start(tester), size: _portrait);
+    await shortcut(tester, LogicalKeyboardKey.keyN);
+    expect(find.byType(NewTaskPage), findsNothing);
+    await shortcut(tester, LogicalKeyboardKey.keyN, apple: true);
+    expect(find.byType(NewTaskPage), findsOneWidget);
+    await shortcut(tester, LogicalKeyboardKey.bracketLeft, apple: true);
+    expect(find.byType(HomePage), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('宽大于高，且宽至少 760、高至少 480 才分栏，键盘弹出不改变', (tester) async {
     final desk = await start(tester);
     desk.sessions = [session('s', title: '写周报')];
