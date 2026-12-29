@@ -50,7 +50,7 @@ extension AgentSwitch on Conversation {
       SessionConfig(
         modelId: saved.modelId,
         options: saved.options,
-        permissionMode: plain ? saved.permissionMode : modeFor(next, mode),
+        permissionMode: plain ? saved.permissionMode : carryMode(next, mode),
         planMode: next.capabilities.planMode && (source.planMode == true || plain && saved.planMode == true)
             ? true
             : null,

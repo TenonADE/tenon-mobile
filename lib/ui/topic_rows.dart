@@ -240,7 +240,7 @@ class TopicProposal extends StatelessWidget {
                                       item.id,
                                       computer.choices.modelOf(
                                         item,
-                                        permissionMode: modeFor(item, main.config.permissionMode),
+                                        permissionMode: carryMode(item, main.config.permissionMode),
                                       ),
                                     );
                             },

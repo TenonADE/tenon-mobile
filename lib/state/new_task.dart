@@ -178,13 +178,13 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 换 Agent 后用它上次的那一套。话题沿用主对话的权限，不支持时用默认的一档。
+  /// 换 Agent 后用它上次的那一套。话题沿用主对话的权限，不支持时留空。
   void pickRuntime(String id, [RemoteTarget? target]) {
     if (id == runtime?.id && target?.peerId == remote?.peerId) return;
     if (main case final parent?) {
       final next = runtimes!.firstWhere((r) => r.id == id);
       final SessionConfig(:permissionMode, :planMode) = parent.config;
-      final config = _computer.choices.modelOf(next, permissionMode: modeFor(next, permissionMode));
+      final config = _computer.choices.modelOf(next, permissionMode: carryMode(next, permissionMode));
       _pick(id, null, next.capabilities.planMode && planMode == true ? withPlan(config) : config);
     } else {
       _pick(id, target?.peerId, null);

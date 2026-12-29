@@ -511,9 +511,8 @@ class _DomoPageState extends State<DomoPage> {
   SessionConfig get _picked =>
       _new ? completeConfig(_runtime!, _config ?? _start(_runtime!)) : _chat!.configOf(_session!);
 
-  /// 模型用上次的，权限用默认的一档。
-  SessionConfig _start(Runtime runtime, [RemoteTarget? remote]) =>
-      _computer.choices.modelOf(runtime, permissionMode: modeFor(runtime, null), remote: remote);
+  /// 模型用上次的，权限留空，由电脑定下默认的一档。
+  SessionConfig _start(Runtime runtime, [RemoteTarget? remote]) => _computer.choices.modelOf(runtime, remote: remote);
 
   void _pick(Runtime runtime, [RemoteTarget? remote]) {
     if (!mounted) return;
@@ -580,8 +579,8 @@ class _DomoPageState extends State<DomoPage> {
           ChoiceField(
             label: s.permission,
             labels: labels,
-            value: _picked.planMode == true ? s.plan : modeName(s, _picked.permissionMode),
-            danger: _picked.permissionMode == PermissionMode.fullAccess,
+            value: _picked.planMode == true ? s.plan : modeName(s, modeFor(runtime, _picked.permissionMode)),
+            danger: modeFor(runtime, _picked.permissionMode) == PermissionMode.fullAccess,
             onTap: enabled
                 ? () => choose(context, s.permission, () => [for (final item in modes) item.$2], listenable: _computer)
                 : null,

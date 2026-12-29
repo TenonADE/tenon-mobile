@@ -32,7 +32,7 @@ class LastChoices {
 
   String? runtimeOf(String hostId) => _runtimes[hostId];
 
-  /// 这个 Agent 上次用的整套配置。没记过权限时用 [fallback]，再没有就用它的默认模型和默认的一档。
+  /// 这个 Agent 上次用的整套配置。没记过权限时用 [fallback]，没记过模型就用它的默认模型。
   SessionConfig configOf(Runtime runtime, {RemoteTarget? remote, PermissionMode? fallback}) {
     final saved = _configs[_key(runtime.id, remote?.peerId)];
     return startConfig(

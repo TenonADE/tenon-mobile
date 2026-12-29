@@ -72,6 +72,10 @@ PermissionMode? modeFor(Runtime runtime, PermissionMode? mode) {
       modes.firstOrNull;
 }
 
+/// 沿用 [mode]，不支持时留空，由电脑按模型定下具体一档。
+PermissionMode? carryMode(Runtime runtime, PermissionMode? mode) =>
+    runtime.capabilities.permissionModes.contains(mode) ? mode : null;
+
 /// 换权限，退出计划模式。
 SessionConfig withMode(SessionConfig config, PermissionMode mode) =>
     SessionConfig(modelId: config.modelId, options: config.options, permissionMode: mode);
@@ -91,12 +95,12 @@ SessionConfig completeConfig(Runtime runtime, SessionConfig config) =>
       final model => withModel(runtime, config, model.id),
     };
 
-/// 新对话开始时的配置：沿用 [saved]。模型已经没有时用 Agent 的默认模型，Agent 没说明就用第一个。权限没选过或不支持时用默认的一档。
+/// 新对话开始时的配置：沿用 [saved]。模型已经没有时用 Agent 的默认模型，Agent 没说明就用第一个。权限没选过或不支持时留空。
 SessionConfig startConfig(Runtime runtime, [SessionConfig saved = const SessionConfig()]) {
   final config = SessionConfig(
     modelId: saved.modelId,
     options: saved.options,
-    permissionMode: modeFor(runtime, saved.permissionMode),
+    permissionMode: carryMode(runtime, saved.permissionMode),
     planMode: runtime.capabilities.planMode && saved.planMode == true ? true : null,
   );
   final model =

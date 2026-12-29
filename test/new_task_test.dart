@@ -88,7 +88,7 @@ void main() {
 
     // 没用过的 Agent 从它的默认模型开始。
     task.pickRuntime('claude');
-    expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'auto'});
+    expect(task.config.toJson(), {'modelId': 'small'});
     final picked = {
       'modelId': 'deep',
       'options': {'effort': 'max', 'fast': true},
@@ -100,7 +100,7 @@ void main() {
     task
       ..pickRuntime('codex')
       ..pickRuntime('claude');
-    expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'auto'});
+    expect(task.config.toJson(), {'modelId': 'small'});
     task.configure(SessionConfig.fromJson(picked));
 
     await tester.enterText(find.byType(TextField), ' 写周报 ');
@@ -353,7 +353,6 @@ void main() {
     expect(task.config.toJson(), {
       'modelId': 'deep',
       'options': {'effort': 'high', 'fast': true},
-      'permissionMode': 'auto',
     });
 
     await tester.tapOn(inSheet('WIDE'));
@@ -361,7 +360,6 @@ void main() {
     expect(task.config.toJson(), {
       'modelId': 'wide',
       'options': {'effort': 'high'},
-      'permissionMode': 'auto',
     });
     task.configure(const SessionConfig(modelId: 'wide', options: {'effort': 'max'}));
     expect(task.config.options, {'effort': 'low'});
@@ -443,7 +441,6 @@ void main() {
     expect(task.config.toJson(), {
       'modelId': 'deep',
       'options': {'effort': 'max'},
-      'permissionMode': 'auto',
     });
   });
 
@@ -479,19 +476,19 @@ void main() {
     ];
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
-    expect(task.config.permissionMode, PermissionMode.auto);
+    // 只显示，不代选：默认模型可能用不了自动，由电脑定。
+    expect(task.config.permissionMode, isNull);
     await tester.tapOn(find.text('自动'));
     expect(find.textContaining('跟随'), findsNothing);
     await tester.tapAt(const Offset(10, 60));
     await tester.pumpAndSettle();
-    for (final (id, mode) in [
-      ('ask', PermissionMode.approvalRequired),
-      ('pi', PermissionMode.fullAccess),
-      ('cursor', null),
-    ]) {
+    for (final (id, label) in [('ask', '编辑前询问'), ('pi', '完全访问')]) {
       task.pickRuntime(id);
-      expect(task.config.permissionMode, mode);
+      await tester.pump();
+      expect(find.text(label), findsOneWidget);
+      expect(task.config.permissionMode, isNull);
     }
+    expect(modeFor(desk.runtimes.last, null), isNull);
   });
 
   testWidgets('不可用的 Agent 说明原因，不能选', (tester) async {
