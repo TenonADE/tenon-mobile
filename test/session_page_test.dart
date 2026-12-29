@@ -799,14 +799,14 @@ void main() {
 
     List<OpenTopic> opened(FakeDesk desk) => desk.commands.whereType<OpenTopic>().toList();
 
-    testWidgets('选好 Agent 和模型再开始，权限高于主对话的不能选', (tester) async {
+    testWidgets('选好 Agent 和模型再开始，权限更高的 Agent 也能选', (tester) async {
       final desk = await propose(tester);
       await tester.openChat([desk], find.text('缓存'));
       expect(find.text('要定：放内存还是磁盘'), findsOneWidget);
       await tester.waitFor(() => find.text('Codex').evaluate().length == 2);
 
       await tester.tapOn(find.text('Codex').first);
-      expect(find.text('权限高于主对话，不能选'), findsOneWidget);
+      expect(find.text('Pi'), findsOneWidget);
       await tester.tapOn(find.text('Claude'));
       await tester.tapOn(find.textContaining('SMALL').first);
       await tester.tapOn(find.text('BIG'));

@@ -88,7 +88,7 @@ void main() {
 
     // 没用过的 Agent 从它的默认模型开始。
     task.pickRuntime('claude');
-    expect(task.config.toJson(), {'modelId': 'small'});
+    expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'auto'});
     final picked = {
       'modelId': 'deep',
       'options': {'effort': 'max', 'fast': true},
@@ -100,7 +100,7 @@ void main() {
     task
       ..pickRuntime('codex')
       ..pickRuntime('claude');
-    expect(task.config.toJson(), {'modelId': 'small'});
+    expect(task.config.toJson(), {'modelId': 'small', 'permissionMode': 'auto'});
     task.configure(SessionConfig.fromJson(picked));
 
     await tester.enterText(find.byType(TextField), ' 写周报 ');
@@ -139,7 +139,7 @@ void main() {
       };
     final computers = await launch(tester, [desk]);
     final task = await open(tester, computers.all.single);
-    await tester.tapOn(find.text('接受编辑'));
+    await tester.tapOn(find.text('自动'));
     expect(find.text('Agent 请你批准时自动同意，提问和退出计划模式仍等你回答。'), findsOneWidget);
     await tester.tapOn(find.byType(Switch));
     expect(task.unattended, isTrue);
@@ -160,7 +160,7 @@ void main() {
       ..runtimes = [runtime('claude')];
     final computers = await launch(tester, [desk]);
     await open(tester, computers.all.single);
-    await tester.tapOn(find.text('接受编辑'));
+    await tester.tapOn(find.text('自动'));
     await tester.tapOn(find.byType(Switch));
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
   });
@@ -353,6 +353,7 @@ void main() {
     expect(task.config.toJson(), {
       'modelId': 'deep',
       'options': {'effort': 'high', 'fast': true},
+      'permissionMode': 'auto',
     });
 
     await tester.tapOn(inSheet('WIDE'));
@@ -360,6 +361,7 @@ void main() {
     expect(task.config.toJson(), {
       'modelId': 'wide',
       'options': {'effort': 'high'},
+      'permissionMode': 'auto',
     });
     task.configure(const SessionConfig(modelId: 'wide', options: {'effort': 'max'}));
     expect(task.config.options, {'effort': 'low'});
@@ -441,6 +443,7 @@ void main() {
     expect(task.config.toJson(), {
       'modelId': 'deep',
       'options': {'effort': 'max'},
+      'permissionMode': 'auto',
     });
   });
 
@@ -461,18 +464,34 @@ void main() {
 
     task.pickRuntime('codex');
     await tester.pump();
-    await tester.tapOn(find.text('接受编辑'));
+    await tester.tapOn(find.text('自动'));
     expect(find.text('完全访问'), findsOneWidget);
     expect(find.text('仅计划'), findsNothing);
   });
 
-  testWidgets('不知道默认权限时写明沿用电脑上的设置', (tester) async {
+  testWidgets('没选过权限时显示具体一档，没有可跟随的选项', (tester) async {
     final desk = await start(tester);
-    desk.runtimes = [runtime('claude', defaultMode: null)];
+    desk.runtimes = [
+      runtime('claude', defaultMode: null),
+      runtime('ask', modes: ['approval-required', 'full-access'], defaultMode: 'full-access'),
+      runtime('pi', modes: ['full-access'], defaultMode: null),
+      runtime('cursor', modes: [], defaultMode: null),
+    ];
     final computers = await launch(tester, [desk]);
-    await open(tester, computers.all.single);
-    await tester.tapOn(find.text('跟随 Agent'));
-    await tester.show(find.text('沿用你在电脑上给这个 Agent 设好的方式'));
+    final task = await open(tester, computers.all.single);
+    expect(task.config.permissionMode, PermissionMode.auto);
+    await tester.tapOn(find.text('自动'));
+    expect(find.textContaining('跟随'), findsNothing);
+    await tester.tapAt(const Offset(10, 60));
+    await tester.pumpAndSettle();
+    for (final (id, mode) in [
+      ('ask', PermissionMode.approvalRequired),
+      ('pi', PermissionMode.fullAccess),
+      ('cursor', null),
+    ]) {
+      task.pickRuntime(id);
+      expect(task.config.permissionMode, mode);
+    }
   });
 
   testWidgets('不可用的 Agent 说明原因，不能选', (tester) async {

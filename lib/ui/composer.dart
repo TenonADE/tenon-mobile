@@ -812,7 +812,7 @@ class PermissionButton extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final ComposerChoices(:runtime, :config) = choices;
-    final mode = config.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
+    final mode = runtime == null ? config.permissionMode : modeFor(runtime, config.permissionMode);
     final plan = config.planMode == true;
     final full = !plan && mode == PermissionMode.fullAccess;
     final color = full ? colors.error : colors.textSecondary;
@@ -845,7 +845,12 @@ class PermissionButton extends StatelessWidget {
               ),
               Flexible(
                 child: Text(
-                  plan ? strings.permissionMode('plan') : modeName(strings, mode),
+                  plan
+                      ? strings.permissionMode('plan')
+                      // 没有档位的 Agent 只剩自动批准可选。
+                      : mode == null
+                      ? strings.permission
+                      : modeName(strings, mode),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.sizes.ui(color),
@@ -919,12 +924,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
             ),
           ),
           if (choices.runtime case final runtime?)
-            for (final (icon, option) in permissionOptions(
-              strings,
-              runtime.capabilities,
-              choices.config,
-              onPick: choices.configure,
-            ))
+            for (final (icon, option) in permissionOptions(strings, runtime, choices.config, onPick: choices.configure))
               OptionRow(option, icon: icon),
           if (choices.showUnattended) divider,
           if (choices.showUnattended)

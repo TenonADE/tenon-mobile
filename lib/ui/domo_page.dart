@@ -509,7 +509,11 @@ class _DomoPageState extends State<DomoPage> {
   }
 
   SessionConfig get _picked =>
-      _new ? completeConfig(_runtime!, _config ?? _computer.choices.modelOf(_runtime!)) : _chat!.configOf(_session!);
+      _new ? completeConfig(_runtime!, _config ?? _start(_runtime!)) : _chat!.configOf(_session!);
+
+  /// 模型用上次的，权限用默认的一档。
+  SessionConfig _start(Runtime runtime, [RemoteTarget? remote]) =>
+      _computer.choices.modelOf(runtime, permissionMode: modeFor(runtime, null), remote: remote);
 
   void _pick(Runtime runtime, [RemoteTarget? remote]) {
     if (!mounted) return;
@@ -517,7 +521,7 @@ class _DomoPageState extends State<DomoPage> {
     setState(() {
       _runtimeId = runtime.id;
       _remote = remote;
-      _config = _computer.choices.modelOf(runtime, remote: remote);
+      _config = _start(runtime, remote);
     });
   }
 
@@ -537,7 +541,7 @@ class _DomoPageState extends State<DomoPage> {
     final pickable = enabled && (_new || !_running && _bound != null && _client.supports((f) => f.topics));
     final modes = runtime == null
         ? null
-        : permissionOptions(s, runtime.capabilities, _picked, onPick: (config) => setState(() => _config = config));
+        : permissionOptions(s, runtime, _picked, onPick: (config) => setState(() => _config = config));
     final remoteName = peer == null ? null : _computer.remoteName(peer.peerId) ?? s.otherComputer;
     return [
       ChoiceField(
@@ -572,13 +576,13 @@ class _DomoPageState extends State<DomoPage> {
                   }
                 },
         ),
-        if (_new)
+        if (_new && modes!.isNotEmpty)
           ChoiceField(
             label: s.permission,
             labels: labels,
             value: _picked.planMode == true ? s.plan : modeName(s, _picked.permissionMode),
             danger: _picked.permissionMode == PermissionMode.fullAccess,
-            onTap: enabled && modes!.isNotEmpty
+            onTap: enabled
                 ? () => choose(context, s.permission, () => [for (final item in modes) item.$2], listenable: _computer)
                 : null,
           ),

@@ -39,10 +39,10 @@ extension AgentSwitch on Conversation {
     if (handoff.runtime?.id == next.id && handoff.remote?.peerId == remote?.peerId) return;
     // 换第二次仍以原对话为准，不能把中间选过的 Agent 的权限带给下一个。
     final source = (handoff.runtime == null ? _nextConfig : handoff.before) ?? current.config;
-    final saved = computer!.choices.configOf(next, remote: remote);
+    final from = runtime;
+    final mode = from == null ? source.permissionMode : modeFor(from, source.permissionMode);
+    final saved = computer!.choices.configOf(next, remote: remote, fallback: mode);
     final plain = !inPlace && current.delegatedFrom == null;
-    final mode = source.permissionMode ?? runtime?.capabilities.defaultPermissionMode;
-    final carry = next.capabilities.permissionModes.contains(mode) ? mode : null;
     switchAgent(
       current,
       next,
@@ -50,7 +50,7 @@ extension AgentSwitch on Conversation {
       SessionConfig(
         modelId: saved.modelId,
         options: saved.options,
-        permissionMode: plain ? saved.permissionMode ?? carry : carry,
+        permissionMode: plain ? saved.permissionMode : modeFor(next, mode),
         planMode: next.capabilities.planMode && (source.planMode == true || plain && saved.planMode == true)
             ? true
             : null,

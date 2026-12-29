@@ -219,16 +219,7 @@
   "optionDefault": "默认",
   "optionOn": "开启",
   "optionOff": "关闭",
-  "permissionDefault": "跟随默认",
-  "permissionDefaultHint": "现在是“{mode}”",
-  "@permissionDefaultHint": {
-    "placeholders": {
-      "mode": {
-        "type": "String"
-      }
-    }
-  },
-  "permissionHint": "{mode, select, approval_required{只读操作直接做，改文件和运行命令都先问你} auto_accept_edits{改文件直接做，运行命令先问你} auto{Agent 自己判断，有把握的命令和改动直接做，拿不准再问你} full_access{改文件、运行任何命令都直接做，不再问你} plan{先给方案，你同意后再动手} other{沿用你在电脑上给这个 Agent 设好的方式}}",
+  "permissionHint": "{mode, select, approval_required{只读操作直接做，改文件和运行命令都先问你} auto_accept_edits{改文件直接做，运行命令先问你} auto{Agent 自己判断，有把握的命令和改动直接做，拿不准再问你} full_access{改文件、运行任何命令都直接做，不再问你} plan{先给方案，你同意后再动手} other{由 Agent 决定}}",
   "@permissionHint": {
     "placeholders": {
       "mode": {
@@ -758,7 +749,6 @@
       }
     }
   },
-  "topicPermission": "权限高于主对话，不能选",
   "topicSameAssistant": "和主对话一样",
   "briefMore": "展开全部",
   "openIssues": "遗留问题",
@@ -779,14 +769,6 @@
   "cancelDelegationFailed": "取消委派失败",
   "cancelDelegationUnconfirmed": "没收到取消结果，请核对任务状态。",
   "delegationCancelPending": "取消待确认",
-  "delegationAccess": "{access, select, readOnly{授权 · 只读} collaborate{授权 · 协作} other{授权 · 完全}}",
-  "@delegationAccess": {
-    "placeholders": {
-      "access": {
-        "type": "String"
-      }
-    }
-  },
   "delegationBase": "任务起点",
   "delegationDelivered": "结果已交给本对话",
   "delegationUndelivered": "本对话尚未确认收到结果",
@@ -1254,7 +1236,7 @@
       }
     }
   },
-  "permissionMode": "{mode, select, approval_required{编辑前询问} auto_accept_edits{接受编辑} auto{自动} full_access{完全访问} plan{仅计划} other{跟随 Agent}}",
+  "permissionMode": "{mode, select, approval_required{编辑前询问} auto_accept_edits{接受编辑} auto{自动} full_access{完全访问} plan{仅计划} other{由 Agent 决定}}",
   "@permissionMode": {
     "placeholders": {
       "mode": {

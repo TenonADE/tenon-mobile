@@ -6,7 +6,6 @@ import '../state/computer.dart';
 import '../state/model_config.dart';
 import '../state/reply.dart';
 import '../state/timeline.dart';
-import '../state/topics.dart';
 import 'brief.dart';
 import 'choose.dart';
 import 'model_picker.dart';
@@ -211,7 +210,6 @@ class TopicProposal extends StatelessWidget {
     final picked = reply.assistant;
     final runtime = picked == null ? mainRuntime : find(picked.runtimeId);
     SessionConfig configFor(Runtime runtime) => completeConfig(runtime, reply.assistant?.config ?? main.config);
-    final limit = main.config.permissionMode ?? mainRuntime?.capabilities.defaultPermissionMode;
     void pick(String runtimeId, SessionConfig config) =>
         reply.update(() => reply.assistant = (runtimeId: runtimeId, config: config));
     return [
@@ -231,17 +229,22 @@ class TopicProposal extends StatelessWidget {
                       strings.assistant,
                       () => [
                         for (final item in computer.newTask.runtimes ?? computer.runtimes)
-                          _option(strings, item, item.id == (picked?.runtimeId ?? mainRuntime?.id), () {
-                            item.id == mainRuntime?.id
-                                ? reply.update(() => reply.assistant = null)
-                                : pick(
-                                    item.id,
-                                    computer.choices.modelOf(
-                                      item,
-                                      permissionMode: topicConfig(item, limit)!.permissionMode,
-                                    ),
-                                  );
-                          }, allowed: item.id == mainRuntime?.id || topicConfig(item, limit) != null),
+                          runtimeOption(
+                            strings,
+                            item,
+                            selected: item.id == (picked?.runtimeId ?? mainRuntime?.id),
+                            onTap: () {
+                              item.id == mainRuntime?.id
+                                  ? reply.update(() => reply.assistant = null)
+                                  : pick(
+                                      item.id,
+                                      computer.choices.modelOf(
+                                        item,
+                                        permissionMode: modeFor(item, main.config.permissionMode),
+                                      ),
+                                    );
+                            },
+                          ),
                       ],
                       listenable: Listenable.merge([computer, computer.newTask]),
                     );
@@ -280,13 +283,6 @@ class TopicProposal extends StatelessWidget {
         onPressed: online && !reply.busy ? start : null,
       ),
     ];
-  }
-
-  /// 权限高于主对话的 Agent 不能选。
-  static Option _option(Strings strings, Runtime runtime, bool selected, VoidCallback onTap, {required bool allowed}) {
-    final option = runtimeOption(strings, runtime, selected: selected, onTap: onTap);
-    if (allowed || option.onTap == null) return option;
-    return (title: option.title, detail: strings.topicPermission, selected: selected, danger: false, onTap: null);
   }
 }
 
