@@ -53,6 +53,11 @@ class HandoffHint extends StatelessWidget {
         (before?.planMode == true) != (after?.planMode == true);
     final permission = after?.planMode == true ? s.permissionMode('plan') : modeName(s, mode);
     final style = context.sizes.meta(context.colors.textSecondary);
+    final button = TextButton.styleFrom(
+      minimumSize: const Size(48, 36),
+      padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space8, vertical: SpaceTokens.space4),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
     return Padding(
       padding: const EdgeInsets.only(left: SpaceTokens.space8),
       child: Row(
@@ -73,8 +78,13 @@ class HandoffHint extends StatelessWidget {
             ),
           ),
           if (!chat.inPlace && online && chat.switchSupported)
-            TextButton(onPressed: chat.sending ? null : () => _preview(context), child: Text(s.handoffPreview)),
+            TextButton(
+              style: button,
+              onPressed: chat.sending ? null : () => _preview(context),
+              child: Text(s.handoffPreview),
+            ),
           TextButton(
+            style: button,
             onPressed: chat.sending ? null : chat.keepAgent,
             child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
