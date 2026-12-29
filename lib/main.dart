@@ -1,4 +1,5 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,6 +70,13 @@ class _TenonAppState extends State<TenonApp> {
         themeMode: ThemeMode.values.byName(appearance.shownMode.name),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,
+        // App 端用默认的，由它告诉系统。
+        onNavigationNotification: kIsWeb
+            ? (notification) {
+                setCanGoBack(notification.canHandlePop);
+                return true;
+              }
+            : null,
         // 手机状态栏的字跟着 App 的深浅，不跟系统。
         builder: (context, child) {
           setPageColor(context.colors.app);

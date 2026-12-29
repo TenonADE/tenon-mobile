@@ -393,7 +393,8 @@ node build-web.mjs   # 输出在 build/web，引擎和字体都在里面，页�
 - 同一浏览器开了几个标签页时，一页保存或移除电脑后，其他页会重新载入，避免互相覆盖。
 - 背景图片存在 Cache Storage 的 `files` 里，和其他内容一起保存、一起清空。
 - 在手机和平板的浏览器里打开，配对前先引导添加到主屏幕。iOS 的浏览器和主屏幕应用不共用数据，反过来做要配对两次。
-- `index.html` 用 `viewport-fit=cover` 让页面画到手势条后面，安全边距由 Flutter 提供。安卓 Chrome 装到主屏幕后，手势条的颜色只能这样跟着 App 走，旧版 Chrome 不支持时仍是系统的颜色。
+- `index.html` 用 `viewport-fit=cover` 让页面画到 iPhone 底部横条后面，安全边距由 Flutter 提供。安卓 Chrome 装到主屏幕后不支持，手势条的颜色在安装时由 manifest 决定：写了 `theme_color` 就固定成那个颜色，所以不写，让它跟随系统深浅色。
+- 安卓 Chrome 按浏览器历史返回时会多放一段截图动画，所以有 `CloseWatcher` 时用它接管返回手势，不使用浏览器历史，见 `setCanGoBack`。没有时按浏览器历史返回。
 - 除 `localhost` 外必须用 HTTPS，否则浏览器不提供加密接口。
 - 反馈服务只允许 `https://app.tenon.fans` 跨域提交，见 `../feedback/docs/api.md`。
 
