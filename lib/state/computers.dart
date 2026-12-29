@@ -57,7 +57,7 @@ class Computers extends ChangeNotifier {
     view.addListener(notifyListeners);
     all = [for (final host in hosts) _track(host)];
     onSavedElsewhere(() async {
-      if (await vault.outdated([for (final computer in all) computer.host])) reloadPage();
+      if (await vault.outdated([for (final computer in all) computer.host]) || await _drafts.outdated()) reloadPage();
     });
   }
 
@@ -205,7 +205,7 @@ class Computers extends ChangeNotifier {
     }
   }
 
-  /// 只删除手机上的记录，断开连接，没发出的内容一起丢弃。电脑上的配对要在电脑上撤销。
+  /// 只删除手机上的记录，断开连接，普通草稿随之删除，队列保留。电脑上的配对要在电脑上撤销。
   Future<void> remove(Computer computer) async {
     all = [...all]..remove(computer);
     computer.dispose();
@@ -243,7 +243,7 @@ class Computers extends ChangeNotifier {
   void resume() {
     _paused = false;
     for (final computer in all) {
-      computer.client.resume();
+      computer.resume();
     }
   }
 

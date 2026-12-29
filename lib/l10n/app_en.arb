@@ -320,11 +320,56 @@
   "questionUnconfirmed": "Delivery of your answer is unconfirmed. Check before sending it again",
   "turnCancelled": "Stopped",
   "turnError": "{kind, select, quota_exhausted{Quota used up} rate_limited{Rate limited: too many requests} authentication_failed{Sign-in expired. Sign in again from a terminal on your computer} model_not_found{Model not found. Choose another one on your computer} overloaded{Service overloaded} transport{The agent lost its connection} plugin{Plugin error} other{This turn failed}}",
+  "queueTitle": "Queued messages",
+  "queueSteering": "Steering",
+  "queueSending": "Sending",
+  "queueUnconfirmed": "Resumes once reconnected",
+  "queueNow": "Say it now",
+  "queueSend": "Send now",
+  "queueEdit": "Move back to the input to edit",
+  "queuePaused": "The last turn didn't finish, so queued messages are on hold.",
+  "queueResume": "Resume",
+  "queueSteerFailed": "Couldn't steer, so it's queued instead",
+  "commandMenu": "Commands",
+  "commandTenon": "Tenon",
+  "commandPlugin": "Plugins",
+  "commandRuntime": "Built into {name}",
+  "commandSkill": "Skills",
+  "commandAssistant": "the agent",
+  "commandNew": "Start a new chat",
+  "commandStop": "Stop this turn",
+  "commandBuiltinCompact": "Summarize the chat to free up context",
+  "commandBuiltinContext": "See how much context is used, and by what",
+  "commandBuiltinUsage": "See costs and plan limits",
+  "commandBuiltinInit": "Read the project and write a guide file for agents",
+  "commandBuiltinCodeReview": "Find bugs in the current changes or a PR",
+  "commandBuiltinSecurityReview": "Check this branch's changes for security issues",
+  "commandBuiltinSimplify": "Clean up changed code without changing behavior",
+  "commandLoading": "Loading the agent's commands…",
+  "commandIncomplete": "Couldn't load the agent's commands. Reopen this menu to try again",
+  "commandNone": "No commands available",
+  "queueAction": "Queue",
+  "queueStorage": "Couldn’t save the queue. Check your device storage.",
+  "queueAnswers": "{count, plural, one{{count} answer} other{{count} answers}}",
+  "@queueAnswers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@commandRuntime": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "inputHint": "Say something",
   "inputHintOffline": "Reconnect to send. You can write now",
   "openOffline": "Reconnect to see this chat.",
   "inputHintRunning": "Add something while it works",
-  "inputHintWait": "Send after this turn ends. You can write it now",
+  "inputHintWait": "Queue a message for the end of this turn",
   "send": "Send",
   "steer": "Steer",
   "stop": "Stop",

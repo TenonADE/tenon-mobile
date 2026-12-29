@@ -79,6 +79,8 @@ class DaemonClient {
     sessionOrganization: true,
     topics: true,
     partners: true,
+    inputCommands: true,
+    steerReferences: true,
     favoriteModels: true,
     logExport: true,
     messageSearch: true,
@@ -179,6 +181,7 @@ class DaemonClient {
 
   /// App 在后台，不拨号也不做心跳。
   bool _paused = false;
+  bool get paused => _paused;
 
   /// 收到网络变化的通知，等着处理。
   Timer? _settling;
@@ -339,10 +342,11 @@ class DaemonClient {
     required void Function(Snapshot snapshot) onSnapshot,
     required void Function(SessionEvent event) onEvent,
     void Function(bool live)? onLive,
+    void Function()? onCaughtUp,
     void Function(Exception error)? onFailed,
     int limit = pageSize,
   }) {
-    final subscription = _Subscription(sessionId, onSnapshot, onEvent, onLive, onFailed, limit);
+    final subscription = _Subscription(sessionId, onSnapshot, onEvent, onLive, onCaughtUp, onFailed, limit);
     _subscriptions.add(subscription);
     if (_current != null) unawaited(_open(subscription));
     return () {
@@ -651,12 +655,14 @@ class _Dialer {
 }
 
 class _Subscription {
-  _Subscription(this.sessionId, this.onSnapshot, this.onEvent, this.onLive, this.onFailed, this.limit);
+  _Subscription(this.sessionId, this.onSnapshot, this.onEvent, this.onLive, this.onCaughtUp, this.onFailed, this.limit);
 
   final String sessionId;
   final void Function(Snapshot) onSnapshot;
   final void Function(SessionEvent) onEvent;
   final void Function(bool)? onLive;
+  final void Function()? onCaughtUp;
+
   final void Function(Exception)? onFailed;
   final int limit;
 
@@ -681,7 +687,10 @@ class _Subscription {
   }
 
   void catchUp() {
-    if (cursor >= (highWater ?? 0)) live = true;
+    if (highWater == null || cursor < highWater!) return;
+    highWater = null;
+    live = true;
+    onCaughtUp?.call();
   }
 }
 

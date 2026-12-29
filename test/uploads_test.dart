@@ -313,6 +313,11 @@ void main() {
     final sending = conversation.send();
     expect(sent<SteerTurn>().single.attachments, ids);
     await reject<SteerTurn>('TurnNotActive');
+    expect(sent<SendTurn>(), isEmpty);
+    conversation.timeline!.apply(ended(2, 't'));
+    conversation
+      ..live = true
+      ..pump();
     expect(sent<SendTurn>().single.attachments, ids);
     link.reply<SendTurn>(turn('next', ExecutionStatus.running));
     await sending;
