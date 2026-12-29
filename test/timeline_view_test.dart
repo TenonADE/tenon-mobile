@@ -157,7 +157,7 @@ void main() {
       if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
       return null;
     });
-    final text = '${'文' * 220} @小林';
+    final text = '${'文' * 260} @小林';
     final item = UserMessageItem.fromJson({
       ...user('u', text).toJson(),
       'startedAt': DateTime.now().copyWith(hour: 14, minute: 21).millisecondsSinceEpoch,

@@ -344,7 +344,9 @@ class _FeedbackPageState extends State<FeedbackPage> {
               onChanged: _store.setText,
               minLines: 4,
               maxLines: 10,
-              style: context.sizes.body(editable ? colors.textPrimary : colors.textSecondary),
+              style: context.sizes.input(
+                context.sizes.body(editable ? colors.textPrimary : colors.textSecondary),
+              ),
               decoration: InputDecoration(
                 hintText: strings.feedbackDescriptionHint,
                 hintMaxLines: 3,
@@ -411,7 +413,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
               onChanged: _store.setContact,
               maxLines: 1,
               textInputAction: TextInputAction.done,
-              style: context.sizes.ui(editable ? colors.textPrimary : colors.textSecondary),
+              style: context.sizes.input(context.sizes.ui(editable ? colors.textPrimary : colors.textSecondary)),
               decoration: InputDecoration(
                 hintText: strings.feedbackContactHint,
                 hintStyle: TextStyle(color: colors.textTertiary),

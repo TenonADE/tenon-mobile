@@ -148,7 +148,7 @@ class _SessionListPageState extends State<SessionListPage> {
                   child: TextField(
                     controller: _query,
                     autofocus: !widget.archived,
-                    style: context.sizes.ui(colors.textPrimary),
+                    style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
                     decoration: InputDecoration(
                       hintText: widget.archived ? strings.searchArchivedHint : strings.searchTasksHint,
                       hintStyle: TextStyle(color: colors.textTertiary),

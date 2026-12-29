@@ -141,7 +141,9 @@ class Composer extends StatelessWidget {
                       readOnly: sending,
                       minLines: 1,
                       maxLines: cramped ? 2 : 5,
-                      style: context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
+                      style: context.sizes.input(
+                        context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
+                      ),
                       decoration: InputDecoration(
                         hintText: hint,
                         hintStyle: TextStyle(color: colors.textTertiary),

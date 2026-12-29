@@ -552,7 +552,7 @@ class _Input extends StatelessWidget {
         minLines: 1,
         maxLines: secret || number ? 1 : 5,
         keyboardType: number ? const TextInputType.numberWithOptions(signed: true, decimal: true) : null,
-        style: context.sizes.ui(colors.textPrimary),
+        style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: TextStyle(color: colors.textTertiary),
