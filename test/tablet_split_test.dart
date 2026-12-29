@@ -747,6 +747,7 @@ void main() {
       await tester.tapOn(find.byTooltip('搜索'));
       await tester.enterText(field, '任务');
       await tester.pump();
+      await tester.tapOn(inPage('再显示 20 个'));
       await tester.drag(inPage('任务 5'), const Offset(0, -300));
       await tester.pump(const Duration(seconds: 1));
       double results() => tester

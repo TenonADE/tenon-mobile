@@ -97,7 +97,14 @@ class FakeHost {
         if (reason != null) return socket.close();
         clients.add(responder.hello.clientId);
         receive = opened;
-        _reply = answer = (message) => socket.add(encodeRecord(utf8.encode(jsonEncode(message.toJson())), send));
+        _reply = answer = (message) {
+          final record = encodeRecord(utf8.encode(jsonEncode(message.toJson())), send);
+          try {
+            socket.add(record);
+          } on StateError {
+            // 连接关掉后的回复到不了手机，和真实断线一样丢掉。readyState 要等对方回应才变，靠它判断不准。
+          }
+        };
       } else {
         onMessage?.call(decodeMessage(jsonDecode(utf8.decode(decodeRecord(bytes, receive))))!, answer);
       }

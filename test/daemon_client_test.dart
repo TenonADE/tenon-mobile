@@ -100,8 +100,11 @@ void main() {
       'directAssist': true,
       'topics': true,
       'partners': true,
+      'inputCommands': true,
+      'steerReferences': true,
       'favoriteModels': true,
       'logExport': true,
+      'messageSearch': true,
       'usageHistory': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));

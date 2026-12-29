@@ -365,6 +365,13 @@
       }
     }
   },
+  "filesChanged": "{count} 个文件有改动",
+  "@filesChanged": {"placeholders": {"count": {"type": "int"}}},
+  "showMoreFiles": "再显示 {count} 个文件",
+  "@showMoreFiles": {"placeholders": {"count": {"type": "int"}}},
+  "stepFiles": "{kind, select, edit{编辑了 {files}} delete{删除了 {files}} other{移动了 {files}}}",
+  "moreFiles": "{files} 及另外 {count} 个文件",
+  "@moreFiles": {"placeholders": {"count": {"type": "int"}}},
   "stepCount": "{kind, select, execute{运行了 {count} 条命令} edit{编辑了 {count} 个文件} delete{删除了 {count} 个文件} move{移动了 {count} 个文件} read{读取了 {count} 个文件} search{搜索了 {count} 次} fetch{打开了 {count} 个网页} other{调用了 {count} 次其他工具}}",
   "@stepCount": {
     "placeholders": {
@@ -693,6 +700,10 @@
   },
   "resultNotSubmitted": "Agent 没有提交结论",
   "delegationWorkspace": "独立工作区",
+  "cancelDelegation": "取消委派",
+  "cancellingDelegation": "正在取消…",
+  "cancelDelegationFailed": "取消委派失败",
+  "cancelDelegationUnconfirmed": "没收到取消结果，请核对任务状态。",
   "delegationCancelPending": "取消待确认",
   "delegationAccess": "{access, select, readOnly{授权 · 只读} collaborate{授权 · 协作} other{授权 · 完全}}",
   "@delegationAccess": {
@@ -817,6 +828,10 @@
   "questionSubmitted": "已提交，等待 Agent 确认",
   "questionUnconfirmed": "答案送达未确认，请核对后再发送",
   "turnCancelled": "已停下",
+  "turnRetryAt": "{text}，预计 {time} 恢复",
+  "turnPluginNote": "这一轮因插件出错中止了。先核对 Agent 做到了哪一步、改了哪些文件，再决定要不要重试。",
+  "turnDetails": "详情",
+  "turnRemoteLogin": "登录已失效，请到 {computer} 上重新登录 {name}",
   "turnError": "{kind, select, quota_exhausted{额度已用完} rate_limited{请求太频繁，已被限流} authentication_failed{登录已失效，请在电脑的终端重新登录} model_not_found{模型不存在，请在电脑上换一个模型} overloaded{服务繁忙} transport{Agent 的连接中断了} plugin{插件出错} other{这一轮失败了}}",
   "@turnError": {
     "placeholders": {
@@ -825,11 +840,56 @@
       }
     }
   },
+  "queueTitle": "排队的内容",
+  "queueSteering": "正在插话",
+  "queueSending": "正在发送",
+  "queueUnconfirmed": "连上后继续发送",
+  "queueNow": "马上说",
+  "queueSend": "现在发送",
+  "queueEdit": "放回输入框修改",
+  "queuePaused": "上一轮没有做完，排队的内容先停在这里。",
+  "queueResume": "继续发送",
+  "queueSteerFailed": "没能插话，已改为排队",
+  "commandMenu": "命令",
+  "commandTenon": "Tenon",
+  "commandPlugin": "插件",
+  "commandRuntime": "{name} 自带",
+  "commandSkill": "技能",
+  "commandAssistant": "Agent",
+  "commandNew": "开始一个新对话",
+  "commandStop": "停止这一轮",
+  "commandBuiltinCompact": "压缩前面的对话，腾出上下文",
+  "commandBuiltinContext": "看上下文用了多少、被什么占着",
+  "commandBuiltinUsage": "看花费和套餐额度",
+  "commandBuiltinInit": "读一遍项目，生成给 Agent 看的说明文件",
+  "commandBuiltinCodeReview": "检查当前改动或 PR 里的错误",
+  "commandBuiltinSecurityReview": "检查当前分支改动的安全问题",
+  "commandBuiltinSimplify": "精简改过的代码，不改变行为",
+  "commandLoading": "正在读取 Agent 的命令…",
+  "commandIncomplete": "暂时没能读取 Agent 的命令，稍后重新打开菜单再试",
+  "commandNone": "没有可用的命令",
+  "queueAction": "排队",
+  "queueStorage": "无法保存排队的内容，请检查设备存储空间。",
+  "queueAnswers": "{count} 个回答",
+  "@queueAnswers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@commandRuntime": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "inputHint": "接着说点什么",
   "inputHintOffline": "连上后才能发送，可以先写",
   "openOffline": "连上后才能看到这个对话的内容。",
   "inputHintRunning": "想到什么直接说，Agent 马上调整",
-  "inputHintWait": "等这一轮结束再发，可以先写",
+  "inputHintWait": "排队发送，这一轮结束后自动发出",
   "send": "发送",
   "steer": "插话",
   "stop": "停止",
@@ -1333,7 +1393,64 @@
   "appearance": "外观",
   "archivedTasks": "已归档",
   "undo": "撤销",
-  "searchTasksHint": "搜索标题、项目或电脑",
+  "searchTasksHint": "搜对话、项目和说过的话",
+  "searchMessages": "消息内容",
+  "searchYou": "你：",
+  "searchAgent": "Agent：",
+  "searchInside": "在这个对话里继续找",
+  "searchEarlier": "继续加载更早的",
+  "searchBusy": "正在搜索消息内容…",
+  "searchNothing": "没有找到。这里搜对话标题、项目和电脑名称，以及你和 Agent 说过的话，不搜命令输出、代码改动和思考过程",
+  "searchNothingInTitles": "没有找到。只搜了对话标题、项目和电脑名称，没有搜消息内容",
+  "searchOnly": "只搜 {name}，和首页选的电脑一样",
+  "@searchOnly": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "searchFull": "每台电脑最多列出 {count} 条，换个更具体的词能找到更早的",
+  "@searchFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchTooLong": "没有搜消息内容：搜索词最多 {count} 个字",
+  "@searchTooLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchOffline": "没有搜到 {names}：没连上，只列出之前读到的对话。连上后会自动补搜",
+  "@searchOffline": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "searchOutdated": "没有搜到 {names} 上的消息内容：那里的 Tenon 版本太旧，更新后才能搜",
+  "@searchOutdated": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "searchFailed": "没有搜到 {names} 上的消息内容：搜索出错，改一下要搜的词会重试",
+  "@searchFailed": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "nameSeparator": "、",
   "searchArchivedHint": "搜索已归档",
   "nothingFound": "没有找到，换个词试试",
   "nothingArchived": "还没有归档的对话",
@@ -2380,6 +2497,16 @@
     }
   },
   "usageRequests": "最近的请求",
+  "requestsTitle": "请求",
+  "requestsAll": "全部",
+  "requestContent": "查看内容",
+  "panelOffline": "电脑已离线。请确认电脑上的 Tenon 正在运行，连上后会自动重试。",
+  "panelOrdinary": "现在走基础中继，打不开插件面板。请换到直连或完整中继。",
+  "panelOutdated": "电脑上的 Tenon 版本太旧。请更新那台电脑上的 Tenon。",
+  "panelDisabled": "这台电脑关掉了“{name}”插件。请在电脑的插件设置里开启。",
+  "@panelDisabled": { "placeholders": { "name": { "type": "String" } } },
+  "panelRemote": "这个对话的 Agent 在另一台电脑上运行，请到那台电脑查看。",
+  "panelFailed": "打不开面板。请重试，或在电脑上检查插件状态。",
   "usageSpeed": "速度",
   "usageInputHint": "灰色是缓存命中的部分，蓝色是新输入",
   "usageTokenSpeed": "{speed} token/秒",

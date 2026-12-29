@@ -30,13 +30,7 @@ class FeedbackPage extends StatefulWidget {
   final FeedbackSeed? initial;
 
   /// 从任意页面或错误提示打开反馈页。若当前在底部弹层内，先收起弹层再打开。
-  static void open(
-    BuildContext context, {
-    Computer? computer,
-    String? page,
-    String? errorCode,
-    String? harness,
-  }) {
+  static void open(BuildContext context, {Computer? computer, String? page, String? errorCode, String? harness}) {
     final shell = AppShell.maybeOf(context);
     if (shell == null) return;
     final widget = FeedbackPage(
@@ -81,7 +75,10 @@ class _FeedbackPageState extends State<FeedbackPage> {
 
   void _syncControllers() {
     if (_text.text != _store.text) {
-      _text.value = TextEditingValue(text: _store.text, selection: TextSelection.collapsed(offset: _store.text.length));
+      _text.value = TextEditingValue(
+        text: _store.text,
+        selection: TextSelection.collapsed(offset: _store.text.length),
+      );
     }
     if (_contact.text != _store.contact) {
       _contact.value = TextEditingValue(
@@ -119,16 +116,8 @@ class _FeedbackPageState extends State<FeedbackPage> {
   Future<void> _pickAttachment() async {
     final strings = Strings.of(context);
     await showActionSheet(context, strings.feedbackAttachmentsPickTitle, [
-      SheetItem(
-        strings.feedbackPickMedia,
-        icon: LineIcons.image,
-        onTap: () => _pickWith(FileType.media),
-      ),
-      SheetItem(
-        strings.feedbackPickFile,
-        icon: LineIcons.paperclip,
-        onTap: () => _pickWith(FileType.any),
-      ),
+      SheetItem(strings.feedbackPickMedia, icon: LineIcons.image, onTap: () => _pickWith(FileType.media)),
+      SheetItem(strings.feedbackPickFile, icon: LineIcons.paperclip, onTap: () => _pickWith(FileType.any)),
     ]);
   }
 
@@ -161,28 +150,23 @@ class _FeedbackPageState extends State<FeedbackPage> {
 
   Future<void> _pickLogComputer() async {
     final strings = Strings.of(context);
-    await choose(
-      context,
-      strings.feedbackLogSource,
-      () {
-        final current = _store.selectedComputer(widget.computers);
-        return [
-          for (final computer in widget.computers.all)
-            (
-              title: computer.host.name,
-              detail: computer.canExportLogs
-                  ? computerConnectionState(strings, computer)
-                  : computer.status != ConnectionStatus.open
-                  ? strings.statusOffline
-                  : strings.feedbackLogOld(computer.host.name),
-              selected: computer.host.id == current?.host.id,
-              danger: false,
-              onTap: () => _store.selectLogComputer(computer.host.id),
-            ),
-        ];
-      },
-      listenable: Listenable.merge([widget.computers, _store]),
-    );
+    await choose(context, strings.feedbackLogSource, () {
+      final current = _store.selectedComputer(widget.computers);
+      return [
+        for (final computer in widget.computers.all)
+          (
+            title: computer.host.name,
+            detail: computer.canExportLogs
+                ? computerConnectionState(strings, computer)
+                : computer.status != ConnectionStatus.open
+                ? strings.statusOffline
+                : strings.feedbackLogOld(computer.host.name),
+            selected: computer.host.id == current?.host.id,
+            danger: false,
+            onTap: () => _store.selectLogComputer(computer.host.id),
+          ),
+      ];
+    }, listenable: Listenable.merge([widget.computers, _store]));
   }
 
   Future<void> _previewLog(Computer computer) async {
@@ -286,15 +270,9 @@ class _FeedbackPageState extends State<FeedbackPage> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     spacing: SpaceTokens.space12,
                     children: [
-                      TextButton(
-                        onPressed: _store.startAnother,
-                        child: Text(strings.feedbackWriteAnother),
-                      ),
+                      TextButton(onPressed: _store.startAnother, child: Text(strings.feedbackWriteAnother)),
                       if (canPop)
-                        FilledButton(
-                          onPressed: () => Navigator.maybePop(context),
-                          child: Text(strings.feedbackDone),
-                        ),
+                        FilledButton(onPressed: () => Navigator.maybePop(context), child: Text(strings.feedbackDone)),
                     ],
                   ),
                 ],
@@ -331,9 +309,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
                   padding: const EdgeInsets.only(right: SpaceTokens.space12),
                   child: Text(
                     '$textLength / $feedbackMaxTextLength',
-                    style: context.sizes.meta(
-                      textLength > feedbackMaxTextLength ? colors.error : colors.textTertiary,
-                    ),
+                    style: context.sizes.meta(textLength > feedbackMaxTextLength ? colors.error : colors.textTertiary),
                   ),
                 )
               : null,
@@ -344,9 +320,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
               onChanged: _store.setText,
               minLines: 4,
               maxLines: 10,
-              style: context.sizes.input(
-                context.sizes.body(editable ? colors.textPrimary : colors.textSecondary),
-              ),
+              style: context.sizes.input(context.sizes.body(editable ? colors.textPrimary : colors.textSecondary)),
               decoration: InputDecoration(
                 hintText: strings.feedbackDescriptionHint,
                 hintMaxLines: 3,
@@ -375,11 +349,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
           children: [
             for (final item in _store.attachments) _attachmentRow(context, item, editable: editable),
             if (editable && _store.attachments.length < maxUser)
-              SettingRow(
-                strings.feedbackAttachmentsAdd,
-                icon: LineIcons.plus,
-                onTap: _pickAttachment,
-              ),
+              SettingRow(strings.feedbackAttachmentsAdd, icon: LineIcons.plus, onTap: _pickAttachment),
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 SpaceTokens.space16,
@@ -387,10 +357,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
                 SpaceTokens.space16,
                 SpaceTokens.space8,
               ),
-              child: Text(
-                strings.feedbackAttachmentsLimitHint,
-                style: context.sizes.meta(colors.textTertiary),
-              ),
+              child: Text(strings.feedbackAttachmentsLimitHint, style: context.sizes.meta(colors.textTertiary)),
             ),
           ],
         ),
@@ -400,10 +367,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
           trailing: contactLength > feedbackMaxContactLength
               ? Padding(
                   padding: const EdgeInsets.only(right: SpaceTokens.space12),
-                  child: Text(
-                    '$contactLength / $feedbackMaxContactLength',
-                    style: context.sizes.meta(colors.error),
-                  ),
+                  child: Text('$contactLength / $feedbackMaxContactLength', style: context.sizes.meta(colors.error)),
                 )
               : null,
           children: [
@@ -448,7 +412,12 @@ class _FeedbackPageState extends State<FeedbackPage> {
       liveRegion: true,
       child: Container(
         margin: const EdgeInsets.fromLTRB(SpaceTokens.space12, 0, SpaceTokens.space12, SpaceTokens.space12),
-        padding: const EdgeInsets.fromLTRB(SpaceTokens.space16, SpaceTokens.space12, SpaceTokens.space12, SpaceTokens.space8),
+        padding: const EdgeInsets.fromLTRB(
+          SpaceTokens.space16,
+          SpaceTokens.space12,
+          SpaceTokens.space12,
+          SpaceTokens.space8,
+        ),
         decoration: BoxDecoration(
           color: partial ? colors.waitingSurface : colors.errorSurface,
           borderRadius: TenonRadius.lg,
@@ -517,7 +486,12 @@ class _FeedbackPageState extends State<FeedbackPage> {
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: max(56, context.sizes.rowTall)),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(SpaceTokens.space16, SpaceTokens.space8, SpaceTokens.space4, SpaceTokens.space8),
+        padding: const EdgeInsets.fromLTRB(
+          SpaceTokens.space16,
+          SpaceTokens.space8,
+          SpaceTokens.space4,
+          SpaceTokens.space8,
+        ),
         child: Row(
           spacing: SpaceTokens.space12,
           children: [
@@ -534,7 +508,11 @@ class _FeedbackPageState extends State<FeedbackPage> {
                           cacheHeight: 160,
                           gaplessPlayback: true,
                           errorBuilder: (_, _, _) => Center(
-                            child: LineIcon(LineIcons.image, size: context.sizes.iconToolbar, color: colors.textSecondary),
+                            child: LineIcon(
+                              LineIcons.image,
+                              size: context.sizes.iconToolbar,
+                              color: colors.textSecondary,
+                            ),
                           ),
                         )
                       : Center(
@@ -604,7 +582,12 @@ class _FeedbackPageState extends State<FeedbackPage> {
       divided: true,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(SpaceTokens.space16, SpaceTokens.space8, SpaceTokens.space12, SpaceTokens.space8),
+          padding: const EdgeInsets.fromLTRB(
+            SpaceTokens.space16,
+            SpaceTokens.space8,
+            SpaceTokens.space12,
+            SpaceTokens.space8,
+          ),
           child: Row(
             spacing: SpaceTokens.space12,
             children: [
@@ -632,16 +615,14 @@ class _FeedbackPageState extends State<FeedbackPage> {
           ),
         ),
         if (_store.includeLog && widget.computers.all.length > 1 && computer != null)
-          SettingRow(
-            strings.feedbackLogSource,
-            value: computer.host.name,
-            onTap: editable ? _pickLogComputer : null,
-          ),
+          SettingRow(strings.feedbackLogSource, value: computer.host.name, onTap: editable ? _pickLogComputer : null),
         if (_store.includeLog && canExport && computer != null)
           SettingRow(
             strings.feedbackLogPreview,
             icon: LineIcons.fileText,
-            value: _previewingLog ? strings.loadingAssistants : (cached == null ? null : formatBytes(cached.bytes.length)),
+            value: _previewingLog
+                ? strings.loadingAssistants
+                : (cached == null ? null : formatBytes(cached.bytes.length)),
             onTap: _previewingLog ? null : () => _previewLog(computer),
           ),
       ],
@@ -683,11 +664,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
                     children: [
                       Text(label, style: context.sizes.meta(colors.textTertiary)),
                       Expanded(
-                        child: Text(
-                          value,
-                          textAlign: TextAlign.end,
-                          style: context.sizes.meta(colors.textSecondary),
-                        ),
+                        child: Text(value, textAlign: TextAlign.end, style: context.sizes.meta(colors.textSecondary)),
                       ),
                     ],
                   ),
@@ -762,10 +739,17 @@ class _LogPreviewSheet extends StatelessWidget {
     final strings = Strings.of(context);
     final colors = context.colors;
     final sizeText = formatBytes(sizeBytes);
-    final subtitle = truncated ? strings.feedbackLogPreviewTruncated(sizeText) : strings.feedbackLogPreviewNote(sizeText);
+    final subtitle = truncated
+        ? strings.feedbackLogPreviewTruncated(sizeText)
+        : strings.feedbackLogPreviewNote(sizeText);
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(SpaceTokens.space16, SpaceTokens.space16, SpaceTokens.space16, SpaceTokens.space12),
+        padding: const EdgeInsets.fromLTRB(
+          SpaceTokens.space16,
+          SpaceTokens.space16,
+          SpaceTokens.space16,
+          SpaceTokens.space12,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: SpaceTokens.space12,
@@ -786,10 +770,7 @@ class _LogPreviewSheet extends StatelessWidget {
                     ],
                   ),
                 ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(strings.feedbackClose),
-                ),
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(strings.feedbackClose)),
               ],
             ),
             Expanded(
@@ -797,13 +778,12 @@ class _LogPreviewSheet extends StatelessWidget {
                 padding: const EdgeInsets.all(SpaceTokens.space12),
                 decoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.lg),
                 child: text.trim().isEmpty
-                    ? Center(child: Text(strings.feedbackLogPreviewEmpty, style: context.sizes.meta(colors.textTertiary)))
+                    ? Center(
+                        child: Text(strings.feedbackLogPreviewEmpty, style: context.sizes.meta(colors.textTertiary)),
+                      )
                     : SingleChildScrollView(
                         reverse: true,
-                        child: SelectableText(
-                          text,
-                          style: context.sizes.code(colors.textPrimary),
-                        ),
+                        child: SelectableText(text, style: context.sizes.code(colors.textPrimary)),
                       ),
               ),
             ),

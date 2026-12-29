@@ -11,6 +11,7 @@ import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/conversation.dart';
 import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_mobile/state/vault.dart';
+import 'package:tenon_mobile/ui/changes_card.dart';
 import 'package:tenon_mobile/ui/item_rows.dart';
 import 'package:tenon_mobile/ui/reply_card.dart';
 import 'package:tenon_mobile/ui/request_rows.dart';
@@ -1023,6 +1024,188 @@ void main() {
     locations: const [],
     content: content,
   );
+  DiffContent patch(String path, int added, {int removed = 0, String text = '新内容'}) => DiffContent(
+    path: path,
+    oldText: removed > 0 ? '旧内容' : '',
+    newText: text,
+    hunks: [],
+    additions: added,
+    deletions: removed,
+    truncated: false,
+  );
+
+  testWidgets('每轮结果在结束后合并同路径的补丁，按行数取前三个，文件和列表独立展开', (tester) async {
+    final timeline = Timeline(
+      snapshot(0, [
+        step('first', ToolKind.edit, content: [patch('/work/lib/a', 1), patch('b', 2), patch('c', 3), patch('d', 4)]),
+        step('second', ToolKind.execute, content: [patch('/work/lib/a', 2, removed: 2, text: '第二次')]),
+        step('bad', ToolKind.edit, status: ItemStatus.failed, content: [patch('bad', 99)]),
+        agent('reply', '完成', status: ItemStatus.completed),
+      ], running: 't'),
+    );
+    await show(tester, timeline);
+    expect(find.byType(ChangesCard), findsNothing);
+    rebuild(() => timeline.apply(ended(1, 't')));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('4 个文件有改动')).dy, greaterThan(tester.getBottomLeft(find.text('完成')).dy));
+    expect(find.text('+12 −2'), findsOneWidget);
+    expect(find.text('+3 −2'), findsOneWidget);
+    expect(find.text('b'), findsNothing);
+    final file = find.text('/work/lib/a');
+    expect(tester.getTopLeft(file).dy, lessThan(tester.getTopLeft(find.text('d')).dy));
+    expect(tester.getTopLeft(find.text('d')).dy, lessThan(tester.getTopLeft(find.text('c')).dy));
+    final top = tester.getTopLeft(file);
+    await tester.tapOn(file);
+    expect(tester.getTopLeft(file), top);
+    expect(find.byType(DiffView), findsNWidgets(2));
+    expect(find.textContaining('+ 第二次'), findsOneWidget);
+    final toggle = tester.getTopLeft(find.text('再显示 1 个文件'));
+    await tester.tapOn(find.text('再显示 1 个文件'));
+    expect(tester.getTopLeft(find.text('收起')).dy, closeTo(toggle.dy, 1));
+    expect(find.text('b'), findsOneWidget);
+    await tester.tapOn(find.text('收起'));
+    expect(find.text('b'), findsNothing);
+    expect(find.byType(DiffView), findsNWidgets(2));
+  });
+
+  testWidgets('过程摘要分开列编辑、删除和移动，两项以后写数量，失败和取消不算改动', (tester) async {
+    final timeline = Timeline(
+      snapshot(0, [
+        step('a', ToolKind.edit, content: [patch('lib/a', 1), patch('lib/b', 2), patch('lib/c', 1)]),
+        step('again', ToolKind.edit, content: [patch('lib/a', 1, removed: 2)]),
+        step('b', ToolKind.delete, content: [patch('x', 0, removed: 3)]),
+        step('c', ToolKind.move, content: [patch('y', 0)]),
+        step('bad', ToolKind.edit, status: ItemStatus.failed, content: [patch('bad', 19)]),
+        step('cancel', ToolKind.edit, status: ItemStatus.cancelled, content: [patch('cancel', 12)]),
+      ], running: 't'),
+    );
+    await show(tester, timeline);
+    expect(find.text('编辑了 a、b 及另外 1 个文件 +5 −2 · 删除了 x −3 · 移动了 y · 1 项失败'), findsOneWidget);
+  });
+
+  testWidgets('没有条目就失败仍显示一次原因，补到该轮条目后不重复', (tester) async {
+    final timeline = Timeline(snapshot(0, [], running: 't'))
+      ..apply(const TurnEnded(sessionId: 's', seq: 1, turnId: 't', status: EndStatus.failed, reason: '未能启动'));
+    await show(tester, timeline);
+    expect(find.textContaining('未能启动'), findsOneWidget);
+    rebuild(() => timeline.apply(added(2, user('user', '开始'))));
+    await tester.pump();
+    expect(find.textContaining('未能启动'), findsOneWidget);
+    expect(find.byType(TurnResultRow), findsOneWidget);
+  });
+
+  testWidgets('只交了提问卡的回答就失败的一轮，开始新的一轮后仍显示原因', (tester) async {
+    const reply = UserMessageItem(
+      id: 'reply',
+      turnId: 't',
+      status: 'completed',
+      text: '回答',
+      answersTo: AnswersTo(itemId: 'q'),
+    );
+    final timeline = Timeline(snapshot(0, [user('first', '开始', turnId: 'before'), reply], running: 't'))
+      ..apply(const TurnEnded(sessionId: 's', seq: 1, turnId: 't', status: EndStatus.failed, reason: '额度用完'))
+      ..apply(started(2, 'next'))
+      ..apply(added(3, user('again', '再试', turnId: 'next')));
+    await show(tester, timeline);
+    final reason = find.textContaining('额度用完');
+    expect(reason, findsOneWidget);
+    expect(tester.getTopLeft(reason).dy, lessThan(tester.getTopLeft(find.text('再试')).dy));
+  });
+
+  testWidgets('翻页和新轮次保留各轮失败原因，额度写本地恢复时间，同一报错只显示一次', (tester) async {
+    final timeline = Timeline(snapshot(0, [user('later', '再试')], running: 't', before: 'later'));
+    final retry = DateTime(2035, 2, 3, 9, 5).millisecondsSinceEpoch;
+    timeline.prepend(
+      Snapshot(
+        sessionId: 's',
+        cursor: 0,
+        entities: [
+          Turn.fromJson({
+            ...turn('old', ExecutionStatus.failed).toJson(),
+            'error': {'kind': 'quota_exhausted', 'retryAt': retry},
+            'reason': '额度不足',
+          }),
+        ],
+        items: [
+          user('old-user', '先试', turnId: 'old'),
+          const ErrorItem(id: 'err', turnId: 'old', status: 'failed', message: '额度不足', retryable: true),
+        ],
+      ),
+    );
+    await show(tester, timeline);
+    final quota = find.text('额度已用完，预计 2月3日 09:05 恢复\n额度不足');
+    expect(quota, findsOneWidget);
+    expect(find.textContaining('额度不足'), findsOneWidget);
+    expect(tester.getTopLeft(quota).dy, lessThan(tester.getTopLeft(find.text('再试')).dy));
+    rebuild(() {
+      timeline.apply(
+        const TurnEnded(
+          sessionId: 's',
+          seq: 1,
+          turnId: 't',
+          status: EndStatus.failed,
+          error: TurnError(kind: TurnErrorKind.plugin),
+          reason: '插件原文',
+        ),
+      );
+      timeline.apply(started(2, 'next'));
+      timeline.apply(added(3, user('new', '下一轮', turnId: 'next')));
+    });
+    await tester.pump();
+    expect(quota, findsOneWidget);
+    expect(find.textContaining('这一轮因插件出错中止了'), findsOneWidget);
+    expect(find.text('插件原文'), findsNothing);
+    await tester.tapOn(find.text('详情'));
+    expect(find.text('插件原文'), findsOneWidget);
+  });
+
+  for (final (kind, key, value) in [
+    (ToolKind.search, 'keyword', '查询词'),
+    (ToolKind.fetch, 'url', 'https://example.org'),
+  ]) {
+    testWidgets('$kind 展开先看正文，普通连接不显示输入 JSON', (tester) async {
+      await show(
+        tester,
+        Timeline(
+          snapshot(0, [
+            step(
+              's',
+              kind,
+              input: {key: value, 'internal': '隐藏字段'},
+              content: const [MarkdownContent(text: '可读结果')],
+            ),
+          ]),
+        ),
+      );
+      await tester.tapOn(find.textContaining(value));
+      expect(find.text('可读结果'), findsOneWidget);
+      expect(find.textContaining('隐藏字段'), findsNothing);
+    });
+  }
+
+  testWidgets('长改动只排版可见部分，滚动可看第 200 行之后直到末尾', (tester) async {
+    final diff = patch('long.dart', 3000, text: List.generate(3000, (i) => '内容 ${i + 1}').join('\n'));
+    await show(
+      tester,
+      Timeline(
+        snapshot(0, [
+          step('edit', ToolKind.edit, content: [diff]),
+        ], running: 't'),
+      ),
+    );
+    await tester.tapOn(find.text('编辑了 long.dart +3000'));
+    final list = find.descendant(of: find.byType(DiffView), matching: find.byType(ListView));
+    expect(list, findsOneWidget);
+    expect(find.textContaining('+ 内容 1\n'), findsOneWidget);
+    expect(find.textContaining('+ 内容 3000'), findsNothing);
+    expect(find.text('改动太大，只显示一部分。'), findsNothing);
+    final scroll = tester.state<ScrollableState>(find.descendant(of: list, matching: find.byType(Scrollable)).first);
+    scroll.position.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pump();
+    expect(find.textContaining('+ 内容 3000'), findsOneWidget);
+    expect(find.textContaining('+ 内容 1\n'), findsNothing);
+  });
+
   ReasoningItem thought(String id, String text, {int? startedAt, int? endedAt}) => ReasoningItem(
     id: id,
     turnId: 't',

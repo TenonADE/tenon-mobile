@@ -5,14 +5,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../state/computer.dart';
+import '../state/conversation.dart';
 import '../state/message_input.dart';
+import 'app_shell.dart';
+import 'command_menu.dart';
 import 'partner_row.dart';
 import 'theme.dart';
 
 /// 消息里 `@搭档` 的样式。
 TextStyle mentionStyle(Color color) => TextStyle(color: color, fontWeight: FontWeight.w600);
 
-/// 能 `@搭档` 的输入框，[builder] 画输入框本身。写到 `@` 时在上面列出 [computer] 上名字相符的搭档。
+/// 能查找命令和搭档的输入框。菜单从当前电脑读取，选中的命令只替换命令名。
 ///
 /// 传给 [builder] 的是焦点和菜单里“@ 搭档”做的事。电脑上没有搭档时后一个为 null，键入 `@` 也不列出。
 class MentionField extends StatefulWidget {
@@ -23,9 +26,13 @@ class MentionField extends StatefulWidget {
     required this.enabled,
     required this.onSend,
     required this.builder,
+    this.chat,
+    this.onQueue,
   });
 
   final Computer computer;
+  final Conversation? chat;
+  final VoidCallback? onQueue;
   final MessageInput input;
   final bool enabled;
 
@@ -65,15 +72,52 @@ class _MentionFieldState extends State<MentionField> {
     return found.isEmpty ? null : (start: at.start, found: found);
   }
 
-  static const _sendKeys = [
-    SingleActivator(LogicalKeyboardKey.enter, meta: true),
-    SingleActivator(LogicalKeyboardKey.enter, control: true),
-  ];
+  final _menu = GlobalKey<CommandMenuState>();
+  TextEditingValue? _closed;
 
-  /// 不能发送时也不交给系统，免得换行。长按只发一次，拼音没选定或列着搭档时不发。
+  void _pickCommand(InputCommand command) {
+    final at = commandAt(_input.value);
+    if (at == null) return;
+    final after = _input.text.substring(at.end);
+    if (command.source != InputCommandSource.tenon) {
+      _write('${command.text} ', after.replaceFirst(RegExp('^ '), ''));
+      return;
+    }
+    _input.text = after.trimLeft();
+    if (command.name == 'new') AppShell.of(context).startNew();
+    if (command.name == 'stop') widget.chat?.stop();
+  }
+
+  /// 只处理外接键盘，软键盘的换行照常由输入法处理。
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
-    if (!_sendKeys.any((key) => key.accepts(event, HardwareKeyboard.instance))) return KeyEventResult.ignored;
-    if (event is KeyDownEvent && !_input.value.composing.isValid && _lookup() == null) widget.onSend()?.call();
+    final keyboard = HardwareKeyboard.instance;
+    final key = event.logicalKey;
+    final enter = key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+    if (keyboard.isShiftPressed || keyboard.isAltPressed) return KeyEventResult.ignored;
+    if (_input.value.composing.isValid) {
+      return enter && (keyboard.isControlPressed || keyboard.isMetaPressed)
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    }
+    if (_menu.currentState case final menu? when event is KeyDownEvent) {
+      if (key == LogicalKeyboardKey.escape) {
+        setState(() => _closed = _input.value);
+        return KeyEventResult.handled;
+      }
+      final delta = key == LogicalKeyboardKey.arrowDown
+          ? 1
+          : key == LogicalKeyboardKey.arrowUp
+          ? -1
+          : enter || key == LogicalKeyboardKey.tab
+          ? 0
+          : null;
+      if (delta != null && menu.select(delta)) return KeyEventResult.handled;
+    }
+    if (!enter) return KeyEventResult.ignored;
+    if (event is KeyDownEvent && _lookup() == null) {
+      final queue = keyboard.isMetaPressed || keyboard.isControlPressed;
+      (queue && widget.onQueue != null ? widget.onQueue : widget.onSend())?.call();
+    }
     return KeyEventResult.handled;
   }
 
@@ -112,13 +156,39 @@ class _MentionFieldState extends State<MentionField> {
     return ListenableBuilder(
       listenable: Listenable.merge([_input, _focus]),
       builder: (context, _) {
-        final lookup = _lookup();
+        if (_input.value != _closed) _closed = null;
+        final command =
+            widget.enabled &&
+                _focus.hasFocus &&
+                _closed == null &&
+                widget.computer.client.supports((f) => f.inputCommands)
+            ? commandAt(_input.value)
+            : null;
+        final lookup = command == null ? _lookup() : null;
         final none = widget.computer.partners?.isEmpty ?? true;
         void mention() => lookup == null ? _start() : _dismiss(lookup.start);
         return OverlayPortal.overlayChildLayoutBuilder(
           controller: _portal,
-          overlayChildBuilder: (context, info) =>
-              lookup == null ? const SizedBox.shrink() : _list(context, info, lookup.start, lookup.found),
+          overlayChildBuilder: (context, info) => command != null
+              ? _list(context, info, CommandMenu(widget.computer, widget.chat, command.query, _pickCommand, key: _menu))
+              : lookup == null
+              ? const SizedBox.shrink()
+              : _list(
+                  context,
+                  info,
+                  ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    children: [
+                      for (final partner in lookup.found)
+                        PartnerRow(
+                          partner,
+                          runtime: widget.computer.runtimeById(partner.runtimeId),
+                          onTap: () => _pick(lookup.start, partner),
+                        ),
+                    ],
+                  ),
+                ),
           child: CallbackShortcuts(
             bindings: {
               if (lookup != null) const SingleActivator(LogicalKeyboardKey.escape): () => _dismiss(lookup.start),
@@ -130,7 +200,7 @@ class _MentionFieldState extends State<MentionField> {
     );
   }
 
-  Widget _list(BuildContext context, OverlayChildLayoutInfo info, int start, List<Partner> found) {
+  Widget _list(BuildContext context, OverlayChildLayoutInfo info, Widget content) {
     const gap = 6.0;
     final colors = context.colors;
     final screen = MediaQuery.of(context);
@@ -151,18 +221,7 @@ class _MentionFieldState extends State<MentionField> {
                 color: colors.raised,
                 borderRadius: TenonRadius.lg,
                 clipBehavior: Clip.antiAlias,
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  children: [
-                    for (final partner in found)
-                      PartnerRow(
-                        partner,
-                        runtime: widget.computer.runtimeById(partner.runtimeId),
-                        onTap: () => _pick(start, partner),
-                      ),
-                  ],
-                ),
+                child: content,
               ),
             ),
           ),
