@@ -5,6 +5,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import 'appearance_page.dart';
+import 'domo_page.dart';
 import 'domo_tasks_page.dart';
 import 'home_page.dart';
 import 'new_task_page.dart';
@@ -117,6 +118,7 @@ class AppShellState extends State<AppShell> {
   (Computer, String)? get _viewed {
     final (computer, session) = switch (_routes.whereType<ShellRoute>().lastOrNull?.page) {
       SessionPage(:final computer, :final session) => (computer, session),
+      DomoPage(:final computer, session: final session?) => (computer, session),
       DomoTasksPage(:final computer, :final session) => (computer, session),
       SessionPanelPage(:final computer, :final session) => (computer, session),
       _ => (null, null),
@@ -153,7 +155,10 @@ class AppShellState extends State<AppShell> {
   SessionPage? archived(Set<String> ids) {
     bool gone(Route<dynamic>? route) => switch (route) {
       ShellRoute(
-        page: SessionPage(:final session) || DomoTasksPage(:final session) || SessionPanelPage(:final session),
+        page: SessionPage(:final session) ||
+            DomoPage(session: final session?) ||
+            DomoTasksPage(:final session) ||
+            SessionPanelPage(:final session),
       ) =>
         ids.contains(session.id),
       _ => false,
@@ -527,7 +532,10 @@ class ShellRoute extends MaterialPageRoute<void> {
   void didChangeNext(Route<dynamic>? nextRoute) {
     super.didChangeNext(nextRoute);
     if (nextRoute is! ShellRoute) return;
-    if (page case SessionPage(:final computer, :final session)) computer.conversation(session.id).leave();
+    if (page case SessionPage(:final computer, :final session)) {
+      if (nextRoute.page case DomoPage(session: final target?) when target.id == session.id) return;
+      computer.conversation(session.id).leave();
+    }
   }
 
   @override

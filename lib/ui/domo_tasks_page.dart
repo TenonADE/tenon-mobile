@@ -9,6 +9,9 @@ import 'app_shell.dart';
 import 'card.dart';
 import 'connection_notice.dart';
 import 'line_icon.dart';
+import 'plugin_toggle.dart';
+import 'project_face.dart';
+import 'tokens.gen.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'tall_row.dart';
@@ -71,6 +74,206 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
   /// 已结束的先列这么多条。
   static const _visible = 5;
   bool _all = false;
+  late final _host = widget.computer;
+  late final _client = _host.client;
+  Object? _transport;
+  String? _plugin;
+  List<PluginViewItem>? _items;
+  int _read = 0;
+  String? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    _host.addListener(_connect);
+    _client.viewChanged.addListener(_changed);
+    _connect();
+  }
+
+  @override
+  void dispose() {
+    _host.removeListener(_connect);
+    _client.viewChanged.removeListener(_changed);
+    if (_plugin != null && _transport == _client.transport) {
+      _client.request<PluginView>(_command(false)).ignore();
+    }
+    super.dispose();
+  }
+
+  GetPluginView _command(bool subscribe) =>
+      GetPluginView(pluginId: _plugin!, viewId: 'board', sessionId: widget.session.id, subscribe: subscribe);
+
+  void _connect() {
+    final plugin = _host.coordinator;
+    final id =
+        _host.status == ConnectionStatus.open &&
+            _client.supports((f) => f.plugins) &&
+            plugin != null &&
+            widget.session.plugins?.any((b) => b.pluginId == plugin.manifest.id) == true &&
+            (plugin.manifest.contributes.panels?.any((p) => p.id == 'board') == true ||
+                plugin.manifest.id == 'super-agent')
+        ? plugin.manifest.id
+        : null;
+    if (_transport == _client.transport && _plugin == id) return;
+    if (_plugin != null && _transport == _client.transport) {
+      _client.request<PluginView>(_command(false)).ignore();
+    }
+    _read++;
+    _transport = _client.transport;
+    _plugin = id;
+    _items = null;
+    _failure = null;
+    if (id != null) _load();
+  }
+
+  void _changed() {
+    final change = _client.viewChanged.value;
+    if (_plugin != null &&
+        change?.pluginId == _plugin &&
+        change?.sessionId == widget.session.id &&
+        change?.viewId == 'board') {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final read = ++_read;
+    try {
+      final result = await _client.request<PluginView>(_command(true));
+      if (!mounted || read != _read) return;
+      setState(() {
+        _items = switch (result.content) {
+          PluginListView(:final items) => items,
+          _ => null,
+        };
+        _failure = _items == null ? Strings.of(context).domoOutdated : null;
+      });
+    } on Exception catch (error) {
+      if (mounted && read == _read) {
+        setState(() {
+          _items = null;
+          _failure = '$error';
+        });
+      }
+    }
+  }
+
+  List<Widget> _board(Tasks tasks, Strings s, List<PluginViewItem> items) {
+    final needs = items.where((i) => i.group == 'needs').toList();
+    final active = items.where((i) => i.group == 'tasks' && i.tone != PluginViewItemTone.waiting).toList();
+    final finished = items.where((i) => i.group == 'finished').toList();
+    final failed = active.where((i) => i.tone == PluginViewItemTone.error).length;
+    final summary = [
+      if (active.length > failed) s.domoDoing(active.length - failed),
+      if (failed > 0) s.domoFailed(failed),
+      if (needs.isNotEmpty) s.domoWaiting(needs.length),
+    ];
+    final main = tasks.find(widget.session.id);
+    final hidden = finished.length > _visible + 1 ? finished.length - _visible : 0;
+    Widget section(String title, List<PluginViewItem> list, {int hidden = 0}) => Section(
+      title: title,
+      children: [
+        for (final item in _all ? list : list.take(list.length - hidden)) _item(tasks, s, item),
+        if (hidden > 0)
+          TextButton(
+            onPressed: () => setState(() => _all = !_all),
+            child: Text(_all ? s.showLess : s.showMore(hidden)),
+          ),
+      ],
+    );
+    return [
+      if (main != null)
+        Center(
+          child: Column(
+            spacing: SpaceTokens.space4,
+            children: [
+              TaskFace.of(main, size: context.sizes.avatar + SpaceTokens.space16),
+              Text(titleOf(s, main), style: context.sizes.title(context.colors.textPrimary)),
+              if (items.isNotEmpty)
+                Text(
+                  summary.isEmpty ? s.domoQuiet : summary.join(s.domoSep),
+                  style: context.sizes.meta(context.colors.textSecondary),
+                ),
+            ],
+          ),
+        ),
+      if (items.isEmpty) EmptyHint(s.domoTasksEmpty, s.domoTasksHint, loading: false),
+      if (needs.isNotEmpty) section(s.domoTasksNeeds(needs.length), needs),
+      if (active.isNotEmpty) section(s.domoTasksRunning(active.length), active),
+      if (finished.isNotEmpty) section(s.domoTasksFinished(finished.length), finished, hidden: hidden),
+    ];
+  }
+
+  Widget _item(Tasks tasks, Strings s, PluginViewItem item) {
+    final needs = item.group == 'needs';
+    final title = pluginText(item.title, s) ?? '';
+    final detail = pluginText(item.detail, s);
+    final text = needs ? (detail == null ? '' : title) : [?pluginText(item.status, s), ?detail].join(' · ');
+    final link = item.link;
+    final place = item.place;
+    final owner = place?.peerId == null ? _host : _host.peer(place!.peerId!);
+    final project = owner?.projects.where((p) => p.id == place?.projectId).firstOrNull;
+    final harness = owner?.harnesses[place?.runtimeId];
+    final target = link is PluginSessionLink ? tasks.find(link.sessionId) : null;
+    final available =
+        target != null &&
+        (link is! PluginSessionLink || link.peerId == null || _host.peer(link.peerId!) == target.computer);
+    final colors = context.colors;
+    final tone = switch (item.tone) {
+      PluginViewItemTone.error => colors.error,
+      PluginViewItemTone.waiting => colors.waiting,
+      PluginViewItemTone.success => colors.success,
+      _ => colors.textSecondary,
+    };
+    return InkWell(
+      onTap: !available ? null : () => SessionPage.open(context, target.computer, target.session),
+      onLongPress: available && target.session.id != widget.session.id && TaskMenus.editable(target)
+          ? () => TaskMenus(context, tasks).task(target, nested: false)
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
+        child: Row(
+          spacing: SpaceTokens.space12,
+          children: [
+            ProjectFace(
+              project,
+              size: context.sizes.avatarMedium,
+              harness: harness,
+              tagged: harness != null,
+              image: owner?.imageOf(project),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          needs && detail != null ? detail : title,
+                          style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                        ),
+                      ),
+                      if (clock(item.updatedAt ?? 0, tasks.now) case final time?)
+                        Text(time, style: context.sizes.meta(colors.textTertiary)),
+                    ],
+                  ),
+                  if (text.isNotEmpty) Text(text, style: context.sizes.meta(tone)),
+                  if (place != null)
+                    Text(
+                      [?project?.name, owner?.host.name ?? s.otherComputer, ?harness].join(' · '),
+                      style: context.sizes.meta(colors.textTertiary),
+                    ),
+                  if (link is PluginSessionLink && !available)
+                    Text(s.domoUnpaired, style: context.sizes.meta(colors.textSecondary)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -105,25 +308,41 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
                             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                             child: ConnectionNotice(computer, list: true, page: 'domo_tasks'),
                           ),
-                      if (sent.isEmpty)
-                        EmptyHint(
-                          strings.domoTasksEmpty,
-                          strings.domoTasksHint,
-                          loading: tasks.computers.any((computer) => computer.loading),
+                      if (_items case final items?)
+                        ..._board(tasks, strings, items)
+                      else ...[
+                        if (_host.status == ConnectionStatus.open && (_plugin == null || _failure != null))
+                          SettingRow(
+                            strings.domoBoardFallback,
+                            description:
+                                _failure ??
+                                (_client.ordinary
+                                    ? strings.domoRelay
+                                    : _client.supports((f) => f.plugins) && _host.coordinator == null
+                                    ? strings.domoUnavailable
+                                    : strings.domoOutdated),
+                            onTap: _failure != null ? _load : null,
+                          ),
+                        if (sent.isEmpty)
+                          EmptyHint(
+                            strings.domoTasksEmpty,
+                            strings.domoTasksHint,
+                            loading: tasks.computers.any((computer) => computer.loading),
+                          ),
+                        ...section(strings.domoTasksNeeds(needs.length), needs),
+                        ...section(strings.domoTasksRunning(running.length), running),
+                        ...section(strings.domoTasksStale(stale.length), stale),
+                        ...section(
+                          strings.domoTasksFinished(finished.length),
+                          hidden > 0 && !_all ? finished.take(_visible) : finished,
+                          hidden == 0
+                              ? null
+                              : TextButton(
+                                  onPressed: () => setState(() => _all = !_all),
+                                  child: Text(_all ? strings.showLess : strings.showMore(hidden)),
+                                ),
                         ),
-                      ...section(strings.domoTasksNeeds(needs.length), needs),
-                      ...section(strings.domoTasksRunning(running.length), running),
-                      ...section(strings.domoTasksStale(stale.length), stale),
-                      ...section(
-                        strings.domoTasksFinished(finished.length),
-                        hidden > 0 && !_all ? finished.take(_visible) : finished,
-                        hidden == 0
-                            ? null
-                            : TextButton(
-                                onPressed: () => setState(() => _all = !_all),
-                                child: Text(_all ? strings.showLess : strings.showMore(hidden)),
-                              ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

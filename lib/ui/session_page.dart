@@ -13,6 +13,7 @@ import 'app_shell.dart';
 import 'card.dart';
 import 'composer.dart';
 import 'connection_notice.dart';
+import 'domo_page.dart';
 import 'domo_tasks_page.dart';
 import 'feedback_page.dart';
 import 'files_page.dart';
@@ -312,6 +313,7 @@ class _Header extends StatelessWidget {
     final session = computer._latest(this.session);
     final project = computer._projectOf(session);
     final parent = computer._parent(session);
+    final isAgent = computer._isAgent(session);
     final title = session.kind == SessionKind.subagent
         ? this.title ?? session.title ?? strings.subagentName
         : session.title ?? this.title ?? strings.untitledTask;
@@ -359,7 +361,7 @@ class _Header extends StatelessWidget {
                         session,
                         project: project,
                         harness: session.remote == null ? computer.harnesses[session.runtimeId] : null,
-                        isAgent: computer._isAgent(session),
+                        isAgent: isAgent,
                         size: 36,
                       ),
                       Expanded(
@@ -408,8 +410,13 @@ class _Header extends StatelessWidget {
               ),
             ),
           ),
-          if (computer._isAgent(session)) DomoTasksButton(computer, session),
-          if (fileRoots(computer, session).isNotEmpty) SessionPanelMenu(computer, session),
+          if (isAgent) DomoTasksButton(computer, session),
+          if (isAgent || fileRoots(computer, session).isNotEmpty)
+            SessionPanelMenu(
+              computer,
+              session,
+              settings: isAgent ? () => AppShell.open(context, DomoPage(computer, session: session)) : null,
+            ),
         ],
       ),
     );

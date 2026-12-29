@@ -61,6 +61,7 @@ class AvatarSet {
 
   final List<String> layers;
   final List<AvatarFigure> figures;
+  Iterable<String> get colors => _backgrounds.keys;
   final Map<String, Map<String, Object?>> _backgrounds;
   final Map<String, Object?> _motion;
 

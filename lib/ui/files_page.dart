@@ -49,10 +49,13 @@ void _open(BuildContext context, Computer computer, Session session, [PluginFile
 }
 
 class SessionPanelMenu extends StatelessWidget {
-  const SessionPanelMenu(this.computer, this.session, {super.key});
+  const SessionPanelMenu(this.computer, this.session, {super.key, this.settings});
 
   final Computer computer;
   final Session session;
+
+  /// 打开 Domo 设置，普通对话为 null。
+  final VoidCallback? settings;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +65,9 @@ class SessionPanelMenu extends StatelessWidget {
       label: strings.sessionMore,
       raised: true,
       onPressed: () => showActionSheet(context, strings.sessionMore, [
-        SheetItem(strings.filesTitle, icon: LineIcons.folder, onTap: () => _open(context, computer, session)),
+        if (fileRoots(computer, session).isNotEmpty)
+          SheetItem(strings.filesTitle, icon: LineIcons.folder, onTap: () => _open(context, computer, session)),
+        if (settings case final settings?) SheetItem(strings.domoTitle, icon: LineIcons.gearSix, onTap: settings),
       ]),
     );
   }

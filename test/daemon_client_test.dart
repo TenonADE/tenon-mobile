@@ -80,6 +80,10 @@ void main() {
     final hello = links.single.sent.single as Hello;
     expect(hello.features!.toJson(), {
       'plugins': true,
+      'remoteRun': true,
+      'projectPlugins': true,
+      'builtinPlugins': true,
+      'superAgentSettings': true,
       'pluginPanels': true,
       'displaySettings': true,
       'agentApproval': true,

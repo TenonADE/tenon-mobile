@@ -7,6 +7,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import 'batch_draft.dart';
 import 'computer.dart';
+import 'domo_handoff.dart';
 import 'drafts.dart';
 import 'message_input.dart';
 import 'outbox.dart';
@@ -94,6 +95,8 @@ class Conversation extends ChangeNotifier {
   /// 随消息发出的照片和文件。
   late final uploads = Uploads(_client)..addListener(notifyListeners);
 
+  final handoff = DomoHandoff();
+
   /// 改过的模型和权限，随下一轮发出。读到电脑上已经生效的会话，或没发送就离开后清掉。
   SessionConfig? _nextConfig;
 
@@ -113,8 +116,26 @@ class Conversation extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 下一条消息换 [runtime] 来接着做。
+  void switchAgent(Session session, Runtime runtime, RemoteTarget? remote, SessionConfig config) {
+    if (handoff.runtime == null) handoff.before = _nextConfig;
+    handoff
+      ..runtime = runtime
+      ..remote = remote;
+    configure(session, config);
+  }
+
+  /// 不换 Agent 了，之前给原来的 Agent 改的模型和权限照旧。
+  void keepAgent() {
+    if (handoff.runtime == null) return;
+    _nextConfig = handoff.before;
+    handoff.clear();
+    notifyListeners();
+  }
+
   /// 去了别的对话或页面，没发出的选择恢复原样。已经提交的消息自己带着配置。
   void leave() {
+    handoff.clear();
     if (_nextConfig == null) return;
     _nextConfig = null;
     notifyListeners();
@@ -123,6 +144,7 @@ class Conversation extends ChangeNotifier {
   /// 读到了新的 [session]。改动已经生效，或在别处换了 Agent 时不再留着。
   void settle(Session session) {
     if (_nextConfig == null || !_configured && session.runtimeId == _nextRuntimeId) return;
+    handoff.clear();
     _nextConfig = null;
     notifyListeners();
   }
@@ -195,7 +217,7 @@ class Conversation extends ChangeNotifier {
 
   final _replies = <String, Reply>{};
 
-  bool get sending => _outgoing?.direct == true;
+  bool get sending => handoff.busy || _outgoing?.direct == true;
 
   /// 发送途中断线，不知道电脑收到没有，连上后会核对。
   bool interrupted = false;
@@ -327,6 +349,7 @@ class Conversation extends ChangeNotifier {
 
   /// [page] 为 true 时是会话页关掉，没发出的选择作废。上级会话可能还在显示它的待办。
   void close({bool page = false}) {
+    if (page) handoff.clear();
     if (page) _nextConfig = null;
     if (--_viewers > 0) return;
     if (!_listed || box.items.isEmpty) _detach();
@@ -439,6 +462,7 @@ class Conversation extends ChangeNotifier {
 
   Future<void> send({bool queue = false}) async {
     if (!canSend) return;
+    if (handoff.runtime != null && !await handoff.apply(this, notifyListeners)) return;
     final mode = sendMode;
     final current = session;
     final answers = _readyBatch;
@@ -574,6 +598,8 @@ class Conversation extends ChangeNotifier {
   }
 
   void remove(Queued item, {bool edit = false}) {
+    // 换 Agent 期间输入框里的正等着发出，这时退回会并成一条。
+    if (edit && handoff.busy) return;
     if (item.sent != null || !box.items.remove(item)) return;
     if (edit) {
       // 空闲时直接发送的内容还占着输入框。先转到托盘里等确认，避免确认时清掉退回的文字。

@@ -16,6 +16,7 @@ import 'app_shell.dart';
 import 'avatar_set.dart';
 import 'connection_notice.dart';
 import 'directory_sheet.dart';
+import 'domo_page.dart';
 import 'edge_fade.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
@@ -159,6 +160,7 @@ class _SessionsPageState extends State<SessionsPage> {
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                           child: ConnectionNotice(computer, list: true, page: 'chats'),
                         ),
+                    DomoHeader(widget.computers, empty: _tasks.agents.isEmpty),
                     if (_tasks.agents.isNotEmpty) ...[
                       for (final agent in _tasks.agents) ..._task(strings, agent, _start),
                       _line,
@@ -581,7 +583,11 @@ class _SessionsPageState extends State<SessionsPage> {
     final toggle = children.isEmpty ? null : () => _toggle(session.id);
     final dim = computer.status != ConnectionStatus.open;
     void enter() => SessionPage.open(context, computer, session);
-    final menu = TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
+    final menu = TaskMenus.editable(task)
+        ? () => _menus.task(task, nested: nested)
+        : task.isAgent
+        ? () => DomoPage.settings(context, computer, session)
+        : null;
     final mark = status == TaskStatus.idle ? null : StatusMark(status);
     final pin = pinned ? RowMark(LineIcons.pushPin, label: strings.pinned, filled: true) : null;
     final selected = AppShell.viewing(context, computer, session.id);

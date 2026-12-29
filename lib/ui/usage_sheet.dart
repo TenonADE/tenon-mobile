@@ -278,7 +278,7 @@ class _Context extends StatelessWidget {
                   _Line(strings.usagePart(name.replaceAll(' ', ''), name), compactTokens(tokens)),
                 if (usage case UsageUpdated(:final cacheTtlSeconds?, :final lastRequestAt?))
                   _CacheExpiry(DateTime.fromMillisecondsSinceEpoch(lastRequestAt + cacheTtlSeconds * 1000)),
-                _Disclosure(strings.injectedTitle, builder: (_) => _Injected(computer, sessionId)),
+                _Disclosure(strings.injectedTitle, builder: (_) => Injected(computer, sessionId)),
               ],
             ),
           ),
@@ -323,17 +323,17 @@ class _CacheExpiryState extends State<_CacheExpiry> {
 }
 
 /// Tenon 发给 Agent 的工具和说明占了多少上下文。展开时才读取，按用途合并。
-class _Injected extends StatefulWidget {
-  const _Injected(this.computer, this.sessionId);
+class Injected extends StatefulWidget {
+  const Injected(this.computer, this.sessionId, {super.key});
 
   final Computer computer;
   final String sessionId;
 
   @override
-  State<_Injected> createState() => _InjectedState();
+  State<Injected> createState() => InjectedState();
 }
 
-class _InjectedState extends State<_Injected> {
+class InjectedState extends State<Injected> {
   late Future<SessionInjections> _result = _read();
   bool _disconnected = false;
 

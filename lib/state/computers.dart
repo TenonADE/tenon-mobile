@@ -49,6 +49,7 @@ class Computers extends ChangeNotifier {
     this._identity,
     this._drafts,
     this._partnerDrafts,
+    this._roleDrafts,
     this._seen,
     this._choices,
     this.view,
@@ -69,6 +70,7 @@ class Computers extends ChangeNotifier {
       await vault.identity(),
       await Drafts.load(vault),
       await vault.partnerDrafts(),
+      await vault.roleDrafts(),
       await Seen.load(vault),
       await LastChoices.load(vault),
       await ViewSettings.load(vault),
@@ -82,6 +84,25 @@ class Computers extends ChangeNotifier {
   final Drafts _drafts;
   final Seen _seen;
   final LastChoices _choices;
+
+  final Map<String, Map<String, Object>> _roleDrafts;
+
+  /// 连同编辑时的原文一起存，离开后其他设备改了也能发现。
+  ({String text, String? base})? roleDraft(Computer computer, String id) {
+    final draft = _roleDrafts[computer.host.id]?[id] as Map?;
+    return draft == null ? null : (text: draft['text'] as String, base: draft['base'] as String?);
+  }
+
+  void setRoleDraft(Computer computer, String id, String? text, {String? base}) {
+    if (!all.contains(computer) || roleDraft(computer, id) == (text == null ? null : (text: text, base: base))) return;
+    final drafts = _roleDrafts[computer.host.id] ??= {};
+    if (text == null) {
+      drafts.remove(id);
+    } else {
+      drafts[id] = {'text': text, 'base': ?base};
+    }
+    unawaited(vault.saveRoleDrafts(_roleDrafts));
+  }
 
   /// 按电脑和搭档保留没保存的内容。空键留给新建页。
   final Map<String, Map<String, Object>> _partnerDrafts;
@@ -230,6 +251,7 @@ class Computers extends ChangeNotifier {
     all = [...all]..remove(computer);
     computer.dispose();
     _drafts.forget(computer.host.id);
+    if (_roleDrafts.remove(computer.host.id) != null) await vault.saveRoleDrafts(_roleDrafts);
     _seen.forget(computer.host.id);
     if (_partnerDrafts.remove(computer.host.id) != null) await vault.savePartnerDrafts(_partnerDrafts);
     if (view.computer == computer.host.id) view.computer = null;

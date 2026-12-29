@@ -156,6 +156,13 @@ class Composer extends StatelessWidget {
             child: Column(
               children: [
                 ?background,
+                if (chat?.handoff.runtime case final next?)
+                  TextButton(
+                    onPressed: sending ? null : chat!.keepAgent,
+                    child: Text(
+                      '${Strings.of(context).domoSwitch(next.harness)} · ${MaterialLocalizations.of(context).cancelButtonLabel}',
+                    ),
+                  ),
                 CardBox(
                   lift: false,
                   child: Column(
@@ -334,7 +341,7 @@ class ChatComposer extends StatelessWidget {
       builder: (context, _) {
         final Conversation(:running, :stopping, :sending, :timeline, :draft, :uploads) = conversation;
         final online = computer.usable;
-        final choices = _ChatChoices(computer, conversation, session, runtime);
+        final choices = _ChatChoices(computer, conversation, session, conversation.handoff.runtime ?? runtime);
         return Composer(
           computer,
           choices,

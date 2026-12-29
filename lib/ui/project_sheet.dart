@@ -14,7 +14,9 @@ import '../state/computer.dart';
 import '../state/picture.dart';
 import 'line_icon.dart';
 import 'place_icon.dart';
+import 'plugin_toggle.dart';
 import 'project_face.dart';
+import 'section.dart';
 import 'segments.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -72,6 +74,92 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   bool _busy = false;
   String? _failure;
   String? _imageFailure;
+  final _pluginChanges = <String, bool>{};
+
+  bool get _pluginsSupported =>
+      _computer.client.supports((f) => f.plugins) && _computer.client.supports((f) => f.projectPlugins);
+
+  Widget _plugins(Strings s) {
+    final client = _computer.client;
+    if (!_pluginsSupported || client.ordinary) {
+      return _Card(child: SettingRow(s.plugin, description: client.ordinary ? s.domoRelay : s.projectPluginsOld));
+    }
+    if (_computer.pluginError case final error?) {
+      return _Card(child: SettingRow(s.plugin, description: s.injectedFailed(error)));
+    }
+    final plugins = _computer.plugins.where(bindable);
+    final current = _computer.projects.where((p) => p.id == _project.id).firstOrNull ?? _project;
+    Widget toggle(PluginInfo plugin) {
+      final id = plugin.manifest.id;
+      final auto = plugin.autoBind == true;
+      final blocked = auto
+          ? s.domoPluginEverywhere
+          : plugin.enabled
+          ? null
+          : plugin.builtin != true
+          ? s.domoPluginOff
+          : client.supports((f) => f.builtinPlugins)
+          ? null
+          : s.domoOutdated;
+      final saved = current.pluginIds?.contains(id) == true;
+      return PluginToggle(
+        id,
+        plugin,
+        checked: auto || (_pluginChanges[id] ?? saved),
+        description: blocked,
+        onChanged: blocked != null
+            ? null
+            : (on) => setState(() {
+                if (on == saved) {
+                  _pluginChanges.remove(id);
+                } else {
+                  _pluginChanges[id] = on;
+                }
+              }),
+      );
+    }
+
+    return plugins.isEmpty
+        ? const SizedBox.shrink()
+        : _Card(child: Column(children: [for (final p in plugins) toggle(p)]));
+  }
+
+  /// 头像、名称已在按保存时取好。这里即使弹层关掉，也要继续完成插件启用和项目修改。
+  Future<void> _savePlugins(Computer computer, UpdateProject update, Strings s) async {
+    final client = computer.client;
+    final changes = Map.of(_pluginChanges);
+    for (final entry in changes.entries) {
+      final plugin = computer.plugin(entry.key);
+      if (plugin == null || plugin.autoBind == true || !bindable(plugin)) {
+        throw Exception(s.domoPluginMissing);
+      }
+      if (!entry.value || plugin.enabled) continue;
+      if (plugin.builtin != true || !client.supports((f) => f.builtinPlugins)) throw Exception(s.domoPluginOff);
+      await client.request<PluginInfo>(SetPluginEnabled(pluginId: entry.key, enabled: true));
+    }
+    final fresh = await client.request<ListProjectsResult>(const ListProjects());
+    final project = fresh.projects.firstWhere(
+      (p) => p.id == update.projectId,
+      orElse: () => throw Exception(s.toolProjectRemoved),
+    );
+    final ids = {...?project.pluginIds};
+    for (final entry in changes.entries) {
+      if (entry.value) {
+        ids.add(entry.key);
+      } else {
+        ids.remove(entry.key);
+      }
+    }
+    await client.request<Project>(
+      UpdateProject(
+        projectId: update.projectId,
+        name: update.name,
+        icon: update.icon,
+        avatar: update.avatar,
+        pluginIds: ids.toList(),
+      ),
+    );
+  }
 
   Computer get _computer => widget.computer;
 
@@ -207,7 +295,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     final name = _name.text.trim();
     final changed = _look != _before || _photo != null && _kind == _Kind.image;
     final reset = _kind == _Kind.text && _text.text.trim().isEmpty && changed;
-    if (name == _initialName && !changed) return null;
+    if (name == _initialName && !changed && _pluginChanges.isEmpty) return null;
     if (_device) {
       return UpdateDevice(
         name: name == _initialName ? null : Nullable(name.isEmpty ? null : name),
@@ -240,6 +328,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   Future<void> _save() async {
     final strings = Strings.of(context);
     final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     final update = _update();
     if (update == null) return navigator.pop();
     setState(() {
@@ -249,12 +338,18 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     try {
       if (_device) {
         await _computer.client.request<Device>(update);
+      } else if (_pluginChanges.isNotEmpty) {
+        if (!_pluginsSupported || _computer.client.ordinary) throw Exception(strings.domoOutdated);
+        await _savePlugins(_computer, update as UpdateProject, strings);
       } else {
         await _computer.client.request<Project>(update);
       }
       if (mounted) navigator.pop();
     } on Exception catch (error) {
-      if (!mounted) return;
+      if (!mounted) {
+        if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(strings.changeFailed('$error'))));
+        return;
+      }
       setState(() {
         _busy = false;
         if (_device) {
@@ -360,6 +455,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                           children: [
                             _nameCard(context),
                             _faceCard(context),
+                            if (!_device) _plugins(strings),
                             _Card(
                               child: TextButton(
                                 onPressed: _reset,
@@ -660,7 +756,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
             Row(
               spacing: 14,
               children: [
-                _CropArea(photo.image, photo.crop, onChanged: _crop, onDone: _encode),
+                AvatarCropArea(photo.image, photo.crop, onChanged: _crop, onDone: _encode),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -800,8 +896,8 @@ class _Choice extends StatelessWidget {
 }
 
 /// 拖动选取范围，双指缩放。圆里是成品，圆外压暗，能看到会裁掉什么。
-class _CropArea extends StatefulWidget {
-  const _CropArea(this.image, this.crop, {required this.onChanged, required this.onDone});
+class AvatarCropArea extends StatefulWidget {
+  const AvatarCropArea(this.image, this.crop, {super.key, required this.onChanged, required this.onDone});
 
   final ui.Image image;
   final Crop crop;
@@ -809,10 +905,10 @@ class _CropArea extends StatefulWidget {
   final VoidCallback onDone;
 
   @override
-  State<_CropArea> createState() => _CropAreaState();
+  State<AvatarCropArea> createState() => AvatarCropAreaState();
 }
 
-class _CropAreaState extends State<_CropArea> {
+class AvatarCropAreaState extends State<AvatarCropArea> {
   static const _size = Size(176, 148);
   double _zoomBefore = 1;
 
