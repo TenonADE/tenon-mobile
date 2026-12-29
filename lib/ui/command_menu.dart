@@ -93,20 +93,26 @@ class CommandMenuState extends State<CommandMenu> {
     final chat = widget.chat;
     final session = chat?.session;
     final task = widget.task;
-    final remote = session?.remote?.peerId;
-    final target = (computer, chat?.sessionId, task?.projectId, session?.runtimeId ?? task?.runtime?.id, remote);
+    final next = chat?.handoff;
+    final picking = next?.runtime != null;
+    final agent = picking ? next!.runtime!.id : session?.runtimeId ?? task?.runtime?.id;
+    final peer = picking ? next!.remote : session?.remote ?? task?.remote;
+    final remote = peer?.peerId;
+    final target = (computer, chat?.sessionId, task?.projectId, agent, remote);
     if (target == _target) return;
     _target = target;
     _commands = [];
     _loading = true;
     _incomplete = false;
-    final request = chat != null
+    final request = chat != null && !picking
         ? ListCommands(sessionId: chat.sessionId)
         // 话题沿用主对话的 Agent 时按主对话查，Agent 在别的电脑上也能查到。
-        : task!.main != null && (task.runtime == null || task.runtime!.id == task.main!.runtimeId)
-        ? ListCommands(sessionId: task.main!.id)
-        : ListCommands(projectId: task.projectId, runtimeId: task.runtime?.id);
-    if (remote != null) _read(const ListCommands(), local: true);
+        : task?.main != null && (agent == null || agent == task!.main!.runtimeId)
+        ? ListCommands(sessionId: task!.main!.id)
+        : peer != null && !computer.supportsRemotes
+        ? const ListCommands()
+        : ListCommands(projectId: session?.projectId ?? task?.projectId, runtimeId: agent, remote: peer);
+    if (remote != null && computer.supportsRemotes) _read(const ListCommands(), local: true);
     _read(request);
   }
 
@@ -143,7 +149,7 @@ class CommandMenuState extends State<CommandMenu> {
         ? widget.task!.runtime?.harness
         : session == null
         ? null
-        : chat.runtime?.harness;
+        : chat.handoff.runtime?.harness ?? chat.runtime?.harness;
     final agent = harness == null || harness.isEmpty
         ? s.commandAssistant
         : harness[0].toUpperCase() + harness.substring(1);

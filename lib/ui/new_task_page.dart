@@ -11,6 +11,7 @@ import '../state/conversation.dart';
 import '../state/new_task.dart';
 import '../state/tasks.dart';
 import '../state/uploads.dart';
+import 'agent_picker.dart';
 import 'app_shell.dart';
 import 'card.dart';
 import 'choose.dart';
@@ -237,7 +238,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
           CardBox(child: ConnectionNotice(_computer, page: 'new_chat'))
         else if (main != null && !_task.supportsTopic)
           _Notice(strings.topicUpgrade, colors.waitingSurface),
-        if (_task.uncheckable)
+        if (_task.awaitingRemote && _computer.usable)
+          _Notice(remoteProblem(strings, _computer)!, colors.waitingSurface)
+        else if (_task.uncheckable)
           _Notice(strings.newTaskUnchecked, colors.waitingSurface, onTap: _task.stopWaiting)
         else if (interrupted)
           _Notice(strings.newTaskInterrupted, colors.waitingSurface)
@@ -247,8 +250,16 @@ class _NewTaskPageState extends State<NewTaskPage> {
           _Notice(strings.newTaskFailed(_describe(strings, failure)), colors.errorSurface),
         if (!remote && loadError != null)
           _Notice(strings.assistantsFailed('$loadError'), colors.errorSurface)
-        else if (!remote && runtime == null && !checking)
+        else if (!remote && !starting && _computer.usable && runtime == null && _task.remote != null)
+          _Notice(
+            remoteProblem(strings, _computer) ?? strings.remoteMissing,
+            colors.waitingSurface,
+            onTap: _chooseAgent,
+          )
+        else if (!remote && !starting && _computer.usable && runtime == null && !checking) ...[
           _Notice(strings.noUsableAssistant, colors.waitingSurface, onTap: _chooseAgent),
+          CardBox(child: AgentSetup(_task)),
+        ],
         if (main == null && _computer.usable && _computer.sessions != null && _task.projects.isEmpty && !_task.scratch)
           switch (addProjectProblem(strings, _computer)) {
             null => _Notice(strings.noProjectsHint, colors.waitingSurface, onTap: starting ? null : _addProject),
@@ -330,25 +341,14 @@ class _NewTaskPageState extends State<NewTaskPage> {
     );
   }
 
-  void _chooseAgent() {
-    final strings = Strings.of(context);
-    // 可能刚在电脑上装好或登录。
-    _task.load(recheck: true);
-    choose(
-      context,
-      strings.assistant,
-      () => [
-        for (final runtime in _task.runtimes ?? const <Runtime>[])
-          runtimeOption(
-            strings,
-            runtime,
-            selected: runtime.id == _task.runtime?.id,
-            onTap: () => _task.pickRuntime(runtime.id),
-          ),
-      ],
-      listenable: _changes,
-    );
-  }
+  void _chooseAgent() => chooseAgent(
+    context,
+    _computer,
+    id: _task.runtime?.id,
+    remote: _task.remote,
+    task: _task,
+    onPick: (runtime, remote) => _task.pickRuntime(runtime.id, remote),
+  );
 
   List<Option> _computerOptions(Strings strings) => [
     for (final computer in widget.computers.shown)
@@ -401,8 +401,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }
 
   static String _describe(Strings strings, Object failure) => switch (failure) {
-    RequestFailed(error: CommandError(code: 'RuntimeNotInstalled')) => strings.assistantNotInstalled,
-    RequestFailed(error: CommandError(code: 'RuntimeNotLoggedIn')) => strings.assistantNotLoggedIn,
+    RequestFailed(:final error) => agentFailure(strings, error) ?? '$failure',
     _ => '$failure',
   };
 }
@@ -418,6 +417,9 @@ class _NewChoices extends ComposerChoices {
 
   @override
   Runtime? get runtime => task.runtime;
+
+  @override
+  String? get remoteName => task.remoteName;
 
   @override
   SessionConfig get config => task.config;

@@ -9,6 +9,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/needs_you.dart';
+import 'agent_picker.dart';
 import 'app_shell.dart';
 import 'card.dart';
 import 'composer.dart';
@@ -130,7 +131,7 @@ class _SessionPageState extends State<SessionPage> {
   void initState() {
     super.initState();
     _all.add(this);
-    _conversation.open(offline: widget.computer.status != ConnectionStatus.open);
+    _conversation.open(opened: widget.session, offline: widget.computer.status != ConnectionStatus.open);
     _inside = InsideNeeds(AppShell.of(context).widget.computers, widget.computer.all, widget.session.id);
     _changes.addListener(_checkSeen);
     _lifecycle = AppLifecycleListener(onResume: _checkSeen);
@@ -303,7 +304,11 @@ class _SessionPageState extends State<SessionPage> {
             cramped: cramped,
             onSend: () {
               _timeline.currentState?.follow();
-              _conversation.send();
+              _conversation.send(
+                open: (target) {
+                  if (mounted && _onTop) SessionPage.open(context, widget.computer, target);
+                },
+              );
             },
           ),
       ],
@@ -467,19 +472,17 @@ extension on Computer {
 
   String? _harness(Session session) {
     final Session(:remote, :runtimeId) = _latest(session);
-    final host = remote == null ? this : peer(remote.peerId);
-    return host?.harnesses[runtimeId];
+    return agent(runtimeId, remote)?.harness ?? (remote == null ? harnesses[runtimeId] : null);
   }
 
   /// 是 Domo，解绑后还带着话题的也算。
   bool _isAgent(Session session) =>
       coordinates(session) || (sessions?.any((item) => item.topicOf == session.id) ?? false);
 
-  /// 对话用的 Agent。镜像对话的 Agent 在另一台电脑上。
+  /// 对话用的 Agent 也可能只在项目电脑的远端目录里。
   Runtime? _runtime(Session session) {
     final Session(:remote, :runtimeId) = _latest(session);
-    final host = remote == null ? this : peer(remote.peerId);
-    return host?.runtimeById(runtimeId);
+    return agent(runtimeId, remote);
   }
 
   Project? _projectOf(Session session) =>
@@ -539,7 +542,7 @@ class SessionScope extends StatelessWidget {
     final session = computer._latest(this.session);
     final name = switch (session.remote) {
       null => computer.host.name,
-      final remote => computer.nameOf(remote.peerId) ?? strings.otherComputer,
+      final remote => computer.remoteName(remote.peerId) ?? strings.otherComputer,
     };
     return switch (computer._projectOf(session)) {
       null => strings.approvalWhereComputer(name),
@@ -658,7 +661,9 @@ class SendNotice extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    conversation.uncheckable
+                    conversation.interrupted && conversation.switching
+                        ? strings.handoffWait
+                        : conversation.uncheckable
                         ? strings.sendUnchecked
                         : interrupted
                         ? strings.sendInterrupted
@@ -711,9 +716,10 @@ class SendNotice extends StatelessWidget {
       CommandError(code: 'FrameTooLarge') => strings.reasonTooLong,
       CommandError(code: 'AttachmentNotFound') => strings.reasonAttachmentGone,
       CommandError(code: 'NotPending') => strings.reasonBatchTaken,
+      CommandError(code: 'PeerUnsupported', message: 'remoteRun') => strings.remoteOld,
       CommandError(code: 'PeerUnsupported') => strings.batchUpgrade,
       UnsupportedCapability(capability: Capability.steer) => strings.reasonNoSteer,
-      final error => RequestFailed(error).toString(),
+      final error => agentFailure(strings, error) ?? RequestFailed(error).toString(),
     };
     return failure.stopping ? strings.stopFailed(reason) : strings.sendFailed(reason);
   }

@@ -367,7 +367,10 @@ void main() {
     await t.waitFor(() => held != null);
     chat.remove(item, edit: true);
     expect(chat.draft.text, '核对版本');
-    expect(chat.box.items, [item]);
+    expect(chat.box.items, hasLength(2));
+    expect(chat.box.items.first.sent, isA<Handoff>());
+    expect(chat.box.items.first.direct, isTrue);
+    expect(chat.box.items.last, same(item));
     desk.answer = null;
     desk.send(
       Response(requestId: held!.requestId, result: Session.fromJson({...agent().toJson(), 'runtimeId': 'codex'})),

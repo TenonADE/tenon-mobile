@@ -179,7 +179,12 @@ class _ModelSheetState extends State<_ModelSheet> {
   Widget build(BuildContext context) {
     final current = widget.current();
     // Agent 刚好不能用了。
-    if (current == null) return const SizedBox.shrink();
+    if (current == null) {
+      return TextButton(
+        onPressed: widget.onAgent ?? () => Navigator.pop(context),
+        child: Text(widget.onAgent == null ? Strings.of(context).remoteMissing : Strings.of(context).changeAssistant),
+      );
+    }
     final strings = Strings.of(context);
     final colors = context.colors;
     final (runtime, config) = current;
