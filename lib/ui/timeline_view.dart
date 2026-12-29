@@ -9,6 +9,7 @@ import '../state/conversation.dart';
 import '../state/timeline.dart';
 import 'fork_mark.dart';
 import 'edge_fade.dart';
+import 'found_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'reply_card.dart';
@@ -31,6 +32,7 @@ class TimelineView extends StatefulWidget {
   const TimelineView(
     this.timeline, {
     super.key,
+    this.found,
     this.inside = const [],
     this.older = OlderPage.idle,
     this.loadOlder,
@@ -40,6 +42,9 @@ class TimelineView extends StatefulWidget {
   final Timeline timeline;
 
   final List<InsideRow> inside;
+
+  /// 从搜索打开时要停在的消息。
+  final MessageMatch? found;
 
   /// 取更早一页的状态。离开头不到一屏时调用 [loadOlder]，由它保证不重复取。
   final OlderPage older;
@@ -53,8 +58,15 @@ class TimelineView extends StatefulWidget {
 }
 
 class TimelineViewState extends State<TimelineView> {
-  final _scroll = ScrollController();
-  final _expanded = <String>{};
+  final _scroll = ScrollController(keepScrollOffset: false);
+
+  /// 展开的内容。搜到的那条可能收着，一开始就展开。
+  late final _expanded = {
+    if (widget.found case MessageMatch(:final itemId)) ...['$itemId/text', 'answer:$itemId'],
+  };
+
+  /// 挂在搜到的那条消息上，见 [FoundMark]。
+  final foundKey = GlobalKey();
 
   /// 我的消息整行会重建，正文留着原来的，选中的文字不丢。
   final _texts = <String, GlobalKey>{};
@@ -83,6 +95,7 @@ class TimelineViewState extends State<TimelineView> {
   /// 每次移动分界线都换新的键，让两段从分界线处重新排版。
   var _upper = GlobalKey();
   var _lower = UniqueKey();
+  var _lowerList = GlobalKey();
 
   /// 当前画面上的行。
   late List<TimelineRow> _rows;
@@ -93,7 +106,15 @@ class TimelineViewState extends State<TimelineView> {
 
   double? _width;
 
-  /// 改宽度前在画面顶端的那一行。顶端落在这一行里时记 [part]，是它高度的几分之几，否则记它离顶端多远。
+  /// 搜索和换快照都先取到目标，再排版定位。定位完之前不能算看到了末尾。
+  late String? _seekId = widget.found?.itemId;
+  String? _targetRow;
+  Iterable<String> _nearby = const [];
+
+  /// 只能停在附近时，等用户自己翻动或回到底部才允许标已读。
+  bool _missing = false;
+
+  /// 改宽度或换快照前在画面顶端的那一行。顶端落在这一行里时记 [part]，是它高度的几分之几，否则记它离顶端多远。
   ({String id, double top, double part})? _held;
 
   @override
@@ -102,7 +123,12 @@ class TimelineViewState extends State<TimelineView> {
     final width = MediaQuery.sizeOf(context).width;
     if (_width case final old? when old != width) {
       _hold();
-      SchedulerBinding.instance.addPostFrameCallback((_) => _restore());
+      if (_held case final held? when _seekId == null) {
+        _splitId = held.id;
+        _resetKeys();
+        _scroll.position.correctPixels(_scroll.position.viewportDimension - held.top);
+        SchedulerBinding.instance.addPostFrameCallback((_) => _restore());
+      }
     }
     _width = width;
   }
@@ -113,20 +139,32 @@ class TimelineViewState extends State<TimelineView> {
     super.dispose();
   }
 
-  /// 旋转和收起侧栏后文字重新折行，从分界线算的距离不再准。先把分界线移到画面顶端的那一行。
-  /// 停在底部时照常跟随。
+  /// 两段列表只遍历已经排版的行。自己的消息没有整行的 GlobalKey，也能取到位置。
+  Iterable<({int index, Rect bounds})> get _visible sync* {
+    final split = _rows.indexWhere((row) => row.id == _splitId);
+    if (split < 0) return;
+    for (final key in [_upper, _lowerList]) {
+      final list = key.currentContext?.findRenderObject() as RenderSliverMultiBoxAdaptor?;
+      if (list == null) continue;
+      for (var child = list.firstChild; child != null; child = list.childAfter(child)) {
+        final i = list.indexOf(child);
+        final index = key == _upper ? split - 1 - i : split + i;
+        if (_rows[index].entries.isEmpty) continue;
+        final bounds = child.localToGlobal(Offset.zero, ancestor: context.findRenderObject()) & child.size;
+        if (bounds.bottom > widget.inset && bounds.top < _scroll.position.viewportDimension) {
+          yield (index: index, bounds: bounds);
+        }
+      }
+    }
+  }
+
+  /// 旋转和换快照都以顶栏下面第一行作准，和最初从哪里进入无关。
   void _hold() {
     if (_splitId == null || _held != null) return;
-    for (final (index, row) in _rows.indexed) {
-      final bounds = row.entries.isEmpty ? null : _boundsOf(index);
-      if (bounds == null || bounds.bottom <= widget.inset) continue;
-      _held = (id: row.id, top: bounds.top, part: (widget.inset - bounds.top) / bounds.height);
-      _splitId = row.id;
-      _upper = GlobalKey();
-      _lower = UniqueKey();
-      _scroll.position.correctPixels(_scroll.position.viewportDimension - bounds.top);
-      return;
-    }
+    final visible = _visible.toList()..sort((a, b) => a.index.compareTo(b.index));
+    if (visible.isEmpty) return;
+    final (:index, :bounds) = visible.first;
+    _held = (id: _rows[index].id, top: bounds.top, part: (widget.inset - bounds.top) / bounds.height);
   }
 
   /// 按新的宽度排版后放回原处。被别的页盖着时还没有排版，等露出来再放。
@@ -134,8 +172,7 @@ class TimelineViewState extends State<TimelineView> {
     final held = _held;
     if (held == null || !mounted || (context.findRenderObject()! as RenderBox).size.width != _width) return;
     _held = null;
-    final index = _rows.indexWhere((row) => row.id == held.id);
-    final bounds = index < 0 ? null : _boundsOf(index);
+    final bounds = _visible.where((row) => _rows[row.index].id == _splitId).firstOrNull?.bounds;
     if (bounds == null) return;
     final top = held.part > 0 ? widget.inset - held.part * bounds.height : held.top;
     final ScrollPosition(:pixels, :minScrollExtent, :maxScrollExtent) = _scroll.position;
@@ -146,7 +183,7 @@ class TimelineViewState extends State<TimelineView> {
   ///
   /// 末尾替别的会话显示的卡片可能占满一屏，有它们时改看对话自己的最后一行露出来没有。
   bool get atEnd {
-    if (!_placed) return false;
+    if (!_placed || _seekId != null || _missing || !_scroll.hasClients) return false;
     final last = widget.inside.isEmpty ? -1 : _rows.lastIndexWhere((row) => row.entries.isNotEmpty);
     if (last < 0) return _scroll.position.extentAfter < 1;
     final bottom = _boundsOf(last)?.bottom;
@@ -187,6 +224,11 @@ class TimelineViewState extends State<TimelineView> {
 
   /// 回到底部并继续跟随。
   void follow() {
+    _missing = false;
+    _seekId = null;
+    _targetRow = null;
+    _held = null;
+    _nearby = const [];
     if (_splitId == null) return;
     _moveSplit(null);
     _scroll.jumpTo(0);
@@ -199,12 +241,65 @@ class TimelineViewState extends State<TimelineView> {
     _scroll.position.correctPixels(_scroll.position.viewportDimension - widget.inset);
   }
 
+  /// 原来的行确实没有了，按离它的距离找还在的条目。
+  static Iterable<String> _neighbors(List<TimelineRow> rows, String id) sync* {
+    final at = rows.indexWhere((row) => row.id == id);
+    for (var d = 0; d < rows.length; d++) {
+      for (final i in [at + d, if (d > 0) at - d]) {
+        if (i < 0 || i >= rows.length) continue;
+        for (final entry in rows[i].entries) {
+          yield entry.value.id;
+        }
+      }
+    }
+  }
+
+  /// 搜索和恢复位置都要等目标所在的行加载出来。断线时等补齐，翻页失败时留在重试提示。
+  bool _seek(RequestScope scope) {
+    final timeline = widget.timeline;
+    if (!scope.live) return false;
+    for (final row in timeline.rows) {
+      if (row.entries.any((entry) => entry.value.id == _seekId)) {
+        _targetRow = row.id;
+        return true;
+      }
+    }
+    if (timeline.before != null) {
+      if (widget.older == OlderPage.idle) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.timeline == timeline && _seekId != null) scope.conversation.loadOlder(limit: 200);
+        });
+      }
+      return false;
+    }
+    _missing = true;
+    _held = null;
+    final rows = {
+      for (final row in timeline.rows)
+        for (final entry in row.entries) entry.value.id: row.id,
+    };
+    _targetRow = rows[_nearby.where(rows.containsKey).firstOrNull] ?? timeline.rows.firstOrNull?.id;
+    return true;
+  }
+
+  /// 搜到的消息停在顶栏下面。命中的词离开头太远时改为露出它。
+  void _alignFound() {
+    final mark = foundKey.currentContext?.findRenderObject() as RenderFoundMark?;
+    if (mark == null) return;
+    final top = mark.localToGlobal(Offset.zero, ancestor: context.findRenderObject()).dy;
+    final height = context.size!.height;
+    final hit = mark.hit?.top ?? 0;
+    final off = hit > height / 2 ? top + hit - height / 3 : top - widget.inset - FoundMark.margin;
+    final ScrollPosition(:pixels, :minScrollExtent, :maxScrollExtent) = _scroll.position;
+    _scroll.jumpTo((pixels + off).clamp(minScrollExtent, maxScrollExtent));
+  }
+
   /// 等用户回答的提问卡。打开时定位到它。答案交上去后不算。
   QuestionBatchItem? get _asked => RequestScope.of(context).conversation.batchLocked ? null : widget.timeline.openBatch;
 
   /// 排版后看要处理的卡片还在不在画面里，至少露出 [_peek] 才算在。
   void _locate() {
-    if (!mounted) return;
+    if (!mounted || _seekId != null) return;
     final asked = _asked;
     final waiting = {
       for (final id in widget.timeline.waitingIds)
@@ -257,14 +352,20 @@ class TimelineViewState extends State<TimelineView> {
   void _moveSplit(String? id, {bool short = false}) => setState(() {
     _splitId = id;
     _short = short;
+    _resetKeys();
+  });
+
+  void _resetKeys() {
     _upper = GlobalKey();
     _lower = UniqueKey();
-  });
+    _lowerList = GlobalKey();
+  }
 
   bool _onScroll(Notification notification) {
     // 排版途中不能重建，排版结束后还会收到 ScrollMetricsNotification。
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) return false;
-    if (_held != null && notification is ScrollMetricsNotification && notification.depth == 0) {
+    if (notification case UserScrollNotification(depth: 0, direction: != ScrollDirection.idle)) _missing = false;
+    if (_seekId == null && _held != null && notification is ScrollMetricsNotification && notification.depth == 0) {
       _restore();
       return false;
     }
@@ -291,7 +392,7 @@ class TimelineViewState extends State<TimelineView> {
   }
 
   void _loadNearTop() {
-    if (!mounted || !_scroll.hasClients) return;
+    if (!mounted || !_scroll.hasClients || _seekId != null) return;
     final ScrollPosition(:extentBefore, :viewportDimension) = _scroll.position;
     if (extentBefore < viewportDimension) widget.loadOlder?.call();
   }
@@ -300,7 +401,25 @@ class TimelineViewState extends State<TimelineView> {
 
   void _onResize(ScrollMetrics metrics) {
     final first = !_placed;
-    if (first) setState(() => _placed = true);
+    if (first) {
+      setState(() => _placed = true);
+      if (_seekId != null) {
+        final timeline = widget.timeline;
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || widget.timeline != timeline || _seekId == null) return;
+          if (_held != null) {
+            _restore();
+          } else if (!_missing) {
+            _alignFound();
+          }
+          _seekId = null;
+          _targetRow = null;
+          _nearby = const [];
+          _loadNearTop();
+          _locate();
+        });
+      }
+    }
     final fits = metrics.maxScrollExtent - metrics.minScrollExtent < 1;
     if (_short) {
       if (fits) return;
@@ -310,6 +429,8 @@ class TimelineViewState extends State<TimelineView> {
     } else if (fits && !widget.timeline.paged) {
       _moveSplit(null, short: true);
       _scroll.position.correctPixels(0);
+    } else if (first && _targetRow != null) {
+      _reveal(_targetRow!);
     } else if (_asked case final asked? when first && !_startsInView(asked.id)) {
       _reveal(asked.id);
     } else if (metrics.extentAfter < 1) {
@@ -326,6 +447,16 @@ class TimelineViewState extends State<TimelineView> {
   @override
   void didUpdateWidget(TimelineView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.timeline != oldWidget.timeline && (_seekId != null || _splitId != null)) {
+      if (_seekId == null) {
+        _hold();
+        _seekId = _held?.id ?? _splitId;
+        _nearby = _neighbors(_rows, _seekId!);
+      }
+      _placed = false;
+      _splitId = null;
+      _resetKeys();
+    }
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _locate();
       // 接上一页后仍可能离开头很近。
@@ -339,7 +470,11 @@ class TimelineViewState extends State<TimelineView> {
     final colors = context.colors;
     final timeline = widget.timeline;
     if (timeline.activeTurnId case final turn?) _liveTurns.add(turn);
-    final status = TurnStatus.visible(timeline, live: RequestScope.of(context).live);
+    final scope = RequestScope.of(context);
+    if (!_placed && _seekId != null && !_seek(scope)) {
+      return Center(child: OlderNote(widget.older, widget.loadOlder));
+    }
+    final status = TurnStatus.visible(timeline, live: scope.live);
     _rows = [
       // 翻到开头才有分叉的地方。
       if (timeline.forkedFrom != null && timeline.before == null) TimelineRow(_forkId, const []),
@@ -364,11 +499,10 @@ class TimelineViewState extends State<TimelineView> {
       if (split >= 0) _splitId = _rows[split].id;
     }
     if (split < 0) {
-      // 换成新的快照后，原来的分界行不在了。
+      // 临时卡片处理完后可能整行消失。
       split = _rows.length;
       _splitId = null;
-      _upper = GlobalKey();
-      _lower = UniqueKey();
+      _resetKeys();
       if (_scroll.hasClients) _scroll.position.correctPixels(0);
     }
     // 行增减时按 ID 找回原来的行，不重建没变的内容。
@@ -384,13 +518,14 @@ class TimelineViewState extends State<TimelineView> {
               top: widget.inset > 0 ? (widget.inset - 24, widget.inset) : null,
               bottom: const (0, _fade),
               child: _ScrollView(
+                key: ObjectKey(timeline),
                 controller: _scroll,
                 anchor: _short ? 0 : 1,
                 center: _lower,
                 slivers: [
                   if (!_short) SliverToBoxAdapter(child: SizedBox(height: widget.inset)),
                   if (timeline.paged)
-                    SliverToBoxAdapter(child: _Older(done: timeline.before == null, widget.older, widget.loadOlder)),
+                    SliverToBoxAdapter(child: OlderNote(done: timeline.before == null, widget.older, widget.loadOlder)),
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     sliver: SliverList.builder(
@@ -404,6 +539,7 @@ class TimelineViewState extends State<TimelineView> {
                     key: _lower,
                     padding: EdgeInsets.fromLTRB(10, _short ? widget.inset : 0, 10, 0),
                     sliver: SliverList.builder(
+                      key: _lowerList,
                       itemCount: _rows.length - split,
                       findChildIndexCallback: (key) => inside(indexOf(key) - split, _rows.length - split),
                       itemBuilder: (_, index) => _row(split + index),
@@ -630,8 +766,8 @@ class TimelineViewState extends State<TimelineView> {
 }
 
 /// 消息流开头：正在取更早的内容、没取到，或者已经到头。各状态一样高，切换时不移位。
-class _Older extends StatelessWidget {
-  const _Older(this.state, this.load, {required this.done});
+class OlderNote extends StatelessWidget {
+  const OlderNote(this.state, this.load, {super.key, this.done = false});
 
   final OlderPage state;
   final void Function({bool retry})? load;
@@ -676,7 +812,7 @@ class _Older extends StatelessWidget {
 
 /// Flutter 计算“滚到哪里能露出某个控件”时漏了 [anchor]，点输入框会跳出一整屏，这里补上。
 class _ScrollView extends CustomScrollView {
-  const _ScrollView({super.controller, super.anchor, super.center, super.slivers});
+  const _ScrollView({super.key, super.controller, super.anchor, super.center, super.slivers});
 
   @override
   Widget buildViewport(

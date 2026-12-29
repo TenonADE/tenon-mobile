@@ -9,9 +9,9 @@ import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/usage_hosts.dart';
 import 'app_shell.dart';
+import 'panel_surface_native.dart' if (dart.library.js_interop) 'panel_surface_web.dart';
+import 'panel_theme.dart';
 import 'section.dart';
-import 'usage_surface_native.dart' if (dart.library.js_interop) 'usage_surface_web.dart';
-import 'usage_theme.dart';
 
 /// 焦点移入 WebView 时 Flutter 也会进入 inactive，页面仍然可见。
 bool usageVisible(bool current, AppLifecycleState? state) =>
@@ -30,7 +30,7 @@ class UsagePage extends StatefulWidget {
 class _UsagePageState extends State<UsagePage> {
   late final _vault = widget.computers.vault;
   final _settings = <String, Object?>{};
-  late final _surface = UsageSurface(_receive, _failed);
+  late final _surface = PanelSurface.usage(_receive, _failed);
   late final _lifecycle = AppLifecycleListener(onStateChange: (_) => _visibility());
   UsageHosts? _hosts;
   Widget? _view;
@@ -57,7 +57,7 @@ class _UsagePageState extends State<UsagePage> {
       _started = true;
       unawaited(_load());
     } else if (_loaded) {
-      _surface.post({'type': 'environment', 'environment': usageEnvironment(context)});
+      _surface.post({'type': 'environment', 'environment': panelEnvironment(context)});
       _surface.post({'type': 'closable', 'closable': AppShell.backOf(context)});
       _visibility();
     }
@@ -97,7 +97,7 @@ class _UsagePageState extends State<UsagePage> {
         _loaded = true;
         _surface.post({
           'type': 'init',
-          'environment': usageEnvironment(context),
+          'environment': panelEnvironment(context),
           'active': _active,
           'closable': AppShell.backOf(context),
           'state': ?_settings['state'],

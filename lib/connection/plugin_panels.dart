@@ -13,7 +13,17 @@ class PluginPanels {
 
   void dispose() => unawaited(_events.close());
 
-  Future<PluginList> watch(bool subscribe) => _connection.request(ListPlugins(subscribe: subscribe), newRequestId());
+  // 同一连接在 daemon 上只有一份订阅。平板切到用量页时，右栏的面板可能仍在。
+  int _watchers = 0;
+
+  Future<PluginList> watch() {
+    _watchers++;
+    return _connection.request(const ListPlugins(subscribe: true), newRequestId());
+  }
+
+  void unwatch() {
+    if (--_watchers == 0) _connection.request<PluginList>(const ListPlugins(subscribe: false), newRequestId()).ignore();
+  }
 
   Future<PluginPanelOpened> open(OpenPluginPanel command) => _connection.request(command, newRequestId());
 

@@ -103,6 +103,7 @@ void main() {
       'steerReferences': true,
       'favoriteModels': true,
       'logExport': true,
+      'messageSearch': true,
       'usageHistory': true,
     });
     await expectLater(client.request<ListProjectsResult>(const ListProjects()), throwsA(isA<Disconnected>()));

@@ -83,6 +83,7 @@ class DaemonClient {
     steerReferences: true,
     favoriteModels: true,
     logExport: true,
+    messageSearch: true,
     usageHistory: true,
   );
 
@@ -325,6 +326,9 @@ class DaemonClient {
       }
     }
   }
+
+  /// 不再需要这个请求的结果，让电脑停下。
+  void cancel(String requestId) => _current?.send(Cancel(requestId: requestId));
 
   /// 订阅会话。先用 [onSnapshot] 给出最近 [limit] 条，再按顺序交付之后的事件，断线重连后接着上次的位置继续。
   ///

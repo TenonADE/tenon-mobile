@@ -5,8 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 /// Flutter Web 验证用。不给 iframe 同源权限，页面看不到宿主的身份和配对数据。
-class UsageSurface {
-  UsageSurface(this.receive, this.failed);
+class PanelSurface {
+  PanelSurface(this.receive, this.failed);
+  PanelSurface.usage(this.receive, this.failed);
 
   final void Function(Map<String, Object?>) receive;
   final VoidCallback failed;
@@ -17,7 +18,11 @@ class UsageSurface {
     final source = _frame?.contentWindow;
     // Dart 的 == 会在 WindowProxy 上读运行时字段，跨源沙箱只允许 JS 身份比较。
     if (source == null || !event.source.strictEquals(source).toDart || !event.data.isA<JSString>()) return;
-    receive(jsonDecode((event.data as JSString).toDart) as Map<String, Object?>);
+    try {
+      if (jsonDecode((event.data as JSString).toDart) case final Map<String, Object?> data) receive(data);
+    } on FormatException {
+      return;
+    }
   }
 
   Future<Widget> build(String html) async {
