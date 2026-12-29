@@ -623,6 +623,61 @@ void main() {
       expect(find.text('登录重构'), findsOneWidget);
     });
 
+    testWidgets('来源卡的复制按钮和发送时间在卡片外部下方靠左，隐藏正文的委派审批卡不显示复制', (tester) async {
+      tester.usePhone();
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+        return null;
+      });
+      final at = DateTime.now().copyWith(hour: 15, minute: 8, second: 0).millisecondsSinceEpoch;
+      final desk = await start(tester);
+      desk
+        ..sessions.add(session('other', title: '登录重构'))
+        ..items['s'] = [
+          _delegation(),
+          UserMessageItem.fromJson({
+            ..._incoming('a', '改用第二个方案', {'kind': 'session', 'sessionId': 'other'}).toJson(),
+            'startedAt': at,
+          }),
+          UserMessageItem.fromJson({
+            ..._incoming('c', '<tenon-event kind="approval">secret-id', {
+              'kind': 'delegation',
+              'delegationId': 'd',
+            }).toJson(),
+            'startedAt': at + 60000,
+          }),
+          agent('r', '收到', status: ItemStatus.completed),
+        ];
+      await tester.openChat([desk], find.text('改用第二个方案'));
+
+      // 来源卡 a 与 Agent 回复卡 r 各有一个复制按钮；委派审批卡 c 隐藏正文所以没有复制按钮。
+      final copies = find.byTooltip('复制');
+      expect(copies, findsNWidgets(2));
+      expect(find.descendant(of: find.byType(ReplyCard), matching: copies), findsNothing);
+
+      final sourceCard = find.ancestor(of: find.text('改用第二个方案'), matching: find.byType(ReplyCard)).first;
+      final approvalCard = find.ancestor(of: find.text('“跑测试”请求批准'), matching: find.byType(ReplyCard)).first;
+      final replyCard = find.ancestor(of: find.text('收到'), matching: find.byType(ReplyCard)).first;
+      final sourceRect = tester.getRect(sourceCard);
+      final approvalRect = tester.getRect(approvalCard);
+      final replyRect = tester.getRect(replyCard);
+      final sourceFooter = find.ancestor(of: sourceCard, matching: find.byType(MessageWithFooter)).first;
+      final sourceCopy = find.descendant(of: sourceFooter, matching: find.byTooltip('复制'));
+      expect(tester.getSize(sourceCopy), const Size.square(44));
+      expect(tester.getTopLeft(sourceCopy).dx, closeTo(sourceRect.left, 0.1));
+      expect(tester.getTopLeft(find.text('15:08')).dy, greaterThan(sourceRect.bottom));
+      // 紧跟其后的卡片不再叠加额外留白（含复制按钮操作行高 33，仅时间行高 28）。
+      expect(approvalRect.top - sourceRect.bottom, closeTo(33, 0.1));
+      expect(replyRect.top - approvalRect.bottom, closeTo(28, 0.1));
+      // 委派审批卡 c 仍显示卡外时间。
+      expect(tester.getTopLeft(find.text('15:09')).dy, greaterThan(approvalRect.bottom));
+
+      await tester.tap(sourceCopy);
+      await tester.pump();
+      expect(copied, ['改用第二个方案']);
+    });
+
     testWidgets('话题的第一句由主对话写，不画成我的消息，点开主对话', (tester) async {
       final desk = await start(tester);
       desk
