@@ -119,8 +119,7 @@ class _RuntimeDetailPageState extends State<RuntimeDetailPage> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
+      body: PageArea(
         child: ListenableBuilder(
           listenable: widget.computer,
           builder: (context, _) {

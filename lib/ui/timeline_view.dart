@@ -517,6 +517,7 @@ class TimelineViewState extends State<TimelineView> {
     // 行增减时按 ID 找回原来的行，不重建没变的内容。
     int indexOf(Key key) => _rows.lastIndexWhere((row) => ValueKey(row.id) == key);
     int? inside(int index, int count) => index >= 0 && index < count ? index : null;
+    final side = context.chatInset(MediaQuery.sizeOf(context).width);
     return Stack(
       children: [
         NotificationListener<Notification>(
@@ -536,7 +537,7 @@ class TimelineViewState extends State<TimelineView> {
                   if (timeline.paged)
                     SliverToBoxAdapter(child: OlderNote(done: timeline.before == null, widget.older, widget.loadOlder)),
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: EdgeInsets.symmetric(horizontal: side),
                     sliver: SliverList.builder(
                       key: _upper,
                       itemCount: split,
@@ -546,7 +547,7 @@ class TimelineViewState extends State<TimelineView> {
                   ),
                   SliverPadding(
                     key: _lower,
-                    padding: EdgeInsets.fromLTRB(10, _short ? widget.inset : 0, 10, 0),
+                    padding: EdgeInsets.fromLTRB(side, _short ? widget.inset : 0, side, 0),
                     sliver: SliverList.builder(
                       key: _lowerList,
                       itemCount: _rows.length - split,

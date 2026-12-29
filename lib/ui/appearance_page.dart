@@ -99,8 +99,7 @@ class AppearancePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
+      body: PageArea(
         child: Column(
           children: [
             PageBar(strings.appearance),

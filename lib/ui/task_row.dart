@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
@@ -134,8 +135,9 @@ class ListRow extends StatelessWidget {
 
 /// 一行的点击和按压底色。分栏时左栏里和选中底一样是圆角，两边留空，其他地方通栏。
 class RowInk extends InkWell {
+  /// 网页版右键留给浏览器，输入框才能照常粘贴。
   const RowInk({required this.side, super.key, super.onTap, super.onLongPress, super.child})
-    : super(borderRadius: side ? TenonRadius.md : null);
+    : super(onSecondaryTap: kIsWeb ? null : onLongPress, borderRadius: side ? TenonRadius.md : null);
 
   /// 在左栏里，见 [AppShell.sideOf]。
   final bool side;

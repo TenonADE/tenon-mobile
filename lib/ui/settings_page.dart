@@ -38,8 +38,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final opened = AppShell.settingOf(context);
-    final list = SafeArea(
-      bottom: false,
+    final list = PageArea(
       child: ListenableBuilder(
         listenable: widget.computers,
         builder: (context, _) => ListView(

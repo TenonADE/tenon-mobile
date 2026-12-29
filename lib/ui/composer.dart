@@ -158,12 +158,13 @@ class Composer extends StatelessWidget {
         MentionField(
           computer,
           draft,
+          key: ObjectKey(conversation),
           enabled: !sending,
           chat: conversation,
           task: task,
           onQueue: conversation?.running == true ? queue : null,
           onSend: onSend,
-          builder: (focus, mention) => CardBox(
+          builder: (focus, mention, suggestion) => CardBox(
             radius: TenonRadius.xl,
             padding: const EdgeInsets.all(SpaceTokens.space4),
             color: colors.image == null ? colors['surface.tray'] : colors.glass,
@@ -230,9 +231,19 @@ class Composer extends StatelessWidget {
                             context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
                           ),
                           decoration: InputDecoration(
-                            hintText: hint,
+                            hintText: suggestion?.text ?? hint,
                             hintStyle: TextStyle(color: colors.textTertiary),
-                            hintMaxLines: 1,
+                            hintMaxLines: suggestion == null || compact ? 1 : 2,
+                            suffixIcon: suggestion == null
+                                ? null
+                                : TextButton(
+                                    onPressed: suggestion.accept,
+                                    child: Text(
+                                      strings.insertSuggestion,
+                                      maxLines: 1,
+                                      style: context.sizes.ui(colors.accent),
+                                    ),
+                                  ),
                             isDense: true,
                             contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                             border: InputBorder.none,

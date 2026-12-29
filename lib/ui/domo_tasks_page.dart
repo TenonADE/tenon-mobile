@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -225,11 +226,13 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
       PluginViewItemTone.success => colors.success,
       _ => colors.textSecondary,
     };
+    final menu = available && target.session.id != widget.session.id && TaskMenus.editable(target)
+        ? () => TaskMenus(context, tasks).task(target, nested: false)
+        : null;
     return InkWell(
       onTap: !available ? null : () => SessionPage.open(context, target.computer, target.session),
-      onLongPress: available && target.session.id != widget.session.id && TaskMenus.editable(target)
-          ? () => TaskMenus(context, tasks).task(target, nested: false)
-          : null,
+      onLongPress: menu,
+      onSecondaryTap: kIsWeb ? null : menu,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
         child: Row(
@@ -279,8 +282,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
+      body: PageArea(
         child: ListenableBuilder(
           listenable: Listenable.merge([...widget.computer.all()]),
           builder: (context, _) {

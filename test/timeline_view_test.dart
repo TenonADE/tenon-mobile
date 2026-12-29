@@ -135,19 +135,30 @@ void main() {
     );
     await show(tester, timeline);
     final bubbles = cardsIn(find.byType(Bubble));
-    for (final (width, limit) in [(370, 306), (599, 535), (600, 536), (720, 562), (840, 588), (1000, 700)]) {
-      // 消息列表左右各留 10，自己的消息按栏宽限宽，不受上一张短回复影响。
-      tester.view.physicalSize = Size((width + 20) * tester.view.devicePixelRatio, 2800);
+    // 大字号时正文栏能宽到 840 以上，自己的消息才会占到七成。
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (screen, scale, width, limit) in [
+      (390, 1.0, 370.0, 306.0),
+      (619, 1.0, 599.0, 535.0),
+      (620, 1.0, 600.0, 536.0),
+      (740, 1.0, 720.0, 562.0),
+      (1020, 1.0, 797.25, 578.74),
+      (860, 1.3, 840.0, 588.0),
+      (1020, 1.3, 1000.0, 700.0),
+    ]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      tester.view.physicalSize = Size(screen * tester.view.devicePixelRatio, 2800);
       await tester.pumpAndSettle();
       final card = tester.getRect(find.byType(ReplyCard).first);
       final short = tester.getRect(bubbles.first);
       final long = tester.getRect(bubbles.last);
-      expect(card.left, 10);
+      final side = (screen - width) / 2;
+      expect(card.left, closeTo(side, 0.1));
       expect(card.width, lessThan(width));
       expect(long.width, closeTo(limit, 0.1));
       expect(short.width, lessThan(long.width));
-      expect(short.right, closeTo(width + 10, 0.1));
-      expect(long.right, closeTo(width + 10, 0.1));
+      expect(short.right, closeTo(screen - side, 0.1));
+      expect(long.right, closeTo(screen - side, 0.1));
     }
   });
 

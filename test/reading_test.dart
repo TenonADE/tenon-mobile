@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,6 +108,15 @@ void main() {
   bool selecting() => find.text('复制').evaluate().isNotEmpty;
 
   group('选字', () {
+    testWidgets('右键回复和长按一样选中单词并显示复制菜单', (tester) async {
+      await show(tester, done([reply('hello world')]));
+      await tester.tapAt(at(tester, 'hello'), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(selecting(), isTrue);
+      await tester.tap(find.text('复制'));
+      expect(copied, ['hello']);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
     testWidgets('长按回复选一个词，全选后各段分行复制，不带行号和按钮', (tester) async {
       await show(tester, done([reply('hello world\n\n- 第一项\n- 第二项\n\n```ts\nconst a = 1;\nconst b = 2;\n```')]));
       await tester.longPressAt(at(tester, 'hello'));

@@ -170,6 +170,17 @@ class Timeline {
   /// 由插件唤醒的轮次和插件 ID。
   final _pluginTurns = <String, String>{};
 
+  String? get suggestionTurnId {
+    final end = lastEnd;
+    if (activeTurnId != null ||
+        end == null ||
+        end.status != EndStatus.completed ||
+        _pluginTurns.containsKey(end.turnId)) {
+      return null;
+    }
+    return _items.any(isWaiting) ? null : end.turnId;
+  }
+
   /// 这一轮停下来等用户处理审批或提问。派活授权和提问卡不会让这一轮停下。
   bool get waiting => _items.any((item) => item is! DelegationItem && item is! QuestionBatchItem && isWaiting(item));
 
@@ -339,6 +350,7 @@ class Timeline {
     background = newer.background;
     backgroundTasks = newer.backgroundTasks;
     _ends.addAll(newer._ends);
+    _pluginTurns.addAll(newer._pluginTurns);
     _remoteRuns.addAll(newer._remoteRuns);
     _runIds.addAll(newer._runIds);
     _times.addAll(newer._times);

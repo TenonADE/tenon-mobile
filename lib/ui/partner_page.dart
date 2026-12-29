@@ -257,8 +257,7 @@ class _PartnerPageState extends State<PartnerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
+      body: PageArea(
         child: ListenableBuilder(
           listenable: Listenable.merge([_computer, _name, _description, _instructions]),
           builder: (context, _) => PopScope(

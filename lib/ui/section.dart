@@ -8,6 +8,19 @@ import 'round_button.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
+/// 普通列表和表单的内容区。背景仍由整页绘制。
+class PageArea extends StatelessWidget {
+  const PageArea({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    bottom: false,
+    child: Center(child: SizedBox(width: 768, child: child)),
+  );
+}
+
 /// 首页和配对页的大标题。
 class PageTitle extends StatelessWidget {
   const PageTitle(this.text, {super.key});

@@ -450,6 +450,7 @@
       }
     }
   },
+  "insertSuggestion": "Insert",
   "inputHint": "Say something",
   "inputHintOffline": "Reconnect to send. You can write now",
   "openOffline": "Reconnect to see this chat.",
@@ -904,7 +905,7 @@
   "namingModelDesc": "If you choose a different agent, part of the first message is sent to it.",
   "namingOffDesc": "Only affects titles Tenon generates. The start of the first message is used instead. Titles agents create still appear.",
   "suggestionTitle": "Input suggestions",
-  "suggestionDesc": "When a turn finishes, the empty input on desktop shows something you could say next. Press Tab to use it. It’s never sent automatically.",
+  "suggestionDesc": "When a turn finishes, the empty input shows something you could say next. Tap Insert or press Tab to use it. It’s never sent automatically.",
   "suggestionAutoDesc": "Claude shows its own suggestions. Other agents use their small model. agy, Grok, and Cursor have none yet, so choose another agent and model for them.",
   "suggestionModelDesc": "If you choose a different agent, recent parts of the chat are sent to it.",
   "suggestionOffDesc": "Only affects suggestions Tenon generates. Suggestions agents create still appear.",

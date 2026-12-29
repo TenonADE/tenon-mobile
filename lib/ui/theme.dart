@@ -311,6 +311,12 @@ abstract final class TenonRadius {
 extension TenonTheme on BuildContext {
   TenonColors get colors => Theme.of(this).extension<TenonColors>()!;
   TenonSizes get sizes => Theme.of(this).extension<TenonSizes>()!;
+
+  /// 沿用桌面 .tn-lane 的卡片宽度，窄屏保留原有边距。
+  double chatInset(double width) {
+    final body = MediaQuery.textScalerOf(this).scale(TypeTokens.body.sizes[sizes.step.index]);
+    return max(10, (width - 53.15 * body) / 2);
+  }
 }
 
 /// 组件库自带的控件（对话框、输入框、按钮）也从这里取颜色、字号和形状。

@@ -257,7 +257,8 @@ class _SessionPageState extends State<SessionPage> {
   /// 输入栏，上面可以有连接或发送出的问题。
   Widget _bottom(BuildContext context, {required bool typing, required bool cramped}) => Padding(
     // 键盘收起时底部是系统的横条，可以贴近一些。
-    padding: EdgeInsets.fromLTRB(10, 0, 10, max(8, MediaQuery.paddingOf(context).bottom - 4)),
+    padding: EdgeInsets.symmetric(horizontal: context.chatInset(MediaQuery.sizeOf(context).width))
+        .copyWith(bottom: max(8, MediaQuery.paddingOf(context).bottom - 4)),
     child: Column(
       spacing: 6,
       children: [

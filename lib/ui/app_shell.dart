@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -260,8 +261,61 @@ class AppShellState extends State<AppShell> {
     }
   }
 
+  KeyEventResult _shortcut(FocusNode _, KeyEvent event) {
+    // 外层的确认框和内层的底部菜单分别由两个 Navigator 管。
+    final route = _routes.last;
+    if (event is! KeyDownEvent || !ModalRoute.of(context)!.isCurrent || route is! ShellRoute) {
+      return KeyEventResult.ignored;
+    }
+    final keys = HardwareKeyboard.instance;
+    final apple = Theme.of(context).platform == TargetPlatform.iOS;
+    if (keys.isAltPressed || keys.isShiftPressed || keys.isMetaPressed != apple || keys.isControlPressed == apple) {
+      return KeyEventResult.ignored;
+    }
+    final page = route.page;
+    final computers = widget.computers;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.keyN:
+        if (page is NewTaskPage) break;
+        if (_split) {
+          startNew();
+        } else {
+          navigator.push(ShellRoute(NewTaskPage(computers)));
+        }
+      case LogicalKeyboardKey.keyB when _split && part == ShellPart.chats:
+        go(ShellPart.chats);
+      case LogicalKeyboardKey.keyK:
+        if (_split) {
+          if (part != ShellPart.chats) _backToChats();
+          if (!computers.view.sidebar) computers.view.sidebar = true;
+        }
+        final current = _split ? _list : page;
+        if (current is SessionListPage && !current.archived) {
+          current.focusSearch();
+        } else if (_split) {
+          _open(context, SessionListPage(computers));
+        } else {
+          navigator.push(ShellRoute(SessionListPage(computers)));
+        }
+      case LogicalKeyboardKey.comma:
+        if (part == ShellPart.settings) break;
+        if (_split) {
+          go(ShellPart.settings);
+        } else {
+          navigator.push(ShellRoute(SettingsPage(computers)));
+        }
+      case LogicalKeyboardKey.bracketLeft:
+        if (_closesList || part != ShellPart.chats || !_atBottom(_routes.last)) _back();
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Focus(canRequestFocus: false, onKeyEvent: _shortcut, child: _layout(context));
+
+  Widget _layout(BuildContext context) {
     final media = MediaQuery.of(context);
     final listed = part == ShellPart.chats && widget.computers.view.sidebar;
     final left = _left;

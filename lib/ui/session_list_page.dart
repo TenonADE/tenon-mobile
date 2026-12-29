@@ -26,7 +26,9 @@ import 'theme.dart';
 ///
 /// 平板横屏时盖在左栏的对话列表上，旋转时在左栏和单独一页之间搬动，输入的内容和滚动的位置不变。
 class SessionListPage extends StatefulWidget {
-  SessionListPage(this.computers, {this.archived = false}) : super(key: GlobalKey());
+  SessionListPage(this.computers, {this.archived = false}) : super(key: GlobalKey<_SessionListPageState>());
+
+  void focusSearch() => (key! as GlobalKey<_SessionListPageState>).currentState?._focus.requestFocus();
 
   final Computers computers;
   final bool archived;
@@ -36,6 +38,7 @@ class SessionListPage extends StatefulWidget {
 }
 
 class _SessionListPageState extends State<SessionListPage> {
+  final _focus = FocusNode();
   final _query = TextEditingController();
   late TextEditingValue _typed = _query.value;
 
@@ -74,6 +77,7 @@ class _SessionListPageState extends State<SessionListPage> {
   void dispose() {
     widget.computers.removeListener(_load);
     _messages.dispose();
+    _focus.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -145,8 +149,7 @@ class _SessionListPageState extends State<SessionListPage> {
     final split = AppShell.splitOf(context);
     final body = KeyedSubtree(
       key: _body,
-      child: SafeArea(
-        bottom: false,
+      child: PageArea(
         child: ListenableBuilder(
           listenable: Listenable.merge([widget.computers, _query, _messages]),
           builder: (context, _) {
@@ -172,6 +175,7 @@ class _SessionListPageState extends State<SessionListPage> {
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: TextField(
                     controller: _query,
+                    focusNode: _focus,
                     autofocus: !widget.archived,
                     style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
                     decoration: InputDecoration(

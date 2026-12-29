@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -182,7 +183,7 @@ class TallRow extends StatelessWidget {
             button: true,
             expanded: open,
             label: toggleLabel,
-            child: InkWell(onTap: toggle, onLongPress: onLongPress),
+            child: InkWell(onTap: toggle, onLongPress: onLongPress, onSecondaryTap: kIsWeb ? null : onLongPress),
           ),
         ),
       ],
