@@ -77,9 +77,12 @@ class _NewTaskPageState extends State<NewTaskPage> {
   void initState() {
     super.initState();
     _task.load();
-    if (widget.group != null || widget.projectId != null) _task.pickProject(widget.projectId);
-    // 上次离开时还没建完。
-    if (_task.starting case final starting?) _enter(starting);
+    // 上次离开时还没建完，先等它，不换掉它的项目。
+    if (_task.starting case final starting?) {
+      _enter(starting);
+    } else if (widget.group != null || widget.projectId != null) {
+      _task.pickProject(widget.projectId);
+    }
   }
 
   @override

@@ -194,6 +194,29 @@ void main() {
     expect(find.descendant(of: find.byType(NewTaskPage), matching: find.text('客厅的 Mac')), findsOneWidget);
   });
 
+  testWidgets('上一个对话还没建完时从别的项目新建，先等它，不换掉它的项目', (tester) async {
+    final desk = await start(tester);
+    desk.projects = const [
+      Project(id: 'x', deviceId: 'host', name: '照片', path: '/photos'),
+      Project(id: 'y', deviceId: 'host', name: '账本', path: '/books'),
+    ];
+    desk.answer = (request) => request.command is CreateSession ? const Pong() : null;
+    final computers = await launch(tester, [desk]);
+    final task = computers.all.single.newTask;
+    await hold(tester, find.text('照片'));
+    await tester.tapOn(find.text('在这个项目里新建对话'));
+    await tester.waitFor(() => task.runtimes != null);
+    await tester.enterText(find.byType(TextField), '整理照片');
+    await tester.pump();
+    await tester.tapOn(find.byTooltip('发送'));
+    expect(task.starting, isNotNull);
+    await tester.tapOn(find.byTooltip('返回'));
+
+    await hold(tester, find.text('账本'));
+    await tester.tapOn(find.text('在这个项目里新建对话'));
+    expect(task.project!.id, 'x');
+  });
+
   testWidgets('基础中继、旧版和离线时写明原因，不能浏览；换到能用的途径后自动接着', (tester) async {
     final desk = await start(tester);
     desk
