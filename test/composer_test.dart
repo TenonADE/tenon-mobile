@@ -131,6 +131,18 @@ void main() {
     expect(sent<SuggestInput>(desk), hasLength(1));
   });
 
+  testWidgets('选 /new 清空草稿并离开时，不为旧对话请求建议', (tester) async {
+    final (desk, computers) = await suggest(tester, '下一句');
+    final chat = computers.all.single.conversation('s');
+    await tester.enterText(input, '/new');
+    desk.emit(ended(2, 't'));
+    await tester.waitFor(() => !chat.running);
+    await tester.tapOn(find.text('/new').last);
+    await tester.pumpAndSettle();
+    expect(chat.draft.text, isEmpty);
+    expect(sent<SuggestInput>(desk), isEmpty);
+  });
+
   testWidgets('切走后返回同一轮或开始新一轮，迟到的结果都作废', (tester) async {
     final (desk, computers) = await suggest(tester, '');
     final requests = <String>[];

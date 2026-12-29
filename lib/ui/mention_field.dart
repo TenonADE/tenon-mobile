@@ -110,7 +110,8 @@ class _MentionFieldState extends State<MentionField> {
     final request = _request = SuggestInput(sessionId: widget.chat!.sessionId, turnId: turnId);
     // 发送时草稿和队列会接连变化。同一轮清空再输入，也只认最后一次请求。
     scheduleMicrotask(() async {
-      if (!mounted || _request != request) return;
+      // 选 /new 会先清空草稿再打开新页，这时 [_onTop] 还没更新。
+      if (!mounted || _request != request || !ModalRoute.of(context)!.isCurrent) return;
       try {
         final result = await widget.computer.client.request<InputSuggestion>(request);
         if (mounted && _request == request && result.text?.isNotEmpty == true) {
