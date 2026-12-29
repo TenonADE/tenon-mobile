@@ -121,6 +121,23 @@ void main() {
     expect(drafts.of(computer.host.id, 's')!.text, chat.draft.text);
   });
 
+  testWidgets('另一个标签页移除了排队的消息，这一页能看出要重新载入', (tester) async {
+    final (_, computers) = await start(tester);
+    final computer = computers.all.single;
+    final chat = computer.conversation('s');
+    final here = (await tester.runAsync(() => Drafts.load(computers.vault)))!;
+    expect(await tester.runAsync(here.outdated), isFalse);
+    chat.draft.text = '排队的话';
+    await chat.send();
+    await tester.pump();
+    expect(await tester.runAsync(here.outdated), isTrue);
+    final there = (await tester.runAsync(() => Drafts.load(computers.vault)))!;
+    expect(await tester.runAsync(there.outdated), isFalse);
+    chat.remove(chat.box.items.single);
+    await tester.pump();
+    expect(await tester.runAsync(there.outdated), isTrue);
+  });
+
   testWidgets('后台不发，归档或移除电脑保留原队列，只有原电脑和对话恢复才推进', (tester) async {
     final (desk, computers) = await start(tester);
     final computer = computers.all.single;

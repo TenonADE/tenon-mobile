@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'message_input.dart';
@@ -49,6 +50,21 @@ class Drafts {
       if (draft.text.isEmpty ? !_all.containsKey(key) : draft == _all[key]) return;
       draft.text.isEmpty ? _all.remove(key) : _all[key] = draft;
       changed();
+    });
+  }
+
+  /// 网页版的其他标签页增减了排队的消息。这一页还照旧的发，会发出已经移除的，要先重新载入。
+  Future<bool> outdated() async {
+    await _writes;
+    final saved = {
+      for (final MapEntry(key: hostId, value: chats) in (await _vault.drafts()).entries)
+        for (final MapEntry(key: id, value: chat) in chats.entries)
+          if (chat case {'queue': final List<Object?> queue})
+            for (final item in queue) (hostId, id, (item! as Map)['id']),
+    };
+    return !setEquals(saved, {
+      for (final MapEntry(key: (hostId, id), value: box) in _boxes.entries)
+        for (final item in box.items) (hostId, id, item.id),
     });
   }
 

@@ -897,6 +897,15 @@ void main() {
       });
     });
 
+    testWidgets('自己输入最多 2000 个码点，带肤色的表情按两个算', (tester) async {
+      await open(tester, [batch('q')], running: null);
+      await tester.enterText(own.last, '${'字' * 1999}👍🏽');
+      await settle(tester);
+      await tap(tester, '发送 1 个回答');
+      final text = (answers()!.toJson()['results']! as List).last['text'] as String;
+      expect(text.runes, hasLength(2000));
+    });
+
     testWidgets('自己输入没写内容算没答，换成选项后写过的话还在', (tester) async {
       await open(tester, [batch('q')], running: null);
       await tester.tap(own.first);

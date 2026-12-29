@@ -138,7 +138,7 @@ class _Question extends StatelessWidget {
                       readOnly: onChanged == null,
                       onTap: () => onChanged?.call((pick) => BatchPick(choice: BatchPick.own, text: pick.text)),
                       onChanged: (text) => onChanged?.call((_) => BatchPick(choice: BatchPick.own, text: text)),
-                      inputFormatters: [LengthLimitingTextInputFormatter(2000)],
+                      inputFormatters: [_limit],
                       minLines: 1,
                       maxLines: 5,
                       style: context.sizes.ui(colors.textPrimary),
@@ -224,3 +224,13 @@ class _Settled extends StatelessWidget {
     );
   }
 }
+
+/// 协议按码点限制回答的长度，一个表情可能有好几个码点。超过时电脑会断开连接。
+final _limit = TextInputFormatter.withFunction((_, next) {
+  if (next.text.runes.length <= 2000) return next;
+  final text = String.fromCharCodes(next.text.runes.take(2000));
+  return TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
+});
