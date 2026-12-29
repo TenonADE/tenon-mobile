@@ -1361,7 +1361,7 @@ void main() {
     }
   });
 
-  testWidgets('Domo 有话题时折叠箭头在名字右边，点它展开而不进入对话', (tester) async {
+  testWidgets('点话题数和右侧小箭头只展开或收起，点 Domo 名字进入对话', (tester) async {
     final desk = await start(tester);
     desk
       ..coordinator = 'lead'
@@ -1372,14 +1372,26 @@ void main() {
       ];
     await launch(tester, [desk]);
     await tester.show(find.text('管家'));
-    final arrow = find.bySemanticsLabel('“管家”的子对话');
-    final name = tester.getRect(find.text('管家'));
-    expect(tester.getCenter(arrow).dx, inInclusiveRange(name.right, name.right + 24));
-    expect(tester.getCenter(arrow).dy, closeTo(name.center.dy, 1));
-    expect(tester.getSize(arrow), const Size.square(44));
+    final button = find.bySemanticsLabel('“管家”的子对话');
+    final count = find.text('1 个话题');
+    final row = find.ancestor(of: count, matching: find.byType(TallRow));
+    Finder arrow(LineIconData icon) => find.descendant(of: row, matching: findLine(icon));
+    final right = arrow(LineIcons.caretRight);
+    expect(tester.getSize(right), const Size.square(12));
+    expect(tester.getCenter(right).dy, tester.getCenter(count).dy);
+    expect(tester.getTopLeft(right).dx, greaterThan(tester.getTopRight(count).dx));
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+    expect(tester.getRect(button).contains(tester.getCenter(count)), isTrue);
     expect(find.bySemanticsLabel('“发版”的子对话'), findsNothing);
-    await tester.tapOn(arrow);
+    await tester.tapAt(tester.getCenter(count));
+    await tester.pump();
     expect(find.text('搬家'), findsOneWidget);
     expect(find.byType(SessionPage), findsNothing);
+    await tester.tapAt(tester.getCenter(arrow(LineIcons.caretDown)));
+    await tester.pump();
+    expect(find.text('搬家'), findsNothing);
+    expect(find.byType(SessionPage), findsNothing);
+    await tester.tapOn(find.text('管家'));
+    expect(find.byType(SessionPage), findsOneWidget);
   });
 }
