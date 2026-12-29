@@ -67,7 +67,7 @@ class _TenonAppState extends State<TenonApp> {
         debugShowCheckedModeBanner: false,
         theme: tenonTheme(appearance, Brightness.light),
         darkTheme: tenonTheme(appearance, Brightness.dark),
-        themeMode: ThemeMode.values.byName(appearance.shownMode.name),
+        themeMode: ThemeMode.values.byName(appearance.mode.name),
         localizationsDelegates: const [Strings.delegate, ...GlobalMaterialLocalizations.delegates],
         supportedLocales: Strings.supportedLocales,
         // App 端用默认的，由它告诉系统。

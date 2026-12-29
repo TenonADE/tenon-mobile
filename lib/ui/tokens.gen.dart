@@ -4,34 +4,50 @@ import 'package:flutter/painting.dart';
 
 abstract final class LightTokens {
   static const accentDefault = Color(0xff2372bf);
-  static const accentLink = Color(0xff2062a4);
+  static const accentLink = Color(0xff1f5f9f);
   static const accentVivid = Color(0xff2372bf);
-  static const accentTint = Color(0xffe2f0ff);
+  static const accentTint = Color(0xffe6eef7);
   static const accentText = Color(0xffffffff);
-  static const accentFocus = Color(0xff2062a4);
-  static const surfaceApp = Color(0xffe3e9f1);
-  static const surfaceSidebar = Color(0xffffffff);
-  static const surfaceSunken = Color(0xfff4f7fa);
-  static const surfaceRaised = Color(0xffffffff);
-  static const surfaceField = Color(0xffeef1f5);
-  static const surfaceCode = Color(0xfff3f5f8);
-  static const surfaceGlass = Color(0xf0ffffff);
+  static const accentFocus = Color(0xff1f5f9f);
+  static const surfaceApp = Color(0xffe9e9ec);
+  static const surfaceSunken = Color(0xfff6f6f8);
+  static const surfaceRaised = Color(0xfff8f8f9);
+  static const surfaceCard = Color(0xccf8f8f9);
+  static const surfaceField = Color(0xffededf0);
+  static const surfaceCode = Color(0xffefeff2);
+  static const surfaceBlock = Color(0xffffffff);
   static const surfacePopover = Color(0xffffffff);
-  static const surfaceTray = Color(0x8cffffff);
-  static const surfaceMineTop = Color(0xffc1daf7);
-  static const surfaceMine = Color(0xffb3d1f3);
+  static const surfaceTray = Color(0xccf1f1f3);
+  static const surfaceMineTop = Color(0xffe3e3e8);
+  static const surfaceMine = Color(0xffdbdbe1);
   static const surfaceSelected = Color(0x13232f3d);
   static const surfaceHover = Color(0x0a000000);
   static const surfaceTooltip = Color(0xff26292e);
   static const surfaceOverlay = Color(0x66000000);
-  static const wallBase = Color(0xffe3e9f1);
-  static const wallTopLeft = Color(0xffeaeff3);
-  static const wallTopRight = Color(0xffd7e7f6);
-  static const wallBottomRight = Color(0xffe5e4f4);
-  static const wallGlow = Color(0xcce5f5ff);
-  static const wallSelected = Color(0x9effffff);
+  static const wallBase = Color(0xffe9e9ec);
+  static const wallTopLeft = Color(0xffeeeef0);
+  static const wallTopRight = Color(0xffeeeef0);
+  static const wallBottomRight = Color(0xffe3e3e8);
+  static const wallGlow = Color(0xccf7f7f9);
+  static const wallSide = Color(0x0e1b1b26);
+  static const wallPanel = Color(0xffdedee1);
+  static const wallSelected = Color(0xb8ffffff);
   static const wallField = Color(0x80ffffff);
   static const wallLine = Color(0x211a2f46);
+  static const wallVeil = Color(0x8cffffff);
+  static const borderCard = Color(0x0d1b1b26);
+  static const borderMine = Color(0x0a1b1b26);
+  static const borderSubtle = Color(0x12000000);
+  static const borderDefault = Color(0x12000000);
+  static const borderStrong = Color(0x26000000);
+  static const borderHighlight = Color(0x26ffffff);
+  static const borderCardTop = Color(0x00ffffff);
+  static const borderMineTop = Color(0x73ffffff);
+  static const shadeContact = Color(0x0a1b1b26);
+  static const shadeNear = Color(0x0a1b1b26);
+  static const shadeFar = Color(0x1f1b1b26);
+  static const shadeMineContact = Color(0x0d1b1b26);
+  static const shadeMineFar = Color(0x291b1b26);
   static const avatarBlueTint = Color(0xffe1effb);
   static const avatarIndigoTint = Color(0xffe6e8fb);
   static const avatarPinkTint = Color(0xfffbe6ef);
@@ -42,67 +58,82 @@ abstract final class LightTokens {
   static const avatarSlateTint = Color(0xffe8ebef);
   static const textPrimary = Color(0xff111214);
   static const textBody = Color(0xff1f2124);
-  static const textSecondary = Color(0xff565c63);
-  static const textTertiary = Color(0xff5c626a);
+  static const textSecondary = Color(0xff51575e);
+  static const textTertiary = Color(0xff555b62);
   static const textMineSecondary = Color(0xff454b53);
   static const textDisabled = Color(0xffb3b7bd);
   static const textTooltip = Color(0xfff1f2f3);
-  static const borderSubtle = Color(0x12000000);
-  static const borderDefault = Color(0x12000000);
-  static const borderStrong = Color(0x26000000);
-  static const borderCard = Color(0x121f2f41);
-  static const borderHighlight = Color(0x26ffffff);
-  static const statusWaiting = Color(0xff984200);
+  static const statusWaiting = Color(0xff943f00);
   static const statusWaitingDot = Color(0xfff0862a);
   static const statusCaution = Color(0xff8c6500);
   static const statusNormal = Color(0xff2062a4);
   static const statusRunning = Color(0xff2f7ff0);
   static const statusTool = Color(0xff1f9d8a);
   static const statusBackground = Color(0xff8069dc);
-  static const statusError = Color(0xffb82c26);
+  static const statusError = Color(0xffab2620);
   static const statusErrorSolid = Color(0xffbd2f28);
   static const statusErrorSurface = Color(0xfffce1df);
   static const statusSuccess = Color(0xff1b7a36);
   static const statusSuccessSurface = Color(0xffdcf3e1);
   static const statusWaitingSurface = Color(0xfffdeedd);
-  static const statusInterrupted = Color(0xff5c626a);
+  static const statusInterrupted = Color(0xff555b62);
   static const statusStarting = Color(0xffb3b7bd);
   static const statusUnread = Color(0xff2f7ff0);
   static const shadow1 = BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 2.0, spreadRadius: 0.0, color: Color(0x1a102030));
   static const shadow2 = BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 14.0, spreadRadius: 0.0, color: Color(0x1f102030));
-  static const shadowLift = BoxShadow(offset: Offset(0.0, 6.0), blurRadius: 20.0, spreadRadius: -8.0, color: Color(0x380f2f50));
+  static const shadowLift = BoxShadow(offset: Offset(0.0, 12.0), blurRadius: 28.0, spreadRadius: -12.0, color: Color(0x1f1b1b26));
+  static const shadowCardContact = BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 2.0, spreadRadius: 0.0, color: Color(0x0a1b1b26));
+  static const shadowCardNear = BoxShadow(offset: Offset(0.0, 3.0), blurRadius: 8.0, spreadRadius: -2.0, color: Color(0x0a1b1b26));
+  static const shadowMineContact = BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 2.0, spreadRadius: 0.0, color: Color(0x0d1b1b26));
+  static const shadowMineFar = BoxShadow(offset: Offset(0.0, 6.0), blurRadius: 14.0, spreadRadius: -8.0, color: Color(0x291b1b26));
 }
 
 abstract final class DarkTokens {
   static const accentDefault = Color(0xff2c77c2);
   static const accentLink = Color(0xff93c2f7);
   static const accentVivid = Color(0xff2c77c2);
-  static const accentTint = Color(0xff293f58);
+  static const accentTint = Color(0xff2b3642);
   static const accentText = Color(0xffffffff);
   static const accentFocus = Color(0xff93c2f7);
-  static const surfaceApp = Color(0xff10151b);
-  static const surfaceSidebar = Color(0xff20252b);
-  static const surfaceSunken = Color(0xff20252b);
-  static const surfaceRaised = Color(0xff292e35);
-  static const surfaceField = Color(0xff353b42);
-  static const surfaceCode = Color(0xff1d2228);
-  static const surfaceGlass = Color(0xf010151b);
-  static const surfacePopover = Color(0xff2f353b);
-  static const surfaceTray = Color(0xeb1d2228);
-  static const surfaceMineTop = Color(0xff325e8f);
-  static const surfaceMine = Color(0xff26507d);
+  static const surfaceApp = Color(0xff131315);
+  static const surfaceSunken = Color(0xff1f1f22);
+  static const surfaceRaised = Color(0xff232325);
+  static const surfaceCard = Color(0x99232325);
+  static const surfaceField = Color(0xff2c2c2f);
+  static const surfaceCode = Color(0xff19191c);
+  static const surfaceBlock = Color(0xff1f1f22);
+  static const surfacePopover = Color(0xff2d2d30);
+  static const surfaceTray = Color(0x991a1a1c);
+  static const surfaceMineTop = Color(0xff47474e);
+  static const surfaceMine = Color(0xff3f3f45);
   static const surfaceSelected = Color(0x16ffffff);
   static const surfaceHover = Color(0x0dffffff);
   static const surfaceTooltip = Color(0xff363a3f);
   static const surfaceOverlay = Color(0x80000000);
-  static const wallBase = Color(0xff10151b);
-  static const wallTopLeft = Color(0xff12181c);
-  static const wallTopRight = Color(0xff0b1925);
-  static const wallBottomRight = Color(0xff161422);
-  static const wallGlow = Color(0xcc0a1828);
-  static const wallSelected = Color(0x1cffffff);
+  static const wallBase = Color(0xff131315);
+  static const wallTopLeft = Color(0xff161619);
+  static const wallTopRight = Color(0xff161619);
+  static const wallBottomRight = Color(0xff101012);
+  static const wallGlow = Color(0xcc1c1c20);
+  static const wallSide = Color(0x57000000);
+  static const wallPanel = Color(0xff0d0d0f);
+  static const wallSelected = Color(0x1affffff);
   static const wallField = Color(0x14ffffff);
   static const wallLine = Color(0x1affffff);
+  static const wallVeil = Color(0x00000000);
+  static const borderCard = Color(0x0affffff);
+  static const borderMine = Color(0x00ffffff);
+  static const borderSubtle = Color(0x14ffffff);
+  static const borderDefault = Color(0x14ffffff);
+  static const borderStrong = Color(0x26ffffff);
+  static const borderHighlight = Color(0x14ffffff);
+  static const borderCardTop = Color(0x0dffffff);
+  static const borderMineTop = Color(0x1cffffff);
+  static const shadeContact = Color(0x52000000);
+  static const shadeNear = Color(0x00000000);
+  static const shadeFar = Color(0x8c000000);
+  static const shadeMineContact = Color(0x52000000);
+  static const shadeMineFar = Color(0x8c000000);
   static const avatarBlueTint = Color(0xff1d3a55);
   static const avatarIndigoTint = Color(0xff2b2f5c);
   static const avatarPinkTint = Color(0xff4c2436);
@@ -118,11 +149,6 @@ abstract final class DarkTokens {
   static const textMineSecondary = Color(0xffdfe3e7);
   static const textDisabled = Color(0xff5d636a);
   static const textTooltip = Color(0xfff1f2f3);
-  static const borderSubtle = Color(0x14ffffff);
-  static const borderDefault = Color(0x14ffffff);
-  static const borderStrong = Color(0x26ffffff);
-  static const borderCard = Color(0x17ffffff);
-  static const borderHighlight = Color(0x14ffffff);
   static const statusWaiting = Color(0xffffa04d);
   static const statusWaitingDot = Color(0xffff9438);
   static const statusCaution = Color(0xffe5b83b);
@@ -141,7 +167,11 @@ abstract final class DarkTokens {
   static const statusUnread = Color(0xff5b9dff);
   static const shadow1 = BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 2.0, spreadRadius: 0.0, color: Color(0x55000000));
   static const shadow2 = BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 14.0, spreadRadius: 0.0, color: Color(0x77000000));
-  static const shadowLift = BoxShadow(offset: Offset(0.0, 10.0), blurRadius: 28.0, spreadRadius: -10.0, color: Color(0xaa000000));
+  static const shadowLift = BoxShadow(offset: Offset(0.0, 12.0), blurRadius: 28.0, spreadRadius: -12.0, color: Color(0x8c000000));
+  static const shadowCardContact = BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 2.0, spreadRadius: 0.0, color: Color(0x52000000));
+  static const shadowCardNear = BoxShadow(offset: Offset(0.0, 3.0), blurRadius: 8.0, spreadRadius: -2.0, color: Color(0x00000000));
+  static const shadowMineContact = BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 2.0, spreadRadius: 0.0, color: Color(0x52000000));
+  static const shadowMineFar = BoxShadow(offset: Offset(0.0, 8.0), blurRadius: 18.0, spreadRadius: -10.0, color: Color(0x8c000000));
 }
 
 abstract final class RadiusTokens {
@@ -194,7 +224,7 @@ final class TypeToken {
 abstract final class TypeTokens {
   static const page = TypeToken([24.0, 26.0, 30.0], 700, 1.25);
   static const title = TypeToken([15.0, 16.0, 18.0], 600, 1.35);
-  static const body = TypeToken([14.0, 15.0, 17.0], 400, 1.5);
+  static const body = TypeToken([14.0, 15.0, 17.0], 400, 1.65);
   static const ui = TypeToken([14.0, 15.0, 17.0], 400, 1.4);
   static const steps = TypeToken([12.0, 13.0, 15.0], 400, 1.4);
   static const meta = TypeToken([11.0, 12.0, 14.0], 400, 1.4);
@@ -222,18 +252,18 @@ abstract final class SizeTokens {
 
 /// 一套内置主题在一种浓淡、一种深浅下的颜色。
 final class ThemeColors {
-  const ThemeColors({required this.accentDefault, required this.accentLink, required this.accentVivid, required this.accentTint, required this.surfaceApp, required this.surfaceSidebar, required this.surfaceSunken, required this.surfaceRaised, required this.surfaceField, required this.surfaceCode, required this.surfaceGlass, required this.surfacePopover, required this.surfaceTray, required this.surfaceMineTop, required this.surfaceMine, required this.wallBase, required this.wallTopLeft, required this.wallTopRight, required this.wallBottomRight, required this.wallGlow});
+  const ThemeColors({required this.accentDefault, required this.accentLink, required this.accentVivid, required this.accentTint, required this.surfaceApp, required this.surfaceSunken, required this.surfaceRaised, required this.surfaceCard, required this.surfaceField, required this.surfaceCode, required this.surfaceBlock, required this.surfacePopover, required this.surfaceTray, required this.surfaceMineTop, required this.surfaceMine, required this.wallBase, required this.wallTopLeft, required this.wallTopRight, required this.wallBottomRight, required this.wallGlow, required this.wallSide, required this.wallPanel, required this.borderCard, required this.borderMine, required this.shadeContact, required this.shadeNear, required this.shadeFar, required this.shadeMineContact, required this.shadeMineFar});
   final Color accentDefault;
   final Color accentLink;
   final Color accentVivid;
   final Color accentTint;
   final Color surfaceApp;
-  final Color surfaceSidebar;
   final Color surfaceSunken;
   final Color surfaceRaised;
+  final Color surfaceCard;
   final Color surfaceField;
   final Color surfaceCode;
-  final Color surfaceGlass;
+  final Color surfaceBlock;
   final Color surfacePopover;
   final Color surfaceTray;
   final Color surfaceMineTop;
@@ -243,16 +273,26 @@ final class ThemeColors {
   final Color wallTopRight;
   final Color wallBottomRight;
   final Color wallGlow;
+  final Color wallSide;
+  final Color wallPanel;
+  final Color borderCard;
+  final Color borderMine;
+  final Color shadeContact;
+  final Color shadeNear;
+  final Color shadeFar;
+  final Color shadeMineContact;
+  final Color shadeMineFar;
 }
 
 typedef ThemeTone = ({ThemeColors light, ThemeColors dark});
 
-/// 内置主题，sky 是默认。每套有淡（soft，默认）和浓（strong）。[LightTokens] 和 [DarkTokens] 里是淡的 sky。
+/// 内置主题，plain 是默认。每套有淡（soft，默认）和浓（strong）。[LightTokens] 和 [DarkTokens] 里是淡的 plain。
+/// 卡片和我的消息的阴影，形状取 [LightTokens] 和 [DarkTokens] 的 shadowCard*、shadowLift、shadowMine*，颜色换成主题的 shade*。
 const builtinThemes = <String, ({ThemeTone soft, ThemeTone strong})>{
-  'sky': (soft: (light: ThemeColors(accentDefault: Color(0xff2372bf), accentLink: Color(0xff2062a4), accentVivid: Color(0xff2372bf), accentTint: Color(0xffe2f0ff), surfaceApp: Color(0xffe3e9f1), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff4f7fa), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xffeef1f5), surfaceCode: Color(0xfff3f5f8), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffc1daf7), surfaceMine: Color(0xffb3d1f3), wallBase: Color(0xffe3e9f1), wallTopLeft: Color(0xffeaeff3), wallTopRight: Color(0xffd7e7f6), wallBottomRight: Color(0xffe5e4f4), wallGlow: Color(0xcce5f5ff)), dark: ThemeColors(accentDefault: Color(0xff2c77c2), accentLink: Color(0xff93c2f7), accentVivid: Color(0xff2c77c2), accentTint: Color(0xff293f58), surfaceApp: Color(0xff10151b), surfaceSidebar: Color(0xff20252b), surfaceSunken: Color(0xff20252b), surfaceRaised: Color(0xff292e35), surfaceField: Color(0xff353b42), surfaceCode: Color(0xff1d2228), surfaceGlass: Color(0xf010151b), surfacePopover: Color(0xff2f353b), surfaceTray: Color(0xeb1d2228), surfaceMineTop: Color(0xff325e8f), surfaceMine: Color(0xff26507d), wallBase: Color(0xff10151b), wallTopLeft: Color(0xff12181c), wallTopRight: Color(0xff0b1925), wallBottomRight: Color(0xff161422), wallGlow: Color(0xcc0a1828))), strong: (light: ThemeColors(accentDefault: Color(0xff0071cc), accentLink: Color(0xff0361af), accentVivid: Color(0xff0071cc), accentTint: Color(0xffe1f0ff), surfaceApp: Color(0xffd7e4fc), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff4f7fa), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xffeef1f5), surfaceCode: Color(0xfff3f5f8), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffb3dcff), surfaceMine: Color(0xffa2d2ff), wallBase: Color(0xffd7e4fc), wallTopLeft: Color(0xffceefff), wallTopRight: Color(0xffd4e7fd), wallBottomRight: Color(0xffdfdefe), wallGlow: Color(0xccd1f8ff)), dark: ThemeColors(accentDefault: Color(0xff1276ce), accentLink: Color(0xff8bc2ff), accentVivid: Color(0xff1276ce), accentTint: Color(0xff253f5c), surfaceApp: Color(0xff0a142a), surfaceSidebar: Color(0xff1c2530), surfaceSunken: Color(0xff1c2530), surfaceRaised: Color(0xff252f3a), surfaceField: Color(0xff323c47), surfaceCode: Color(0xff19222d), surfaceGlass: Color(0xf00a142a), surfacePopover: Color(0xff2b3540), surfaceTray: Color(0xeb19222d), surfaceMineTop: Color(0xff1a5ea0), surfaceMine: Color(0xff0b4f8d), wallBase: Color(0xff0a142a), wallTopLeft: Color(0xff001b29), wallTopRight: Color(0xff05172a), wallBottomRight: Color(0xff130f2b), wallGlow: Color(0xcc001640)))),
-  'mint': (soft: (light: ThemeColors(accentDefault: Color(0xff14845e), accentLink: Color(0xff157151), accentVivid: Color(0xff14845e), accentTint: Color(0xffe3f3eb), surfaceApp: Color(0xffe3ebe7), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff4f8f6), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xffeef2f0), surfaceCode: Color(0xfff2f6f4), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffc2e0d1), surfaceMine: Color(0xffb4d7c6), wallBase: Color(0xffe3ebe7), wallTopLeft: Color(0xffecf0ec), wallTopRight: Color(0xffdae9df), wallBottomRight: Color(0xffd9eae9), wallGlow: Color(0xcce6f9ef)), dark: ThemeColors(accentDefault: Color(0xff218662), accentLink: Color(0xff93cdb2), accentVivid: Color(0xff218662), accentTint: Color(0xff284437), surfaceApp: Color(0xff101613), surfaceSidebar: Color(0xff1f2623), surfaceSunken: Color(0xff1f2623), surfaceRaised: Color(0xff28302c), surfaceField: Color(0xff353d39), surfaceCode: Color(0xff1c2420), surfaceGlass: Color(0xf0101613), surfacePopover: Color(0xff2f3632), surfaceTray: Color(0xeb1c2420), surfaceMineTop: Color(0xff306951), surfaceMine: Color(0xff245a44), wallBase: Color(0xff101613), wallTopLeft: Color(0xff141815), wallTopRight: Color(0xff0e1b13), wallBottomRight: Color(0xff091918), wallGlow: Color(0xcc0a1c14))), strong: (light: ThemeColors(accentDefault: Color(0xff00875b), accentLink: Color(0xff00744f), accentVivid: Color(0xff00875b), accentTint: Color(0xffe1f4ea), surfaceApp: Color(0xffd1eae2), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff4f8f6), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xffeef2f0), surfaceCode: Color(0xfff2f6f4), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffb3e5cd), surfaceMine: Color(0xffa2ddc1), wallBase: Color(0xffd1eae2), wallTopLeft: Color(0xffddefdb), wallTopRight: Color(0xffd4ebdf), wallBottomRight: Color(0xffc9eae6), wallGlow: Color(0xccd1ffe9)), dark: ThemeColors(accentDefault: Color(0xff00865c), accentLink: Color(0xff8bcfb0), accentVivid: Color(0xff00865c), accentTint: Color(0xff244536), surfaceApp: Color(0xff001a14), surfaceSidebar: Color(0xff1b2822), surfaceSunken: Color(0xff1b2822), surfaceRaised: Color(0xff24312b), surfaceField: Color(0xff313e38), surfaceCode: Color(0xff18251f), surfaceGlass: Color(0xf0001a14), surfacePopover: Color(0xff2b3831), surfaceTray: Color(0xeb18251f), surfaceMineTop: Color(0xff0c6d4d), surfaceMine: Color(0xff005e40), wallBase: Color(0xff001a14), wallTopLeft: Color(0xff0b1c0a), wallTopRight: Color(0xff031b11), wallBottomRight: Color(0xff001a18), wallGlow: Color(0xcc001d0b)))),
-  'amber': (soft: (light: ThemeColors(accentDefault: Color(0xff95651c), accentLink: Color(0xff80571a), accentVivid: Color(0xff95651c), accentTint: Color(0xfff7ede1), surfaceApp: Color(0xffece8e2), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff9f6f3), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xfff4f0ed), surfaceCode: Color(0xfff7f5f1), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffe7d4be), surfaceMine: Color(0xffdfcab0), wallBase: Color(0xffece8e2), wallTopLeft: Color(0xfff0eeeb), wallTopRight: Color(0xffece3d8), wallBottomRight: Color(0xffefe3dd), wallGlow: Color(0xccfcf2e5)), dark: ThemeColors(accentDefault: Color(0xff996a26), accentLink: Color(0xffd9b78f), accentVivid: Color(0xff996a26), accentTint: Color(0xff4a3a26), surfaceApp: Color(0xff171410), surfaceSidebar: Color(0xff28241e), surfaceSunken: Color(0xff28241e), surfaceRaised: Color(0xff322d28), surfaceField: Color(0xff3e3a34), surfaceCode: Color(0xff25211c), surfaceGlass: Color(0xf0171410), surfacePopover: Color(0xff38332e), surfaceTray: Color(0xeb25211c), surfaceMineTop: Color(0xff74562e), surfaceMine: Color(0xff654823), wallBase: Color(0xff171410), wallTopLeft: Color(0xff191713), wallTopRight: Color(0xff1e160d), wallBottomRight: Color(0xff1d140e), wallGlow: Color(0xcc1f160b))), strong: (light: ThemeColors(accentDefault: Color(0xff9b6200), accentLink: Color(0xff855400), accentVivid: Color(0xff9b6200), accentTint: Color(0xfff8ecdf), surfaceApp: Color(0xffeee1d2), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff9f6f3), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xfff4f0ed), surfaceCode: Color(0xfff7f5f1), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xfff0d2ae), surfaceMine: Color(0xffeac79d), wallBase: Color(0xffeee1d2), wallTopLeft: Color(0xfff0e9d5), wallTopRight: Color(0xffede3d3), wallBottomRight: Color(0xfff3ddd1), wallGlow: Color(0xccffefd0)), dark: ThemeColors(accentDefault: Color(0xff9e6705), accentLink: Color(0xffddb686), accentVivid: Color(0xff9e6705), accentTint: Color(0xff4c3922), surfaceApp: Color(0xff1e1305), surfaceSidebar: Color(0xff2a231b), surfaceSunken: Color(0xff2a231b), surfaceRaised: Color(0xff342c24), surfaceField: Color(0xff413930), surfaceCode: Color(0xff272018), surfaceGlass: Color(0xf01e1305), surfacePopover: Color(0xff3a332a), surfaceTray: Color(0xeb272018), surfaceMineTop: Color(0xff7c5214), surfaceMine: Color(0xff6c4504), wallBase: Color(0xff1e1305), wallTopLeft: Color(0xff1d1703), wallTopRight: Color(0xff1d1405), wallBottomRight: Color(0xff210f04), wallGlow: Color(0xcc291100)))),
-  'lilac': (soft: (light: ThemeColors(accentDefault: Color(0xff735eb7), accentLink: Color(0xff63519d), accentVivid: Color(0xff735eb7), accentTint: Color(0xffeeecfe), surfaceApp: Color(0xffe8e7f0), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff7f6fa), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xfff1f0f5), surfaceCode: Color(0xfff5f4f8), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffd7d3f4), surfaceMine: Color(0xffcec8ef), wallBase: Color(0xffe8e7f0), wallTopLeft: Color(0xffedeef3), wallTopRight: Color(0xffe3e3f4), wallBottomRight: Color(0xffede2ee), wallGlow: Color(0xccf3f1ff)), dark: ThemeColors(accentDefault: Color(0xff7764ba), accentLink: Color(0xffbeb4f1), accentVivid: Color(0xff7764ba), accentTint: Color(0xff3d3855), surfaceApp: Color(0xff15141a), surfaceSidebar: Color(0xff24232a), surfaceSunken: Color(0xff24232a), surfaceRaised: Color(0xff2e2d34), surfaceField: Color(0xff3a3941), surfaceCode: Color(0xff222128), surfaceGlass: Color(0xf015141a), surfacePopover: Color(0xff34333a), surfaceTray: Color(0xeb222128), surfaceMineTop: Color(0xff5d5289), surfaceMine: Color(0xff504579), wallBase: Color(0xff15141a), wallTopLeft: Color(0xff16161b), wallTopRight: Color(0xff171624), wallBottomRight: Color(0xff1c121c), wallGlow: Color(0xcc181526))), strong: (light: ThemeColors(accentDefault: Color(0xff745ac2), accentLink: Color(0xff644ea7), accentVivid: Color(0xff745ac2), accentTint: Color(0xffeeebff), surfaceApp: Color(0xffe8def5), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff7f6fa), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xfff1f0f5), surfaceCode: Color(0xfff5f4f8), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffd8cfff), surfaceMine: Color(0xffcec4ff), wallBase: Color(0xffe8def5), wallTopLeft: Color(0xffdfe9ff), wallTopRight: Color(0xffe4e1f9), wallBottomRight: Color(0xffeedaf2), wallGlow: Color(0xccf4ecff)), dark: ThemeColors(accentDefault: Color(0xff785fc5), accentLink: Color(0xffbfb2f9), accentVivid: Color(0xff785fc5), accentTint: Color(0xff3e3759), surfaceApp: Color(0xff191024), surfaceSidebar: Color(0xff25232f), surfaceSunken: Color(0xff25232f), surfaceRaised: Color(0xff2e2c38), surfaceField: Color(0xff3a3945), surfaceCode: Color(0xff22202c), surfaceGlass: Color(0xf0191024), surfacePopover: Color(0xff34323f), surfaceTray: Color(0xeb22202c), surfaceMineTop: Color(0xff5f4d99), surfaceMine: Color(0xff514087), wallBase: Color(0xff191024), wallTopLeft: Color(0xff10162e), wallTopRight: Color(0xff171227), wallBottomRight: Color(0xff1e0c22), wallGlow: Color(0xcc1a0c3a)))),
-  'rose': (soft: (light: ThemeColors(accentDefault: Color(0xffae4967), accentLink: Color(0xff953f59), accentVivid: Color(0xffae4967), accentTint: Color(0xfffee8ec), surfaceApp: Color(0xffeee6e8), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfffaf5f6), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xfff5eff0), surfaceCode: Color(0xfff8f4f5), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xfff3ccd4), surfaceMine: Color(0xffeec0ca), wallBase: Color(0xffeee6e8), wallTopLeft: Color(0xfff2edef), wallTopRight: Color(0xfff0e0e4), wallBottomRight: Color(0xfff1e2df), wallGlow: Color(0xccffeef2)), dark: ThemeColors(accentDefault: Color(0xffb14f6c), accentLink: Color(0xffeea7b7), accentVivid: Color(0xffb14f6c), accentTint: Color(0xff53323a), surfaceApp: Color(0xff191314), surfaceSidebar: Color(0xff2a2224), surfaceSunken: Color(0xff2a2224), surfaceRaised: Color(0xff332b2d), surfaceField: Color(0xff40383a), surfaceCode: Color(0xff271f21), surfaceGlass: Color(0xf0191314), surfacePopover: Color(0xff3a3233), surfaceTray: Color(0xeb271f21), surfaceMineTop: Color(0xff854656), surfaceMine: Color(0xff743949), wallBase: Color(0xff191314), wallTopLeft: Color(0xff1a1517), wallTopRight: Color(0xff201318), wallBottomRight: Color(0xff1e1310), wallGlow: Color(0xcc221216))), strong: (light: ThemeColors(accentDefault: Color(0xffb63f65), accentLink: Color(0xff9c3757), accentVivid: Color(0xffb63f65), accentTint: Color(0xffffe7ec), surfaceApp: Color(0xfff4ddde), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfffaf5f6), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xfff5eff0), surfaceCode: Color(0xfff8f4f5), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffffc4d2), surfaceMine: Color(0xffffb6c7), wallBase: Color(0xfff4ddde), wallTopLeft: Color(0xfff8e2ef), wallTopRight: Color(0xfff5dee2), wallBottomRight: Color(0xfff6dbd6), wallGlow: Color(0xccffe6ef)), dark: ThemeColors(accentDefault: Color(0xffb9466a), accentLink: Color(0xfff5a3b6), accentVivid: Color(0xffb9466a), accentTint: Color(0xff56303a), surfaceApp: Color(0xff220f11), surfaceSidebar: Color(0xff2d2123), surfaceSunken: Color(0xff2d2123), surfaceRaised: Color(0xff372a2d), surfaceField: Color(0xff443639), surfaceCode: Color(0xff2a1e20), surfaceGlass: Color(0xf0220f11), surfacePopover: Color(0xff3d3033), surfaceTray: Color(0xeb2a1e20), surfaceMineTop: Color(0xff913b54), surfaceMine: Color(0xff7f2e47), wallBase: Color(0xff220f11), wallTopLeft: Color(0xff24111e), wallTopRight: Color(0xff220f14), wallBottomRight: Color(0xff230d09), wallGlow: Color(0xcc2f0714)))),
-  'plain': (soft: (light: ThemeColors(accentDefault: Color(0xff667180), accentLink: Color(0xff58616e), accentVivid: Color(0xff667180), accentTint: Color(0xffeceff2), surfaceApp: Color(0xffe6e9ec), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff5f7fa), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xffeef1f5), surfaceCode: Color(0xfff3f5f8), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffd2d8e0), surfaceMine: Color(0xffc8ced8), wallBase: Color(0xffe6e9ec), wallTopLeft: Color(0xffedeff0), wallTopRight: Color(0xffe0e5eb), wallBottomRight: Color(0xffe6e5eb), wallGlow: Color(0xcceef4fb)), dark: ThemeColors(accentDefault: Color(0xff6b7584), accentLink: Color(0xffb7bec9), accentVivid: Color(0xff6b7584), accentTint: Color(0xff3a3d42), surfaceApp: Color(0xff131517), surfaceSidebar: Color(0xff212529), surfaceSunken: Color(0xff212529), surfaceRaised: Color(0xff2b2e33), surfaceField: Color(0xff373b40), surfaceCode: Color(0xff1f2226), surfaceGlass: Color(0xf0131517), surfacePopover: Color(0xff313439), surfaceTray: Color(0xeb1f2226), surfaceMineTop: Color(0xff555d68), surfaceMine: Color(0xff484f59), wallBase: Color(0xff131517), wallTopLeft: Color(0xff151719), wallTopRight: Color(0xff14181d), wallBottomRight: Color(0xff16151b), wallGlow: Color(0xcc13181f))), strong: (light: ThemeColors(accentDefault: Color(0xff667180), accentLink: Color(0xff58616e), accentVivid: Color(0xff667180), accentTint: Color(0xffeceff2), surfaceApp: Color(0xffe1e3e7), surfaceSidebar: Color(0xffffffff), surfaceSunken: Color(0xfff5f7fa), surfaceRaised: Color(0xffffffff), surfaceField: Color(0xffeef1f5), surfaceCode: Color(0xfff3f5f8), surfaceGlass: Color(0xf0ffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0x8cffffff), surfaceMineTop: Color(0xffd2d8e0), surfaceMine: Color(0xffc8ced8), wallBase: Color(0xffe1e3e7), wallTopLeft: Color(0xffe5eaed), wallTopRight: Color(0xffe2e5e8), wallBottomRight: Color(0xffe2e1e6), wallGlow: Color(0xcceef4fb)), dark: ThemeColors(accentDefault: Color(0xff6b7584), accentLink: Color(0xffb7bec9), accentVivid: Color(0xff6b7584), accentTint: Color(0xff3a3d42), surfaceApp: Color(0xff141519), surfaceSidebar: Color(0xff212529), surfaceSunken: Color(0xff212529), surfaceRaised: Color(0xff2b2e33), surfaceField: Color(0xff373b40), surfaceCode: Color(0xff1f2226), surfaceGlass: Color(0xf0141519), surfacePopover: Color(0xff313439), surfaceTray: Color(0xeb1f2226), surfaceMineTop: Color(0xff555d68), surfaceMine: Color(0xff484f59), wallBase: Color(0xff141519), wallTopLeft: Color(0xff14191b), wallTopRight: Color(0xff141619), wallBottomRight: Color(0xff141418), wallGlow: Color(0xcc13181f)))),
+  'plain': (soft: (light: ThemeColors(accentDefault: Color(0xff2372bf), accentLink: Color(0xff1f5f9f), accentVivid: Color(0xff2372bf), accentTint: Color(0xffe6eef7), surfaceApp: Color(0xffe9e9ec), surfaceSunken: Color(0xfff6f6f8), surfaceRaised: Color(0xfff8f8f9), surfaceCard: Color(0xccf8f8f9), surfaceField: Color(0xffededf0), surfaceCode: Color(0xffefeff2), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccf1f1f3), surfaceMineTop: Color(0xffe3e3e8), surfaceMine: Color(0xffdbdbe1), wallBase: Color(0xffe9e9ec), wallTopLeft: Color(0xffeeeef0), wallTopRight: Color(0xffeeeef0), wallBottomRight: Color(0xffe3e3e8), wallGlow: Color(0xccf7f7f9), wallSide: Color(0x0e1b1b26), wallPanel: Color(0xffdedee1), borderCard: Color(0x0d1b1b26), borderMine: Color(0x0a1b1b26), shadeContact: Color(0x0a1b1b26), shadeNear: Color(0x0a1b1b26), shadeFar: Color(0x1f1b1b26), shadeMineContact: Color(0x0d1b1b26), shadeMineFar: Color(0x291b1b26)), dark: ThemeColors(accentDefault: Color(0xff2c77c2), accentLink: Color(0xff93c2f7), accentVivid: Color(0xff2c77c2), accentTint: Color(0xff2b3642), surfaceApp: Color(0xff131315), surfaceSunken: Color(0xff1f1f22), surfaceRaised: Color(0xff232325), surfaceCard: Color(0x99232325), surfaceField: Color(0xff2c2c2f), surfaceCode: Color(0xff19191c), surfaceBlock: Color(0xff1f1f22), surfacePopover: Color(0xff2d2d30), surfaceTray: Color(0x991a1a1c), surfaceMineTop: Color(0xff47474e), surfaceMine: Color(0xff3f3f45), wallBase: Color(0xff131315), wallTopLeft: Color(0xff161619), wallTopRight: Color(0xff161619), wallBottomRight: Color(0xff101012), wallGlow: Color(0xcc1c1c20), wallSide: Color(0x57000000), wallPanel: Color(0xff0d0d0f), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x52000000), shadeNear: Color(0x00000000), shadeFar: Color(0x8c000000), shadeMineContact: Color(0x52000000), shadeMineFar: Color(0x8c000000))), strong: (light: ThemeColors(accentDefault: Color(0xff2372bf), accentLink: Color(0xff1d5995), accentVivid: Color(0xff2372bf), accentTint: Color(0xffe6eef7), surfaceApp: Color(0xffe1e1e5), surfaceSunken: Color(0xfff6f6f8), surfaceRaised: Color(0xfff6f6f7), surfaceCard: Color(0xccf6f6f7), surfaceField: Color(0xffe8e8ec), surfaceCode: Color(0xffebebee), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccebebee), surfaceMineTop: Color(0xffd9d9e0), surfaceMine: Color(0xffd0d0d7), wallBase: Color(0xffe1e1e5), wallTopLeft: Color(0xffe6e6e9), wallTopRight: Color(0xffe6e6e9), wallBottomRight: Color(0xffdcdce1), wallGlow: Color(0xccf7f7f9), wallSide: Color(0x0e1b1b26), wallPanel: Color(0xffd6d6da), borderCard: Color(0x0d1b1b26), borderMine: Color(0x0a1b1b26), shadeContact: Color(0x0a1b1b26), shadeNear: Color(0x0d1b1b26), shadeFar: Color(0x261b1b26), shadeMineContact: Color(0x0d1b1b26), shadeMineFar: Color(0x331b1b26)), dark: ThemeColors(accentDefault: Color(0xff2c77c2), accentLink: Color(0xff93c2f7), accentVivid: Color(0xff2c77c2), accentTint: Color(0xff2b3642), surfaceApp: Color(0xff09090a), surfaceSunken: Color(0xff18181b), surfaceRaised: Color(0xff1a1a1d), surfaceCard: Color(0x991a1a1d), surfaceField: Color(0xff252527), surfaceCode: Color(0xff111113), surfaceBlock: Color(0xff18181b), surfacePopover: Color(0xff2a2a2d), surfaceTray: Color(0x99111113), surfaceMineTop: Color(0xff3e3e46), surfaceMine: Color(0xff37373e), wallBase: Color(0xff09090a), wallTopLeft: Color(0xff0c0c0e), wallTopRight: Color(0xff0c0c0e), wallBottomRight: Color(0xff060607), wallGlow: Color(0xcc1c1c20), wallSide: Color(0x57000000), wallPanel: Color(0xff060607), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x52000000), shadeNear: Color(0x00000000), shadeFar: Color(0x8c000000), shadeMineContact: Color(0x52000000), shadeMineFar: Color(0x8c000000)))),
+  'sky': (soft: (light: ThemeColors(accentDefault: Color(0xff2372bf), accentLink: Color(0xff2062a4), accentVivid: Color(0xff2372bf), accentTint: Color(0xffe2f0ff), surfaceApp: Color(0xffe3e9f1), surfaceSunken: Color(0xfff4f7fa), surfaceRaised: Color(0xfff7f8fb), surfaceCard: Color(0xccf7f8fb), surfaceField: Color(0xffeaeef3), surfaceCode: Color(0xffecf0f5), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccf2f5f9), surfaceMineTop: Color(0xffcde1f9), surfaceMine: Color(0xffc2daf5), wallBase: Color(0xffe3e9f1), wallTopLeft: Color(0xffeaeff3), wallTopRight: Color(0xffd7e7f6), wallBottomRight: Color(0xffe5e4f4), wallGlow: Color(0xcce5f5ff), wallSide: Color(0x0e123c66), wallPanel: Color(0xffd3dded), borderCard: Color(0x0d123c66), borderMine: Color(0x0a123c66), shadeContact: Color(0x0a123c66), shadeNear: Color(0x0a123c66), shadeFar: Color(0x1f123c66), shadeMineContact: Color(0x0d123c66), shadeMineFar: Color(0x29123c66)), dark: ThemeColors(accentDefault: Color(0xff2c77c2), accentLink: Color(0xff93c2f7), accentVivid: Color(0xff2c77c2), accentTint: Color(0xff293f58), surfaceApp: Color(0xff10151b), surfaceSunken: Color(0xff20252b), surfaceRaised: Color(0xff1f242b), surfaceCard: Color(0x991f242b), surfaceField: Color(0xff282d34), surfaceCode: Color(0xff171c22), surfaceBlock: Color(0xff20252b), surfacePopover: Color(0xff2f353b), surfaceTray: Color(0x99171c22), surfaceMineTop: Color(0xff2c4a6d), surfaceMine: Color(0xff244161), wallBase: Color(0xff10151b), wallTopLeft: Color(0xff12181c), wallTopRight: Color(0xff0b1925), wallBottomRight: Color(0xff161422), wallGlow: Color(0xcc0a1828), wallSide: Color(0x57000000), wallPanel: Color(0xff0b0f18), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x5201060d), shadeNear: Color(0x0001060d), shadeFar: Color(0x8c01060d), shadeMineContact: Color(0x5201060d), shadeMineFar: Color(0x8c01060d))), strong: (light: ThemeColors(accentDefault: Color(0xff0071cc), accentLink: Color(0xff035eaa), accentVivid: Color(0xff0071cc), accentTint: Color(0xffe1f0ff), surfaceApp: Color(0xffd7e4fc), surfaceSunken: Color(0xfff4f7fa), surfaceRaised: Color(0xfff3f7fe), surfaceCard: Color(0xccf3f7fe), surfaceField: Color(0xffe5ecf8), surfaceCode: Color(0xffe6edfa), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccedf3fe), surfaceMineTop: Color(0xffbfe2ff), surfaceMine: Color(0xffb1d9ff), wallBase: Color(0xffd7e4fc), wallTopLeft: Color(0xffceefff), wallTopRight: Color(0xffd4e7fd), wallBottomRight: Color(0xffdfdefe), wallGlow: Color(0xccd1f8ff), wallSide: Color(0x0e123c66), wallPanel: Color(0xffcfdaf6), borderCard: Color(0x0d123c66), borderMine: Color(0x0a123c66), shadeContact: Color(0x0a123c66), shadeNear: Color(0x0d123c66), shadeFar: Color(0x26123c66), shadeMineContact: Color(0x0d123c66), shadeMineFar: Color(0x33123c66)), dark: ThemeColors(accentDefault: Color(0xff1276ce), accentLink: Color(0xff8bc2ff), accentVivid: Color(0xff1276ce), accentTint: Color(0xff253f5c), surfaceApp: Color(0xff0a142a), surfaceSunken: Color(0xff1c2530), surfaceRaised: Color(0xff1a2434), surfaceCard: Color(0x991a2434), surfaceField: Color(0xff242e3d), surfaceCode: Color(0xff121b2c), surfaceBlock: Color(0xff1c2530), surfacePopover: Color(0xff2b3540), surfaceTray: Color(0x99121c2c), surfaceMineTop: Color(0xff1a4a7b), surfaceMine: Color(0xff10406f), wallBase: Color(0xff0a142a), wallTopLeft: Color(0xff001b29), wallTopRight: Color(0xff05172a), wallBottomRight: Color(0xff130f2b), wallGlow: Color(0xcc001640), wallSide: Color(0x57000000), wallPanel: Color(0xff080d1c), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x5201060d), shadeNear: Color(0x0001060d), shadeFar: Color(0x8c01060d), shadeMineContact: Color(0x5201060d), shadeMineFar: Color(0x8c01060d)))),
+  'mint': (soft: (light: ThemeColors(accentDefault: Color(0xff14845e), accentLink: Color(0xff136b4d), accentVivid: Color(0xff14845e), accentTint: Color(0xffe3f3eb), surfaceApp: Color(0xffe3ebe7), surfaceSunken: Color(0xfff4f8f6), surfaceRaised: Color(0xfff7f9f8), surfaceCard: Color(0xccf7f9f8), surfaceField: Color(0xffeaefec), surfaceCode: Color(0xffebf1ee), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccf2f6f4), surfaceMineTop: Color(0xffcee6da), surfaceMine: Color(0xffc3dfd1), wallBase: Color(0xffe3ebe7), wallTopLeft: Color(0xffecf0ec), wallTopRight: Color(0xffdae9df), wallBottomRight: Color(0xffd9eae9), wallGlow: Color(0xcce6f9ef), wallSide: Color(0x0e12442f), wallPanel: Color(0xffcfe1da), borderCard: Color(0x0d12442f), borderMine: Color(0x0a12442f), shadeContact: Color(0x0a12442f), shadeNear: Color(0x0a12442f), shadeFar: Color(0x1f12442f), shadeMineContact: Color(0x0d12442f), shadeMineFar: Color(0x2912442f)), dark: ThemeColors(accentDefault: Color(0xff218662), accentLink: Color(0xff93cdb2), accentVivid: Color(0xff218662), accentTint: Color(0xff284437), surfaceApp: Color(0xff101613), surfaceSunken: Color(0xff1f2623), surfaceRaised: Color(0xff1e2622), surfaceCard: Color(0x991e2622), surfaceField: Color(0xff282f2b), surfaceCode: Color(0xff161d1a), surfaceBlock: Color(0xff1f2623), surfacePopover: Color(0xff2f3632), surfaceTray: Color(0x99171e1a), surfaceMineTop: Color(0xff2a5241), surfaceMine: Color(0xff224838), wallBase: Color(0xff101613), wallTopLeft: Color(0xff141815), wallTopRight: Color(0xff0e1b13), wallBottomRight: Color(0xff091918), wallGlow: Color(0xcc0a1c14), wallSide: Color(0x57000000), wallPanel: Color(0xff08110f), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x52010a06), shadeNear: Color(0x00010a06), shadeFar: Color(0x8c010a06), shadeMineContact: Color(0x52010a06), shadeMineFar: Color(0x8c010a06))), strong: (light: ThemeColors(accentDefault: Color(0xff00875b), accentLink: Color(0xff006b49), accentVivid: Color(0xff00875b), accentTint: Color(0xffe1f4ea), surfaceApp: Color(0xffd1eae2), surfaceSunken: Color(0xfff4f8f6), surfaceRaised: Color(0xfff1f9f6), surfaceCard: Color(0xccf1f9f6), surfaceField: Color(0xffe2efea), surfaceCode: Color(0xffe3f1ec), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xcceaf6f2), surfaceMineTop: Color(0xffbfe9d5), surfaceMine: Color(0xffb1e2cb), wallBase: Color(0xffd1eae2), wallTopLeft: Color(0xffddefdb), wallTopRight: Color(0xffd4ebdf), wallBottomRight: Color(0xffc9eae6), wallGlow: Color(0xccd1ffe9), wallSide: Color(0x0e12442f), wallPanel: Color(0xffc5e2d9), borderCard: Color(0x0d12442f), borderMine: Color(0x0a12442f), shadeContact: Color(0x0a12442f), shadeNear: Color(0x0d12442f), shadeFar: Color(0x2612442f), shadeMineContact: Color(0x0d12442f), shadeMineFar: Color(0x3312442f)), dark: ThemeColors(accentDefault: Color(0xff00865c), accentLink: Color(0xff8bcfb0), accentVivid: Color(0xff00865c), accentTint: Color(0xff244536), surfaceApp: Color(0xff001a14), surfaceSunken: Color(0xff1b2822), surfaceRaised: Color(0xff162822), surfaceCard: Color(0x99162822), surfaceField: Color(0xff1f312b), surfaceCode: Color(0xff0c201a), surfaceBlock: Color(0xff1b2822), surfacePopover: Color(0xff2b3831), surfaceTray: Color(0x990d201a), surfaceMineTop: Color(0xff0f563e), surfaceMine: Color(0xff074c36), wallBase: Color(0xff001a14), wallTopLeft: Color(0xff0b1c0a), wallTopRight: Color(0xff031b11), wallBottomRight: Color(0xff001a18), wallGlow: Color(0xcc001d0b), wallSide: Color(0x57000000), wallPanel: Color(0xff01120e), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x52010a06), shadeNear: Color(0x00010a06), shadeFar: Color(0x8c010a06), shadeMineContact: Color(0x52010a06), shadeMineFar: Color(0x8c010a06)))),
+  'amber': (soft: (light: ThemeColors(accentDefault: Color(0xff95651c), accentLink: Color(0xff80571a), accentVivid: Color(0xff95651c), accentTint: Color(0xfff7ede1), surfaceApp: Color(0xffece8e2), surfaceSunken: Color(0xfff9f6f3), surfaceRaised: Color(0xfff9f8f6), surfaceCard: Color(0xccf9f8f6), surfaceField: Color(0xfff1ede9), surfaceCode: Color(0xfff2efea), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccf6f5f2), surfaceMineTop: Color(0xffecddcb), surfaceMine: Color(0xffe5d5c0), wallBase: Color(0xffece8e2), wallTopLeft: Color(0xfff0eeeb), wallTopRight: Color(0xffece3d8), wallBottomRight: Color(0xffefe3dd), wallGlow: Color(0xccfcf2e5), wallSide: Color(0x0e5a3a10), wallPanel: Color(0xffe6dad0), borderCard: Color(0x0d5a3a10), borderMine: Color(0x0a5a3a10), shadeContact: Color(0x0a5a3a10), shadeNear: Color(0x0a5a3a10), shadeFar: Color(0x1f5a3a10), shadeMineContact: Color(0x0d5a3a10), shadeMineFar: Color(0x295a3a10)), dark: ThemeColors(accentDefault: Color(0xff996a26), accentLink: Color(0xffd9b78f), accentVivid: Color(0xff996a26), accentTint: Color(0xff4a3a26), surfaceApp: Color(0xff171410), surfaceSunken: Color(0xff28241e), surfaceRaised: Color(0xff27231e), surfaceCard: Color(0x9927231e), surfaceField: Color(0xff302c27), surfaceCode: Color(0xff1e1b16), surfaceBlock: Color(0xff28241e), surfacePopover: Color(0xff38332e), surfaceTray: Color(0x991f1b17), surfaceMineTop: Color(0xff5a4529), surfaceMine: Color(0xff503b21), wallBase: Color(0xff171410), wallTopLeft: Color(0xff191713), wallTopRight: Color(0xff1e160d), wallBottomRight: Color(0xff1d140e), wallGlow: Color(0xcc1f160b), wallSide: Color(0x57000000), wallPanel: Color(0xff140e09), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x520c0601), shadeNear: Color(0x000c0601), shadeFar: Color(0x8c0c0601), shadeMineContact: Color(0x520c0601), shadeMineFar: Color(0x8c0c0601))), strong: (light: ThemeColors(accentDefault: Color(0xff9b6200), accentLink: Color(0xff815100), accentVivid: Color(0xff9b6200), accentTint: Color(0xfff8ecdf), surfaceApp: Color(0xffeee1d2), surfaceSunken: Color(0xfff9f6f3), surfaceRaised: Color(0xfffaf6f2), surfaceCard: Color(0xccfaf6f2), surfaceField: Color(0xfff2eae2), surfaceCode: Color(0xfff3ece3), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccf7f2eb), surfaceMineTop: Color(0xfff2d9bb), surfaceMine: Color(0xffedd0ad), wallBase: Color(0xffeee1d2), wallTopLeft: Color(0xfff0e9d5), wallTopRight: Color(0xffede3d3), wallBottomRight: Color(0xfff3ddd1), wallGlow: Color(0xccffefd0), wallSide: Color(0x0e5a3a10), wallPanel: Color(0xffe8d7c7), borderCard: Color(0x0d5a3a10), borderMine: Color(0x0a5a3a10), shadeContact: Color(0x0a5a3a10), shadeNear: Color(0x0d5a3a10), shadeFar: Color(0x265a3a10), shadeMineContact: Color(0x0d5a3a10), shadeMineFar: Color(0x335a3a10)), dark: ThemeColors(accentDefault: Color(0xff9e6705), accentLink: Color(0xffddb686), accentVivid: Color(0xff9e6705), accentTint: Color(0xff4c3922), surfaceApp: Color(0xff1e1305), surfaceSunken: Color(0xff2a231b), surfaceRaised: Color(0xff2b2218), surfaceCard: Color(0x992b2218), surfaceField: Color(0xff342b21), surfaceCode: Color(0xff231a0f), surfaceBlock: Color(0xff2a231b), surfacePopover: Color(0xff3a332a), surfaceTray: Color(0x99231a0f), surfaceMineTop: Color(0xff604215), surfaceMine: Color(0xff56390b), wallBase: Color(0xff1e1305), wallTopLeft: Color(0xff1d1703), wallTopRight: Color(0xff1d1405), wallBottomRight: Color(0xff210f04), wallGlow: Color(0xcc291100), wallSide: Color(0x57000000), wallPanel: Color(0xff140c03), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x520c0601), shadeNear: Color(0x000c0601), shadeFar: Color(0x8c0c0601), shadeMineContact: Color(0x520c0601), shadeMineFar: Color(0x8c0c0601)))),
+  'lilac': (soft: (light: ThemeColors(accentDefault: Color(0xff735eb7), accentLink: Color(0xff63519d), accentVivid: Color(0xff735eb7), accentTint: Color(0xffeeecfe), surfaceApp: Color(0xffe8e7f0), surfaceSunken: Color(0xfff7f6fa), surfaceRaised: Color(0xfff8f8fb), surfaceCard: Color(0xccf8f8fb), surfaceField: Color(0xffedecf3), surfaceCode: Color(0xffefeef4), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccf5f4f8), surfaceMineTop: Color(0xffdfdcf6), surfaceMine: Color(0xffd8d3f2), wallBase: Color(0xffe8e7f0), wallTopLeft: Color(0xffedeef3), wallTopRight: Color(0xffe3e3f4), wallBottomRight: Color(0xffede2ee), wallGlow: Color(0xccf3f1ff), wallSide: Color(0x0e34286e), wallPanel: Color(0xffded9ea), borderCard: Color(0x0d34286e), borderMine: Color(0x0a34286e), shadeContact: Color(0x0a34286e), shadeNear: Color(0x0a34286e), shadeFar: Color(0x1f34286e), shadeMineContact: Color(0x0d34286e), shadeMineFar: Color(0x2934286e)), dark: ThemeColors(accentDefault: Color(0xff7764ba), accentLink: Color(0xffbeb4f1), accentVivid: Color(0xff7764ba), accentTint: Color(0xff3d3855), surfaceApp: Color(0xff15141a), surfaceSunken: Color(0xff24232a), surfaceRaised: Color(0xff24232a), surfaceCard: Color(0x9924232a), surfaceField: Color(0xff2d2c33), surfaceCode: Color(0xff1c1b21), surfaceBlock: Color(0xff24232a), surfacePopover: Color(0xff34333a), surfaceTray: Color(0x991c1b22), surfaceMineTop: Color(0xff4a4269), surfaceMine: Color(0xff41395e), wallBase: Color(0xff15141a), wallTopLeft: Color(0xff16161b), wallTopRight: Color(0xff171624), wallBottomRight: Color(0xff1c121c), wallGlow: Color(0xcc181526), wallSide: Color(0x57000000), wallPanel: Color(0xff110d15), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x5206030f), shadeNear: Color(0x0006030f), shadeFar: Color(0x8c06030f), shadeMineContact: Color(0x5206030f), shadeMineFar: Color(0x8c06030f))), strong: (light: ThemeColors(accentDefault: Color(0xff745ac2), accentLink: Color(0xff644ea7), accentVivid: Color(0xff745ac2), accentTint: Color(0xffeeebff), surfaceApp: Color(0xffe8def5), surfaceSunken: Color(0xfff7f6fa), surfaceRaised: Color(0xfff8f5fc), surfaceCard: Color(0xccf8f5fc), surfaceField: Color(0xffede9f5), surfaceCode: Color(0xffefeaf7), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccf5f0fb), surfaceMineTop: Color(0xffded7ff), surfaceMine: Color(0xffd6cdff), wallBase: Color(0xffe8def5), wallTopLeft: Color(0xffdfe9ff), wallTopRight: Color(0xffe4e1f9), wallBottomRight: Color(0xffeedaf2), wallGlow: Color(0xccf4ecff), wallSide: Color(0x0e34286e), wallPanel: Color(0xffdfd4ef), borderCard: Color(0x0d34286e), borderMine: Color(0x0a34286e), shadeContact: Color(0x0a34286e), shadeNear: Color(0x0d34286e), shadeFar: Color(0x2634286e), shadeMineContact: Color(0x0d34286e), shadeMineFar: Color(0x3334286e)), dark: ThemeColors(accentDefault: Color(0xff785fc5), accentLink: Color(0xffbfb2f9), accentVivid: Color(0xff785fc5), accentTint: Color(0xff3e3759), surfaceApp: Color(0xff191024), surfaceSunken: Color(0xff25232f), surfaceRaised: Color(0xff262130), surfaceCard: Color(0x99262130), surfaceField: Color(0xff2e2a39), surfaceCode: Color(0xff1e1828), surfaceBlock: Color(0xff25232f), surfacePopover: Color(0xff34323f), surfaceTray: Color(0x991e1928), surfaceMineTop: Color(0xff4c3e75), surfaceMine: Color(0xff423569), wallBase: Color(0xff191024), wallTopLeft: Color(0xff10162e), wallTopRight: Color(0xff171227), wallBottomRight: Color(0xff1e0c22), wallGlow: Color(0xcc1a0c3a), wallSide: Color(0x57000000), wallPanel: Color(0xff120a18), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x5206030f), shadeNear: Color(0x0006030f), shadeFar: Color(0x8c06030f), shadeMineContact: Color(0x5206030f), shadeMineFar: Color(0x8c06030f)))),
+  'rose': (soft: (light: ThemeColors(accentDefault: Color(0xffae4967), accentLink: Color(0xff953f59), accentVivid: Color(0xffae4967), accentTint: Color(0xfffee8ec), surfaceApp: Color(0xffeee6e8), surfaceSunken: Color(0xfffaf5f6), surfaceRaised: Color(0xfffaf8f8), surfaceCard: Color(0xccfaf8f8), surfaceField: Color(0xfff2ebed), surfaceCode: Color(0xfff4eeef), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccf7f4f5), surfaceMineTop: Color(0xfff5d6dd), surfaceMine: Color(0xfff1cdd5), wallBase: Color(0xffeee6e8), wallTopLeft: Color(0xfff2edef), wallTopRight: Color(0xfff0e0e4), wallBottomRight: Color(0xfff1e2df), wallGlow: Color(0xccffeef2), wallSide: Color(0x0e6a2036), wallPanel: Color(0xffead6d9), borderCard: Color(0x0d6a2036), borderMine: Color(0x0a6a2036), shadeContact: Color(0x0a6a2036), shadeNear: Color(0x0a6a2036), shadeFar: Color(0x1f6a2036), shadeMineContact: Color(0x0d6a2036), shadeMineFar: Color(0x296a2036)), dark: ThemeColors(accentDefault: Color(0xffb14f6c), accentLink: Color(0xffeea7b7), accentVivid: Color(0xffb14f6c), accentTint: Color(0xff53323a), surfaceApp: Color(0xff191314), surfaceSunken: Color(0xff2a2224), surfaceRaised: Color(0xff292123), surfaceCard: Color(0x99292123), surfaceField: Color(0xff322b2c), surfaceCode: Color(0xff20191b), surfaceBlock: Color(0xff2a2224), surfacePopover: Color(0xff3a3233), surfaceTray: Color(0x99211a1b), surfaceMineTop: Color(0xff663945), surfaceMine: Color(0xff5a313c), wallBase: Color(0xff191314), wallTopLeft: Color(0xff1a1517), wallTopRight: Color(0xff201318), wallBottomRight: Color(0xff1e1310), wallGlow: Color(0xcc221216), wallSide: Color(0x57000000), wallPanel: Color(0xff140d0d), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x520e0306), shadeNear: Color(0x000e0306), shadeFar: Color(0x8c0e0306), shadeMineContact: Color(0x520e0306), shadeMineFar: Color(0x8c0e0306))), strong: (light: ThemeColors(accentDefault: Color(0xffb63f65), accentLink: Color(0xff9c3757), accentVivid: Color(0xffb63f65), accentTint: Color(0xffffe7ec), surfaceApp: Color(0xfff4ddde), surfaceSunken: Color(0xfffaf5f6), surfaceRaised: Color(0xfffcf5f5), surfaceCard: Color(0xccfcf5f5), surfaceField: Color(0xfff5e8e9), surfaceCode: Color(0xfff6eaeb), surfaceBlock: Color(0xffffffff), surfacePopover: Color(0xffffffff), surfaceTray: Color(0xccfaf0f0), surfaceMineTop: Color(0xffffcdd9), surfaceMine: Color(0xffffc2d0), wallBase: Color(0xfff4ddde), wallTopLeft: Color(0xfff8e2ef), wallTopRight: Color(0xfff5dee2), wallBottomRight: Color(0xfff6dbd6), wallGlow: Color(0xccffe6ef), wallSide: Color(0x0e6a2036), wallPanel: Color(0xffeed3d3), borderCard: Color(0x0d6a2036), borderMine: Color(0x0a6a2036), shadeContact: Color(0x0a6a2036), shadeNear: Color(0x0d6a2036), shadeFar: Color(0x266a2036), shadeMineContact: Color(0x0d6a2036), shadeMineFar: Color(0x336a2036)), dark: ThemeColors(accentDefault: Color(0xffb9466a), accentLink: Color(0xfff5a3b6), accentVivid: Color(0xffb9466a), accentTint: Color(0xff56303a), surfaceApp: Color(0xff220f11), surfaceSunken: Color(0xff2d2123), surfaceRaised: Color(0xff2f1f22), surfaceCard: Color(0x992f1f22), surfaceField: Color(0xff38282b), surfaceCode: Color(0xff261719), surfaceBlock: Color(0xff2d2123), surfacePopover: Color(0xff3d3033), surfaceTray: Color(0x99261719), surfaceMineTop: Color(0xff703143), surfaceMine: Color(0xff64293a), wallBase: Color(0xff220f11), wallTopLeft: Color(0xff24111e), wallTopRight: Color(0xff220f14), wallBottomRight: Color(0xff230d09), wallGlow: Color(0xcc2f0714), wallSide: Color(0x57000000), wallPanel: Color(0xff17090a), borderCard: Color(0x0affffff), borderMine: Color(0x00ffffff), shadeContact: Color(0x520e0306), shadeNear: Color(0x000e0306), shadeFar: Color(0x8c0e0306), shadeMineContact: Color(0x520e0306), shadeMineFar: Color(0x8c0e0306)))),
 };

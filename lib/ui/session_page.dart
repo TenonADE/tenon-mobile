@@ -194,15 +194,23 @@ class _SessionPageState extends State<SessionPage> {
     return Scaffold(
       backgroundColor: AppShell.splitOf(context) ? Colors.transparent : null,
       body: Wall(
+        chat: true,
         shown: !AppShell.splitOf(context),
         child: Builder(
           builder: (context) {
-            final header = MediaQuery.paddingOf(context).top + 6 + _Header.heightOf(context);
+            final cards = context.colors.replyCards;
+            final top = MediaQuery.paddingOf(context).top;
+            final header = top + 6 + _Header.heightOf(context);
             return Stack(
               children: [
                 Column(
                   children: [
-                    Expanded(child: _content(header + 4)),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(top: cards ? 0 : header + 4),
+                        child: _content(cards ? header + 4 : 0),
+                      ),
+                    ),
                     ListenableBuilder(
                       listenable: Listenable.merge([_conversation, _conversation.batch, ...widget.computer.all()]),
                       builder: (context, _) => _bottom(context, typing: typing, cramped: cramped),
@@ -210,9 +218,9 @@ class _SessionPageState extends State<SessionPage> {
                   ],
                 ),
                 Positioned(
-                  top: MediaQuery.paddingOf(context).top + 6,
-                  left: 10,
-                  right: 10,
+                  top: top,
+                  left: 0,
+                  right: 0,
                   child: ListenableBuilder(
                     listenable: _changes,
                     builder: (_, _) => _Header(widget.computer, widget.session, _conversation, title: widget.title),
@@ -356,106 +364,117 @@ class _Header extends StatelessWidget {
     final where = project == null
         ? Text(computer.host.name)
         : WhereLine(project: project.name, branch: computer.branchOf(session), computer: computer);
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: _maxScale,
-      child: Row(
-        spacing: 8,
-        children: [
-          if (AppShell.backOf(context))
-            CardBox(
-              radius: TenonRadius.full,
+    final back = AppShell.backOf(context);
+    final bar = Row(
+      children: [
+        if (back) ...[
+          IconButton(
+            onPressed: () => Navigator.pop(context),
+            tooltip: strings.back,
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(44),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: LineIcon(LineIcons.caretLeft, size: context.sizes.iconToolbar, color: colors.textPrimary),
+          ),
+          NeedsElsewhere(session.id),
+        ],
+        Expanded(
+          child: PlanTap(
+            conversation,
+            where: where,
+            builder: (context, plan) => Container(
+              height: heightOf(context),
+              padding: EdgeInsets.only(left: back ? 0 : 12, right: 4),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
                 children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    tooltip: strings.back,
-                    style: IconButton.styleFrom(
-                      fixedSize: const Size.square(44),
-                      padding: EdgeInsets.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: LineIcon(LineIcons.caretLeft, size: context.sizes.iconToolbar, color: colors.textPrimary),
+                  TaskFace(
+                    computer,
+                    session,
+                    project: project,
+                    harness: session.remote == null ? computer.harnesses[session.runtimeId] : null,
+                    isAgent: isAgent,
+                    size: 36,
                   ),
-                  NeedsElsewhere(session.id),
+                  if (parent != null || topicOf != null)
+                    Flexible(
+                      child: InkWell(
+                        onTap: () => topicOf == null
+                            ? SessionPage.open(context, computer, parent!, replace: true)
+                            : SessionLink.open(context, computer, topicOf, parent),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  parent == null ? 'Domo' : computer._parentName(context, parent),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.sizes.ui(colors.textSecondary),
+                                ),
+                              ),
+                              LineIcon(LineIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: Tooltip(
+                      message: title,
+                      triggerMode: plan == null ? TooltipTriggerMode.tap : TooltipTriggerMode.longPress,
+                      excludeFromSemantics: true,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title.isEmpty ? strings.untitledTask : title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.sizes.title(colors.textPrimary),
+                          ),
+                          DefaultTextStyle.merge(
+                            style: context.sizes.meta(colors.textSecondary),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            child: plan ?? where,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-          Expanded(
-            child: CardBox(
-              child: PlanTap(
-                conversation,
-                where: where,
-                builder: (context, plan) => Container(
-                  height: heightOf(context),
-                  padding: const EdgeInsets.fromLTRB(7, 0, 16, 0),
-                  child: Row(
-                    spacing: 10,
-                    children: [
-                      TaskFace(
-                        computer,
-                        session,
-                        project: project,
-                        harness: session.remote == null ? computer.harnesses[session.runtimeId] : null,
-                        isAgent: isAgent,
-                        size: 36,
-                      ),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                if (parent != null || topicOf != null) ...[
-                                  Flexible(
-                                    child: InkWell(
-                                      onTap: () => topicOf == null
-                                          ? SessionPage.open(context, computer, parent!, replace: true)
-                                          : SessionLink.open(context, computer, topicOf, parent),
-                                      child: Text(
-                                        parent == null ? 'Domo' : computer._parentName(context, parent),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: context.sizes.ui(colors.textSecondary),
-                                      ),
-                                    ),
-                                  ),
-                                  LineIcon(LineIcons.caretRight, size: context.sizes.icon, color: colors.textTertiary),
-                                ],
-                                Flexible(
-                                  child: Text(
-                                    title.isEmpty ? strings.untitledTask : title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: context.sizes.title(colors.textPrimary),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            DefaultTextStyle.merge(
-                              style: context.sizes.meta(colors.textSecondary),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              child: plan ?? where,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+          ),
+        ),
+        if (isAgent) DomoTasksButton(computer, session),
+        SessionPanelMenu(
+          computer,
+          session,
+          settings: isAgent ? () => AppShell.open(context, DomoPage(computer, session: session)) : null,
+        ),
+      ],
+    );
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _maxScale,
+      child: colors.replyCards
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+              child: CardBox(blur: true, child: bar),
+            )
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              foregroundDecoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: colors.borderSubtle)),
               ),
+              child: bar,
             ),
-          ),
-          if (isAgent) DomoTasksButton(computer, session),
-          SessionPanelMenu(
-            computer,
-            session,
-            settings: isAgent ? () => AppShell.open(context, DomoPage(computer, session: session)) : null,
-          ),
-        ],
-      ),
     );
   }
 }

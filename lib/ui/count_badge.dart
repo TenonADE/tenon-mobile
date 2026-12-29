@@ -27,7 +27,7 @@ class CountBadge extends StatelessWidget {
           child: Text(
             count > 99 ? '99+' : '$count',
             textScaler: TextScaler.noScaling,
-            style: context.sizes.micro(colors.sidebar, weight: FontWeight.w600),
+            style: context.sizes.micro(colors.app, weight: FontWeight.w600),
           ),
         ),
       ),

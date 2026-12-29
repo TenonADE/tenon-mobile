@@ -232,7 +232,7 @@ class _SessionListPageState extends State<SessionListPage> {
         ),
       ),
     );
-    return split ? body : Scaffold(backgroundColor: colors.sidebar, body: body);
+    return split ? body : Scaffold(backgroundColor: colors['wall.panel'], body: body);
   }
 
   String _nothing(Strings strings, {required bool any}) {

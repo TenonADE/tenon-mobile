@@ -161,50 +161,46 @@ class _NewTaskPageState extends State<NewTaskPage> {
     return Scaffold(
       body: Wall(
         shown: !split,
-        child: ColoredBox(
-          // 分栏时外壳已经垫了一层。
-          color: split ? Colors.transparent : context.colors.underText,
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                  child: AppShell.backOf(context)
-                      ? RoundButton(
-                          LineIcons.caretLeft,
-                          label: Strings.of(context).back,
-                          raised: true,
-                          onPressed: () => Navigator.maybePop(context),
-                        )
-                      : const SizedBox.square(dimension: 44),
-                ),
-                Expanded(
-                  child: ListenableBuilder(
-                    listenable: _changes,
-                    builder: (context, _) => LayoutBuilder(
-                      builder: (context, box) => Column(
-                        children: [
-                          Expanded(child: _greeting(context)),
-                          // 小屏加大字号时放不下，滚动着看，先露出按钮。
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxHeight: box.maxHeight),
-                            child: SingleChildScrollView(
-                              reverse: true,
-                              // 上边留出卡片的阴影，键盘收起时底部是系统的横条，可以贴近一些。
-                              padding: EdgeInsets.symmetric(horizontal: context.chatInset(box.maxWidth))
-                                  .copyWith(top: 12, bottom: max(8, screen.padding.bottom - 4)),
-                              child: _bottom(context, cramped: cramped, tight: tight),
-                            ),
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                child: AppShell.backOf(context)
+                    ? RoundButton(
+                        LineIcons.caretLeft,
+                        label: Strings.of(context).back,
+                        raised: true,
+                        onPressed: () => Navigator.maybePop(context),
+                      )
+                    : const SizedBox.square(dimension: 44),
+              ),
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: _changes,
+                  builder: (context, _) => LayoutBuilder(
+                    builder: (context, box) => Column(
+                      children: [
+                        Expanded(child: _greeting(context)),
+                        // 小屏加大字号时放不下，滚动着看，先露出按钮。
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: box.maxHeight),
+                          child: SingleChildScrollView(
+                            reverse: true,
+                            // 上边留出卡片的阴影，键盘收起时底部是系统的横条，可以贴近一些。
+                            padding: EdgeInsets.symmetric(horizontal: context.chatInset(box.maxWidth))
+                                .copyWith(top: 12, bottom: max(8, screen.padding.bottom - 4)),
+                            child: _bottom(context, cramped: cramped, tight: tight),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

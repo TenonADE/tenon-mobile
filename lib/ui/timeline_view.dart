@@ -757,12 +757,9 @@ class TimelineViewState extends State<TimelineView> with SingleTickerProviderSta
         final below = !last && joins(index + 1);
         if (above) top = 0;
         if (below) bottom = 0;
-        child = Material(
-          color: context.colors.code,
-          borderRadius: BorderRadius.vertical(
-            top: above ? Radius.zero : TenonRadius.md.topLeft,
-            bottom: below ? Radius.zero : TenonRadius.md.bottomLeft,
-          ),
+        child = ReplyBlock(
+          first: !above,
+          last: !below,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -772,7 +769,13 @@ class TimelineViewState extends State<TimelineView> with SingleTickerProviderSta
           ),
         );
       }
-      child = ReplyCard(first: first, last: last, padding: EdgeInsets.fromLTRB(13, top, 13, bottom), child: child);
+      child = ReplyCard(
+        reply: entry?.value is! UserMessageItem,
+        first: first,
+        last: last,
+        padding: EdgeInsets.fromLTRB(16, top, 16, bottom),
+        child: child,
+      );
       // 只有正文独立成卡时才按内容收窄，和思考、工具拼接的各段要保持同宽。
       if (first && last && entry?.value is AgentMessageItem) {
         child = Align(alignment: Alignment.centerLeft, child: child);
@@ -793,6 +796,7 @@ class TimelineViewState extends State<TimelineView> with SingleTickerProviderSta
       } else if (_footers[index] case (:final id, :final reply)) {
         Widget footer(Widget card, String? text, [Widget? branch]) => MessageWithFooter(
           branch: branch,
+          reply: true,
           overlap: gap + 5,
           text: text,
           time: messageTime(widget.timeline.endedAt(id)),

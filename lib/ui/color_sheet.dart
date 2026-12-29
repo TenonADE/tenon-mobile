@@ -2,7 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
 import 'theme.dart';
-import 'theme_file.dart';
+
+/// 取色器的预设是可选的原色，实际使用前还要按当前主题调整对比度。
+const accentChoices = {
+  'blue': Color(0xff116ab6),
+  'purple': Color(0xff6a55c4),
+  'green': Color(0xff137a56),
+  'amber': Color(0xff8d5c0c),
+  'rose': Color(0xffb23767),
+};
+
+final accentSpectrum = SweepGradient(
+  colors: [for (var i = 0; i <= 6; i++) HSVColor.fromAHSV(1, i * 60 % 360, 0.7, 0.9).toColor()],
+);
 
 /// 自选一个颜色，取消时返回 null。
 Future<Color?> showColorSheet(BuildContext context, Color initial) => showModalBottomSheet<Color>(
@@ -43,7 +55,10 @@ class _ColorSheetState extends State<_ColorSheet> {
               spacing: 12,
               children: [
                 Expanded(child: Text(strings.accentOption('custom'), style: context.sizes.title(colors.textPrimary))),
-                Text(hex(picked), style: context.sizes.code(colors.textSecondary)),
+                Text(
+                  '#${picked.toARGB32().toRadixString(16).substring(2)}',
+                  style: context.sizes.code(colors.textSecondary),
+                ),
                 Container(
                   width: 32,
                   height: 32,

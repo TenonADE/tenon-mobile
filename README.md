@@ -35,7 +35,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/tasks.dart` | 各台电脑上的对话在某一刻的归类：Domo、置顶、稍后提醒、项目、两种分组、活动分区、父子层级，以及 Domo 委派的任务 |
 | `lib/state/seen.dart` | 在这台手机上看过的结果 |
 | `lib/state/view_settings.dart` | 首页的视图、选中的电脑、最近范围和收起的内容，以及分栏时侧栏是否收起 |
-| `lib/state/appearance.dart` | 这台手机上的外观：深浅、浓淡、字号、工具图标、主题、强调色和背景 |
+| `lib/state/appearance.dart` | 这台手机上的外观：主题、深浅、浓淡、字号、工具图标、回复卡片、背景浮雕和强调色 |
 | `lib/state/feedback.dart` | 反馈页的内存草稿、附件校验、电脑日志读取和提交流程；平台信息与日志尾部解压在 `feedback_platform.dart` |
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
 | `lib/state/session_images.dart` | 分段读取对话图片和附件，缓存附件，用户点按后加载外部图片 |
@@ -58,7 +58,6 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/panel_surface_native.dart`、`panel_surface_web.dart`、`panel_theme.dart` | 内置面板和用量页共用的 WebView、沙箱 iframe 和主题 |
 | `lib/ui/model_picker.dart` | 选模型、思考深度和其他选项 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
-| `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版存在 Cache Storage |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及往前翻页、发送、插话、推进队列、停止和断线后的核对 |
 | `lib/state/new_task.dart` | 在一台电脑上新建对话或话题：第一条消息、附件、默认选择、创建和断线后的核对 |
@@ -97,7 +96,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/session_page.dart` | 会话页：悬浮的顶栏、消息流、输入栏 |
 | `lib/ui/plan_steps.dart` | Agent 的计划：顶栏里的一行进度、点开的弹层，和消息流里的步骤 |
 | `lib/ui/fork_mark.dart` | 分叉出来的对话开头的说明 |
-| `lib/ui/wall.dart` | 首页、会话页和分栏时整个窗口的背景：渐变和压印、纯色或图片。首页和分栏时的左栏没有压印，图片上垫一层半透明底 |
+| `lib/ui/wall.dart` | 首页、会话页和分栏时整个窗口的渐变背景。首页有一团光，平板左栏叠 `wall.side`，这两处没有压印 |
 | `lib/ui/joint.dart` | 把压印素材画成一张可平铺的图 |
 | `lib/ui/card.dart` | 背景上的卡片共用的底、细边和阴影。整页里的卡片用 `PageCard`，单列时在灰底上没有细边 |
 | `lib/ui/reply_card.dart` | 背景上的卡片，一张可以分成几行画 |
@@ -107,7 +106,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/markdown.dart` | Agent 写的 Markdown，按空行分块，流式输出时只重新解析最后一块。链接的点按和长按也在这里 |
 | `lib/ui/code_block.dart` | 代码块：标题、复制、收起和语法高亮。分词用 `opal`，配色和桌面端一样是 GitHub 的两套 |
 | `lib/ui/selectable_body.dart` | 长按选字的一条正文：什么时候取得焦点，复制时怎么分行 |
-| `lib/ui/appearance_page.dart` | 设置 → 外观。取色在 `color_sheet.dart`，主题文件的校验和导出在 `theme_file.dart` |
+| `lib/ui/appearance_page.dart` | 设置 → 外观。取色在 `color_sheet.dart` |
 | `lib/ui/feedback_page.dart` | 设置 → 反馈，也可从对话错误提示和连接失败提示带上错误码打开 |
 | `lib/ui/theme.dart` | 主题：按外观设置算出颜色、字号和尺寸，接到 Flutter。组件用 `context.colors` 和 `context.sizes` 取，不写数值 |
 | `lib/ui/line_icon.dart` | 界面里的线条图标 `LineIcon(LineIcons.xxx)`，用法和 `Icon` 相同，选中传 `selected`。图形在生成的 `icons.gen.dart` |
@@ -508,11 +507,9 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 在“设置 → 外观”里选，立即生效，只存在这台手机上。
 
-- 颜色按顺序叠加，后面的盖住前面的：各主题共用的颜色、内置主题当前浓淡和深浅的颜色、导入的主题、纯色背景、自选强调色，都在 `TenonColors` 里算。换主题时强调色和背景回到跟随主题，浓淡不变。
-- 导入的主题没有浓的一档时固定用淡，“浓淡”不可改。旧版存的深色底调在读取时转换：深蓝转成浓，其余转成淡。
-- 背景图片缩到长边不超过 1920 像素，压成 JPEG 存在 App 的支持目录，换成别的背景时删掉。
-- 主题文件的格式和桌面端相同，见 `../desktop/README.md` 的“外观和主题文件”。手机不用圆角和字体，只检查写法，导出时也不写。只保留最近导入的一个。
-- 自选强调色不改我的消息的底，算法在 `accentTokens`，取自设计稿：按钮上的白字和强调色文字不低于 4.5:1。
+- 六套内置主题，默认素净、淡、跟随系统、标准字号、灰色工具图标，背景浮雕默认关。`TenonColors` 在共用颜色上叠加当前主题的颜色，再按 `../design/SPEC.md` 算自选强调色。换主题时强调色回到跟随主题，浓淡不变。
+- “回复显示成卡片”默认开。关闭后，对话页和预览不铺压印，正文直接排在背景上，代码和委派等小块有独立底色。自己的消息、来源和待处理卡片不变。顶栏平铺，输入区不变。
+- 自选强调色不改我的消息的底。`accentTokens` 和桌面算法相同，按钮上的白字，以及淡底、灰底卡片、弹层、页面、输入框和侧栏面板上的链接，按 4.6:1 调整。
 
 ## 开发
 
@@ -571,7 +568,6 @@ node build-web.mjs   # 输出在 build/web，引擎和字体都在里面，页�
 - 离线缓存在 `service-worker.js`，只有 `build-web.mjs` 会生成 `sw.js`，开发时没有。打开时先用本地的，新版本在后台下载完，下次打开生效。
 - Safari 不能自己识别二维码，用 `scan/` 里的 zxing-wasm。版本由 `mobile_scanner` 指定，升级插件后要核对新文件并改 `build-web.mjs` 里的哈希。
 - 同一浏览器开了几个标签页时，一页保存或移除电脑后，其他页会重新载入，避免互相覆盖。
-- 背景图片存在 Cache Storage 的 `files` 里，和其他内容一起保存、一起清空。
 - 在手机和平板的浏览器里打开，配对前先引导添加到主屏幕。iOS 的浏览器和主屏幕应用不共用数据，反过来做要配对两次。
 - `index.html` 用 `viewport-fit=cover` 让页面画到 iPhone 底部横条后面，安全边距由 Flutter 提供。安卓 Chrome 装到主屏幕后不支持，手势条的颜色在安装时由 manifest 决定：写了 `theme_color` 就固定成那个颜色，所以不写，让它跟随系统深浅色。
 - 安卓 Chrome 按浏览器历史返回时会多放一段截图动画，所以有 `CloseWatcher` 时用它接管返回手势，不使用浏览器历史，见 `setCanGoBack`。没有时按浏览器历史返回。

@@ -10,7 +10,6 @@ import 'git_page.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'overview_sheet.dart';
-import 'round_button.dart';
 import 'session_page.dart';
 import 'session_panel_page.dart';
 import 'terminal_page.dart';
@@ -64,10 +63,14 @@ class SessionPanelMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    return RoundButton(
-      LineIcons.dotsThree,
-      label: strings.sessionMore,
-      raised: true,
+    return IconButton(
+      icon: LineIcon(LineIcons.dotsThree, size: context.sizes.iconToolbar, color: context.colors.textPrimary),
+      tooltip: strings.sessionMore,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(44),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       onPressed: () => showActionSheet(context, strings.sessionMore, [
         SheetItem(strings.overview, icon: LineIcons.listBullets, onTap: () => showOverview(context, computer, session)),
         if (fileRoots(computer, session).isNotEmpty) ...[

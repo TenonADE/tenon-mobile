@@ -26,6 +26,7 @@ import 'message_attachments.dart';
 import 'plan_steps.dart';
 import 'question_batch_card.dart';
 import 'question_card.dart';
+import 'reply_card.dart';
 import 'request_rows.dart';
 import 'run_mark.dart';
 import 'runtime_info.dart';
@@ -36,7 +37,6 @@ import 'theme.dart';
 import 'timeline_view.dart';
 import 'tokens.gen.dart';
 import 'topic_rows.dart';
-import 'wall.dart';
 
 /// 消息流里的一行，条目内容变化时只重建自己。
 class ItemRow extends StatelessWidget {
@@ -230,9 +230,7 @@ class _Subagent extends StatelessWidget {
             final done = status == ItemStatus.completed && !waiting;
             final inlineStats = MediaQuery.sizeOf(context).width >= 600 && stats.isNotEmpty;
             final notes = [if (!inlineStats && stats.isNotEmpty) stats, if (running && !live) strings.lastSynced];
-            return Material(
-              color: context.colors.code,
-              borderRadius: TenonRadius.md,
+            return ReplyBlock(
               child: InkWell(
                 borderRadius: TenonRadius.md,
                 onTap: child == null ? null : () => SessionPage.open(context, computer, child, title: title),
@@ -483,13 +481,7 @@ class Bubble extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerRight,
                   child: CustomPaint(
-                    painter: CardPainter(
-                      colors,
-                      radius: _radius,
-                      color: colors.mine,
-                      top: colors['surface.mine-top'],
-                      edge: false,
-                    ),
+                    painter: CardPainter(colors, radius: _radius, mine: true),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                       child: Column(
@@ -549,6 +541,7 @@ class MessageWithFooter extends StatelessWidget {
     super.key,
     required this.child,
     required this.overlap,
+    this.reply = false,
     this.mine = false,
     this.branch,
     this.text,
@@ -559,6 +552,7 @@ class MessageWithFooter extends StatelessWidget {
 
   final Widget child;
   final double overlap;
+  final bool reply;
   final bool mine;
   final Widget? branch;
   final String? text;
@@ -571,7 +565,14 @@ class MessageWithFooter extends StatelessWidget {
     final colors = context.colors;
     final copy = text?.isNotEmpty ?? false;
     if (!copy && branch == null && time == null && elapsed == null && cost == null) return child;
+    final flat = reply && !colors.replyCards;
+    final overlap = flat ? 0.0 : this.overlap;
+    final branchSize = flat ? 44.0 : context.sizes.button;
     final height = copy || branch != null ? 44 - overlap : 28.0;
+    // 44 的按钮里，复制图形左边有 15 的空白。只移动绘制位置，点击区仍完整留在列表内。
+    Widget alignAction(Widget child) => flat && (copy || branch != null)
+        ? Transform.translate(offset: const Offset(-15, 0), transformHitTests: false, child: child)
+        : child;
     final style = context.sizes.meta(colors.textSecondary);
     final strings = Strings.of(context);
     final label = [
@@ -583,7 +584,7 @@ class MessageWithFooter extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!mine && copy) const SizedBox(width: 44),
-        if (branch != null) SizedBox(width: context.sizes.button),
+        if (branch != null) SizedBox(width: branchSize),
         if (label.isNotEmpty)
           Flexible(
             child: Text(
@@ -607,15 +608,7 @@ class MessageWithFooter extends StatelessWidget {
               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: height),
-                child: colors.image == null
-                    ? line
-                    : DecoratedBox(
-                        decoration: BoxDecoration(color: colors.glass, borderRadius: TenonRadius.full),
-                        child: Padding(
-                          padding: EdgeInsets.only(left: mine ? 8 : 0, right: mine ? 0 : 8),
-                          child: line,
-                        ),
-                      ),
+                child: alignAction(line),
               ),
             ),
           ],
@@ -624,11 +617,11 @@ class MessageWithFooter extends StatelessWidget {
           Positioned(
             left: copy ? 44 : 0,
             bottom: 0,
-            width: context.sizes.button,
-            height: context.sizes.button,
+            width: branchSize,
+            height: branchSize,
             child: Padding(
               padding: EdgeInsets.only(top: overlap),
-              child: branch,
+              child: alignAction(branch!),
             ),
           ),
         if (copy)
@@ -636,11 +629,13 @@ class MessageWithFooter extends StatelessWidget {
             bottom: 0,
             width: 44,
             height: 44,
-            child: IconButton(
-              tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-              padding: EdgeInsets.only(top: overlap),
-              icon: LineIcon(LineIcons.copy, size: 18, color: colors.textSecondary),
-              onPressed: () => copyText(context, text!),
+            child: alignAction(
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+                padding: EdgeInsets.only(top: overlap),
+                icon: LineIcon(LineIcons.copy, size: 18, color: colors.textSecondary),
+                onPressed: () => copyText(context, text!),
+              ),
             ),
           ),
       ],
@@ -838,9 +833,10 @@ class TurnStatus extends StatelessWidget {
       );
       return Align(
         alignment: Alignment.centerLeft,
-        child: context.colors.image == null
-            ? Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), child: line)
-            : WallNote(child: line),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.colors.replyCards ? 16 : 0, vertical: 8),
+          child: line,
+        ),
       );
     }
     return _reason(strings);

@@ -4,6 +4,7 @@ import '../l10n/strings.dart';
 import 'edge_fade.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
+import 'reply_card.dart';
 import 'selectable_body.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
@@ -15,9 +16,7 @@ class BriefBox extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: context.colors.code,
-    borderRadius: TenonRadius.md,
+  Widget build(BuildContext context) => ReplyBlock(
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: children),

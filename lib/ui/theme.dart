@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
@@ -9,111 +8,39 @@ import 'tokens.gen.dart';
 
 /// 界面用到的颜色，按 token 名字取。底色来自 `tokens.gen.dart`，主题和自选强调色依次盖在上面。
 class TenonColors extends ThemeExtension<TenonColors> {
-  const TenonColors._(this._tokens, this._mode, {this.joint, this.image, this.veil = 0, this.grayTools = false});
-
-  /// [mode] 是最终显示的深浅，[appearance] 里的“跟随系统”由调用方算好。[tone] 不写时用当前的浓淡。
-  factory TenonColors.of(Appearance appearance, Brightness mode, {Tone? tone}) => TenonColors._build(
-    appearance,
-    appearance.theme,
-    mode,
-    tone ?? appearance.toneOf(appearance.theme),
-    accent: appearance.accent,
-    backdrop: appearance.backdrop,
-    image: appearance.image,
-  );
-
-  /// 选主题时的小样，不带自选的强调色和背景。
-  factory TenonColors.sample(Appearance appearance, String theme, Brightness mode) =>
-      TenonColors._build(appearance, theme, switch (appearance.fixedOf(theme)) {
-        // 只有一套颜色的主题总是显示那一套。
-        Mode.dark => Brightness.dark,
-        Mode.light => Brightness.light,
-        _ => mode,
-      }, appearance.toneOf(theme));
-
-  /// 后面的盖住前面的：底色、内置主题、导入的主题、纯色背景、自选强调色。
-  factory TenonColors._build(
-    Appearance appearance,
-    String name,
-    Brightness mode,
-    Tone tone, {
-    Color? accent,
-    Backdrop backdrop = Backdrop.theme,
-    Uint8List? image,
-  }) {
-    final dark = mode == Brightness.dark;
-    final imported = name == Appearance.own ? appearance.imported : null;
-    final strong = tone == Tone.strong ? imported?.strong : null;
-    final own = {...?(dark ? imported?.dark : imported?.light), ...?(dark ? strong?.dark : strong?.light)};
-    // 主题文件只写了后一个时，前一个跟着它，不留着晴空的颜色。
-    for (final (token, source) in const [
-      ('surface.mine-top', 'surface.mine'),
-      ('surface.popover', 'surface.raised'),
-      ('surface.tray', 'surface.sidebar'),
-      ('wall.glow', 'wall.base'),
-    ]) {
-      if (own[source] case final color?) own.putIfAbsent(token, () => color);
-    }
-    final tokens = {...(dark ? _dark : _light), ..._themed(name, tone, mode), ...own};
-    return TenonColors._(
-      {
-        ...tokens,
-        // 主题文件只写了按钮底时，其余几种和我的消息由它算出。
-        if (own['accent.default'] case final color?) ...{
-          ...accentTokens(color, tokens),
-          ..._mineTokens(color, tokens),
-          ...own,
-        },
-        if (backdrop == Backdrop.plain)
-          for (final corner in const ['base', 'top-left', 'top-right', 'bottom-right'])
-            'wall.$corner': tokens['surface.app']!,
-        if (accent != null) ...accentTokens(accent, tokens),
-      },
-      mode,
-      joint: backdrop == Backdrop.theme && appearance.relief ? 'assets/wall/joint-${tone.name}-${mode.name}.svg' : null,
-      image: image,
-      veil: appearance.veil / 100,
-      grayTools: appearance.toolTone == ToolTone.gray,
-    );
+  TenonColors._(String name, Tone tone, this._mode, {Appearance? appearance})
+    : _tokens = {...(_mode == Brightness.dark ? _dark : _light), ..._themed(name, tone, _mode)},
+      joint = appearance?.relief == true ? 'assets/wall/joint-${tone.name}-${_mode.name}.svg' : null,
+      grayTools = appearance?.toolTone != ToolTone.color,
+      replyCards = appearance?.replyCards ?? true {
+    if (appearance?.accent case final color?) _tokens.addAll(accentTokens(color, _tokens, _mode));
   }
 
-  /// 默认主题。
-  static final light = TenonColors._({..._light, ..._themed('sky', Tone.soft, Brightness.light)}, Brightness.light);
-  static final dark = TenonColors._({..._dark, ..._themed('sky', Tone.soft, Brightness.dark)}, Brightness.dark);
+  factory TenonColors.of(Appearance appearance, Brightness mode) =>
+      TenonColors._(appearance.theme, appearance.tone, mode, appearance: appearance);
 
-  /// 主题文件能改的 token。状态色和头像固定。
-  static final themeable = {
-    for (final token in light._tokens.keys)
-      if (!token.startsWith('status.') && !token.startsWith('avatar.')) token,
-  };
+  /// 小样只显示主题本身，不带自选强调色。
+  factory TenonColors.sample(Appearance appearance, String theme, Brightness mode) =>
+      TenonColors._(theme, appearance.tone, mode);
+
+  static final light = TenonColors._('plain', Tone.soft, Brightness.light);
+  static final dark = TenonColors._('plain', Tone.soft, Brightness.dark);
 
   final Map<String, Color> _tokens;
   final Brightness _mode;
-
-  /// 背景上的榫卯压印，纯色和图片背景没有。
   final String? joint;
-
-  /// 用户的背景图片，盖住渐变。[veil] 是上面那层淡化的不透明度。
-  final Uint8List? image;
-  final double veil;
-
-  /// 工具图标用灰色，不用各自的颜色。
   final bool grayTools;
+  final bool replyCards;
 
   Color operator [](String token) => _tokens[token]!;
 
   /// 整页的底色。
   Color get app => this['surface.app'];
 
-  /// 搜索和已归档那样整片的底色。
-  Color get sidebar => this['surface.sidebar'];
+  Color get card => this['surface.card'];
   Color get raised => this['surface.raised'];
   Color get field => this['surface.field'];
   Color get code => this['surface.code'];
-  Color get glass => this['surface.glass'];
-
-  /// 直接在背景上的文字下面垫的底，只有图片背景才要。
-  Color get underText => image == null ? Colors.transparent : glass;
   Color get hover => this['surface.hover'];
 
   /// 卡片和弹层里的选中底，半透明的中性色。
@@ -179,8 +106,15 @@ class TenonColors extends ThemeExtension<TenonColors> {
   /// 菜单和悬浮的圆按钮。
   List<BoxShadow> get shadow2 => [_mode == Brightness.light ? LightTokens.shadow2 : DarkTokens.shadow2];
 
-  /// 背景上的卡片，叠在 [shadow1] 上，由 `CardPainter` 画。
-  BoxShadow get shadowLift => _mode == Brightness.light ? LightTokens.shadowLift : DarkTokens.shadowLift;
+  /// 阴影从远到近画，形状随深浅切换，颜色随主题切换。
+  BoxShadow _shadow(BoxShadow light, BoxShadow dark, String shade) =>
+      (_mode == Brightness.light ? light : dark).copyWith(color: this['shade.$shade']);
+
+  late final shadowLift = _shadow(LightTokens.shadowLift, DarkTokens.shadowLift, 'far');
+  late final shadowCardContact = _shadow(LightTokens.shadowCardContact, DarkTokens.shadowCardContact, 'contact');
+  late final shadowCardNear = _shadow(LightTokens.shadowCardNear, DarkTokens.shadowCardNear, 'near');
+  late final shadowMineContact = _shadow(LightTokens.shadowMineContact, DarkTokens.shadowMineContact, 'mine-contact');
+  late final shadowMineFar = _shadow(LightTokens.shadowMineFar, DarkTokens.shadowMineFar, 'mine-far');
 
   @override
   TenonColors copyWith() => this;
@@ -192,26 +126,20 @@ class TenonColors extends ThemeExtension<TenonColors> {
 const _white = Color(0xffffffff);
 const _black = Color(0xff000000);
 
-bool _isDark(Map<String, Color> own) =>
-    contrast(own['surface.raised']!, _white) > contrast(own['surface.raised']!, _black);
-
-/// 按钮底要衬得住白字。
-Color _button(Color picked) => _shift(picked, _black, (color) => contrast(color, _white) >= 4.6);
-
-/// 主题文件没写我的消息时，由它的按钮底算出。用户自选的强调色不改我的消息。
-Map<String, Color> _mineTokens(Color picked, Map<String, Color> own) {
-  final mine = _mix(_button(picked), own['surface.sidebar']!, _isDark(own) ? 0.45 : 0.74);
-  return {'surface.mine-top': _mix(mine, _white, 0.1), 'surface.mine': mine};
-}
-
 /// 从自选的颜色算出其余几种，算法见 ../design/SPEC.md 的“主题”。[own] 是当前主题的其他取值。
-Map<String, Color> accentTokens(Color picked, Map<String, Color> own) {
+Map<String, Color> accentTokens(Color picked, Map<String, Color> own, Brightness mode) {
   final raised = own['surface.raised']!;
-  final sidebar = own['surface.sidebar']!;
-  final dark = _isDark(own);
-  final accent = _button(picked);
-  final tint = _mix(accent, sidebar, dark ? 0.62 : 0.87);
-  final surfaces = [tint, raised, sidebar, own['surface.app']!, own['surface.field']!];
+  final dark = mode == Brightness.dark;
+  final accent = _shift(picked, _black, (color) => contrast(color, _white) >= 4.6);
+  final tint = _mix(accent, raised, dark ? 0.62 : 0.87);
+  final surfaces = [
+    tint,
+    raised,
+    own['surface.popover']!,
+    own['surface.app']!,
+    own['surface.field']!,
+    own['wall.panel']!,
+  ];
   final link = _shift(
     accent,
     dark ? _white : _black,
@@ -227,7 +155,7 @@ Map<String, Color> accentTokens(Color picked, Map<String, Color> own) {
   };
 }
 
-/// 一点点朝 [to] 调，直到满足条件。导入的主题可能怎么调都不够，所以有上限。
+/// 一点点朝 [to] 调，直到满足条件，最多 100 步。
 Color _shift(Color color, Color to, bool Function(Color color) done) {
   for (var i = 0; i < 100 && !done(color); i++) {
     color = _mix(color, to, 0.06);
@@ -242,7 +170,11 @@ double contrast(Color a, Color b) {
 
 /// 每一步都取整到 8 位，和桌面算出同样的颜色。
 Color _mix(Color from, Color to, double t) {
-  int channel(double a, double b) => ((a * 255).round() * (1 - t) + (b * 255).round() * t).round();
+  int channel(double a, double b) {
+    final start = (a * 255).round();
+    return (start + ((b * 255).round() - start) * t).round();
+  }
+
   return Color.fromARGB(255, channel(from.r, to.r), channel(from.g, to.g), channel(from.b, to.b));
 }
 
@@ -408,9 +340,9 @@ ThemeData themeOf(Brightness brightness, TenonColors colors, TenonSizes sizes) {
   );
 }
 
-/// 内置主题的颜色，不认识的名字用晴空。
+/// 每套主题各自的颜色。
 Map<String, Color> _themed(String name, Tone tone, Brightness mode) {
-  final theme = builtinThemes[name] ?? builtinThemes['sky']!;
+  final theme = builtinThemes[name]!;
   final modes = tone == Tone.soft ? theme.soft : theme.strong;
   final colors = mode == Brightness.light ? modes.light : modes.dark;
   return {
@@ -419,12 +351,12 @@ Map<String, Color> _themed(String name, Tone tone, Brightness mode) {
     'accent.vivid': colors.accentVivid,
     'accent.tint': colors.accentTint,
     'surface.app': colors.surfaceApp,
-    'surface.sidebar': colors.surfaceSidebar,
+    'surface.card': colors.surfaceCard,
     'surface.sunken': colors.surfaceSunken,
     'surface.raised': colors.surfaceRaised,
     'surface.field': colors.surfaceField,
     'surface.code': colors.surfaceCode,
-    'surface.glass': colors.surfaceGlass,
+    'surface.block': colors.surfaceBlock,
     'surface.popover': colors.surfacePopover,
     'surface.tray': colors.surfaceTray,
     'surface.mine-top': colors.surfaceMineTop,
@@ -434,6 +366,15 @@ Map<String, Color> _themed(String name, Tone tone, Brightness mode) {
     'wall.top-right': colors.wallTopRight,
     'wall.bottom-right': colors.wallBottomRight,
     'wall.glow': colors.wallGlow,
+    'wall.side': colors.wallSide,
+    'wall.panel': colors.wallPanel,
+    'border.card': colors.borderCard,
+    'border.mine': colors.borderMine,
+    'shade.contact': colors.shadeContact,
+    'shade.near': colors.shadeNear,
+    'shade.far': colors.shadeFar,
+    'shade.mine-contact': colors.shadeMineContact,
+    'shade.mine-far': colors.shadeMineFar,
     'accent.focus': colors.accentLink,
   };
 }
@@ -458,7 +399,9 @@ const _light = <String, Color>{
   'border.subtle': LightTokens.borderSubtle,
   'border.default': LightTokens.borderDefault,
   'border.strong': LightTokens.borderStrong,
-  'border.card': LightTokens.borderCard,
+  'wall.veil': LightTokens.wallVeil,
+  'border.card-top': LightTokens.borderCardTop,
+  'border.mine-top': LightTokens.borderMineTop,
   'border.highlight': LightTokens.borderHighlight,
   'avatar.blue.tint': LightTokens.avatarBlueTint,
   'avatar.indigo.tint': LightTokens.avatarIndigoTint,
@@ -505,7 +448,9 @@ const _dark = <String, Color>{
   'border.subtle': DarkTokens.borderSubtle,
   'border.default': DarkTokens.borderDefault,
   'border.strong': DarkTokens.borderStrong,
-  'border.card': DarkTokens.borderCard,
+  'wall.veil': DarkTokens.wallVeil,
+  'border.card-top': DarkTokens.borderCardTop,
+  'border.mine-top': DarkTokens.borderMineTop,
   'border.highlight': DarkTokens.borderHighlight,
   'avatar.blue.tint': DarkTokens.avatarBlueTint,
   'avatar.indigo.tint': DarkTokens.avatarIndigoTint,

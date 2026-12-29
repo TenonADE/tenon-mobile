@@ -7,7 +7,6 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/tasks.dart';
 import 'app_shell.dart';
-import 'card.dart';
 import 'connection_notice.dart';
 import 'line_icon.dart';
 import 'plugin_toggle.dart';
@@ -36,18 +35,15 @@ class DomoTasksButton extends StatelessWidget {
       listenable: Listenable.merge([...computer.all()]),
       builder: (context, _) => Stack(
         children: [
-          CardBox(
-            radius: TenonRadius.full,
-            child: IconButton(
-              onPressed: () => AppShell.open(context, DomoTasksPage(computer, session)),
-              tooltip: Strings.of(context).domoTasks,
-              style: IconButton.styleFrom(
-                fixedSize: const Size.square(44),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              icon: LineIcon(LineIcons.paperPlaneTilt, size: context.sizes.iconToolbar, color: colors.textPrimary),
+          IconButton(
+            onPressed: () => AppShell.open(context, DomoTasksPage(computer, session)),
+            tooltip: Strings.of(context).domoTasks,
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(44),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
+            icon: LineIcon(LineIcons.paperPlaneTilt, size: context.sizes.iconToolbar, color: colors.textPrimary),
           ),
           if (_sentBy(Tasks(computer.all()), session).any(_waits))
             Positioned(top: 6, right: 6, child: Dot(colors.waitingDot)),

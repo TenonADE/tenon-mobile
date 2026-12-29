@@ -11,6 +11,7 @@ import 'chat_link.dart';
 import 'code_block.dart';
 import 'files_page.dart';
 import 'question_card.dart';
+import 'reply_card.dart';
 import 'request_rows.dart';
 import 'selectable_body.dart';
 import 'session_picture.dart';
@@ -74,7 +75,7 @@ class MarkdownText extends StatelessWidget {
         border: Border(left: BorderSide(width: 2, color: colors.borderSubtle)),
       ),
       code: colors.inlineCode(sizes.code(colors.textBody)),
-      codeblockDecoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
+      codeblockDecoration: replyBlock(context),
       listIndent: 24,
       listBullet: body,
       listBulletPadding: const EdgeInsets.only(right: 4),

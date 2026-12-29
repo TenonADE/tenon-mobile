@@ -369,6 +369,7 @@ class AppShellState extends State<AppShell> {
           onPopWithResult: (_) => _back(),
           child: Wall(
             shown: _split,
+            chat: _routes.whereType<ShellRoute>().lastOrNull?.page is SessionPage,
             side: left,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -413,7 +414,7 @@ class AppShellState extends State<AppShell> {
 
   /// 右栏的页面没有自己的底色，透出外壳的背景。
   ThemeData _paneTheme(BuildContext context) => Theme.of(context).copyWith(
-    scaffoldBackgroundColor: context.colors.underText,
+    scaffoldBackgroundColor: Colors.transparent,
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {
         TargetPlatform.android: const _PaneTransitions(
@@ -428,7 +429,7 @@ class AppShellState extends State<AppShell> {
     const width = AppShell.side - Rail.width;
     final line = BorderSide(color: context.colors['wall.line']);
     return ColoredBox(
-      color: context.colors.underText,
+      color: context.colors['wall.side'],
       child: Container(
         foregroundDecoration: BoxDecoration(border: Border(right: line)),
         child: Material(
@@ -508,7 +509,13 @@ class _PaneTransitions extends PageTransitionsBuilder {
               right: 0,
               width: side + width,
               height: height,
-              child: WallPaper(side: side),
+              child: WallPaper(
+                side: side,
+                chat: switch (route) {
+                  ShellRoute(page: SessionPage()) => true,
+                  _ => false,
+                },
+              ),
             ),
           child,
         ],
@@ -654,7 +661,6 @@ class _Blank extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 12),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        decoration: BoxDecoration(borderRadius: TenonRadius.xl, color: context.colors.underText),
         child: Text(
           Strings.of(context).splitHint,
           textAlign: TextAlign.center,
