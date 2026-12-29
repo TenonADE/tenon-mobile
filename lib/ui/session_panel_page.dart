@@ -84,8 +84,12 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
     final computer = widget.computer;
     final client = computer.client;
     final session = computer.sessions?.where((s) => s.id == widget.session.id).firstOrNull ?? widget.session;
-    // 远程执行时终端仍开在项目所在电脑。
-    final problem = panelProblem(computer.status, client, remote: widget.terminal == null && session.remote != null);
+    // 请求记录在 Agent 运行的电脑上，其余面板用的都是项目所在的电脑。
+    final problem = panelProblem(
+      computer.status,
+      client,
+      remote: widget.pluginId == 'requests' && session.remote != null,
+    );
     final panels = problem == null ? client.panels : null;
     if (_panel?.panels == panels && (panels != null || _problem == problem)) return;
     _panel?.dispose();
