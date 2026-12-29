@@ -175,7 +175,7 @@
       }
     }
   },
-  "untrusted": "{name} 已不再信任这台设备，需要重新配对才能继续连接。",
+  "untrusted": "{name} 已不再信任这台设备。重新配对后可以继续使用，不再使用可以移除。",
   "@untrusted": {
     "placeholders": {
       "name": {
@@ -260,6 +260,27 @@
   "pairDenies": "连接权限为单向，通过 Tenon 远程界面无法代为发邀请、管理连接设置，也不会让电脑反过来操作这台设备。你可随时在被连接的电脑里撤销访问。",
   "pairSubmit": "确认配对",
   "pairBusy": "正在配对…",
+  "pairWebHelp": "请在要连接的电脑上打开 Tenon，进入“设置 → 电脑与连接”，开启中继并生成邀请，然后把链接粘贴到这里。",
+  "pairWebScanHelp": "请在要连接的电脑上打开 Tenon，进入“设置 → 电脑与连接”，开启中继并生成邀请，再在这里扫码或粘贴链接。",
+  "pairKeep": "在这个浏览器里保存连接",
+  "pairKeepRisk": "下次打开不用重新配对。公用或别人的设备请取消勾选。",
+  "pairKeepAsk": "保存到这个浏览器？",
+  "pairKeepAskBody": "下次打开不用重新配对，但能用这个浏览器的人都能操作你的电脑。公用或别人的设备请选“不保存”。",
+  "pairKeepDecline": "不保存",
+  "pairKeepAccept": "保存并配对",
+  "pairKept": "这个浏览器会保存连接，新添加的电脑也一样。移除全部电脑后，保存的内容会一起清空。",
+  "pairNeedsRelay": "网页版要通过中继连接。请先在电脑的“设置 → 电脑与连接”开启中继，再重新生成邀请。",
+  "installTitle": "先把 Tenon 添加到主屏幕",
+  "installWhyIos": "在 iPhone 和 iPad 上，浏览器和主屏幕应用的数据是分开的。先添加再配对，就不用配对两次。",
+  "installWhyAndroid": "添加后可以像 App 一样全屏打开。",
+  "installIosOpen": "用 Safari 打开这个页面",
+  "installIosShare": "点分享按钮。没看到时，先点“⋯”",
+  "installIosAdd": "选“添加到主屏幕”，再点“添加”",
+  "installAndroidMenu": "点浏览器的菜单“⋮”",
+  "installAndroidAdd": "选“安装应用”或“添加到主屏幕”",
+  "installOpen": "从主屏幕的 Tenon 图标打开，再配对电脑",
+  "installSkip": "继续在浏览器里使用",
+  "installSkipIos": "只在浏览器里用时，约 7 天没打开，保存的连接可能会被系统清除。",
   "pairInvalid": "无法识别这份邀请。请在电脑上核对完整的二维码或链接，或重新生成后再试。",
   "pairExpired": "这份邀请已过期，请重新生成后再连接。",
   "pairUsed": "这份邀请已被使用，连接下一台设备请重新生成。",
@@ -1059,6 +1080,17 @@
   },
   "removeBody": "移除后，这台设备上对应电脑的未发送草稿会被清除。\n\n此操作仅删除本机配对记录。如需彻底撤销访问权限，请到那台电脑上操作。",
   "remove": "移除",
+  "unpairedTitle": "{name} 的配对已失效",
+  "@unpairedTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "unpairedBody": "这台电脑已不再信任这台设备。重新配对后可以继续使用。不再使用可以移除，没发出的草稿会一起清除。",
+  "pairAgain": "重新配对",
+  "removeUnpairedBody": "这台设备上没发出的草稿会一起清除。以后要用，可以重新配对。",
   "about": "关于",
   "appVersion": "版本",
   "olderLoading": "正在加载更早的内容…",

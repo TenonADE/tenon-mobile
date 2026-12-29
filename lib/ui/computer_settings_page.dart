@@ -9,6 +9,7 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import 'app_shell.dart';
 import 'away_page.dart';
+import 'confirm.dart';
 import 'connection_notice.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
@@ -58,27 +59,13 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
 
   Future<void> _remove() async {
     final computer = widget.computer;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final strings = Strings.of(context);
-        final colors = context.colors;
-        return AlertDialog(
-          title: Text(strings.removeTitle(computer.host.name)),
-          content: Text(strings.removeBody),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: TextButton.styleFrom(foregroundColor: colors.error),
-              child: Text(strings.remove),
-            ),
-          ],
-        );
-      },
+    final strings = Strings.of(context);
+    final confirmed = await showConfirm(
+      context,
+      title: strings.removeTitle(computer.host.name),
+      body: strings.removeBody,
+      action: strings.remove,
+      danger: true,
     );
     if (confirmed ?? false) {
       await widget.computers.remove(computer);

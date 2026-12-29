@@ -59,26 +59,16 @@ void main() {
     await until(() => host.sockets.single.readyState == WebSocket.closed);
   });
 
-  test('跨网首次配对在信令上使用邀请，协商失败后用同一身份继续，邀请只使用一次', () async {
-    HostHello? verified;
-    host.onMessage = (message, send) {
-      expect(message, isA<Request>());
-      expect((message as Request).command, isA<OpenDirectChannel>());
-      send(const Pong());
-    };
-    await expectLater(
-      exchangeAssist(
-        () => ClientHandshake.pair(paired, hello: identity.hello, secretKey: identity.secretKey),
-        route,
-        'offer',
-        stopped.future,
-        endpoint: endpoint,
-        service: true,
-        paired: (hello) => verified = hello,
-      ),
-      throwsA(DialFailure.handshake),
+  test('跨网首次配对在信令上使用邀请，握手成功就完成，不协商直连，之后用同一身份连接', () async {
+    final messages = <Message>[];
+    host.onMessage = (message, _) => messages.add(message);
+    final hello = await pairOverSignal(
+      () => ClientHandshake.pair(paired, hello: identity.hello, secretKey: identity.secretKey),
+      HostRelay(url: endpoint, routeId: route),
     );
-    expect(verified?.deviceId, paired.deviceId);
+    expect(hello.deviceId, paired.deviceId);
+    await until(() => host.sockets.single.readyState == WebSocket.closed);
+    expect(messages, isEmpty);
     final (_, socket) = await dial([host.address], reconnect);
     socket.close();
     expect(host.pairings, 1);

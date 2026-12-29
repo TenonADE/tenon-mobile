@@ -16,6 +16,7 @@ import 'seen.dart';
 import 'tasks.dart';
 import 'vault.dart';
 import 'view_settings.dart';
+import 'web_page.dart';
 
 enum PairingFailure implements Exception {
   /// 链接不完整或格式不对。
@@ -36,12 +37,15 @@ enum PairingFailure implements Exception {
 
   /// relay 能连上，但电脑不在线。
   offline,
+
+  /// 网页版连不了局域网地址，邀请里又没有中继。
+  needsRelay,
 }
 
 /// 这台手机配对过的所有电脑。
 class Computers extends ChangeNotifier {
   Computers._(
-    this._vault,
+    this.vault,
     this._identity,
     this._drafts,
     this._seen,
@@ -52,10 +56,13 @@ class Computers extends ChangeNotifier {
   ) {
     view.addListener(notifyListeners);
     all = [for (final host in hosts) _track(host)];
+    onSavedElsewhere(() async {
+      if (await vault.outdated([for (final computer in all) computer.host])) reloadPage();
+    });
   }
 
-  static Future<Computers> load() async {
-    final vault = Vault();
+  static Future<Computers> load({bool askToSave = kIsWeb}) async {
+    final vault = await Vault.open(askFirst: askToSave);
     return Computers._(
       vault,
       await vault.identity(),
@@ -68,7 +75,7 @@ class Computers extends ChangeNotifier {
     );
   }
 
-  final Vault _vault;
+  final Vault vault;
   final Identity _identity;
   final Drafts _drafts;
   final Seen _seen;
@@ -100,13 +107,16 @@ class Computers extends ChangeNotifier {
   bool _paused = false;
 
   /// 用邀请链接配对，成功后保存并连接。失败时抛出 [PairingFailure]。
-  Future<Computer> pair(String text) async {
+  ///
+  /// [keep] 表示用户同意存到这个浏览器里，只在 [Vault.keeps] 为否时有用。
+  Future<Computer> pair(String text, {bool keep = false}) async {
     final PairingLink link;
     try {
       link = PairingLink.parse(text.trim());
     } on FormatException {
       throw PairingFailure.invalid;
     }
+    if (!canDialLan && link.relay == null) throw PairingFailure.needsRelay;
     final PairedHost host;
     try {
       host = await _greet(link);
@@ -135,12 +145,13 @@ class Computers extends ChangeNotifier {
     } else {
       known.repaired(host);
     }
+    if (keep) await vault.keep();
     await _save();
     notifyListeners();
     return paired;
   }
 
-  /// 先用邀请尝试已知地址，再通过信令握手并打洞，失败后才允许中转。
+  /// 先用邀请尝试已知地址，再试中继的信令，最后试中继的业务通道。握手成功就算配对完成，不等打洞。
   ///
   /// 电脑收到首包就算用掉邀请。答复丢失后换到另一条路，会得到“已用过”，但电脑已经记住这台手机，
   /// 所以再用手机的身份连一次，能连上就是配对成功。
@@ -160,7 +171,7 @@ class Computers extends ChangeNotifier {
     ClientHandshake invitation() => ClientHandshake.pair(link, hello: _identity.hello, secretKey: _identity.secretKey);
     Future<PairedHost> attempt({required bool known}) async {
       final authenticate = known ? reconnect : invitation;
-      if (link.addresses.isNotEmpty) {
+      if (canDialLan && link.addresses.isNotEmpty) {
         try {
           final (hello, socket) = await dial(link.addresses, authenticate);
           socket.close();
@@ -170,27 +181,14 @@ class Computers extends ChangeNotifier {
         }
       }
       if (relay == null) throw DialFailure.unreachable;
-      HostHello? verified;
-      final done = Completer<void>();
       try {
-        final socket = await dialRelayDirect(
-          reconnect,
-          relay,
-          done.future,
-          invitation: authenticate,
-          paired: (hello) => verified = hello,
-        );
-        socket.close();
-        return saved(verified!);
+        return saved(await pairOverSignal(authenticate, relay));
       } on ConnectionRejected {
         rethrow;
       } on Exception catch (error) {
         if (error == DialFailure.relayLimited) rethrow;
-        // 信令已经完成认证时，邀请已被本机消费，不重复发送。
-      } finally {
-        done.complete();
       }
-      final (hello, socket) = await dial(const [], verified == null ? authenticate : reconnect, relay: relay);
+      final (hello, socket) = await dial(const [], authenticate, relay: relay);
       socket.close();
       return saved(hello);
     }
@@ -216,6 +214,7 @@ class Computers extends ChangeNotifier {
     if (view.computer == computer.host.id) view.computer = null;
     notifyListeners();
     await _save();
+    if (all.isEmpty) await vault.forget();
   }
 
   /// App 重新获得焦点时调用。
@@ -301,5 +300,5 @@ class Computers extends ChangeNotifier {
   static Future<void> _updateGroup(Computer computer, UpdateGroupList list, String groupId, String? name) =>
       computer.client.request<Ok>(UpdateGroup(list: list, groupId: groupId, name: Nullable(name)));
 
-  Future<void> _save() => _vault.saveHosts([for (final computer in all) computer.host]);
+  Future<void> _save() => vault.saveHosts([for (final computer in all) computer.host]);
 }

@@ -34,7 +34,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/composer.dart` | 对话和新对话共用的输入区 `Composer`：附件、正文、加号、模型、发送；已有对话的 `ChatComposer` 另有停止，下沿是权限和用量 |
 | `lib/ui/model_picker.dart` | 选模型、思考深度和其他选项 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
-| `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版不保存 |
+| `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版存在 Cache Storage |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及往前翻页、发送、插话、停止和断线后的核对 |
 | `lib/state/new_task.dart` | 在一台电脑上新建对话：第一条消息、附件、默认选择、创建和断线后的核对 |
@@ -106,7 +106,7 @@ final cancel = computer.client.subscribe(
 
 协议规则见 `../protocol/docs/connection.md` 的“经 relay 连接”“WebRTC 直连”“更新主机地址”和 `../relay/docs/protocol.md`。途径由 `Transport` 列出，越靠前越优先。
 
-- 首次配对依次尝试已知地址、WebRTC 打洞和中继，不并发使用一次性邀请。重连时同时拨已知地址和中继，先完成身份认证和 `Hello`/`Welcome` 的先用。直连先成功就放弃中继。
+- 首次配对依次尝试已知地址、中继的 `/signal` 和 `/client`，不并发使用一次性邀请，握手成功就完成，不等打洞。重连时同时拨已知地址和中继，先完成身份认证和 `Hello`/`Welcome` 的先用。直连先成功就放弃中继。
 - 已知地址不通时继续试 WebRTC 打洞和已开启的旧版辅助直连。中继不可用、被限流或版本不支持都不阻断这些尝试。回到前台或换网时，未连上的中继可立即重拨，被限流的途径仍等满 1 分钟。
 - 基础中继保留侧栏、对话和工具输入，输出最多 1,024 个 Unicode 码点，超出只显示前后各 512。没有附件、图片、文件面板或终端。审批材料有缺失时不能同意。
 - 先用上中继时，直连和打洞在后台继续，成功后自动切换。已知地址继续拨，失败后隔 30 秒、1 分钟、2 分钟、5 分钟重试。App 回到前台、手机换了网络或电脑换了地址时立即试一次。
@@ -140,7 +140,7 @@ final cancel = computer.client.subscribe(
 
 ### WebRTC
 
-新版中继在 `/signal` 接受一次性邀请或已配对身份，交换加密的 offer 和 answer，随后关闭。旧版 `HostRoutes.assist` 仅供已配对的设备，不参与首次配对，也不转发业务。显式验证只用选中的路径，不会替换业务连接。
+新版中继在 `/signal` 接受一次性邀请或已配对身份。用邀请时握手后就关闭，已配对时交换加密的 offer 和 answer，随后关闭。旧版 `HostRoutes.assist` 仅供已配对的设备，不参与首次配对，也不转发业务。显式验证只用选中的路径，不会替换业务连接。
 
 已经通过中继连接时仍可重试打洞。旧版电脑支持 `directChannel` 时，沿用已连接的通道协商升级。
 
@@ -376,10 +376,34 @@ node ../design/build.mjs domo=assets/domo
 
 用量页由相邻的 `plugins/usage` 生成，平时构建直接使用仓库内置资源。改动后在插件仓库运行 `node build-mobile.mjs`，加 `--check` 可核对同步。依赖和记录口径见插件仓的 README。
 
-网页版只用于开发验证，不发布：
+### 网页版
 
-- 密钥和已配对电脑存在浏览器的 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。
-- 只能用 `localhost` 打开，其他 `http` 地址下浏览器不提供加密接口。
+给暂时装不了 App 的用户用，和 App 是同一套代码。布局按窗口大小判断，拖动窗口就能看手机和平板的样子。构建部署用的文件：
+
+```sh
+node build-web.mjs   # 输出在 build/web，引擎和字体都在里面，页面不请求第三方
+```
+
+- 引擎不能用系统字体（调用系统字体的接口还在实验，Safari 没有）。缺的字按片段从 `fonts/` 下载，中文每片约 26 KB，用到才下。清单跟着 Flutter 版本走，缓存在 `.dart_tool/web-fonts`。等宽字体是 `web/fonts/mono.woff2`。
+- HTTPS 页面不能连局域网的 `ws://` 地址，电脑要开启中继，连上后照常尝试 WebRTC 直连。邀请里没有中继时直接说明。用 `http://localhost` 开发时可以直连。
+- 配对页默认勾选保存，配对前弹框说明风险，用户同意后才存进浏览器，在公用或别人的设备上可以选“不保存”。没保存时密钥、电脑、草稿和设置都只在内存里，见 `Vault`。同意一次后，这个浏览器新添加的电脑也会保存，移除全部电脑后清空。没保存的配对仍留在电脑的已配对设备里，要在电脑上撤销。
+- 保存的内容在 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。所以要用单独的域名部署，`build-web.mjs` 还会在 `index.html` 里写入 CSP，只允许自己的脚本。新增外部接口时要一起改。
+- 离线缓存在 `service-worker.js`，只有 `build-web.mjs` 会生成 `sw.js`，开发时没有。打开时先用本地的，新版本在后台下载完，下次打开生效。
+- Safari 不能自己识别二维码，用 `scan/` 里的 zxing-wasm。版本由 `mobile_scanner` 指定，升级插件后要核对新文件并改 `build-web.mjs` 里的哈希。
+- 同一浏览器开了几个标签页时，一页保存或移除电脑后，其他页会重新载入，避免互相覆盖。
+- 背景图片存在 Cache Storage 的 `files` 里，和其他内容一起保存、一起清空。
+- 在手机和平板的浏览器里打开，配对前先引导添加到主屏幕。iOS 的浏览器和主屏幕应用不共用数据，反过来做要配对两次。
+- `index.html` 用 `viewport-fit=cover` 让页面画到 iPhone 底部横条后面，安全边距由 Flutter 提供。安卓 Chrome 装到主屏幕后不支持，手势条的颜色在安装时由 manifest 决定：写了 `theme_color` 就固定成那个颜色，所以不写，让它跟随系统深浅色。
+- 安卓 Chrome 按浏览器历史返回时会多放一段截图动画，所以有 `CloseWatcher` 时用它接管返回手势，不使用浏览器历史，见 `setCanGoBack`。没有时按浏览器历史返回。
+- 除 `localhost` 外必须用 HTTPS，否则浏览器不提供加密接口。
+- 反馈服务只允许 `https://app.tenon.fans` 跨域提交，见 `../feedback/docs/api.md`。
+
+官方网页版在 `app.tenon.fans`，静态文件放在 vps-hk，Caddy 配置见 [deploy/Caddyfile](deploy/Caddyfile)。每个版本一个目录，切换 `current` 上线，回退时把它指回旧目录：
+
+```sh
+V=$(sed -n 's/^const VERSION = "\(.*\)";/\1/p' build/web/sw.js)
+COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C build/web . | ssh vps-hk "mkdir -p /srv/tenon-app/$V && tar xzf - --no-same-owner -C /srv/tenon-app/$V && ln -sfn $V /srv/tenon-app/next && mv -T /srv/tenon-app/next /srv/tenon-app/current"
+```
 - 浏览器不能发 WebSocket ping，连不支持心跳的旧版电脑时，网络悄悄断开发现得比手机上慢。
 - 浏览器无法区分信令入口不存在和限流。信令升级失败后仍会尝试一次业务通道，以兼容旧实例。业务通道升级失败后按限流处理，一分钟后再试。原生端收到明确的 429 时直接退避。
 - 浏览器不能放弃还没连上的连接，拨号超时后要等浏览器自己结束。手机上会立即关闭。

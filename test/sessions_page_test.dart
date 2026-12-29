@@ -1311,7 +1311,7 @@ void main() {
     await tester.tapOn(inSheet('归档'));
     await tester.waitFor(() => updates(desk).isNotEmpty);
     expect(updates(desk).single, {'sessionId': 'job', 'archived': true});
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
 
     await hold(tester, '跑测试');
     await tester.tapOn(inSheet('归档'));
@@ -1319,7 +1319,7 @@ void main() {
     await tester.tapOn(find.text('停止并归档'));
     await tester.waitFor(() => updates(desk).length == 3);
     expect(updates(desk).last, {'sessionId': 'bg', 'archived': true, 'stopBackground': true});
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
   });
 
   testWidgets('旧版电脑不能归档时没有“已归档”，长按不弹菜单', (tester) async {

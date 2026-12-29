@@ -4,9 +4,7 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#ffffff",
-    "theme_color": "#ffffff",
-    "description": "Tenon 手机客户端",
-    "orientation": "portrait-primary",
+    "description": "在手机、平板或浏览器里使用电脑上的 Tenon",
     "prefer_related_applications": false,
     "icons": [
         {

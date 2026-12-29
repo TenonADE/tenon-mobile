@@ -5,6 +5,7 @@ import '../l10n/strings.dart';
 import '../state/computers.dart';
 import 'app_shell.dart';
 import 'away_page.dart';
+import 'confirm.dart';
 import 'card.dart';
 import 'line_icon.dart';
 import 'round_button.dart';
@@ -26,6 +27,7 @@ class _PairPageState extends State<PairPage> {
   final _link = TextEditingController();
   final _pasteFocus = FocusNode();
   bool _busy = false;
+  bool _keep = true;
   PairingFailure? _failure;
 
   @override
@@ -48,6 +50,18 @@ class _PairPageState extends State<PairPage> {
 
   Future<void> _submit([String? scan]) async {
     if (_busy) return;
+    if (_keep && !widget.computers.vault.keeps) {
+      final strings = Strings.of(context);
+      final keep = await showConfirm(
+        context,
+        title: strings.pairKeepAsk,
+        body: strings.pairKeepAskBody,
+        decline: strings.pairKeepDecline,
+        action: strings.pairKeepAccept,
+      );
+      if (!mounted || keep == null) return;
+      _keep = keep;
+    }
     setState(() {
       _busy = true;
       _failure = null;
@@ -57,7 +71,7 @@ class _PairPageState extends State<PairPage> {
       final messenger = ScaffoldMessenger.of(context);
       final strings = Strings.of(context);
       final computers = widget.computers;
-      final computer = await computers.pair(scan ?? _link.text);
+      final computer = await computers.pair(scan ?? _link.text, keep: _keep);
       // 第一台电脑配对后首页自己会换成任务列表。用户可以直接开始对话，也可以稍后验证。
       if (mounted && navigator.canPop()) navigator.pop();
       if (!messenger.mounted) return;
@@ -88,8 +102,7 @@ class _PairPageState extends State<PairPage> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final body = context.sizes.meta(colors.textSecondary);
-    final canScan =
-        !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
+    final canScan = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -116,7 +129,12 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ],
                 ),
-                Text(canScan ? strings.pairSteps : strings.pasteOnlyHelp, style: body),
+                Text(switch (canScan) {
+                  true when kIsWeb => strings.pairWebScanHelp,
+                  true => strings.pairSteps,
+                  false when kIsWeb => strings.pairWebHelp,
+                  false => strings.pasteOnlyHelp,
+                }, style: body),
                 if (canScan) ...[
                   const SizedBox(height: 16),
                   FilledButton.icon(
@@ -203,6 +221,24 @@ class _PairPageState extends State<PairPage> {
                   ),
                   child: Text(_busy ? strings.pairBusy : strings.pairSubmit),
                 ),
+                if (widget.computers.vault case final vault when vault.askFirst) ...[
+                  const SizedBox(height: 16),
+                  if (vault.keeps)
+                    Text(strings.pairKept, style: context.sizes.meta(colors.textTertiary))
+                  else
+                    PageCard(
+                      child: CheckboxListTile(
+                        value: _keep,
+                        onChanged: _busy ? null : (keep) => setState(() => _keep = keep!),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(
+                          strings.pairKeep,
+                          style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                        ),
+                        subtitle: Text(strings.pairKeepRisk, style: body),
+                      ),
+                    ),
+                ],
               ],
             ),
           ),
@@ -223,5 +259,6 @@ class _PairPageState extends State<PairPage> {
     PairingFailure.relayLimited => strings.relayLimited,
     PairingFailure.relayUnsupported => strings.relayUnsupported,
     PairingFailure.offline => strings.computerOffline,
+    PairingFailure.needsRelay => strings.pairNeedsRelay,
   };
 }
