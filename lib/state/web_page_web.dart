@@ -1,0 +1,22 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:web/web.dart' as web;
+
+/// 网页里没有系统的等宽字体，不加载时代码和改动对不齐。取不到就用普通字体。
+Future<void> loadWebFonts() async {
+  try {
+    final font = await http.readBytes(Uri.base.resolve('fonts/mono.woff2'));
+    await (FontLoader('monospace')..addFont(Future.value(ByteData.sublistView(font)))).load();
+  } on http.ClientException {
+    return;
+  }
+}
+
+/// 在手机或平板的浏览器里打开，不是从主屏幕打开的。
+bool get opensInMobileTab =>
+    (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android) &&
+    !web.window.matchMedia('(display-mode: standalone)').matches;
+
+/// HTTPS 页面不允许连 `ws://` 地址，只能走中继和 WebRTC。
+final canDialLan = web.window.location.protocol != 'https:';

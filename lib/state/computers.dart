@@ -16,6 +16,7 @@ import 'seen.dart';
 import 'tasks.dart';
 import 'vault.dart';
 import 'view_settings.dart';
+import 'web_page.dart';
 
 enum PairingFailure implements Exception {
   /// 链接不完整或格式不对。
@@ -36,12 +37,15 @@ enum PairingFailure implements Exception {
 
   /// relay 能连上，但电脑不在线。
   offline,
+
+  /// 网页版连不了局域网地址，邀请里又没有中继。
+  needsRelay,
 }
 
 /// 这台手机配对过的所有电脑。
 class Computers extends ChangeNotifier {
   Computers._(
-    this._vault,
+    this.vault,
     this._identity,
     this._drafts,
     this._seen,
@@ -54,8 +58,8 @@ class Computers extends ChangeNotifier {
     all = [for (final host in hosts) _track(host)];
   }
 
-  static Future<Computers> load() async {
-    final vault = Vault();
+  static Future<Computers> load({bool askToSave = kIsWeb}) async {
+    final vault = await Vault.open(askFirst: askToSave);
     return Computers._(
       vault,
       await vault.identity(),
@@ -68,7 +72,7 @@ class Computers extends ChangeNotifier {
     );
   }
 
-  final Vault _vault;
+  final Vault vault;
   final Identity _identity;
   final Drafts _drafts;
   final Seen _seen;
@@ -100,13 +104,16 @@ class Computers extends ChangeNotifier {
   bool _paused = false;
 
   /// 用邀请链接配对，成功后保存并连接。失败时抛出 [PairingFailure]。
-  Future<Computer> pair(String text) async {
+  ///
+  /// [keep] 表示用户同意存到这个浏览器里，只在 [Vault.keeps] 为否时有用。
+  Future<Computer> pair(String text, {bool keep = false}) async {
     final PairingLink link;
     try {
       link = PairingLink.parse(text.trim());
     } on FormatException {
       throw PairingFailure.invalid;
     }
+    if (!canDialLan && link.relay == null) throw PairingFailure.needsRelay;
     final PairedHost host;
     try {
       host = await _greet(link);
@@ -135,6 +142,7 @@ class Computers extends ChangeNotifier {
     } else {
       known.repaired(host);
     }
+    if (keep) await vault.keep();
     await _save();
     notifyListeners();
     return paired;
@@ -160,7 +168,7 @@ class Computers extends ChangeNotifier {
     ClientHandshake invitation() => ClientHandshake.pair(link, hello: _identity.hello, secretKey: _identity.secretKey);
     Future<PairedHost> attempt({required bool known}) async {
       final authenticate = known ? reconnect : invitation;
-      if (link.addresses.isNotEmpty) {
+      if (canDialLan && link.addresses.isNotEmpty) {
         try {
           final (hello, socket) = await dial(link.addresses, authenticate);
           socket.close();
@@ -216,6 +224,7 @@ class Computers extends ChangeNotifier {
     if (view.computer == computer.host.id) view.computer = null;
     notifyListeners();
     await _save();
+    if (all.isEmpty) await vault.forget();
   }
 
   /// App 重新获得焦点时调用。
@@ -301,5 +310,5 @@ class Computers extends ChangeNotifier {
   static Future<void> _updateGroup(Computer computer, UpdateGroupList list, String groupId, String? name) =>
       computer.client.request<Ok>(UpdateGroup(list: list, groupId: groupId, name: Nullable(name)));
 
-  Future<void> _save() => _vault.saveHosts([for (final computer in all) computer.host]);
+  Future<void> _save() => vault.saveHosts([for (final computer in all) computer.host]);
 }

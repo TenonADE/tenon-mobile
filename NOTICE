@@ -183,3 +183,8 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+JetBrains Mono (https://github.com/JetBrains/JetBrainsMono), web/fonts/mono.woff2
+Copyright 2020 The JetBrains Mono Project Authors
+SIL Open Font License 1.1, see web/fonts/OFL.txt. build-web.mjs also bundles the
+Noto and Roboto fallback fonts from Google Fonts, under the same license.

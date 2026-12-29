@@ -49,6 +49,42 @@ void main() {
     expect(host.clients.toSet().single, matches(RegExp(r'^mobile-[0-9a-f]{24}$')));
   });
 
+  group('网页版', () {
+    Future<Map<String, String>> stored() => const FlutterSecureStorage().readAll();
+    setUp(() async {
+      computers.dispose();
+      FlutterSecureStorage.setMockInitialValues({});
+      computers = await Computers.load(askToSave: true);
+    });
+
+    test('没同意保存时不写入任何内容，重新打开要重新配对', () async {
+      await computers.pair(host.link());
+      computers.view.computer = computers.all.single.host.id;
+      expect(computers.vault.keeps, isFalse);
+      expect(await stored(), isEmpty);
+      computers.dispose();
+
+      computers = await Computers.load(askToSave: true);
+      expect(computers.all, isEmpty);
+    });
+
+    test('同意保存后用同一身份重连，移除全部电脑后清空', () async {
+      await computers.pair(host.link(), keep: true);
+      final client = host.clients.last;
+      computers.dispose();
+
+      computers = await Computers.load(askToSave: true);
+      expect(computers.vault.keeps, isTrue);
+      final seen = host.clients.length;
+      await until(() => host.clients.length > seen);
+      expect(host.clients.last, client);
+
+      await computers.remove(computers.all.single);
+      expect(await stored(), isEmpty);
+      expect(computers.vault.keeps, isFalse);
+    });
+  });
+
   test('App 在后台时配对完成的电脑不做心跳，回到前台再开始', () async {
     var pings = 0;
     host.onMessage = (message, send) {

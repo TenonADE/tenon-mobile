@@ -26,6 +26,7 @@ class _PairPageState extends State<PairPage> {
   final _link = TextEditingController();
   final _pasteFocus = FocusNode();
   bool _busy = false;
+  bool _keep = false;
   PairingFailure? _failure;
 
   @override
@@ -57,7 +58,7 @@ class _PairPageState extends State<PairPage> {
       final messenger = ScaffoldMessenger.of(context);
       final strings = Strings.of(context);
       final computers = widget.computers;
-      final computer = await computers.pair(scan ?? _link.text);
+      final computer = await computers.pair(scan ?? _link.text, keep: _keep);
       // 第一台电脑配对后首页自己会换成任务列表。用户可以直接开始对话，也可以稍后验证。
       if (mounted && navigator.canPop()) navigator.pop();
       if (!messenger.mounted) return;
@@ -116,7 +117,14 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ],
                 ),
-                Text(canScan ? strings.pairSteps : strings.pasteOnlyHelp, style: body),
+                Text(
+                  canScan
+                      ? strings.pairSteps
+                      : kIsWeb
+                      ? strings.pairWebHelp
+                      : strings.pasteOnlyHelp,
+                  style: body,
+                ),
                 if (canScan) ...[
                   const SizedBox(height: 16),
                   FilledButton.icon(
@@ -194,6 +202,24 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ),
                 ),
+                if (widget.computers.vault case final vault when vault.askFirst) ...[
+                  const SizedBox(height: 16),
+                  if (vault.keeps)
+                    Text(strings.pairKept, style: context.sizes.meta(colors.textTertiary))
+                  else
+                    PageCard(
+                      child: CheckboxListTile(
+                        value: _keep,
+                        onChanged: _busy ? null : (keep) => setState(() => _keep = keep!),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(
+                          strings.pairKeep,
+                          style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                        ),
+                        subtitle: Text(strings.pairKeepRisk, style: body),
+                      ),
+                    ),
+                ],
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _busy || _link.text.trim().isEmpty ? null : () => _submit(),
@@ -223,5 +249,6 @@ class _PairPageState extends State<PairPage> {
     PairingFailure.relayLimited => strings.relayLimited,
     PairingFailure.relayUnsupported => strings.relayUnsupported,
     PairingFailure.offline => strings.computerOffline,
+    PairingFailure.needsRelay => strings.pairNeedsRelay,
   };
 }

@@ -8,7 +8,6 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computers.dart';
 import '../state/usage_hosts.dart';
-import '../state/vault.dart';
 import 'app_shell.dart';
 import 'section.dart';
 import 'usage_surface_native.dart' if (dart.library.js_interop) 'usage_surface_web.dart';
@@ -29,7 +28,7 @@ class UsagePage extends StatefulWidget {
 }
 
 class _UsagePageState extends State<UsagePage> {
-  final _vault = Vault();
+  late final _vault = widget.computers.vault;
   final _settings = <String, Object?>{};
   late final _surface = UsageSurface(_receive, _failed);
   late final _lifecycle = AppLifecycleListener(onStateChange: (_) => _visibility());

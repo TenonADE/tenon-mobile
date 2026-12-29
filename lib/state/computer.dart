@@ -18,6 +18,7 @@ import 'message_input.dart';
 import 'new_task.dart';
 import 'seen.dart';
 import 'vault.dart';
+import 'web_page.dart';
 
 enum CheckPath { direct, tailscale, assist, relay }
 
@@ -45,7 +46,7 @@ class Computer extends ChangeNotifier {
         }
 
         return switch (transport) {
-          net.Transport.direct => host.addresses.isEmpty ? null : dial(host.addresses, null),
+          net.Transport.direct => !canDialLan || host.addresses.isEmpty ? null : dial(host.addresses, null),
           net.Transport.webrtc => switch (host.relay) {
             null => null,
             final relay => _negotiations.run(cancelled, () {

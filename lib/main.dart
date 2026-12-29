@@ -4,25 +4,33 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n/strings.dart';
 import 'state/computers.dart';
+import 'state/web_page.dart';
 import 'ui/app_shell.dart';
+import 'ui/install_page.dart';
 import 'ui/pair_page.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(TenonApp(await Computers.load()));
+  await loadWebFonts();
+  runApp(TenonApp(await Computers.load(), installFirst: opensInMobileTab));
 }
 
 class TenonApp extends StatefulWidget {
-  const TenonApp(this.computers, {super.key});
+  const TenonApp(this.computers, {this.installFirst = false, super.key});
 
   final Computers computers;
+
+  /// 配对前先引导添加到主屏幕。
+  final bool installFirst;
 
   @override
   State<TenonApp> createState() => _TenonAppState();
 }
 
 class _TenonAppState extends State<TenonApp> {
+  late bool _installFirst = widget.installFirst;
+
   // 系统挂起 App 时会断开连接，回来后不等下次定时重试，也立即确认没断的连接还在。
   // 下拉通知栏或控制中心时只失去焦点，不算切到后台，回来只重试。
   late final _lifecycle = AppLifecycleListener(
@@ -72,7 +80,11 @@ class _TenonAppState extends State<TenonApp> {
       ),
       child: ListenableBuilder(
         listenable: widget.computers,
-        builder: (_, _) => widget.computers.all.isEmpty ? PairPage(widget.computers) : AppShell(widget.computers),
+        builder: (_, _) => widget.computers.all.isNotEmpty
+            ? AppShell(widget.computers)
+            : _installFirst
+            ? InstallPage(onSkip: () => setState(() => _installFirst = false))
+            : PairPage(widget.computers),
       ),
     );
   }
