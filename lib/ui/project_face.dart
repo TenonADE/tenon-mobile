@@ -80,7 +80,7 @@ class ProjectFace extends StatelessWidget {
       },
       (null, final EmojiIcon icon) => plain(
         context.colors['avatar.$color.tint'],
-        PlaceIcon(icon, fallback: 'folder', size: size * 0.5),
+        PlaceIcon(icon, fallback: 'folder', size: size * 0.5, glyph: size * 0.5),
       ),
       (null, BuiltinIcon(:final name)) => ObjectImage(
         name,
@@ -149,7 +149,7 @@ class ProjectIcon extends StatelessWidget {
     return switch (project?.avatar) {
       AvatarImage() => switch (image) {
         null => icon(null),
-        final image => _Picture(image, size: size + 2, fallback: icon(null)),
+        final image => _Picture(image, size: context.sizes.glyph, fallback: icon(null)),
       },
       TextAvatar() => icon(null),
       null => icon(project?.icon),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../state/computer.dart';
+import 'theme.dart';
 
 /// 一类可选的彩色图标，名称按界面语言取，`name` 存进用户数据。
 typedef ObjectGroup = ({String label, List<({String name, String label})> items});
@@ -65,39 +66,49 @@ class ObjectImage extends StatelessWidget {
 
 /// 列表和按钮里电脑或项目的图标：用户选的表情或彩色图标，没选过或不认识时是 [fallback]。
 class PlaceIcon extends StatelessWidget {
-  const PlaceIcon(this.icon, {required this.fallback, required this.size, super.key});
+  const PlaceIcon(this.icon, {required this.fallback, required this.size, super.key, this.glyph}) : _computer = false;
 
   /// 还没有电脑类型的数据，手机上看到的都是其他电脑，按服务器显示。
-  PlaceIcon.computer(Computer computer, {required double size, Key? key})
-    : this(computer.icon, fallback: 'server', size: size, key: key);
+  PlaceIcon.computer(Computer computer, {required this.size, super.key, this.glyph})
+    : icon = computer.icon,
+      fallback = 'server',
+      _computer = true;
 
   final DisplayIcon? icon;
   final String fallback;
+
+  /// 占位的边长，只管对齐。
   final double size;
 
-  /// 彩色图标居中放大，不改变占位。
-  static const _scale = 1.16;
-
-  Widget _object(String name, {Widget? orElse}) => ObjectImage(name, size: size * _scale, orElse: orElse);
+  /// 画出来的边长，在占位里居中，可以超出。不传时按项目或电脑取当前档位的大小。
+  final double? glyph;
+  final bool _computer;
 
   @override
-  Widget build(BuildContext context) => switch (icon) {
-    EmojiIcon(:final emoji) => SizedBox.square(
-      dimension: size,
-      child: FittedBox(
-        child: Text(emoji, textScaler: TextScaler.noScaling, style: const TextStyle(height: 1)),
-      ),
-    ),
-    final icon => SizedBox.square(
+  Widget build(BuildContext context) {
+    final glyph = this.glyph ?? (_computer ? context.sizes.glyphComputer : context.sizes.glyph);
+    return SizedBox.square(
       dimension: size,
       child: OverflowBox(
-        maxWidth: size * _scale,
-        maxHeight: size * _scale,
+        minWidth: 0,
+        minHeight: 0,
+        maxWidth: glyph,
+        maxHeight: glyph,
         child: switch (icon) {
-          BuiltinIcon(:final name) => _object(name, orElse: _object(fallback)),
-          _ => _object(fallback),
+          EmojiIcon(:final emoji) => SizedBox.square(
+            dimension: glyph,
+            child: FittedBox(
+              child: Text(emoji, textScaler: TextScaler.noScaling, style: const TextStyle(height: 1)),
+            ),
+          ),
+          BuiltinIcon(:final name) => ObjectImage(
+            name,
+            size: glyph,
+            orElse: ObjectImage(fallback, size: glyph),
+          ),
+          _ => ObjectImage(fallback, size: glyph),
         },
       ),
-    ),
-  };
+    );
+  }
 }
