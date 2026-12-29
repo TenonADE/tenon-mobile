@@ -46,7 +46,8 @@ class AvatarFigure {
 /// 全部内置形象、底色和动作，来自 `../design/domo/manifest.json`，格式见 `../design/README.md`。
 class AvatarSet {
   AvatarSet._(Map<String, Object?> json)
-    : layers = [...(json['layers']! as List).cast<String>()],
+    : scale = (json['scale']! as num).toDouble(),
+      layers = [...(json['layers']! as List).cast<String>()],
       figures = [for (final item in json['items']! as List) AvatarFigure._(item as Map<String, Object?>)],
       _backgrounds = (json['backgrounds']! as Map<String, Object?>).cast<String, Map<String, Object?>>(),
       _motion = json['motion']! as Map<String, Object?>;
@@ -59,6 +60,8 @@ class AvatarSet {
     (text) => SynchronousFuture(AvatarSet._(jsonDecode(text) as Map<String, Object?>)),
   );
 
+  /// 形象的边长占头像的比例，四周留出底色。
+  final double scale;
   final List<String> layers;
   final List<AvatarFigure> figures;
   Iterable<String> get colors => _backgrounds.keys;

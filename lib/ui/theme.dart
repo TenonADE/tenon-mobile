@@ -261,9 +261,14 @@ class TenonSizes extends ThemeExtension<TenonSizes> {
   double get rowMedium => SizeTokens.rowMedium[step.index];
   double get avatarMedium => SizeTokens.avatarMedium[step.index];
 
-  /// 列表和工具栏里的图标。
+  /// 列表和工具栏里的图标，也是彩色图标的占位。
   double get icon => SizeTokens.icon[step.index];
   double get iconToolbar => SizeTokens.iconToolbar[step.index];
+
+  /// 画出来的大小，在上面的占位里居中：项目和列表里的 Agent、电脑、小字行里的电脑。
+  double get glyph => SizeTokens.glyph[step.index];
+  double get glyphComputer => SizeTokens.glyphComputer[step.index];
+  double get glyphSmall => SizeTokens.glyphSmall[step.index];
 
   /// 图标到同行文字的距离，也是下一层的缩进。
   double get indent => SizeTokens.indent[step.index];

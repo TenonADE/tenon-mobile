@@ -24,7 +24,7 @@ void openRequests(BuildContext context, Computer computer, Session session, Usag
   );
 }
 
-/// 仅接受 requests/src/messages.ts 中的只读操作。定位只允许打开页面时选中的那次。
+/// 仅接受 requests/src/messages.ts 中的只读操作，内容只到回复和历史消息。定位只允许打开页面时选中的那次。
 bool requestAllowed(Map<String, Object?> payload, PluginRequestLink? target) {
   final length = payload.length;
   if (payload case {'type': 'list', 'limit': int limit}) return length == 2 && limit > 0;
@@ -42,18 +42,11 @@ bool requestAllowed(Map<String, Object?> payload, PluginRequestLink? target) {
     int n => n >= 0,
     _ => false,
   };
-  if (payload['type'] == 'lines' || payload['type'] == 'line') {
-    return index('source') &&
-        index('file') &&
-        index('from') &&
-        (payload['type'] == 'lines' ? length == 5 : length == 6 && index('line'));
-  }
   if (payload['key'] is! String) return false;
   return switch (payload['type']) {
-    'detail' => length == 3,
-    'search' => length == 4 && payload['query'] is String,
+    'detail' => length == 4 && payload['brief'] == true,
     'items' || 'text' =>
-      const {'params', 'system', 'tools', 'history', 'output', 'raw'}.contains(payload['section']) &&
+      const {'history', 'output'}.contains(payload['section']) &&
           index('from') &&
           (payload['type'] == 'items' ? length == 5 : length == 6 && index('index')),
     _ => false,

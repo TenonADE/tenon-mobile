@@ -652,7 +652,7 @@ class _SessionsPageState extends State<SessionsPage> {
     } else {
       row = ListRow(
         x: x,
-        icon: HarnessMark(task.harness, dim: status == TaskStatus.idle),
+        icon: HarnessMark(task.harness, size: sizes.glyph, dim: status == TaskStatus.idle),
         title: title,
         style: sizes.ui(unread ? colors.textPrimary : colors.textBody, weight: unread ? FontWeight.w600 : null),
         subtitle: subtitle,

@@ -1,5 +1,6 @@
 {
   "canvas": 256,
+  "scale": 0.82,
   "layers": [
     "body",
     "idle",

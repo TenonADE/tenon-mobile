@@ -62,12 +62,9 @@ void main() {
     for (final payload in <Map<String, Object?>>[
       locate,
       {'type': 'list', 'limit': 100},
-      {'type': 'detail', 'id': 2, 'key': 'a'},
-      {'type': 'search', 'id': 3, 'key': 'a', 'query': 'x'},
+      {'type': 'detail', 'id': 2, 'key': 'a', 'brief': true},
       {'type': 'items', 'id': 4, 'key': 'a', 'section': 'output', 'from': 0},
-      {'type': 'text', 'id': 5, 'key': 'a', 'section': 'raw', 'from': 0, 'index': 0},
-      {'type': 'lines', 'id': 6, 'source': 0, 'file': 0, 'from': 0},
-      {'type': 'line', 'id': 7, 'source': 0, 'file': 0, 'from': 0, 'line': 0},
+      {'type': 'text', 'id': 5, 'key': 'a', 'section': 'history', 'from': 0, 'index': 0},
     ]) {
       expect(requestAllowed(payload, target), isTrue, reason: '$payload');
       expect(requestAllowed({...payload, 'sessionId': 'other'}, target), isFalse);

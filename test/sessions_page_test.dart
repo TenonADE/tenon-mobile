@@ -854,13 +854,27 @@ void main() {
     check();
     await tester.tapOn(find.text('按项目'));
 
-    // 话题的图标对齐 Domo 的名字。
+    // 话题图标的占位对齐 Domo 的名字。
     await tester.tapOn(find.bySemanticsLabel('“管家”的子对话'));
     final topic = find.ancestor(of: find.text('搬家'), matching: find.byType(ListRow));
     expect(
-      tester.getTopLeft(find.descendant(of: topic, matching: find.byType(HarnessMark))).dx,
-      tester.getTopLeft(find.text('管家')).dx,
+      tester.getCenter(find.descendant(of: topic, matching: find.byType(HarnessMark))).dx,
+      tester.getTopLeft(find.text('管家')).dx + tester.element(topic).sizes.icon / 2,
     );
+  });
+
+  testWidgets('还没有 Domo 时，新建说明和下面的对话对齐', (tester) async {
+    final desk = await start(tester);
+    desk
+      ..collaboration = true
+      ..coordinator = 'lead'
+      ..sessions = [session('a', title: '写周报', updatedAt: DateTime.now().millisecondsSinceEpoch)];
+    await launch(tester, [desk]);
+    await tester.tapOn(find.text('按状态'));
+    final hint = find.text('新建你的第一个 Domo');
+    await tester.show(hint);
+    expect(tester.getTopLeft(hint).dx, tester.getTopLeft(find.text('写周报')).dx);
+    expect(tester.getCenter(find.byType(DomoAvatar)).dx, tester.getCenter(find.byType(TaskFace)).dx);
   });
 
   testWidgets('状态视图的对话写明项目、分支和电脑，窄了先缩短分支；带项目头像和 Agent 图标', (tester) async {

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
@@ -75,7 +76,15 @@ class ListRow extends StatelessWidget {
       children: [
         SizedBox(
           width: indent,
-          child: Align(alignment: Alignment.centerLeft, heightFactor: 1, child: icon),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            heightFactor: 1,
+            // 占位一样宽，图标在里面居中，可以超出。
+            child: SizedBox(
+              width: context.sizes.icon,
+              child: OverflowBox(minWidth: 0, maxWidth: double.infinity, fit: OverflowBoxFit.deferToChild, child: icon),
+            ),
+          ),
         ),
         Expanded(
           child: Row(
