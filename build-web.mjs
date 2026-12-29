@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync } from "node:zlib";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const out = join(root, "build/web");
@@ -79,4 +80,6 @@ for (const path of files) version.update(path).update(readFileSync(join(out, pat
 const core = files.filter(path => !/^(canvaskit|scan|fonts\/(noto|roboto)|assets\/assets\/domo\/)/.test(path) && !["index.html", "assets/NOTICES"].includes(path));
 const worker = readFileSync(join(root, "service-worker.js"), "utf8");
 writeFileSync(join(out, "sw.js"), worker.replace("__VERSION__", version.digest("hex").slice(0, 16)).replace("__FILES__", JSON.stringify(["./", ...core])));
+// 引擎和程序较大，预先压到最小，由 Caddy 直接发送。
+for (const path of files) if (/\.(wasm|js)$/.test(path)) writeFileSync(join(out, path + ".br"), brotliCompressSync(readFileSync(join(out, path))));
 console.log(`fonts: ${urls.length}, precached: ${core.length + 1}`);

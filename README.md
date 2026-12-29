@@ -399,7 +399,7 @@ node build-web.mjs   # 输出在 build/web，引擎和字体都在里面，页�
 
 ```sh
 V=$(sed -n 's/^const VERSION = "\(.*\)";/\1/p' build/web/sw.js)
-COPYFILE_DISABLE=1 tar czf - -C build/web . | ssh vps-hk "mkdir -p /srv/tenon-app/$V && tar xzf - --no-same-owner -C /srv/tenon-app/$V && ln -sfn $V /srv/tenon-app/next && mv -T /srv/tenon-app/next /srv/tenon-app/current"
+COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C build/web . | ssh vps-hk "mkdir -p /srv/tenon-app/$V && tar xzf - --no-same-owner -C /srv/tenon-app/$V && ln -sfn $V /srv/tenon-app/next && mv -T /srv/tenon-app/next /srv/tenon-app/current"
 ```
 - 浏览器不能发 WebSocket ping，连不支持心跳的旧版电脑时，网络悄悄断开发现得比手机上慢。
 - 浏览器无法区分信令入口不存在和限流。信令升级失败后仍会尝试一次业务通道，以兼容旧实例。业务通道升级失败后按限流处理，一分钟后再试。原生端收到明确的 429 时直接退避。

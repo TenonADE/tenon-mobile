@@ -9,5 +9,7 @@ app.tenon.fans {
 	header @fonts Cache-Control "public, max-age=31536000, immutable"
 	@others not path /fonts/noto* /fonts/roboto*
 	header @others Cache-Control no-cache
-	file_server
+	file_server {
+		precompressed br
+	}
 }
