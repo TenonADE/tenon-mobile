@@ -26,6 +26,8 @@ class TimelineRow {
   final List<Entry> entries;
   final TurnResult? result;
 
+  bool get isSteps => entries.isNotEmpty && _groupKind(entries.first.value) == _GroupKind.steps;
+
   /// 来自打开时没加载的更早内容，因为等用户处理才提到末尾。
   final bool earlier;
 }
@@ -89,8 +91,9 @@ class Timeline {
   /// 内容被电脑截短的条目。
   final _truncated = <String>{};
 
-  /// 各页的第一条。步骤不跨页合并，否则翻页会改变正在看的那一行。
-  final _pageStarts = <String>{};
+  /// 接上更早内容时，过程沿用原来的行 ID，文字回复仍独立成行。
+  final _rowAnchors = <String>{};
+  bool _raisedBeforeFirst = false;
   List<TimelineRow>? _rows;
 
   /// 正在进行的一轮。
@@ -115,6 +118,30 @@ class Timeline {
   bool hasTurn(String id) => activeTurnId == id || _ends.containsKey(id);
 
   int? get activeSince => _times[activeTurnId]?.start;
+
+  /// 消息流末尾还没做完的一段步骤，由它显示这一轮正在做什么。返回这一行的 ID。
+  String? get liveSteps => switch (rows.lastOrNull) {
+    TimelineRow(:final id, entries: [..., Entry(value: ToolItem(:final turnId) || ReasoningItem(:final turnId))])
+        when turnId == activeTurnId =>
+      id,
+    _ => null,
+  };
+
+  /// 这一轮最后一个还没结束的条目，派出的任务不算。
+  SessionItem? get activeItem => _items
+      .where(
+        (item) =>
+            item.turnId == activeTurnId &&
+            switch (item) {
+              ToolItem(:final status) ||
+              ReasoningItem(:final status) ||
+              AgentMessageItem(:final status) ||
+              SubagentItem(:final status) ||
+              CompactionItem(:final status) => status == ItemStatus.running,
+              _ => false,
+            },
+      )
+      .lastOrNull;
   int? endedAt(String id) => _times[id]?.end;
 
   String? _latestRunId;
@@ -330,6 +357,12 @@ class Timeline {
 
   List<TimelineRow> get rows => _rows ??= _group();
 
+  /// 最前面仍可能接上更早步骤的过程行，由分组时的实际边界决定。
+  String? get leadingSteps {
+    final first = rows.firstOrNull;
+    return !_raisedBeforeFirst && first != null && first.isSteps ? first.id : null;
+  }
+
   /// 缓存保留是否到达开头。截掉前面的条目时，起点改为留下的第一条。
   Snapshot recent(Session session, int limit) {
     final items = [
@@ -375,8 +408,8 @@ class Timeline {
 
   /// 把更早的一页接在前面。
   void prepend(Snapshot page) {
+    if (rows.firstOrNull case final first?) _rowAnchors.add(first.id);
     before = page.before;
-    if (_entries.keys.firstOrNull case final first?) _pageStarts.add(first);
     _merge(page);
   }
 
@@ -562,10 +595,14 @@ class Timeline {
     final failures = <String, TurnOutcome>{};
     String? turnId;
     List<Entry>? group;
+    _raisedBeforeFirst = false;
     for (final entry in _entries.values) {
       final item = entry.value;
       final raised = _raised(item);
-      if (raised || _pageStarts.contains(item.id)) group = null;
+      if (raised) {
+        group = null;
+        if (rows.isEmpty) _raisedBeforeFirst = true;
+      }
       // 只回答了提问卡的消息不占行，但这一轮可能什么都没回就失败了，原因仍要写在这里。
       if (item is UserMessageItem && !raised && !_visible(item)) {
         turnId = item.turnId;
@@ -592,8 +629,11 @@ class Timeline {
         }
       }
       final kind = _groupKind(item);
+      final anchored = _rowAnchors.contains(item.id);
+      if (anchored && kind == _GroupKind.replies) group = null;
       if (group != null && group.first.value.turnId == item.turnId && _groupKind(group.first.value) == kind) {
         group.add(entry);
+        if (anchored) rows.last = TimelineRow(item.id, group);
       } else {
         final row = TimelineRow(item.id, [entry]);
         rows.add(row);

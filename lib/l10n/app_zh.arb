@@ -818,7 +818,17 @@
     }
   },
   "lastSynced": "上次同步的状态",
-  "working": "处理中",
+  "working": "正在处理",
+  "replying": "正在回复",
+  "subagentWorking": "子 Agent 正在处理",
+  "stepDoing": "{kind, select, read{正在读取} edit{正在编辑} delete{正在删除} move{正在移动} search{正在搜索} execute{正在运行} think{正在思考} fetch{正在打开} switch_mode{正在切换模式} other{正在调用}}",
+  "@stepDoing": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
   "turnElapsed": "用时 {duration}",
   "@turnElapsed": {
     "placeholders": {

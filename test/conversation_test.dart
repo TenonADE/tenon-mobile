@@ -47,14 +47,16 @@ void main() {
     String? running,
     List<SessionItem> items = const [AgentMessageItem(id: 'a', turnId: 't', status: ItemStatus.running, text: '旧')],
     Welcome host = welcome,
+    String? before,
+    int limit = DaemonClient.pageSize,
   }) async {
     client.start();
     await settle();
     link().receive(host);
     await settle();
-    conversation.open();
+    conversation.open(limit: limit);
     await settle();
-    link().reply<GetSnapshot>(snapshot(1, items, running: running));
+    link().reply<GetSnapshot>(snapshot(1, items, running: running, before: before));
     await settle();
     link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 1));
     await settle();
@@ -213,6 +215,52 @@ void main() {
       conversation.loadOlder();
       await settle();
     }
+
+    test('首屏从运行中的步骤开始，自动补到这段开头，不接着补上一段', () async {
+      await open(running: 't', before: 'empty', items: [agent('empty', ''), command('c3', 'ls')]);
+      expect((asked().limit, asked().before), (200, 'empty'));
+      conversation.loadOlder(limit: 200);
+      expect(sent<GetSnapshot>(), hasLength(2));
+      link().reply<GetSnapshot>(snapshot(1, [command('c2', 'pwd')], before: 'c2'));
+      await settle();
+      expect(asked().before, 'c2');
+      await receive(added(2, command('c4', 'date')));
+      link().reply<GetSnapshot>(
+        snapshot(1, [command('old', 'pwd'), agent('a', '然后'), command('c1', 'ls')], before: 'old'),
+      );
+      await settle();
+      expect(sent<GetSnapshot>(), hasLength(3));
+      expect(conversation.older, OlderPage.idle);
+      expect(ids(), ['old', 'a', 'c3']);
+      expect(conversation.timeline!.rows.last.entries, hasLength(4));
+    });
+
+    test('翻页遇到段中时自动补取，失败等手动重试，断线重连接着补', () async {
+      await open(before: 'a');
+      conversation.loadOlder();
+      await settle();
+      link().reply<GetSnapshot>(snapshot(1, [command('c2', 'pwd')], before: 'c2'));
+      await settle();
+      expect(asked().before, 'c2');
+      await fail<GetSnapshot>('InternalError');
+      conversation.loadOlder();
+      await receive(added(2, user('u', '继续')));
+      expect(conversation.older, OlderPage.failed);
+      expect(sent<GetSnapshot>(), hasLength(3));
+      conversation.loadOlder(retry: true);
+      await settle();
+      await reconnect();
+      expect(asked().before, 'c2');
+      link().reply<GetSnapshot>(snapshot(1, [command('c1', 'ls')]));
+      await settle();
+      expect(conversation.timeline!.rows.first.entries, hasLength(2));
+      expect(conversation.older, OlderPage.idle);
+    });
+
+    test('只取一条的弹层不补步骤', () async {
+      await open(limit: 1, before: 'c', items: [command('c', 'ls')]);
+      expect(sent<GetSnapshot>(), hasLength(1));
+    });
 
     test('带上位置和条数，同一时间只取一页，期间的新事件照常处理，到开头后不再取', () async {
       await openPaged();

@@ -46,13 +46,15 @@ class NewTaskPage extends StatefulWidget {
 
 class _NewTaskPageState extends State<NewTaskPage> {
   /// 依次取：先选好的，首页选中的，写到一半的，第一台连着的。
-  late Computer _computer = () {
+  late final _picked = ValueNotifier<Computer>(() {
     final all = widget.computers.shown;
     return widget.computer ??
         all.where((item) => item.newTask.written).firstOrNull ??
         all.where((item) => item.status == ConnectionStatus.open).firstOrNull ??
         all.first;
-  }();
+  }());
+
+  Computer get _computer => _picked.value;
 
   final _time = switch (DateTime.now().hour) {
     < 5 => 'night',
@@ -84,6 +86,12 @@ class _NewTaskPageState extends State<NewTaskPage> {
     } else if (widget.group != null || widget.projectId != null) {
       _task.pickProject(widget.projectId);
     }
+  }
+
+  @override
+  void dispose() {
+    _picked.dispose();
+    super.dispose();
   }
 
   @override
@@ -137,7 +145,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       from.text.clear();
       from.uploads.clear();
     }
-    setState(() => _computer = next);
+    setState(() => _picked.value = next);
     to.load();
   }
 
@@ -284,23 +292,24 @@ class _NewTaskPageState extends State<NewTaskPage> {
                 : Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    // 一行放不下时，电脑和项目换到下一行，名称尽量写全。
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
+                    // 只占一行，放不下时省略项目名称。
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         if (runtime != null) PermissionButton(choices, enabled: !starting),
-                        if (main == null)
-                          _place(strings, enabled: !starting)
-                        else
-                          TextButton(
-                            onPressed: () => Navigator.maybePop(context),
-                            child: Text(
-                              main.title ?? strings.untitledTask,
-                              style: context.sizes.meta(colors.textSecondary),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                        Flexible(
+                          child: main == null
+                              ? _place(strings, enabled: !starting)
+                              : TextButton(
+                                  onPressed: () => Navigator.maybePop(context),
+                                  child: Text(
+                                    main.title ?? strings.untitledTask,
+                                    style: context.sizes.meta(colors.textSecondary),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                        ),
                       ],
                     ),
                   ),
@@ -310,32 +319,47 @@ class _NewTaskPageState extends State<NewTaskPage> {
     );
   }
 
-  /// 在哪台电脑的哪个项目里聊。只有一台电脑时不写。
+  /// 在哪台电脑的哪个项目里聊，点开一起选。电脑只放图标，只有一台时不放。
   Widget _place(Strings strings, {required bool enabled}) {
     final size = context.sizes.icon;
-    final project = _task.project;
-    void open(String title, List<Option> Function(Strings) options, {Widget Function()? footer}) =>
-        choose(context, title, () => options(strings), listenable: _changes, footer: footer);
-    return Wrap(
-      children: [
-        if (widget.computers.all.length > 1)
-          _PlaceButton(
-            strings.computer,
-            _computer.host.name,
-            icon: PlaceIcon.computer(_computer, size: size),
-            onTap: enabled ? () => open(strings.computer, _computerOptions) : null,
-          ),
-        _PlaceButton(
-          strings.project,
-          _task.scratch ? strings.noProject : project?.name ?? strings.chooseProject,
-          icon: _task.scratch
-              ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
-              : PlaceIcon(project?.icon, fallback: 'folder', size: size),
-          onTap: enabled ? () => open(strings.project, _projectOptions, footer: _addRow) : null,
-        ),
+    final many = widget.computers.all.length > 1;
+    return _PlaceButton(
+      many ? '${strings.computer} ${_computer.host.name}${strings.listSeparator}${strings.project}' : strings.project,
+      _task.scratch ? strings.noProject : _task.project?.name ?? strings.chooseProject,
+      icons: [
+        if (many) PlaceIcon.computer(_computer, size: size),
+        _task.scratch
+            ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
+            : PlaceIcon(_task.project?.icon, fallback: 'folder', size: size),
       ],
+      onTap: enabled ? () => _choosePlace(strings, many: many) : null,
     );
   }
+
+  /// 换电脑时不收起，下面接着列出那台的项目。
+  void _choosePlace(Strings strings, {required bool many}) => choose(
+    context,
+    strings.project,
+    () => _projectOptions(strings),
+    listenable: Listenable.merge([
+      _picked,
+      widget.computers,
+      for (final computer in widget.computers.shown) computer.newTask,
+    ]),
+    header: many
+        ? () => [
+            OptionTitle(strings.computer),
+            for (final computer in widget.computers.shown)
+              OptionRow(
+                _computerOption(strings, computer),
+                leading: PlaceIcon.computer(computer, size: context.sizes.iconToolbar),
+                close: false,
+              ),
+            const OptionDivider(),
+          ]
+        : null,
+    footer: _addRow,
+  );
 
   void _chooseAgent() => chooseAgent(
     context,
@@ -346,24 +370,21 @@ class _NewTaskPageState extends State<NewTaskPage> {
     onPick: (runtime, remote) => _task.pickRuntime(runtime.id, remote),
   );
 
-  List<Option> _computerOptions(Strings strings) => [
-    for (final computer in widget.computers.shown)
-      (
-        title: computer.host.name,
-        detail: computer.outdated
-            ? strings.pagingUpgrade(computer.host.name)
-            : switch (computer.status) {
-                ConnectionStatus.open => null,
-                ConnectionStatus.connecting => strings.stateConnecting,
-                ConnectionStatus.reconnecting => strings.stateReconnecting,
-                ConnectionStatus.untrusted => strings.reasonUntrusted,
-                ConnectionStatus.incompatible => strings.pairIncompatible,
-              },
-        selected: computer == _computer,
-        danger: false,
-        onTap: computer.usable ? () => _move(computer) : null,
-      ),
-  ];
+  Option _computerOption(Strings strings, Computer computer) => (
+    title: computer.host.name,
+    detail: computer.outdated
+        ? strings.pagingUpgrade(computer.host.name)
+        : switch (computer.status) {
+            ConnectionStatus.open => null,
+            ConnectionStatus.connecting => strings.stateConnecting,
+            ConnectionStatus.reconnecting => strings.stateReconnecting,
+            ConnectionStatus.untrusted => strings.reasonUntrusted,
+            ConnectionStatus.incompatible => strings.pairIncompatible,
+          },
+    selected: computer == _computer,
+    danger: false,
+    onTap: computer.usable ? () => _move(computer) : null,
+  );
 
   List<Option> _projectOptions(Strings strings) => [
     (
@@ -437,13 +458,13 @@ class _NewChoices extends ComposerChoices {
       (enabled) async => task.unattended = enabled;
 }
 
-/// 输入区下沿的电脑或项目，点开换。
+/// 输入区下沿的电脑和项目，点开换。
 class _PlaceButton extends StatelessWidget {
-  const _PlaceButton(this.label, this.value, {required this.icon, required this.onTap});
+  const _PlaceButton(this.label, this.value, {required this.icons, required this.onTap});
 
   final String label;
   final String value;
-  final Widget icon;
+  final List<Widget> icons;
   final VoidCallback? onTap;
 
   @override
@@ -462,7 +483,7 @@ class _PlaceButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 5,
             children: [
-              icon,
+              ...icons,
               Flexible(
                 child: Text(
                   value,

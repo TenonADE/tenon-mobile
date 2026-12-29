@@ -57,6 +57,7 @@ abstract final class LightTokens {
   static const statusCaution = Color(0xff8c6500);
   static const statusNormal = Color(0xff2062a4);
   static const statusRunning = Color(0xff2f7ff0);
+  static const statusTool = Color(0xff1f9d8a);
   static const statusBackground = Color(0xff8069dc);
   static const statusError = Color(0xffb82c26);
   static const statusErrorSolid = Color(0xffbd2f28);
@@ -127,6 +128,7 @@ abstract final class DarkTokens {
   static const statusCaution = Color(0xffe5b83b);
   static const statusNormal = Color(0xff93c2f7);
   static const statusRunning = Color(0xff5b9dff);
+  static const statusTool = Color(0xff2fb8a3);
   static const statusBackground = Color(0xffa897f5);
   static const statusError = Color(0xffff8d85);
   static const statusErrorSolid = Color(0xffcf3f38);
@@ -194,6 +196,7 @@ abstract final class TypeTokens {
   static const title = TypeToken([15.0, 16.0, 18.0], 600, 1.35);
   static const body = TypeToken([14.0, 15.0, 17.0], 400, 1.5);
   static const ui = TypeToken([14.0, 15.0, 17.0], 400, 1.4);
+  static const steps = TypeToken([12.0, 13.0, 15.0], 400, 1.4);
   static const meta = TypeToken([11.0, 12.0, 14.0], 400, 1.4);
   static const code = TypeToken([11.0, 12.0, 14.0], 400, 1.5);
   static const micro = TypeToken([10.0, 11.0, 12.0], 600, 1.3);

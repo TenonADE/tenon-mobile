@@ -26,6 +26,7 @@ import 'plan_steps.dart';
 import 'question_batch_card.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
+import 'run_mark.dart';
 import 'runtime_info.dart';
 import 'session_links.dart';
 import 'session_page.dart';
@@ -774,15 +775,15 @@ class TurnResultRow extends StatelessWidget {
   }
 }
 
-/// 消息流末尾：正在处理，上一轮没有正常结束的原因。
+/// 消息流末尾：这一轮正在做什么，或者上一轮没有正常结束的原因。
 class TurnStatus extends StatelessWidget {
   const TurnStatus(this.timeline, {super.key});
 
   final Timeline timeline;
 
-  /// 等用户处理时由审批和提问条目说明，这里不显示。
+  /// 等用户处理时由审批和提问条目说明，过程行正在动时由它说明，这里都不显示。
   static bool visible(Timeline timeline, {required bool live}) =>
-      timeline.activeTurnId != null ? !live || !timeline.waiting : _interrupted(timeline);
+      timeline.activeTurnId != null ? !live || !timeline.waiting && timeline.liveSteps == null : _interrupted(timeline);
 
   // 一开始就中断、还没有任何条目时，仍在消息流末尾显示原因。
   static bool _interrupted(Timeline timeline) {
@@ -800,26 +801,36 @@ class TurnStatus extends StatelessWidget {
       if (!live) return InfoLine(LineIcons.cloudSlash, strings.workingStale);
       final start = timeline.activeSince;
       final cost = turnCost(context, timeline, timeline.activeTurnId!);
-      final line = Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 8,
-        children: [
-          const Spinner(),
-          Flexible(
-            child: StreamBuilder<void>(
-              stream: start == null ? null : Stream<void>.periodic(const Duration(seconds: 1)),
-              builder: (context, _) {
-                final ms = start == null ? null : DateTime.now().millisecondsSinceEpoch - start;
-                final text = [
-                  if (ms != null && ms >= 0) elapsedText(strings, Duration(milliseconds: ms)),
-                  strings.working,
-                  ?cost,
-                ].join(' · ');
-                return Text(text, style: context.sizes.meta(context.colors.textSecondary));
-              },
-            ),
-          ),
-        ],
+      final line = StreamBuilder<void>(
+        stream: Stream<void>.periodic(const Duration(seconds: 1)),
+        builder: (context, _) {
+          final item = timeline.activeItem;
+          final ms = start == null ? null : DateTime.now().millisecondsSinceEpoch - start;
+          final facts = [
+            if (ms != null && ms >= 0) elapsedText(strings, Duration(milliseconds: ms)),
+            ?cost,
+          ].join(' · ');
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              RunMark(runState(item)),
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: activityText(strings, item),
+                        style: context.sizes.steps(context.colors.textPrimary, weight: FontWeight.w600),
+                      ),
+                      TextSpan(text: '  $facts', style: context.sizes.meta(context.colors.textSecondary)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       );
       return Align(
         alignment: Alignment.centerLeft,
