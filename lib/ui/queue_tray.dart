@@ -31,7 +31,7 @@ class QueueTray extends StatelessWidget {
           useSafeArea: true,
           builder: (context) => SafeArea(
             child: ListenableBuilder(
-              listenable: chat,
+              listenable: Listenable.merge([chat, chat.computer]),
               builder: (context, _) {
                 if (chat.box.items.every((item) => item.direct)) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -130,7 +130,7 @@ class QueueTray extends StatelessWidget {
       if (item.text.isNotEmpty) item.text else if (item.files.isNotEmpty) item.files.first.name,
     ].join(' · ');
     final action = mode == SendMode.steer ? strings.queueNow : strings.queueSend;
-    final status = !chat.live
+    final status = !chat.showLive
         ? strings.queueUnconfirmed
         : item.sent is SteerTurn
         ? strings.queueSteering

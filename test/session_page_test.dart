@@ -11,6 +11,7 @@ import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/state/timeline.dart';
 import 'package:tenon_mobile/ui/background_bar.dart';
+import 'package:tenon_mobile/ui/task_row.dart' show BackgroundDots;
 import 'package:tenon_mobile/ui/brief.dart';
 import 'package:tenon_mobile/ui/delegation_brief.dart';
 import 'package:tenon_mobile/ui/card.dart';
@@ -168,6 +169,7 @@ void main() {
       ..items['c'] = [agent('report', '子对话的回复')];
     final header = bar('2 项在后台运行');
     await tester.openChat([desk], header);
+    expect(find.byType(BackgroundDots), findsOneWidget);
     await tester.tapOn(header);
     expect(find.byTooltip('停止 启动预览'), findsNothing);
     expect(find.byTooltip('停止 跑测试'), findsNothing);
@@ -177,6 +179,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     desk.cut();
+    await tester.waitOffline();
     await tester.show(bar('上次同步时，2 项还在运行'));
     expect(bar('启动预览'), findsNothing);
   });
@@ -189,6 +192,7 @@ void main() {
     desk.emit(SessionUpdated(sessionId: 's', seq: 2, session: active([build])));
     await tester.show(find.byTooltip('停止 构建客户端'));
     desk.cut();
+    await tester.waitOffline();
     await tester.show(bar('上次同步时，构建客户端还在运行'));
     expect(find.byTooltip('停止 构建客户端'), findsNothing);
   });
@@ -345,6 +349,7 @@ void main() {
     testWidgets('出错如实写，断线时写未同步', (tester) async {
       final desk = await open(tester);
       final restore = desk.cut();
+      await tester.waitOffline();
       await tester.show(find.text('1/3 · 未同步'));
       expect(button('计划，已完成 1/3，上次同步时仍在进行，当前状态未知'), findsOneWidget);
       restore();
@@ -429,6 +434,7 @@ void main() {
       final desk = await running(tester, [runtime('r')], asking: true);
       await tester.openChat([desk], find.text('直接发消息可跳过'));
       desk.cut();
+      await tester.waitOffline();
       await tester.show(find.text('连上后才能发送，可以先写'));
     });
   });
@@ -453,7 +459,7 @@ void main() {
           ..coordinator = 'lead'
           ..sessions = [chat]
           ..items['s'] = [agent('a', '有两件事要你定'), batch('q')];
-        await tester.openChat([desk], find.text('2 个问题等你回答'));
+        final computers = await tester.openChat([desk], find.text('2 个问题等你回答'));
         await tester.tapOn(find.text('JSON'));
         expect(find.text('还有 1 题没答，可以跳过'), findsOneWidget);
 
@@ -479,7 +485,8 @@ void main() {
           return null;
         };
         final restore = desk.cut();
-        await tester.show(find.textContaining('连上后会自动核对'));
+        await tester.waitFor(() => computers.all.single.conversation('s').interrupted);
+        expect(find.textContaining('连上后会自动核对'), findsNothing);
         desk.credited.clear();
         restore();
         await tester.waitFor(() => again.isNotEmpty && desk.credited.contains('s'));
@@ -1198,6 +1205,21 @@ void main() {
       expect(find.text('跑测试的对话'), findsOneWidget);
     });
 
+    testWidgets('短断线不提示委派的目标电脑离线', (tester) async {
+      final desk = await start(tester);
+      final other = await start(tester, name: '机房的 Mac');
+      desk.items['s'] = [
+        _delegation(more: {'targetPeerId': other.host.peerId, 'childSessionId': 'child'}),
+      ];
+      other.sessions = [session('child')];
+      final computers = await tester.openChat([desk, other], find.text('跑测试'));
+      other.cut();
+      await tester.waitFor(() => computers.all.last.buffering);
+      expect(find.text('暂时连不上那台电脑'), findsNothing);
+      await tester.waitOffline();
+      expect(find.text('暂时连不上那台电脑'), findsOneWidget);
+    });
+
     testWidgets('委派给搭档时只写搭档名，本机省略电脑名', (tester) async {
       final desk = await start(tester);
       desk
@@ -1360,6 +1382,7 @@ void main() {
       await tester.tapOn(find.descendant(of: denied, matching: find.byTooltip('展开')));
       expect(find.textContaining('创建授权：拒绝'), findsOneWidget);
       desk.cut();
+      await tester.waitOffline();
       await tester.show(find.text('上次同步的状态'));
     });
   });
@@ -1478,6 +1501,7 @@ void main() {
       await tester.openChat([desk], find.text('任务'));
       expect(find.text('等你'), findsNWidgets(2));
       desk.cut();
+      await tester.waitOffline();
       await tester.waitFor(() => find.text('未同步').evaluate().length == 2);
       expect(find.text('等你'), findsNothing);
     });
@@ -1503,6 +1527,7 @@ void main() {
       }
       expect(find.textContaining('secret'), findsNothing);
       desk.cut();
+      await tester.waitOffline();
       await tester.waitFor(() => find.text('未同步').evaluate().length == 2);
       expect(find.text('运行中'), findsNothing);
     });
@@ -1711,6 +1736,7 @@ void main() {
     expect(find.byType(Spinner), findsOneWidget);
     desk.host.onMessage = answered;
     final restore = desk.cut();
+    await tester.waitOffline();
     await tester.show(find.textContaining('连上后会自动核对'));
     expect(find.byType(Spinner), findsNothing);
     expect(find.text('继续'), findsOneWidget);

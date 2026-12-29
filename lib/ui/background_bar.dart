@@ -11,6 +11,7 @@ import 'delegation_brief.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'session_page.dart';
+import 'task_row.dart' show BackgroundDots;
 import 'theme.dart';
 
 class BackgroundBar extends StatefulWidget {
@@ -75,7 +76,7 @@ class _BackgroundBarState extends State<BackgroundBar> {
           : first.task == null && first.card == null
           ? strings.backgroundStale
           : strings.backgroundLast(first.name);
-      return _line(title, jobs.length > 1 ? LineIcons.hourglassMedium : _icon(first));
+      return _line(title, jobs.length > 1 ? null : _icon(first));
     }
     if (jobs.length == 1) return _row(jobs.single);
     jobs.sort((a, b) => (a.start ?? 0).compareTo(b.start ?? 0));
@@ -83,7 +84,7 @@ class _BackgroundBarState extends State<BackgroundBar> {
       children: [
         _line(
           strings.backgroundCount(jobs.length),
-          LineIcons.hourglassMedium,
+          null,
           onTap: () => setState(() => _open = !_open),
           trailing: LineIcon(_open ? LineIcons.caretDown : LineIcons.caretUp, size: context.sizes.icon),
         ),
@@ -114,11 +115,11 @@ class _BackgroundBarState extends State<BackgroundBar> {
     );
   }
 
-  LineIconData _icon(_Job job) => switch (job.task?.kind) {
+  LineIconData? _icon(_Job job) => switch (job.task?.kind) {
     BackgroundTaskKind.command => LineIcons.terminalWindow,
     BackgroundTaskKind.subagent => LineIcons.robot,
     BackgroundTaskKind.watch => LineIcons.eye,
-    _ => job.card != null ? LineIcons.paperPlaneTilt : LineIcons.hourglassMedium,
+    _ => job.card != null ? LineIcons.paperPlaneTilt : null,
   };
 
   Widget _row(_Job job) {
@@ -172,14 +173,14 @@ class _BackgroundBarState extends State<BackgroundBar> {
               tooltip: strings.backgroundStop(name),
               icon: LineIcon(LineIcons.stop, size: context.sizes.icon),
               color: context.colors.textSecondary,
-              onPressed: stopping ? null : () => _stop(task.id),
+              onPressed: stopping || !computer.usable ? null : () => _stop(task.id),
             ),
           ),
       ],
     );
   }
 
-  Widget _line(String title, LineIconData icon, {String? label, VoidCallback? onTap, Widget? trailing}) => InkWell(
+  Widget _line(String title, LineIconData? icon, {String? label, VoidCallback? onTap, Widget? trailing}) => InkWell(
     onTap: onTap,
     borderRadius: TenonRadius.md,
     child: Container(
@@ -188,7 +189,10 @@ class _BackgroundBarState extends State<BackgroundBar> {
       child: Row(
         spacing: 8,
         children: [
-          LineIcon(icon, size: context.sizes.icon, color: context.colors.background, semanticLabel: label),
+          if (icon == null)
+            Semantics(label: label, child: const BackgroundDots())
+          else
+            LineIcon(icon, size: context.sizes.icon, color: context.colors.background, semanticLabel: label),
           Expanded(
             child: Text(
               title,

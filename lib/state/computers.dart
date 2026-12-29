@@ -9,6 +9,7 @@ import '../connection/identity.dart';
 import '../connection/direct_assist.dart';
 import 'appearance.dart';
 import 'computer.dart';
+import 'content_cache.dart';
 import 'drafts.dart';
 import 'feedback.dart';
 import 'last_choices.dart';
@@ -66,7 +67,7 @@ class Computers extends ChangeNotifier {
 
   static Future<Computers> load({bool askToSave = kIsWeb}) async {
     final vault = await Vault.open(askFirst: askToSave);
-    return Computers._(
+    final computers = Computers._(
       vault,
       await vault.identity(),
       await Drafts.load(vault),
@@ -79,6 +80,8 @@ class Computers extends ChangeNotifier {
       await Appearance.load(vault),
       await vault.hosts(),
     );
+    await Future.wait(computers.all.map((computer) => computer.start()));
+    return computers;
   }
 
   final Vault vault;
@@ -201,10 +204,17 @@ class Computers extends ChangeNotifier {
     final paired = known ?? _track(host);
     if (known == null) {
       all = [...all, paired];
+      paired.client.start();
+      if (_paused) paired.pause();
     } else {
       known.repaired(host);
     }
-    if (keep) await vault.keep();
+    if (keep && !vault.keeps) {
+      await vault.keep();
+      for (final computer in all) {
+        computer.cache.changed();
+      }
+    }
     await _save();
     notifyListeners();
     return paired;
@@ -268,6 +278,7 @@ class Computers extends ChangeNotifier {
   Future<void> remove(Computer computer) async {
     all = [...all]..remove(computer);
     computer.dispose();
+    final removed = computer.cache.remove();
     _drafts.forget(computer.host.id);
     if (_terminals.remove(computer.host.id) != null) await vault.saveTerminals(_terminals);
     if (_roleDrafts.remove(computer.host.id) != null) await vault.saveRoleDrafts(_roleDrafts);
@@ -276,6 +287,7 @@ class Computers extends ChangeNotifier {
     if (view.computer == computer.host.id) view.computer = null;
     notifyListeners();
     await _save();
+    await removed;
     if (all.isEmpty) await vault.forget();
   }
 
@@ -298,7 +310,7 @@ class Computers extends ChangeNotifier {
     _paused = true;
     _drafts.flush();
     for (final computer in all) {
-      computer.client.pause();
+      computer.pause();
     }
   }
 
@@ -319,13 +331,19 @@ class Computers extends ChangeNotifier {
   }
 
   Computer _track(PairedHost host) {
-    final computer = Computer(host, _identity, _drafts, _seen, _choices, onHostChanged: _save, all: () => all)
-      ..addListener(() {
-        _alignGroups();
-        notifyListeners();
-      });
-    if (_paused) computer.client.pause();
-    return computer;
+    return Computer(
+      host,
+      _identity,
+      _drafts,
+      _seen,
+      _choices,
+      ContentCache(vault, host),
+      onHostChanged: _save,
+      all: () => all,
+    )..addListener(() {
+      _alignGroups();
+      notifyListeners();
+    });
   }
 
   /// 给项目分组或对话分组改名，[name] 为 null 时解散。成员可能都已移除或归档，所以发给每一台已连接的电脑。
@@ -342,8 +360,9 @@ class Computers extends ChangeNotifier {
     if (listEquals(lists, _aligned)) return;
     _aligned = lists;
     for (final list in UpdateGroupList.values) {
-      final groups = savedGroups(all, list);
-      for (final computer in all) {
+      final loaded = all.where((computer) => !computer.cached(list));
+      final groups = savedGroups(loaded, list);
+      for (final computer in loaded) {
         if (!computer.organizable) continue;
         final outdated = {
           for (final SavedGroup(:id, :name) in computer.groupsIn(list))

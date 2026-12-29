@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../connection/connection.dart' show Disconnected;
 import '../l10n/strings.dart';
 import '../state/session_images.dart';
 import 'attachment_preview.dart';
@@ -46,6 +47,12 @@ class _ThumbnailState extends State<_Thumbnail> {
   void initState() {
     super.initState();
     if (widget.picture.url == null) _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (RequestScope.of(context).online && _error is Disconnected) _load();
   }
 
   Future<void> _load({bool original = false}) async {
@@ -97,7 +104,8 @@ class _ThumbnailState extends State<_Thumbnail> {
     final picture = widget.picture;
     final bytes = _bytes;
     final note = context.sizes.meta(colors.textSecondary);
-    final failed = _error != null;
+    final busy = _busy || _error is Disconnected && RequestScope.of(context).buffering;
+    final failed = !busy && _error != null;
     final error = '${failed ? readProblem(strings, _error!, image: true) : strings.imageFailed} · ${strings.retry}';
     final label = failed
         ? error
@@ -122,7 +130,7 @@ class _ThumbnailState extends State<_Thumbnail> {
                 borderRadius: TenonRadius.md,
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: _busy
+                  onTap: busy
                       ? null
                       : bytes == null
                       ? _load
@@ -147,7 +155,7 @@ class _ThumbnailState extends State<_Thumbnail> {
                               ),
                             ),
                           )
-                        else if (!_busy)
+                        else if (!busy)
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                             child: Column(
@@ -165,7 +173,7 @@ class _ThumbnailState extends State<_Thumbnail> {
                               ],
                             ),
                           ),
-                        if (_busy) const Spinner(),
+                        if (busy) const Spinner(),
                       ],
                     ),
                   ),

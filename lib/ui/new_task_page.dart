@@ -235,15 +235,15 @@ class _NewTaskPageState extends State<NewTaskPage> {
       children: [
         if (_computer.outdated)
           _Notice(strings.pagingUpgrade(_computer.host.name), colors.waitingSurface)
-        else if (!_computer.usable)
+        else if (_computer.showOffline)
           CardBox(child: ConnectionNotice(_computer, page: 'new_chat'))
-        else if (main != null && !_task.supportsTopic)
+        else if (_computer.usable && main != null && !_task.supportsTopic)
           _Notice(strings.topicUpgrade, colors.waitingSurface),
         if (_task.awaitingRemote && _computer.usable)
           _Notice(remoteProblem(strings, _computer)!, colors.waitingSurface)
         else if (_task.uncheckable)
           _Notice(strings.newTaskUnchecked, colors.waitingSurface, onTap: _task.stopWaiting)
-        else if (interrupted)
+        else if (interrupted && !_computer.buffering)
           _Notice(strings.newTaskInterrupted, colors.waitingSurface)
         else if (failure is ActionFailure)
           _Notice(strings.newTaskUnconfirmed, colors.errorSurface)
@@ -276,7 +276,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
             choices,
             draft: text,
             uploads: uploads,
-            hint: _computer.usable ? strings.newTaskHint : strings.inputHintOffline,
+            hint: _computer.showOffline ? strings.inputHintOffline : strings.newTaskHint,
             task: _task,
             sending: starting,
             cramped: cramped,

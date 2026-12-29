@@ -348,6 +348,7 @@ void main() {
         ..answer = (request) => request.command is GetSnapshot ? const Pong() : null;
       await tester.openChat([desk], find.byType(CircularProgressIndicator));
       final restore = desk.cut();
+      await tester.waitOffline();
       await tester.show(find.text('连上后才能看到这个对话的内容。'));
       expect(find.text('没能加载这个对话'), findsNothing);
       desk.answer = null;

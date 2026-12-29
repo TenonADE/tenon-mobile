@@ -35,7 +35,7 @@ class Connection {
   /// 心跳的时间由协议规定，见 `../protocol/docs/compatibility.md` 的“心跳”。
   static const _pingInterval = Duration(seconds: 15);
   static const _silenceLimit = Duration(seconds: 45);
-  static const _resumeLimit = Duration(seconds: 10);
+  static const _resumeLimit = Duration(seconds: 3);
 
   /// 在 [link] 上协商。版本不兼容时抛出 [ConnectionRejected]，断开或没有回音时抛出 [DialFailure]。
   ///
@@ -109,6 +109,9 @@ class Connection {
     if (!paused) _startHeartbeat(_silenceLimit);
   }
 
+  /// 回到前台后还没收到过消息。只给这条旧连接一次立即重拨的机会。
+  bool checking = false;
+
   /// App 切到后台，停掉心跳。
   void pause() {
     _ping?.cancel();
@@ -118,6 +121,7 @@ class Connection {
 
   /// App 回到前台，立即确认连接还在。
   void resume() {
+    checking = true;
     _startHeartbeat(_resumeLimit);
     if (_ping != null) send(const Ping());
   }
@@ -162,6 +166,7 @@ class Connection {
   }
 
   void _receive(Object? json, void Function(Message) onMessage) {
+    checking = false;
     // 读不懂的消息也证明电脑还在。
     if (_silence != null) {
       _silence!.cancel();

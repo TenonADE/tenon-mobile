@@ -173,7 +173,7 @@ class _SessionPageState extends State<SessionPage> {
 
   /// App 在前台、这一页在最上面、内容正好到摘要说的这一步，而且停在末尾，才算看过这个结果。
   void _markSeen() {
-    if (!mounted || !_onTop) return;
+    if (!mounted || !_onTop || widget.computer.cached(UpdateGroupList.sessions)) return;
     final appState = WidgetsBinding.instance.lifecycleState;
     if (appState != null && appState != AppLifecycleState.resumed) return;
     final activity = widget.computer.activityOf(widget.session.id);
@@ -232,7 +232,7 @@ class _SessionPageState extends State<SessionPage> {
     _conversation,
     child: ListenableBuilder(
       listenable: Listenable.merge([_conversation, _inside]),
-      builder: (context, _) => switch (_conversation.timeline) {
+      builder: (context, _) => switch (_conversation.displayTimeline) {
         null => const Center(child: CircularProgressIndicator()),
         final timeline => NotificationListener<Notification>(
           onNotification: (notification) {
@@ -247,7 +247,7 @@ class _SessionPageState extends State<SessionPage> {
             stepId: _stepId,
             inside: insideRows(context, _inside),
             older: _conversation.older,
-            loadOlder: _conversation.loadOlder,
+            loadOlder: _conversation.timeline == null ? null : _conversation.loadOlder,
           ),
         ),
       },
@@ -262,9 +262,8 @@ class _SessionPageState extends State<SessionPage> {
     child: Column(
       spacing: 6,
       children: [
-        if (widget.computer.status != ConnectionStatus.open)
-          CardBox(child: ConnectionNotice(widget.computer, page: 'chat')),
-        if (_conversation.interrupted || _conversation.failure != null)
+        if (widget.computer.showOffline) CardBox(child: ConnectionNotice(widget.computer, page: 'chat')),
+        if (_conversation.interrupted && !widget.computer.buffering || _conversation.failure != null)
           CardBox(
             child: SendNotice(
               _conversation,
@@ -274,7 +273,7 @@ class _SessionPageState extends State<SessionPage> {
             ),
           ),
         // 手里还有上次的内容，但接不上之后的更新。
-        if (widget.computer.usable && _conversation.loadFailure != null && _conversation.timeline != null)
+        if (widget.computer.usable && _conversation.loadFailure != null && _conversation.displayTimeline != null)
           CardBox(padding: const EdgeInsets.all(12), child: _LoadFailed(_conversation)),
         if (widget.computer._parent(widget.session) case final parent?)
           CardBox(
@@ -518,17 +517,18 @@ class SessionScope extends StatelessWidget {
     listenable: Listenable.merge([computer, conversation]),
     builder: (context, child) => RequestScope(
       conversation: conversation,
-      online: computer.usable,
-      live: conversation.live,
+      online: computer.usable && conversation.timeline != null,
+      buffering: computer.buffering,
+      live: conversation.showLive,
       where: _where(Strings.of(context)),
       nameOf: computer.nameOf,
       directory: _directory(),
       source: source,
       child: computer.outdated
           ? _Message.text(context, Strings.of(context).pagingUpgrade(computer.host.name), source: source)
-          : conversation.timeline != null
+          : conversation.displayTimeline != null
           ? child!
-          : !computer.usable
+          : computer.showOffline
           ? _Message.text(context, Strings.of(context).openOffline, source: source)
           : conversation.loadFailure != null
           ? _Message(_LoadFailed(conversation), source: source)

@@ -27,6 +27,7 @@ class RequestScope extends InheritedWidget {
     super.key,
     required this.conversation,
     required this.online,
+    this.buffering = false,
     required this.live,
     required this.where,
     required this.nameOf,
@@ -37,6 +38,7 @@ class RequestScope extends InheritedWidget {
 
   final Conversation conversation;
   final bool online;
+  final bool buffering;
 
   /// 内容是最新的。为 false 时各处的运行状态都是上次同步的，不播放动画，也不计时。
   final bool live;
@@ -58,6 +60,7 @@ class RequestScope extends InheritedWidget {
   @override
   bool updateShouldNotify(RequestScope old) =>
       online != old.online ||
+      buffering != old.buffering ||
       live != old.live ||
       where != old.where ||
       directory != old.directory ||

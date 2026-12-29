@@ -19,6 +19,8 @@ import 'package:tenon_mobile/ui/sessions_page.dart';
 import 'package:tenon_mobile/ui/settings_page.dart';
 import 'package:tenon_mobile/ui/task_row.dart';
 import 'package:tenon_mobile/ui/theme.dart';
+import 'package:tenon_mobile/ui/tall_row.dart';
+import 'package:tenon_mobile/ui/item_rows.dart' show Spinner;
 import 'package:tenon_mobile/ui/usage_page.dart';
 import 'package:tenon_mobile/ui/wall.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -282,7 +284,7 @@ void main() {
     final desk = await start(tester);
     final other = await start(tester, name: '客厅的 Mac');
     desk
-      ..sessions = [session('a', title: '查资料')]
+      ..sessions = [session('a', title: '查资料', updatedAt: DateTime.now().millisecondsSinceEpoch)]
       ..activities = [activity('a', status: ExecutionStatus.running)];
     other
       ..sessions = [session('b', title: '写周报')]
@@ -295,12 +297,29 @@ void main() {
       await desk.host.close();
       await desk.host.sockets.last.close();
     });
+    await tester.show(find.text('正在连接'));
+    expect(mark('进行中'), findsNWidgets(2));
+    expect(find.byType(Spinner), findsOneWidget);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    expect(TickerMode.valuesOf(tester.element(find.byType(Spinner))).enabled, isFalse);
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    expect(find.text('离线'), findsNothing);
+    await tester.waitOffline();
     await tester.show(find.text('离线'));
     // 断线的不再显示正在进行，写明是上次的状态。
     expect(mark('进行中'), findsOneWidget);
     expect(mark('上次同步时仍在进行，当前状态未知'), findsOneWidget);
-    expect(find.textContaining('和 书房的 Mac 的连接断开了'), findsOneWidget);
-    expect(find.textContaining('下面是上次同步的状态。'), findsOneWidget);
+    expect(find.textContaining('和 书房的 Mac 的连接断开了'), findsNothing);
+    expect(find.textContaining('下面是上次同步的状态。'), findsNothing);
+    await tester.tapOn(find.text('按状态'));
+    expect(find.text('离线'), findsNothing);
+    expect(find.text('正在连接'), findsNothing);
+    expect(mark('上次同步时仍在进行，当前状态未知'), findsOneWidget);
+    expect(tester.widgetList<TallRow>(find.byType(TallRow)).singleWhere((row) => row.name == '查资料').dim, isFalse);
+    await tester.tapOn(find.text('按项目'));
     other.push(activity('b', status: ExecutionStatus.completed));
     await tester.show(mark('未读'));
     expect(mark('进行中'), findsNothing);
@@ -356,7 +375,7 @@ void main() {
     await tester.show(find.textContaining('这台电脑不在线'));
     await tester.tapOn(find.byTooltip('返回'));
     await tester.tapOn(find.byTooltip('返回'));
-    await tester.show(find.textContaining('这台电脑不在线'));
+    expect(find.textContaining('这台电脑不在线'), findsNothing);
   });
 
   testWidgets('两台电脑各自带中继地址和档位，一台重连不影响另一台', (tester) async {
@@ -424,6 +443,8 @@ void main() {
     await tester.tapOn(find.text('移除此电脑'));
     await tester.tapOn(find.text('移除'));
     expect(computers.all.single.host.name, '客厅的 Mac');
+    await tester.show(find.text('添加电脑'));
+    await tester.pump(const Duration(seconds: 1));
     await tester.tapOn(find.byTooltip('返回'));
     expect(find.text('写周报'), findsOneWidget);
     expect(find.text('查资料'), findsNothing);
@@ -463,12 +484,29 @@ void main() {
     await tester.waitFor(() => computers.all.any((computer) => computer.status == ConnectionStatus.untrusted));
   }
 
+  testWidgets('版本不兼容在电脑行说明，切到按状态后只在对话页提示', (tester) async {
+    final desk = await start(tester);
+    desk.sessions = [session('s', title: '写周报', updatedAt: DateTime.now().millisecondsSinceEpoch)];
+    final computers = await launch(tester, [desk]);
+    await tester.show(find.text('写周报'));
+    desk.host.reject = ConnectionRejectReason.version;
+    desk.cut();
+    await tester.waitFor(() => computers.all.single.status == ConnectionStatus.incompatible);
+    expect(find.text('版本不兼容'), findsOneWidget);
+    expect(find.byType(Spinner), findsNothing);
+    await tester.tapOn(find.text('按状态'));
+    expect(find.text('版本不兼容'), findsNothing);
+    await tester.tapOn(find.text('写周报'));
+    expect(find.textContaining('不兼容'), findsOneWidget);
+  });
+
   testWidgets('配对失效后不再转圈，提示里能重新配对或移除，选电脑的菜单里也能处理和添加电脑', (tester) async {
     final desk = await start(tester);
     final other = await start(tester, name: '客厅的 Mac');
     final computers = await launch(tester, [desk, other]);
     await revoke(tester, computers, other);
-    expect(find.textContaining('客厅的 Mac 已不再信任这台设备'), findsOneWidget);
+    expect(find.textContaining('客厅的 Mac 已不再信任这台设备'), findsNothing);
+    await tester.tapOn(find.text('需重新配对'));
     expect(find.text('反馈'), findsNothing);
     await tester.tapOn(find.text('重新配对'));
     expect(find.byType(PairPage), findsOneWidget);
@@ -495,10 +533,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('还没有对话'), findsNothing);
-    await tester.tapOn(find.text('移除'));
-    await tester.tapOn(find.text('取消'));
-    expect(computers.all, hasLength(1));
-    await tester.tapOn(find.text('移除'));
+    await tester.tapOn(find.text('需重新配对'));
     await tester.tapOn(find.descendant(of: find.byType(Dialog), matching: find.text('移除')));
     expect(computers.all, isEmpty);
     expect(find.byType(PairPage), findsOneWidget);
@@ -542,8 +577,8 @@ void main() {
     expect(inSheet('已连接 · 直连'), findsOneWidget);
     await tester.tapOn(inSheet('书房的 Mac'));
     expect(inPicker('书房的 Mac'), findsOneWidget);
-    // 看的是一共添加了几台。
-    expect(find.text('项目'), findsOneWidget);
+    expect(find.text('书房的 Mac'), findsNWidgets(2));
+    expect(find.byTooltip('在 书房的 Mac 上添加项目'), findsOneWidget);
     await pick(tester, '全部');
     expect(inPicker('全部'), findsOneWidget);
 
@@ -681,7 +716,7 @@ void main() {
     // 等这台连好再断开。
     await tester.show(find.text('订机票'));
     other.cut();
-    await tester.show(find.textContaining('和 客厅的 Mac 的连接断开了'));
+    await tester.show(find.text('正在连接'));
     expect(inPicker('客厅的 Mac'), findsOneWidget);
     expect(find.text('订机票'), findsOneWidget);
     expect(find.text('写周报'), findsNothing);

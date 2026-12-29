@@ -208,7 +208,7 @@ class _ThumbnailState extends State<_Thumbnail> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // 断线时没读到的，连上后重新读。
-    if (RequestScope.of(context).live && _error is Disconnected) {
+    if (RequestScope.of(context).online && _error is Disconnected) {
       _error = null;
       _load();
     }
@@ -265,7 +265,7 @@ class _ThumbnailState extends State<_Thumbnail> {
           child: _image != null
               ? RawImage(image: _image, fit: BoxFit.cover)
               : Center(
-                  child: _error == null
+                  child: _error == null || _error is Disconnected && RequestScope.of(context).buffering
                       ? (_started ? const Spinner() : const SizedBox.shrink())
                       : Padding(
                           padding: const EdgeInsets.all(SpaceTokens.space4),

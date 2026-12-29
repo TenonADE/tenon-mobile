@@ -178,7 +178,7 @@ class _ChatLink extends StatelessWidget {
     final waiting = computer.waitingIn(session.id);
     final status = computer.activityOf(session.id)?.status;
     if (waiting || status == ExecutionStatus.running || (session.background ?? false)) {
-      if (!computer.live) return 'stale';
+      if (!computer.showRunning) return 'stale';
       if (waiting) return 'waiting';
       return status == ExecutionStatus.running ? 'running' : 'background';
     }

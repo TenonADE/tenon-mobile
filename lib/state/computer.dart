@@ -11,6 +11,7 @@ import '../connection/dial.dart' as net;
 import '../connection/direct_assist.dart';
 import '../connection/identity.dart';
 import '../connection/webrtc.dart';
+import 'content_cache.dart';
 import 'conversation.dart';
 import 'drafts.dart';
 import 'last_choices.dart';
@@ -30,7 +31,8 @@ class Computer extends ChangeNotifier {
     this._identity,
     this._drafts,
     this._seen,
-    this.choices, {
+    this.choices,
+    this.cache, {
     required this.onHostChanged,
     required this.all,
   }) {
@@ -92,6 +94,7 @@ class Computer extends ChangeNotifier {
         ListChangedList.remoteRuntimes => loadRemotes(),
       },
       onActivities: (activities) {
+        cache.changed();
         for (final activity in activities) {
           _activities[activity.sessionId] = activity;
         }
@@ -101,6 +104,7 @@ class Computer extends ChangeNotifier {
       onRuntimeUpdated: _onRuntimeUpdated,
       onPartners: _setPartners,
       onPlugin: (update) {
+        cache.changed();
         plugins = [
           for (final p in plugins)
             if (p.manifest.id != update.pluginId) p,
@@ -108,7 +112,62 @@ class Computer extends ChangeNotifier {
         ];
         notifyListeners();
       },
-    )..start();
+    );
+    cache.snapshot = _snapshot;
+  }
+
+  final ContentCache cache;
+  bool _cachedProjects = false;
+  Map<String, ActivitySummary>? _cachedActivities;
+  bool get _cachedSessions => _cachedActivities != null;
+  Set<String> _coordinators = const {};
+  bool cached(UpdateGroupList list) => list == UpdateGroupList.projects ? _cachedProjects : _cachedSessions;
+
+  Future<void> start() async {
+    final saved = await cache.read();
+    if (saved != null) {
+      _cachedProjects = true;
+      projects = saved.projects;
+      sessions = saved.chats.sessions;
+      _indexSessions(saved.chats.sessions);
+      _cachedActivities = {
+        for (final activity in saved.chats.activities ?? const <ActivitySummary>[]) activity.sessionId: activity,
+      };
+      harnesses = saved.harnesses;
+      _coordinators = saved.coordinators;
+    }
+    client.start();
+  }
+
+  void _indexSessions(List<Session> sessions) {
+    _subagents = {};
+    for (final session in sessions) {
+      if (session.parentSessionId case final parent?) (_subagents[parent] ??= []).add(session.id);
+    }
+  }
+
+  Map<String, Object?> _snapshot() {
+    final chats = sessions;
+    if (chats == null) return {};
+    final listed = {for (final session in chats) session.id: session};
+    final pages = <Snapshot>[];
+    for (final id in cache.pages.keys) {
+      final session = listed[id];
+      if (session == null || session.archived == true) continue;
+      final page = _conversations[id]?.recentPage?.recent(session, DaemonClient.pageSize) ?? cache.pages[id];
+      if (page != null) pages.add(page);
+    }
+    return {
+      'projects': projects,
+      'chats': ListSessionsResult(sessions: chats, activities: [for (final session in chats) ?activityOf(session.id)]),
+      'harnesses': harnesses,
+      'coordinators': [
+        ..._coordinators,
+        for (final p in plugins)
+          if (p.manifest.contributes.coordinator == true) p.manifest.id,
+      ],
+      'pages': pages,
+    };
   }
 
   PairedHost host;
@@ -165,6 +224,30 @@ class Computer extends ChangeNotifier {
 
   ConnectionStatus status = ConnectionStatus.connecting;
 
+  // 只在前台计时，重试和换网不能延长缓冲。
+  Timer? _grace;
+  bool _offline = false;
+  bool get showOffline => blocked || _offline;
+  bool get buffering => _grace != null;
+  // 超时后要等新列表到达才恢复运行标记。
+  bool _stale = false;
+  bool get showRunning => !blocked && !_stale;
+
+  void _updateGrace() {
+    if (status == ConnectionStatus.open || blocked || client.paused) {
+      _grace?.cancel();
+      _grace = null;
+      _offline = false;
+    } else if (!_offline) {
+      _grace ??= Timer(const Duration(seconds: 5), () {
+        _grace = null;
+        _offline = true;
+        _stale = true;
+        notifyListeners();
+      });
+    }
+  }
+
   /// 手里的会话和活动是这次连上后读的。断线重连后，读到新列表前仍是上次的。
   bool live = false;
   List<Project> projects = const [];
@@ -179,6 +262,9 @@ class Computer extends ChangeNotifier {
   List<RemoteRuntime> remotes = const [];
   String? remoteError;
   int _remoteRead = 0;
+
+  /// 重连时旧目录只供展示，等新目录返回再允许使用远端 Agent。
+  bool refreshingRemotes = false;
   bool get supportsRemotes => usable && client.remoteRun;
 
   Future<void> loadRemotes() async {
@@ -195,6 +281,7 @@ class Computer extends ChangeNotifier {
       if (read != _remoteRead) return;
       remoteError = '$error';
     }
+    refreshingRemotes = false;
     notifyListeners();
   }
 
@@ -203,6 +290,7 @@ class Computer extends ChangeNotifier {
 
   bool canRun(RemoteRuntime? r) =>
       supportsRemotes &&
+      !refreshingRemotes &&
       remoteError == null &&
       r != null &&
       r.access == PeerAccess.full &&
@@ -291,21 +379,24 @@ class Computer extends ChangeNotifier {
 
   late final _projects = _Refresh(() async {
     projects = (await client.request<ListProjectsResult>(const ListProjects(subscribe: true))).projects;
+    _cachedProjects = false;
     unawaited(_readAvatars());
   }, _onRefreshed);
   late final _sessions = _Refresh(() async {
     final result = await client.request<ListSessionsResult>(const ListSessions(subscribe: true));
     sessions = result.sessions;
     live = status == ConnectionStatus.open;
-    _subagents = {};
+    _stale = !live;
+    _cachedActivities = null;
+    _indexSessions(result.sessions);
     for (final session in result.sessions) {
-      final Session(:id, :parentSessionId) = session;
+      final id = session.id;
       if (_drafts.queued(host.id, id)) conversation(id);
       _conversations[id]?.settle(session);
-      if (parentSessionId != null) (_subagents[parentSessionId] ??= []).add(id);
     }
     // 会话归档或项目移除后停订，保留队列，重新列出后才推进。
     final listed = {for (final session in result.sessions) session.id};
+    cache.pages.removeWhere((id, _) => !listed.contains(id));
     for (final entry in _conversations.entries) {
       entry.value.followQueue(listed: listed.contains(entry.key));
     }
@@ -365,7 +456,10 @@ class Computer extends ChangeNotifier {
   /// 会话绑定了协调插件，是 Domo。
   bool coordinates(Session session) =>
       session.plugins?.any(
-        (item) => item.pluginId == 'super-agent' || plugin(item.pluginId)?.manifest.contributes.coordinator == true,
+        (item) =>
+            item.pluginId == 'super-agent' ||
+            _coordinators.contains(item.pluginId) ||
+            plugin(item.pluginId)?.manifest.contributes.coordinator == true,
       ) ??
       false;
 
@@ -427,7 +521,8 @@ class Computer extends ChangeNotifier {
   };
 
   /// 会话自身的活动摘要，不含子 Agent。断线期间是上次的，电脑不提供时为 null。
-  ActivitySummary? activityOf(String sessionId) => reportsActivity ? _activities[sessionId] : null;
+  ActivitySummary? activityOf(String sessionId) =>
+      _cachedActivities?[sessionId] ?? (reportsActivity ? _activities[sessionId] : null);
 
   /// 这个会话或它的子 Agent 在等用户处理，子 Agent 可以有多层。
   bool waitingIn(String sessionId) =>
@@ -441,6 +536,7 @@ class Computer extends ChangeNotifier {
 
   /// 用户看过会话并离开，到期的提醒不再需要。
   void leave(String sessionId) {
+    if (_cachedSessions) return;
     final until = sessions?.where((session) => session.id == sessionId).firstOrNull?.snoozedUntil;
     if (until != null && until <= DateTime.now().millisecondsSinceEpoch && organizable) {
       // 没清掉时仍算到期，下次看过再清。
@@ -506,8 +602,16 @@ class Computer extends ChangeNotifier {
     if (!(_conversations[sessionId]?.inUse ?? false)) _conversations.remove(sessionId);
   }
 
+  void pause() {
+    unawaited(cache.flush());
+    client.pause();
+    _updateGrace();
+  }
+
   void resume() {
     client.resume();
+    _updateGrace();
+    notifyListeners();
     for (final chat in _conversations.values) {
       chat.pump();
     }
@@ -515,6 +619,8 @@ class Computer extends ChangeNotifier {
 
   @override
   void dispose() {
+    _grace?.cancel();
+    cache.close();
     live = false;
     for (final chat in _conversations.values) {
       chat.followQueue(listed: false);
@@ -561,13 +667,15 @@ class Computer extends ChangeNotifier {
     status = next;
     _remoteRead++;
     if (next != ConnectionStatus.open) live = false;
+    _updateGrace();
     if (device != null) _setDevice(device);
     if (next == ConnectionStatus.open) {
       // 先于会话列表，免得 Domo 先当成普通任务显示。
       if (!switched || client.supports((f) => f.plugins)) unawaited(_readPlugins());
       // 按连接订阅的 Agent 目录在切换连接途径后也必须重新订阅，才能继续收到 RuntimeUpdated。
       unawaited(_readRuntimes());
-      remotes = const [];
+      refreshingRemotes = supportsRemotes;
+      if (!refreshingRemotes) remotes = const [];
       remoteError = null;
       unawaited(loadRemotes());
       unawaited(_readPartners());
@@ -602,7 +710,9 @@ class Computer extends ChangeNotifier {
     try {
       final result = await (client.panels?.watch() ?? client.request<PluginList>(const ListPlugins(subscribe: true)));
       if (client.transport != transport) return;
+      _coordinators = const {};
       plugins = result.plugins;
+      cache.changed();
       pluginError = null;
     } on Disconnected {
       return;
@@ -614,6 +724,7 @@ class Computer extends ChangeNotifier {
 
   /// 写命令的回复先更新当前列表，随后仍按列表推送同步。
   void putSession(Session next) {
+    cache.changed();
     sessions = [
       next,
       for (final s in sessions ?? const <Session>[])
@@ -628,6 +739,7 @@ class Computer extends ChangeNotifier {
     try {
       final result = await client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true));
       runtimes = result.runtimes;
+      cache.changed();
       harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
       notifyListeners();
     } on Disconnected {
@@ -680,6 +792,7 @@ class Computer extends ChangeNotifier {
     if (runtimes.isEmpty) {
       final result = await client.request<ListRuntimesResult>(const ListRuntimes(subscribe: true));
       runtimes = result.runtimes;
+      cache.changed();
       harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
       notifyListeners();
     }
@@ -724,6 +837,7 @@ class Computer extends ChangeNotifier {
   void _onRuntimeUpdated(Runtime next) => _upsertRuntime(next);
 
   void _upsertRuntime(Runtime next) {
+    cache.changed();
     final index = runtimes.indexWhere((item) => item.id == next.id);
     runtimes = index == -1 ? [...runtimes, next] : [for (final (i, item) in runtimes.indexed) i == index ? next : item];
     harnesses = {for (final Runtime(:id, :harness) in runtimes) id: harness};
@@ -764,6 +878,7 @@ class Computer extends ChangeNotifier {
   }
 
   void _onRefreshed(String? failure) {
+    cache.changed();
     error = failure;
     notifyListeners();
   }

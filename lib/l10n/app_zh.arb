@@ -240,6 +240,8 @@
   "statusRunning": "进行中",
   "statusWaiting": "等你处理",
   "statusFailed": "出错了",
+  "statusConnecting": "正在连接",
+  "needsPairing": "需重新配对",
   "statusOffline": "离线",
   "connecting": "正在连接 {name}…",
   "@connecting": {
@@ -1354,7 +1356,6 @@
     }
   },
   "activityUpgrade": "{name} 上的 Tenon 版本太旧，看不到对话的状态和需要你处理的事，请升级它。",
-  "listStale": "下面是上次同步的状态。",
   "@activityUpgrade": {
     "placeholders": {
       "name": {

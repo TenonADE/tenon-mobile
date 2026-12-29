@@ -394,10 +394,7 @@ class StatusMark extends StatelessWidget {
       TaskStatus.failed => (strings.statusFailed, LineIcon(LineIcons.warningCircle, size: 18, color: colors.error)),
       TaskStatus.running => (strings.statusRunning, const _Hop()),
       // 不动，和正在回复的跳动点区分开。
-      TaskStatus.background => (
-        strings.background,
-        LineIcon(LineIcons.hourglassMedium, size: 18, color: colors.background),
-      ),
+      TaskStatus.background => (strings.background, const BackgroundDots()),
       TaskStatus.stale => (strings.workingStale, LineIcon(LineIcons.cloudSlash, size: 18, color: colors.textTertiary)),
       TaskStatus.unread || TaskStatus.idle => (strings.statusUnread, Dot(colors.unread)),
     };
@@ -438,26 +435,34 @@ class _HopState extends State<_Hop> with SingleTickerProviderStateMixin {
   );
 }
 
+class BackgroundDots extends StatelessWidget {
+  const BackgroundDots({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: const Size(17, 8), painter: _HopPainter(null, context.colors.textSecondary));
+}
+
 class _HopPainter extends CustomPainter {
   _HopPainter(this.animation, this.color) : super(repaint: animation);
 
-  final Animation<double> animation;
+  final Animation<double>? animation;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     for (var i = 0; i < 3; i++) {
       // 每个点在前 60% 的时间里起落一次，后一个比前一个晚一点。
-      final phase = (animation.value - 0.13 * i) % 1;
+      final phase = ((animation?.value ?? 0.0) - 0.13 * i) % 1;
       final lift = phase < 0.6 ? 1 - (phase / 0.3 - 1).abs() : 0.0;
       canvas.drawCircle(
         Offset(2 + 6.5 * i, size.height / 2 + 1 - 2 * lift),
         2,
-        Paint()..color = color.withValues(alpha: color.a * (0.35 + 0.65 * lift)),
+        Paint()..color = animation == null ? color : color.withValues(alpha: color.a * (0.35 + 0.65 * lift)),
       );
     }
   }
 
   @override
-  bool shouldRepaint(_HopPainter old) => old.color != color;
+  bool shouldRepaint(_HopPainter old) => old.color != color || old.animation != animation;
 }

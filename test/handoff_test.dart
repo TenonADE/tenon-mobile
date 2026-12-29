@@ -283,6 +283,41 @@ void main() {
     expect(desk.commands.whereType<CreateSession>().single.remote?.peerId, '工作站');
   });
 
+  testWidgets('短断线保留远端交接提示，不能预览或发送', (t) async {
+    final desk = await start(t);
+    final agent = other('工作站');
+    desk.settings = const PeerFeatures(remoteRun: true);
+    desk.answer = (req) => req.command is ListRemoteRuntimes
+        ? Response(
+            requestId: req.requestId,
+            result: RemoteRuntimes(runtimes: [agent]),
+          )
+        : null;
+    final chat = await open(t, desk);
+    await t.waitFor(() => chat.computer!.remotes.isNotEmpty);
+    chat.pickAgent(agent.runtime, const RemoteTarget(peerId: '工作站'));
+    chat.draft.text = '继续';
+    final hint = find.textContaining('发送后会在新对话里继续');
+    await t.show(hint);
+    expect(chat.canSend, isTrue);
+    final restore = desk.cut();
+    await t.waitFor(() => chat.computer!.buffering);
+    expect(hint, findsOneWidget);
+    expect(find.textContaining('电脑已离线'), findsNothing);
+    expect(find.textContaining('暂时不可用'), findsNothing);
+    expect(chat.canSend, isFalse);
+    expect(find.text('预览'), findsNothing);
+    desk.answer = (request) => request.command is ListRemoteRuntimes ? const Pong() : null;
+    restore();
+    await t.waitFor(() => chat.live);
+    expect(hint, findsOneWidget);
+    expect(find.textContaining('暂时不可用'), findsNothing);
+    expect(chat.canSend, isFalse);
+    desk.cut();
+    await t.waitOffline();
+    expect(find.textContaining('电脑已离线'), findsOneWidget);
+  });
+
   testWidgets('远端目录更新后撤销访问，不能回退到本机同名 Agent', (t) async {
     final desk = await start(t);
     desk.settings = const PeerFeatures(remoteRun: true);

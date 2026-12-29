@@ -256,7 +256,7 @@ void main() {
     final desk = await start(tester, name: 'A very long computer name in the study');
     await launch(tester, [desk]);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    await tester.tapOn(find.byTooltip('添加项目'));
+    await tester.tapOn(find.byTooltip('在 A very long computer name in the study 上添加项目'));
     await tester.show(inSheet('文稿'));
     await tester.tap(inSheet('文稿'));
     await tester.show(find.textContaining('不允许 Tenon 读取'));

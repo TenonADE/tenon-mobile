@@ -165,6 +165,8 @@ class FakeDesk {
   static Future<FakeDesk> start({String name = '书房的 Mac'}) async => FakeDesk._(await FakeHost.start(name: name));
 
   final FakeHost host;
+  // 用启动电脑时的真实时钟等 WebSocket 关闭握手，避免超时计时器留在组件测试的假时钟里。
+  final _socketZone = Zone.current;
 
   /// 不为 null 时用它配对，例如只走 relay 的邀请。
   String? invite;
@@ -312,11 +314,15 @@ class FakeDesk {
 
   /// 断网，重连的请求一直没有回音。返回恢复的函数。
   void Function() cut() {
-    host.onMessage = (_, _) {};
-    host.sockets.last.close();
+    WebSocket? stalled;
+    host.onMessage = (message, _) {
+      if (message is Hello) stalled = host.sockets.last;
+    };
+    _socketZone.run(host.sockets.last.close);
     return () {
       host.onMessage = _answer;
-      host.sockets.last.close();
+      // 只有丢了 Hello 的连接需要重拨，还在握手的连接可以直接应答。
+      if (stalled != null) _socketZone.run(stalled!.close);
     };
   }
 
@@ -567,6 +573,14 @@ extension RealSockets on WidgetTester {
       await pump(const Duration(milliseconds: 20));
     }
     expect(ready(), isTrue);
+  }
+
+  /// 配对时用的是真实 socket，断开时的计时器也在真实时钟上。
+  Future<void> waitOffline() async {
+    final computers = widget<TenonApp>(find.byType(TenonApp)).computers;
+    await waitFor(() => computers.all.any((computer) => computer.buffering));
+    await runAsync(() => Future<void>.delayed(const Duration(seconds: 5)));
+    await pump();
   }
 
   /// 外接键盘按住 [modifier] 再按 Enter，返回 App 有没有接住。[repeats] 是长按时重复的次数。

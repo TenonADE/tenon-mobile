@@ -51,7 +51,7 @@ class DelegationBrief extends StatelessWidget {
     final request = canCancel ? conversation.cancellation(delegation) : null;
     final cancelling = request != null && request.failure == null;
     final ended = const {DelegationState.completed, DelegationState.failed, DelegationState.cancelled}.contains(state);
-    final offline = targetPeerId != null && target != null && !target.usable;
+    final offline = targetPeerId != null && target != null && !target.usable && !target.buffering;
     final result = receipt?.summary;
     // 本轮结束就显示结论状态。续聊会保留上轮回执，但不再提示用户处理上轮的决定。
     final currentResult = _currentResult(item);
