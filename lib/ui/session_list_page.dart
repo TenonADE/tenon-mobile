@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -5,16 +7,22 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import '../state/message_search.dart';
 import '../state/tasks.dart';
 import 'app_shell.dart';
+import 'item_rows.dart';
 import 'line_icon.dart';
+import 'message_hits.dart';
+import 'new_task_page.dart';
+import 'project_face.dart';
 import 'section.dart';
 import 'session_page.dart';
 import 'tall_row.dart';
 import 'task_menus.dart';
+import 'task_row.dart';
 import 'theme.dart';
 
-/// 按标题、项目和电脑搜索任务。[archived] 为 true 时列出已归档的，可以恢复。
+/// 按标题、项目、电脑和说过的话搜索对话，包括已归档的。[archived] 为 true 时只列出已归档的，可以恢复。
 ///
 /// 平板横屏时盖在左栏的对话列表上，旋转时在左栏和单独一页之间搬动，输入的内容和滚动的位置不变。
 class SessionListPage extends StatefulWidget {
@@ -27,8 +35,6 @@ class SessionListPage extends StatefulWidget {
   State<SessionListPage> createState() => _SessionListPageState();
 }
 
-typedef _Archived = ({Session session, ActivitySummary? activity});
-
 class _SessionListPageState extends State<SessionListPage> {
   final _query = TextEditingController();
   late TextEditingValue _typed = _query.value;
@@ -36,19 +42,30 @@ class _SessionListPageState extends State<SessionListPage> {
   /// 左栏直接在背景上，单独一页有 [Scaffold]，换外框时里面的内容留着。
   final _body = GlobalKey();
 
-  /// 各台电脑上已归档的，还没读到的没有。
-  final _archived = <Computer, List<_Archived>>{};
+  /// 各台电脑上的全部对话，包括已归档的，还没读到的没有。
+  final _lists = <Computer, ListSessionsResult>{};
 
   /// 各台电脑上次读已归档时的任务列表。列表更新后（恢复、别处归档、重新连上）重读。
   final _basis = <Computer, List<Session>?>{};
 
+  late final _messages = MessageSearch(widget.computers);
+
+  /// 标题先列这么多条，点一次多列 [_step] 条，免得消息内容被挤到很下面。
+  static const _few = 6;
+  static const _step = 20;
+  int _shown = _few;
+  int _projectsShown = _few;
+
+  /// 搜到消息之前已经列出的对话。之后才读到的补在最下面，不推开正在看的。
+  Set<String> _early = const {};
+
+  /// 最后点开的那条消息。
+  MessageMatch? _opened;
+
   @override
   void initState() {
     super.initState();
-    if (!widget.archived) {
-      _query.addListener(_onTyped);
-      return;
-    }
+    if (!widget.archived) _query.addListener(_onTyped);
     widget.computers.addListener(_load);
     _load();
   }
@@ -56,6 +73,7 @@ class _SessionListPageState extends State<SessionListPage> {
   @override
   void dispose() {
     widget.computers.removeListener(_load);
+    _messages.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -64,6 +82,8 @@ class _SessionListPageState extends State<SessionListPage> {
   void _onTyped() {
     final before = _typed;
     _typed = _query.value;
+    if (_typed.text != before.text) _shown = _projectsShown = _few;
+    _messages.search(_typed.text);
     if (_typed.text.isNotEmpty || before.text.isEmpty || before.composing.isValid) return;
     if (AppShell.of(context).split) AppShell.of(context).closeList();
   }
@@ -79,17 +99,7 @@ class _SessionListPageState extends State<SessionListPage> {
   Future<void> _read(Computer computer) async {
     try {
       final result = await computer.client.request<ListSessionsResult>(const ListSessions(includeArchived: true));
-      if (!mounted) return;
-      final activities = {
-        for (final activity in result.activities ?? const <ActivitySummary>[]) activity.sessionId: activity,
-      };
-      setState(() {
-        _archived[computer] = [
-          for (final session in result.sessions)
-            if (session.kind != SessionKind.subagent && (session.archived ?? false))
-              (session: session, activity: activities[session.id]),
-        ];
-      });
+      if (mounted) setState(() => _lists[computer] = result);
     } on Disconnected {
       // 重新连上后会再读。
     } on RequestFailed catch (error) {
@@ -97,17 +107,31 @@ class _SessionListPageState extends State<SessionListPage> {
     }
   }
 
-  Future<void> _restore(Computer computer, _Archived item) async {
+  Future<void> _restore(Computer computer, Session session) async {
     final strings = Strings.of(context);
     // 归档前的结果不算新的，恢复后不进“待查看”。
-    computer.markSeen(item.activity);
+    computer.markSeen(_lists[computer]!.activities?.where((activity) => activity.sessionId == session.id).firstOrNull);
     try {
-      await computer.client.request<Session>(UpdateSession(sessionId: item.session.id, archived: false));
+      await computer.client.request<Session>(UpdateSession(sessionId: session.id, archived: false));
     } on Disconnected {
       _tell(strings.changeInterrupted);
     } on RequestFailed catch (error) {
       _tell(strings.changeFailed('$error'));
     }
+  }
+
+  Session? _sessionOf(MessageHit hit) => [
+    ...?hit.computer.sessions,
+    ...?_lists[hit.computer]?.sessions,
+  ].where((session) => session.id == hit.match.sessionId).firstOrNull;
+
+  Future<void> _openHit(MessageHit hit) async {
+    // 已归档的列表还没读到。
+    if (_sessionOf(hit) == null) await _read(hit.computer);
+    final session = _sessionOf(hit);
+    if (session == null || !mounted) return;
+    setState(() => _opened = hit.match);
+    SessionPage.open(context, hit.computer, session, found: hit.match);
   }
 
   void _tell(String text) {
@@ -124,19 +148,20 @@ class _SessionListPageState extends State<SessionListPage> {
       child: SafeArea(
         bottom: false,
         child: ListenableBuilder(
-          listenable: Listenable.merge([widget.computers, _query]),
+          listenable: Listenable.merge([widget.computers, _query, _messages]),
           builder: (context, _) {
-            final computers = widget.computers.shown;
             final rows = widget.archived ? _archivedRows(strings) : _taskRows(strings);
-            final words = _query.text.trim().toLowerCase();
-            final shown = [
-              for (final row in rows)
-                if ('${row.title} ${row.project?.name ?? strings.noProject} ${row.computer.host.name}'
-                    .toLowerCase()
-                    .contains(words))
-                  row,
-            ]..sort((a, b) => b.at.compareTo(a.at));
-            final loading = widget.archived && computers.any((item) => item.manageable && _archived[item] == null);
+            bool found(_Item row) => matchesAll(
+              _query.text,
+              '${row.title} ${row.project?.name ?? strings.noProject} ${row.computer.host.name}',
+            );
+            final shown = rows.where(found).toList()..sort((a, b) => b.at.compareTo(a.at));
+            final loading = widget.archived
+                ? widget.computers.shown.any((item) => item.manageable && _lists[item] == null)
+                : _messages.busy;
+            final children = widget.archived
+                ? [for (final row in shown) _Row(row, tagged: false)]
+                : _results(strings, shown, _archivedRows(strings).where(found).toList());
             return Column(
               children: [
                 PageBar(
@@ -171,25 +196,32 @@ class _SessionListPageState extends State<SessionListPage> {
                     ),
                   ),
                 ),
+                if (widget.computers.picked case final picked? when !widget.archived && widget.computers.all.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text(strings.searchOnly(picked.host.name), style: context.sizes.meta(colors.textTertiary)),
+                  ),
                 Expanded(
                   child: ListView.builder(
                     padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 8),
-                    itemCount: shown.isEmpty ? 1 : shown.length,
-                    itemBuilder: (_, index) => shown.isEmpty
+                    itemCount: children.isEmpty ? 1 : children.length,
+                    itemBuilder: (_, index) => children.isEmpty
                         ? Padding(
                             padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
                             child: Center(
                               child: loading
                                   ? const CircularProgressIndicator()
                                   : Text(
-                                      widget.archived && rows.isEmpty ? strings.nothingArchived : strings.nothingFound,
+                                      _nothing(strings, any: rows.isNotEmpty),
+                                      textAlign: TextAlign.center,
                                       style: context.sizes.ui(colors.textTertiary),
                                     ),
                             ),
                           )
-                        : _Row(shown[index]),
+                        : children[index],
                   ),
                 ),
+                if (_query.text.trim().isNotEmpty && !widget.archived) SearchNotes(_messages),
               ],
             );
           },
@@ -197,6 +229,90 @@ class _SessionListPageState extends State<SessionListPage> {
       ),
     );
     return split ? body : Scaffold(backgroundColor: colors.sidebar, body: body);
+  }
+
+  String _nothing(Strings strings, {required bool any}) {
+    if (widget.archived) return any ? strings.nothingFound : strings.nothingArchived;
+    if (_query.text.trim().isEmpty) return strings.nothingFound;
+    return _messages.searched ? strings.searchNothing : strings.searchNothingInTitles;
+  }
+
+  /// 和桌面一样，名称匹配排在只匹配路径的前面，同类保持电脑和项目的顺序。
+  List<Widget> _projects(Strings strings) {
+    final shown = widget.computers.shown;
+    final names = <Widget>[];
+    final paths = <Widget>[];
+    for (final computer in shown) {
+      if (!computer.usable) continue;
+      for (final project in computer.newTask.projects) {
+        if (!matchesAll(_query.text, '${project.name} ${project.path}')) continue;
+        final rows = matchesAll(_query.text, project.name) ? names : paths;
+        rows.add(
+          TallRow(
+            x: 16,
+            avatar: ProjectFace(project, image: computer.imageOf(project), size: context.sizes.avatar),
+            name: project.name,
+            below: shown.length == 1 ? Text(project.path) : WhereLine(project: project.path, computer: computer),
+            onTap: () =>
+                AppShell.open(context, NewTaskPage(widget.computers, computer: computer, projectId: project.id)),
+          ),
+        );
+      }
+    }
+    final hidden = names.length + paths.length - _projectsShown;
+    return [
+      if (names.isNotEmpty || paths.isNotEmpty) _Heading(strings.projects),
+      ...names.followedBy(paths).take(_projectsShown),
+      if (hidden > 0)
+        _MoreRow(strings.showMore(min(hidden, _step)), onTap: () => setState(() => _projectsShown += _step)),
+    ];
+  }
+
+  /// 标题和项目在前，接着是消息内容。没有输入时列出全部对话，不含已归档的。
+  List<Widget> _results(Strings strings, List<_Item> tasks, List<_Item> archived) {
+    if (_query.text.trim().isEmpty) return [for (final task in tasks) _Row(task)];
+    final hits = _messages.hits;
+    final found = [...tasks, ...archived..sort((a, b) => b.at.compareTo(a.at))];
+    if (hits.isEmpty) _early = {for (final row in found) row.session.id};
+    final early = found.where((row) => _early.contains(row.session.id)).toList();
+    // 那台电脑的消息先接上，免得又插到它们前面。
+    final late = found.where((row) => !_early.contains(row.session.id) && !_messages.searching(row.computer)).toList();
+    final projects = _projects(strings);
+    final visible = early.take(_shown);
+    final hidden = early.length - _shown;
+    return [
+      for (final row in visible)
+        if (!(row.session.archived ?? false)) _Row(row),
+      if (hidden > 0) _MoreRow(strings.showMore(min(hidden, _step)), onTap: () => setState(() => _shown += _step)),
+      ...projects,
+      for (final row in visible)
+        if (row.session.archived ?? false) _Row(row),
+      if (hits.isNotEmpty) _Heading(strings.searchMessages),
+      for (final (index, hit) in hits.indexed) ...[
+        MessageHitRow(
+          hit,
+          session: _sessionOf(hit),
+          selected: hit.match == _opened && AppShell.viewing(context, hit.computer, hit.match.sessionId),
+          onTap: () => _openHit(hit),
+        ),
+        if (_messages.hasMoreInside(hits, index))
+          _MoreRow(strings.searchInside, onTap: () => _messages.searchInside(hit)),
+      ],
+      if (_messages.canLoadEarlier) _MoreRow(strings.searchEarlier, onTap: _messages.loadEarlier),
+      if (late.isNotEmpty) _Heading(strings.tasks),
+      for (final row in late) _Row(row),
+      if (_messages.busy && (found.isNotEmpty || projects.isNotEmpty || hits.isNotEmpty))
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            spacing: 8,
+            children: [
+              const Spinner(),
+              Expanded(child: Text(strings.searchBusy, style: context.sizes.meta(context.colors.textTertiary))),
+            ],
+          ),
+        ),
+    ];
   }
 
   List<_Item> _taskRows(Strings strings) => [
@@ -217,26 +333,25 @@ class _SessionListPageState extends State<SessionListPage> {
   ];
 
   List<_Item> _archivedRows(Strings strings) => [
-    for (final MapEntry(key: computer, value: items) in _archived.entries)
+    for (final MapEntry(key: computer, value: list) in _lists.entries)
       if (widget.computers.shown.contains(computer))
-        for (final item in items)
-          (
-            title: switch (item.session.title) {
-              null || '' => strings.untitledTask,
-              final title => title,
-            },
-            computer: computer,
-            session: item.session,
-            project: computer.projects
-                .where((project) => project.id == item.session.projectId && project.kind != ProjectKind.scratch)
-                .firstOrNull,
-            branch: computer.branchOf(item.session),
-            harness: computer.harnesses[item.session.runtimeId],
-            isAgent: computer.coordinates(item.session),
-            attention: false,
-            at: item.session.updatedAt ?? item.session.createdAt ?? 0,
-            onRestore: computer.manageable ? () => _restore(computer, item) : null,
-          ),
+        for (final session in list.sessions)
+          if (session.kind != SessionKind.subagent && (session.archived ?? false))
+            (
+              title: switch (session.title) {
+                null || '' => strings.untitledTask,
+                final title => title,
+              },
+              computer: computer,
+              session: session,
+              project: projectOf(computer, session.projectId),
+              branch: computer.branchOf(session),
+              harness: computer.harnesses[session.runtimeId],
+              isAgent: computer.coordinates(session),
+              attention: false,
+              at: session.updatedAt ?? session.createdAt ?? 0,
+              onRestore: widget.archived && computer.manageable ? () => _restore(computer, session) : null,
+            ),
   ];
 }
 
@@ -254,9 +369,12 @@ typedef _Item = ({
 });
 
 class _Row extends StatelessWidget {
-  const _Row(this.item);
+  const _Row(this.item, {this.tagged = true});
 
   final _Item item;
+
+  /// 已归档的写明。只列已归档的页面里不用。
+  final bool tagged;
 
   @override
   Widget build(BuildContext context) {
@@ -273,6 +391,7 @@ class _Row extends StatelessWidget {
         size: context.sizes.avatar,
       ),
       name: title,
+      beside: tagged && (session.archived ?? false) ? strings.archivedTasks : null,
       emphasized: isAgent || attention,
       time: clock(at, DateTime.now()),
       below: isAgent
@@ -293,4 +412,39 @@ class _Row extends StatelessWidget {
       ],
     );
   }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: context.sizes.meta(context.colors.textTertiary, weight: FontWeight.w600)),
+    ),
+  );
+}
+
+/// 继续列出更多的一行。
+class _MoreRow extends StatelessWidget {
+  const _MoreRow(this.text, {required this.onTap});
+
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => RowInk(
+    side: AppShell.sideOf(context),
+    onTap: onTap,
+    child: Container(
+      constraints: BoxConstraints(minHeight: max(44, context.sizes.row)),
+      padding: EdgeInsets.only(left: 16 + context.sizes.avatar + tallGap, right: 16),
+      alignment: Alignment.centerLeft,
+      child: Text(text, style: context.sizes.ui(context.colors.textSecondary)),
+    ),
+  );
 }
