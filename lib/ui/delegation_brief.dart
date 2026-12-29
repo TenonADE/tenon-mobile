@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import 'brief.dart';
@@ -24,7 +25,11 @@ class DelegationBrief extends StatelessWidget {
     final computer = SessionScope.of(context).computer;
     final peerId = item.delegation.targetPeerId;
     return ListenableBuilder(
-      listenable: Listenable.merge([computer, if (peerId != null) computer.peer(peerId)]),
+      listenable: Listenable.merge([
+        computer,
+        RequestScope.of(context).conversation,
+        if (peerId != null) computer.peer(peerId),
+      ]),
       builder: (context, _) => _build(context, computer, peerId == null ? computer : computer.peer(peerId)),
     );
   }
@@ -40,7 +45,10 @@ class DelegationBrief extends StatelessWidget {
     final harness = target?.harnesses[delegation.runtimeId] ?? permissionRequest?.harness;
     final assignee = delegation.partner?.name ?? (harness == null ? strings.assistant : capitalize(harness));
     final title = firstLine(task);
-    final live = RequestScope.of(context).live;
+    final RequestScope(:conversation, :live, :online) = RequestScope.of(context);
+    final canCancel = conversation.canCancel(item);
+    final request = canCancel ? conversation.cancellation(delegation) : null;
+    final cancelling = request != null && request.failure == null;
     final ended = const {DelegationState.completed, DelegationState.failed, DelegationState.cancelled}.contains(state);
     final offline = targetPeerId != null && target != null && !target.usable;
     final result = receipt?.summary;
@@ -55,6 +63,7 @@ class DelegationBrief extends StatelessWidget {
     final view = context.findAncestorStateOfType<TimelineViewState>();
     final open = view?.isOpen(id) ?? true;
     final (status, color) = switch (currentResult) {
+      _ when cancelling => (strings.cancellingDelegation, colors.textSecondary),
       ResultSummary(decision: != null) => (strings.resultDecision, colors.waiting),
       ResultSummary(:final outcome?) when outcome != ResultOutcome.done => (
         strings.resultOutcome(outcome.value),
@@ -81,7 +90,7 @@ class DelegationBrief extends StatelessWidget {
           strings.delegationNotSent,
       if (result?.submitted == false) strings.resultNotSubmitted,
     ];
-    final toggle = !body && view != null && (details.isNotEmpty || issues.isNotEmpty);
+    final toggle = !body && view != null && (details.isNotEmpty || issues.isNotEmpty || canCancel);
     final messages = [
       if (pending != null && pending.isNotEmpty)
         Text(
@@ -96,6 +105,12 @@ class DelegationBrief extends StatelessWidget {
       if (failure != null && failure.isNotEmpty) Text(failure, style: sizes.ui(colors.error)),
       if (state == DelegationState.unknown) Text(strings.delegationUnknownNote, style: note),
       if (delegation.cancelPending == true) Text(strings.delegationCancelPendingNote, style: note),
+      if (request?.failure case final error?)
+        Text(switch (error) {
+          RequestFailed(error: CommandError(:final message)) => '${strings.cancelDelegationFailed} · $message',
+          RequestFailed() => strings.cancelDelegationFailed,
+          _ => strings.cancelDelegationUnconfirmed,
+        }, style: sizes.meta(colors.error)),
       if (target == null)
         Text(strings.delegationUnpaired, style: note)
       else if (offline && state != DelegationState.unknown)
@@ -110,6 +125,14 @@ class DelegationBrief extends StatelessWidget {
       if (issues.isNotEmpty)
         if (open) OpenIssues(issues) else Text('${strings.openIssues} ${issues.length}', style: note),
       if (open && details.isNotEmpty) Text(details.join('\n'), style: note),
+      if (open && canCancel && !cancelling)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: live && online ? () => conversation.cancelDelegation(delegation) : null,
+            child: Text(strings.cancelDelegation),
+          ),
+        ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

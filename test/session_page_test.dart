@@ -985,6 +985,73 @@ void main() {
   });
 
   group('委派的任务', () {
+    testWidgets('只取消点到的委派，连点和电脑受理后不重复发，等跨机确认时写明状态', (tester) async {
+      final desk = await start(tester)
+        ..collaboration = true;
+      desk.items['s'] = [
+        _delegation(),
+        _delegation(state: 'reported', more: {'id': 'other'}, item: {'id': 'second', 'task': '另一件事'}),
+      ];
+      await tester.openChat([desk], find.text('另一件事'));
+      await tester.tapOn(find.byTooltip('展开').last);
+      final cancel = find.text('取消委派');
+      await tester.tap(cancel);
+      await tester.tap(cancel);
+      await tester.waitFor(() => desk.commands.whereType<CancelDelegation>().isNotEmpty);
+      final sent = desk.commands.whereType<CancelDelegation>().single;
+      expect((sent.sessionId, sent.delegationId), ('s', 'other'));
+      expect(cancel, findsNothing);
+      expect(find.text('正在取消…'), findsWidgets);
+      desk.emit(
+        updated(
+          2,
+          _delegation(
+            state: 'unknown',
+            more: {'id': 'other', 'cancelPending': true},
+            item: {'id': 'second', 'task': '另一件事'},
+          ),
+        ),
+      );
+      await tester.show(find.text('已请求取消，等那台电脑确认'));
+      expect(cancel, findsNothing);
+      expect(desk.commands.whereType<CancelDelegation>(), hasLength(1));
+    });
+
+    testWidgets('取消委派失败只在原任务说明，可以重试', (tester) async {
+      final desk = await start(tester)
+        ..collaboration = true;
+      desk.items['s'] = [_delegation()];
+      desk.answer = (request) => request.command is CancelDelegation
+          ? Error(
+              requestId: request.requestId,
+              error: const CommandError(code: 'CancelFailed', message: '任务还在运行'),
+            )
+          : null;
+      await tester.openChat([desk], find.text('跑测试'));
+      await tester.tapOn(find.byTooltip('展开'));
+      await tester.tapOn(find.text('取消委派'));
+      final failure = find.text('取消委派失败 · 任务还在运行');
+      await tester.show(failure);
+      desk.answer = null;
+      await tester.tapOn(find.text('取消委派'));
+      await tester.waitFor(() => desk.commands.whereType<CancelDelegation>().length == 2);
+      expect(failure, findsNothing);
+      desk.emit(updated(2, _delegation(state: 'cancelled')));
+      await tester.show(find.text('已取消'));
+      expect(find.text('取消委派'), findsNothing);
+    });
+
+    testWidgets('没协商会话协作时委派详情不显示取消', (tester) async {
+      final desk = await start(tester);
+      desk.items['s'] = [
+        _delegation(more: {'permissionMode': 'auto'}),
+      ];
+      await tester.openChat([desk], find.text('跑测试'));
+      await tester.tapOn(find.byTooltip('展开'));
+      expect(find.textContaining('权限 · 自动'), findsOneWidget);
+      expect(find.text('取消委派'), findsNothing);
+    });
+
     test('同一对话有卡片才隐藏对应的委派步骤，失败、其他工具和未匹配的调用保留', () {
       ToolItem call(String id, String title, {String? key = 'd', ItemStatus status = ItemStatus.completed}) =>
           ToolItem.fromJson({
@@ -1780,7 +1847,7 @@ void main() {
       expect(find.text(text, findRichText: true), findsWidgets, reason: text);
     }
     expect(find.textContaining('不该出现'), findsNothing);
-    await tester.tap(find.text('编辑了 1 个文件'));
+    await tester.tap(find.text('编辑了 b.dart +1 −1'));
     await tester.pump();
     await tester.tap(find.text('编辑 b.dart'));
     await tester.pump();

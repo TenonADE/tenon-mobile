@@ -365,6 +365,13 @@
       }
     }
   },
+  "filesChanged": "{count} 个文件有改动",
+  "@filesChanged": {"placeholders": {"count": {"type": "int"}}},
+  "showMoreFiles": "再显示 {count} 个文件",
+  "@showMoreFiles": {"placeholders": {"count": {"type": "int"}}},
+  "stepFiles": "{kind, select, edit{编辑了 {files}} delete{删除了 {files}} other{移动了 {files}}}",
+  "moreFiles": "{files} 及另外 {count} 个文件",
+  "@moreFiles": {"placeholders": {"count": {"type": "int"}}},
   "stepCount": "{kind, select, execute{运行了 {count} 条命令} edit{编辑了 {count} 个文件} delete{删除了 {count} 个文件} move{移动了 {count} 个文件} read{读取了 {count} 个文件} search{搜索了 {count} 次} fetch{打开了 {count} 个网页} other{调用了 {count} 次其他工具}}",
   "@stepCount": {
     "placeholders": {
@@ -693,6 +700,10 @@
   },
   "resultNotSubmitted": "Agent 没有提交结论",
   "delegationWorkspace": "独立工作区",
+  "cancelDelegation": "取消委派",
+  "cancellingDelegation": "正在取消…",
+  "cancelDelegationFailed": "取消委派失败",
+  "cancelDelegationUnconfirmed": "没收到取消结果，请核对任务状态。",
   "delegationCancelPending": "取消待确认",
   "delegationAccess": "{access, select, readOnly{授权 · 只读} collaborate{授权 · 协作} other{授权 · 完全}}",
   "@delegationAccess": {
@@ -817,6 +828,10 @@
   "questionSubmitted": "已提交，等待 Agent 确认",
   "questionUnconfirmed": "答案送达未确认，请核对后再发送",
   "turnCancelled": "已停下",
+  "turnRetryAt": "{text}，预计 {time} 恢复",
+  "turnPluginNote": "这一轮因插件出错中止了。先核对 Agent 做到了哪一步、改了哪些文件，再决定要不要重试。",
+  "turnDetails": "详情",
+  "turnRemoteLogin": "登录已失效，请到 {computer} 上重新登录 {name}",
   "turnError": "{kind, select, quota_exhausted{额度已用完} rate_limited{请求太频繁，已被限流} authentication_failed{登录已失效，请在电脑的终端重新登录} model_not_found{模型不存在，请在电脑上换一个模型} overloaded{服务繁忙} transport{Agent 的连接中断了} plugin{插件出错} other{这一轮失败了}}",
   "@turnError": {
     "placeholders": {

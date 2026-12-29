@@ -286,7 +286,10 @@ void main() {
         ],
       ),
     ];
-    final label = find.textContaining('plan.md', findRichText: true);
+    final label = find.descendant(
+      of: find.byType(StepsRow),
+      matching: find.textContaining('plan.md', findRichText: true),
+    );
     await tester.openChat([desk], label);
     expect(find.byType(DiffView), findsNothing);
     await tester.tapOn(label);

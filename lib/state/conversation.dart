@@ -162,6 +162,39 @@ class Conversation extends ChangeNotifier {
   Timer? _retry;
   bool _listed = true;
 
+  // 列表滚出屏幕后仍记得请求。Ok 只表示受理，任务结束以委派条目为准。
+  final _cancellations = <String, ({int revision, Exception? failure})>{};
+
+  bool canCancel(DelegationItem item) =>
+      _client.supports((features) => features.sessionCollaboration) &&
+      !isWaiting(item) &&
+      item.delegation.cancelPending != true &&
+      !const {
+        DelegationState.completed,
+        DelegationState.failed,
+        DelegationState.cancelled,
+      }.contains(item.delegation.state);
+
+  ({int revision, Exception? failure})? cancellation(Delegation task) {
+    final request = _cancellations[task.id];
+    return request?.revision == task.revision ? request : null;
+  }
+
+  Future<void> cancelDelegation(Delegation task) async {
+    final item = timeline?.delegation(task.id);
+    if (!live || item == null || item.delegation != task || !canCancel(item)) return;
+    if (cancellation(task) case (failure: null, revision: _)) return;
+    _cancellations[task.id] = (revision: task.revision, failure: null);
+    notifyListeners();
+    try {
+      await _client.request<Ok>(CancelDelegation(sessionId: sessionId, delegationId: task.id));
+    } on Exception catch (error) {
+      if (cancellation(task) == null) return;
+      _cancellations[task.id] = (revision: task.revision, failure: error);
+      notifyListeners();
+    }
+  }
+
   /// 正在停止的一轮。
   String? _stoppingTurnId;
 
@@ -282,6 +315,7 @@ class Conversation extends ChangeNotifier {
         final before = event is ItemUpdated ? timeline!.item(event.item.id) : null;
         final shifted = timeline!.apply(event);
         if (event case ItemAdded(:final item) || ItemUpdated(:final item) when !isWaiting(item)) {
+          if (item is DelegationItem && !canCancel(item)) _cancellations.remove(item.delegation.id);
           _replies.remove(item.id);
           if (batch.value?.itemId == item.id) batch.value = null;
         }

@@ -11,6 +11,8 @@ import '../state/usage.dart';
 import 'app_shell.dart';
 import 'brief.dart';
 import 'card.dart';
+import 'changes_card.dart';
+import 'choose.dart';
 import 'delegation_brief.dart';
 import 'feedback_page.dart';
 import 'found_mark.dart';
@@ -22,6 +24,7 @@ import 'plan_steps.dart';
 import 'question_batch_card.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
+import 'runtime_info.dart';
 import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
@@ -626,7 +629,10 @@ class _Plan extends StatelessWidget {
 }
 
 class _ErrorCard extends StatelessWidget {
-  const _ErrorCard(this.message, {this.errorCode});
+  const _ErrorCard(this.message, {this.errorCode, this.raw, this.detailsId});
+
+  final String? raw;
+  final String? detailsId;
 
   final String message;
   final String? errorCode;
@@ -645,7 +651,21 @@ class _ErrorCard extends StatelessWidget {
         spacing: 8,
         children: [
           LineIcon(LineIcons.warningCircle, size: 19, color: colors.error),
-          Expanded(child: Text(message, style: context.sizes.ui(colors.textPrimary))),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(message, style: context.sizes.ui(colors.textPrimary)),
+                if (raw != null && detailsId != null) ...[
+                  FoldRow(
+                    id: detailsId,
+                    title: Text(strings.turnDetails, style: context.sizes.meta(colors.textSecondary)),
+                  ),
+                  if (context.findAncestorStateOfType<TimelineViewState>()!.isOpen(detailsId!)) CodeBox(raw!),
+                ],
+              ],
+            ),
+          ),
           if (canFeedback)
             TextButton(
               onPressed: () => FeedbackPage.open(
@@ -668,6 +688,52 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
+class TurnResultRow extends StatelessWidget {
+  const TurnResultRow(this.result, this.timeline, {super.key});
+
+  final TurnResult result;
+  final Timeline timeline;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final (:turnId, :diffs, :end) = result;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: SpaceTokens.space8,
+      children: [
+        if (diffs.isNotEmpty) ChangesCard(turnId, diffs),
+        if (end?.status == EndStatus.cancelled) InfoLine(LineIcons.prohibit, strings.turnCancelled),
+        if (end != null && end.status == EndStatus.failed) _failure(context, strings, end),
+      ],
+    );
+  }
+
+  Widget _failure(BuildContext context, Strings strings, TurnOutcome end) {
+    final (:turnId, :error, :reason, status: _) = end;
+    final kind = error?.kind ?? TurnErrorKind.other;
+    final plugin = kind == TurnErrorKind.plugin;
+    var title = strings.turnError(kind.value);
+    final remote = timeline.remoteOf(turnId);
+    if (kind == TurnErrorKind.authenticationFailed && remote != null) {
+      final host = SessionScope.maybeOf(context)?.computer.peer(remote.peerId);
+      final harness = host?.harnesses[remote.runtimeId];
+      title = strings.turnRemoteLogin(
+        host?.host.name ?? strings.otherComputer,
+        harness == null ? strings.assistant : capitalize(harness),
+      );
+    } else if (error?.retryAt case final at?) {
+      title = strings.turnRetryAt(title, formatQuotaTime(strings, at));
+    }
+    return _ErrorCard(
+      [title, if (plugin) strings.turnPluginNote else ?reason].join('\n'),
+      errorCode: kind.value,
+      raw: plugin ? reason : null,
+      detailsId: 'failure:$turnId',
+    );
+  }
+}
+
 /// 消息流末尾：正在处理，上一轮没有正常结束的原因。
 class TurnStatus extends StatelessWidget {
   const TurnStatus(this.timeline, {super.key});
@@ -678,8 +744,13 @@ class TurnStatus extends StatelessWidget {
   static bool visible(Timeline timeline, {required bool live}) =>
       timeline.activeTurnId != null ? !live || !timeline.waiting : _interrupted(timeline);
 
-  static bool _interrupted(Timeline timeline) =>
-      (timeline.lastEnd?.status ?? EndStatus.completed) != EndStatus.completed;
+  // 一开始就中断、还没有任何条目时，仍在消息流末尾显示原因。
+  static bool _interrupted(Timeline timeline) {
+    final end = timeline.lastEnd;
+    return end != null &&
+        end.status != EndStatus.completed &&
+        !timeline.rows.any((row) => row.result?.turnId == end.turnId);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -721,15 +792,8 @@ class TurnStatus extends StatelessWidget {
   }
 
   Widget _reason(Strings strings) {
-    final (turnId: _, :status, :error, :reason) = timeline.lastEnd!;
-    if (status == EndStatus.cancelled) return InfoLine(LineIcons.prohibit, strings.turnCancelled);
-    // 原因常常已经写成一条错误，不重复显示。
-    final last = timeline.rows.lastOrNull?.entries.last.value;
-    final repeated = last is ErrorItem && last.message == reason;
-    return _ErrorCard(
-      [strings.turnError(error?.kind.value ?? 'other'), if (!repeated) ?reason].join('\n'),
-      errorCode: error?.kind.value ?? 'turn_error',
-    );
+    final end = timeline.lastEnd!;
+    return TurnResultRow((turnId: end.turnId, diffs: const [], end: end), timeline);
   }
 }
 

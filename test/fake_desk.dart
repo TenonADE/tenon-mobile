@@ -190,6 +190,7 @@ class FakeDesk {
 
   /// 为 false 时模拟不能分页的旧版电脑。
   bool paging = true;
+  bool collaboration = false;
   bool sessionImages = true;
   bool attachments = true;
   final _received = <String, int>{};
@@ -374,6 +375,7 @@ class FakeDesk {
           features: PeerFeatures(
             relayService: true,
             sessionManagement: manages,
+            sessionCollaboration: collaboration,
             sessionOrganization: organizes,
             projectRemoval: true,
             projectDirectories: projectDirectories && relayTier != RelayTier.ordinary,
