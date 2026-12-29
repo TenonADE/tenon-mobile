@@ -1,12 +1,65 @@
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
-/// 没发出的一段话和其中 @ 的搭档。
-typedef Draft = ({String text, List<PartnerRef> partners});
+import '../connection/daemon_client.dart';
 
-/// 写消息的输入框。从列表里选中的搭档记在 [partners]，正文里的 `@名字` 删掉后跟着去掉。
+const maxTextBytes = 150 * 1024;
+
+bool isLongText(String text) => text.length * 3 > maxTextBytes && utf8.encode(text).length > maxTextBytes;
+
+/// 软键盘粘贴只报告编辑前后的值。一次替换超长内容时只转这一段，保留原选区。
+String? pastedText(TextEditingValue before, TextEditingValue after) {
+  if (!after.composing.isCollapsed || after.text.length * 3 <= maxTextBytes) return null;
+  final range = before.selection.isValid ? before.selection : TextSelection.collapsed(offset: before.text.length);
+  final end = after.text.length - (before.text.length - range.end);
+  if ((end - range.start) * 3 <= maxTextBytes ||
+      !after.text.startsWith(range.textBefore(before.text)) ||
+      !after.text.endsWith(range.textAfter(before.text))) {
+    return null;
+  }
+  final inserted = after.text.substring(range.start, end);
+  return isLongText(inserted) ? inserted : null;
+}
+
+/// 输入时选定的对话。标题跟着草稿走，重命名后仍能按原来的 @ 找到。
+class SessionMention {
+  const SessionMention(this.id, this.title, {this.peerId});
+
+  final String id;
+  final String title;
+  final String? peerId;
+
+  Map<String, String> toJson() => {'id': id, 'title': title, 'peerId': ?peerId};
+}
+
+List<SessionMention> readMentions(Map<String, dynamic> json) => [
+  for (final ref in json['mentions'] ?? const []) SessionMention(ref['id'], ref['title'], peerId: ref['peerId']),
+];
+
+bool supportsMentions(DaemonClient client, List<PartnerRef> partners, List<SessionMention> mentions) =>
+    (partners.isEmpty || client.supports((f) => f.partners)) &&
+    (mentions.every((m) => m.peerId != null) || client.supports((f) => f.sessionCollaboration)) &&
+    (mentions.every((m) => m.peerId == null) || client.supports((f) => f.remoteProjects));
+
+typedef Draft = ({String text, List<PartnerRef> partners, List<SessionMention> mentions});
+
+/// 只记录从列表里选中的搭档和对话。正文里的 `@名字` 删掉后跟着去掉。
 class MessageInput extends TextEditingController {
-  MessageInput({super.text, this.partners = const []});
+  MessageInput({super.text, this.partners = const [], this.mentions = const []});
+
+  List<SessionMention> mentions;
+  Draft get draft => (text: text, partners: partners, mentions: mentions);
+  bool supported(DaemonClient client) => supportsMentions(client, partners, mentions);
+  bool get hasMentions => partners.isNotEmpty || mentions.isNotEmpty;
+  Iterable<String> get names => [...partners.map((p) => p.name), ...mentions.map((m) => m.title)];
+
+  void forget(SessionMention ref) {
+    final match = _mentionsIn(text, names).where((m) => m[1] == ref.title).firstOrNull;
+    mentions = mentions.where((m) => m != ref).toList();
+    if (match != null) text = text.replaceRange(match.start, match.end, '');
+  }
 
   /// 正文里 @ 的搭档。要在改正文之前设好。
   List<PartnerRef> partners;
@@ -16,12 +69,17 @@ class MessageInput extends TextEditingController {
 
   @override
   set value(TextEditingValue next) {
-    final names = {for (final match in _mentionsIn(next.text, partners)) match[1]};
-    if (partners.any((partner) => !names.contains(partner.name))) {
-      partners = [
-        for (final partner in partners)
-          if (names.contains(partner.name)) partner,
-      ];
+    if (hasMentions && next.text != text) {
+      final kept = {for (final match in _mentionsIn(next.text, names)) match[1]};
+      if (mentions.any((m) => !kept.contains(m.title))) {
+        mentions = mentions.where((m) => kept.contains(m.title)).toList();
+      }
+      if (partners.any((partner) => !kept.contains(partner.name))) {
+        partners = [
+          for (final partner in partners)
+            if (kept.contains(partner.name)) partner,
+        ];
+      }
     }
     super.value = next;
   }
@@ -29,7 +87,7 @@ class MessageInput extends TextEditingController {
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final composing = withComposing && value.isComposingRangeValid ? value.composing : TextRange.empty;
-    List<TextSpan> mark(String text) => markMentions(text, partners, mentionStyle);
+    List<TextSpan> mark(String text) => markMentions(text, partners, mentionStyle, mentions);
     return TextSpan(
       style: style,
       children: composing.isCollapsed
@@ -48,17 +106,22 @@ class MessageInput extends TextEditingController {
 }
 
 /// 名字的开头相同时取最长的。
-Iterable<Match> _mentionsIn(String text, List<PartnerRef> partners) {
-  if (partners.isEmpty) return const [];
-  final names = [for (final PartnerRef(:name) in partners) name]..sort((a, b) => b.length - a.length);
+Iterable<Match> _mentionsIn(String text, Iterable<String> titles) {
+  if (titles.isEmpty) return const [];
+  final names = titles.toList()..sort((a, b) => b.length - a.length);
   return RegExp('@(${names.map(RegExp.escape).join('|')})').allMatches(text);
 }
 
 /// 把 [text] 里 [partners] 的 `@名字` 换成 [style]。
-List<TextSpan> markMentions(String text, List<PartnerRef> partners, TextStyle? style) {
+List<TextSpan> markMentions(
+  String text,
+  List<PartnerRef> partners,
+  TextStyle? style, [
+  List<SessionMention> mentions = const [],
+]) {
   final spans = <TextSpan>[];
   var end = 0;
-  for (final match in _mentionsIn(text, partners)) {
+  for (final match in _mentionsIn(text, [...partners.map((p) => p.name), ...mentions.map((m) => m.title)])) {
     spans
       ..add(TextSpan(text: text.substring(end, match.start)))
       ..add(TextSpan(text: match[0], style: style));
@@ -77,8 +140,8 @@ List<TextSpan> markMentions(String text, List<PartnerRef> partners, TextStyle? s
   if (start < 0 || (start > 0 && RegExp(r'[a-zA-Z0-9_.+-]').hasMatch(before[start - 1]))) return null;
   final query = before.substring(start + 1);
   // 紧跟空格或写完一句就是正文。名字里可以有空格。
-  if (RegExp(r'^\s|[\r\n。！？!?]|\.(\s|$)').hasMatch(query)) return null;
+  if (query.length > 120 || RegExp(r'^\s|[\r\n。！？!?]|\.(\s|$)').hasMatch(query)) return null;
   // 已经选好的，后面接着写的是正文。
-  if (_mentionsIn(text, input.partners).any((match) => match.start == start)) return null;
-  return (start: start, query: query.trim().toLowerCase());
+  if (_mentionsIn(text, input.names).any((match) => match.start == start)) return null;
+  return (start: start, query: query.trim());
 }

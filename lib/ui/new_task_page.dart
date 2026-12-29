@@ -113,7 +113,10 @@ class _NewTaskPageState extends State<NewTaskPage> {
     if (next == _computer) return;
     final from = _task;
     final to = next.newTask;
-    if (!to.written) {
+    // 引用、文字附件和只剩 ID 的附件绑定原电脑，整份保留，避免换机后丢失或串用。
+    if (!to.written &&
+        !from.text.hasMentions &&
+        from.uploads.files.every((file) => !file.isText && file.bytes.isNotEmpty)) {
       to.text.text = from.text.text;
       for (final UploadFile(:name, :bytes) in from.uploads.files) {
         to.uploads.add(UploadFile(name, bytes));

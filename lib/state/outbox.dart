@@ -1,6 +1,7 @@
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'batch_draft.dart';
+import 'message_input.dart';
 import 'uploads.dart';
 
 /// 已提交的输入。只有电脑明确拒绝了原命令，才可以用同一个 ID 改发另一种命令。
@@ -10,6 +11,7 @@ class Queued {
     required this.text,
     required this.files,
     required this.partners,
+    this.mentions = const [],
     this.answers,
     this.skips,
     this.runtimeId,
@@ -22,6 +24,8 @@ class Queued {
   final String text;
   final List<UploadFile> files;
   final List<PartnerRef> partners;
+  final List<SessionMention> mentions;
+  bool get hasMentions => partners.isNotEmpty || mentions.isNotEmpty;
   final BatchDraft? answers;
   final String? skips;
   final String? runtimeId;
@@ -34,11 +38,21 @@ class Queued {
   Command command(String sessionId, String? turnId, String? runtime) {
     final ids = files.isEmpty ? null : [for (final file in files) file.id];
     final refs = partners.isEmpty ? null : partners;
+    final local = [
+      for (final m in mentions)
+        if (m.peerId == null) m.id,
+    ];
+    final remote = [
+      for (final m in mentions)
+        if (m.peerId case final peer?) RemoteSessionReferencesItem(peerId: peer, sessionId: m.id, title: m.title),
+    ];
     return turnId == null
         ? SendTurn(
             sessionId: sessionId,
             text: text,
             partners: refs,
+            references: local.isEmpty ? null : local,
+            remoteReferences: remote.isEmpty ? null : remote,
             attachments: ids,
             answers: answers?.answers,
             config: runtimeId == runtime ? config : null,
@@ -48,6 +62,8 @@ class Queued {
             turnId: turnId,
             text: text,
             partners: refs,
+            references: local.isEmpty ? null : local,
+            remoteReferences: remote.isEmpty ? null : remote,
             attachments: ids,
             answers: answers?.answers,
           );
@@ -58,6 +74,7 @@ class Queued {
     'text': text,
     'files': files,
     'partners': partners,
+    if (mentions.isNotEmpty) 'mentions': mentions,
     'answers': ?answers?.answers,
     'skips': ?skips,
     'runtimeId': ?runtimeId,
@@ -70,6 +87,7 @@ class Queued {
     id: json['id'],
     text: json['text'],
     files: readFiles(json['files']),
+    mentions: readMentions(json),
     partners: [for (final ref in json['partners']) PartnerRef.fromJson(ref)],
     answers: readAnswers(json['answers']),
     skips: json['skips'],
@@ -85,9 +103,7 @@ class Queued {
   );
 }
 
-List<UploadFile> readFiles(List? files) => [
-  for (final file in files ?? const []) UploadFile.uploaded(file['id'], file['name']),
-];
+List<UploadFile> readFiles(List? files) => [for (final file in files ?? const []) UploadFile.fromJson(file)];
 
 BatchDraft? readAnswers(Object? saved) {
   if (saved == null) return null;

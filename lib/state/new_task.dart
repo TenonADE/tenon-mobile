@@ -6,6 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../connection/daemon_client.dart';
 import 'computer.dart';
 import 'conversation.dart';
+import 'drafts.dart';
 import 'message_input.dart';
 import 'model_config.dart';
 import 'uploads.dart';
@@ -14,7 +15,9 @@ import 'uploads.dart';
 ///
 /// 没选过的 Agent、模型、深度和权限沿用这台设备上次用的，见 `LastChoices`。
 class NewTask extends ChangeNotifier {
-  NewTask(this._computer, this.text);
+  NewTask(this._computer, Drafts drafts, String key) : text = drafts.controller(_computer.host.id, key) {
+    drafts.bindUploads(uploads, drafts.box(_computer.host.id, key));
+  }
 
   final Computer _computer;
 
@@ -116,6 +119,8 @@ class NewTask extends ChangeNotifier {
       (scratch || project != null) &&
       runtime != null &&
       written &&
+      !isLongText(text.text) &&
+      text.supported(_computer.client) &&
       uploads.ready;
 
   /// [id] 为 null 时是“无项目”。
@@ -206,13 +211,14 @@ class NewTask extends ChangeNotifier {
   ///
   /// [group] 是建好后加入的对话分组。
   Future<Session?> start({Group? group}) {
+    if (starting == null && !ready) return Future.value();
     starting ??= _start(group);
     notifyListeners();
     return starting!;
   }
 
   Future<Session?> _start(Group? group) async {
-    final message = (text: text.text.trim(), partners: text.partners);
+    final message = (text: text.text.trim(), partners: text.partners, mentions: text.mentions);
     final files = [...uploads.files];
     final config = this.config;
     final command = CreateSession(
@@ -250,6 +256,8 @@ class NewTask extends ChangeNotifier {
       }
     }
     _computer.choices.remember(_computer.host.id, command.runtimeId, config);
+    text.clear();
+    uploads.clear([for (final file in files) file.id]);
     unawaited(_computer.conversation(session.id).sendFirst(message, files));
     if (group != null && _computer.organizable) {
       final join = UpdateSession(sessionId: session.id, group: Nullable(group));
@@ -259,8 +267,6 @@ class NewTask extends ChangeNotifier {
             .then<void>((_) {}, onError: (Object error) => debugPrint('加入分组失败: $error')),
       );
     }
-    text.clear();
-    uploads.clear([for (final file in files) file.id]);
     starting = null;
     _unattended = false;
     _pick(null, null);
