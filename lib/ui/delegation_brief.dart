@@ -106,7 +106,7 @@ class DelegationBrief extends StatelessWidget {
           final name => strings.delegationTakenOver(name),
         }, style: note),
       if (body)
-        if (open) MarkdownText(reply.isEmpty ? summary : reply, foreign: true) else _Preview(preview),
+        if (open) MarkdownText(reply.isEmpty ? summary : reply, id: '$id/text', foreign: true) else _Preview(preview),
       if (issues.isNotEmpty)
         if (open) OpenIssues(issues) else Text('${strings.openIssues} ${issues.length}', style: note),
       if (open && details.isNotEmpty) Text(details.join('\n'), style: note),
@@ -208,7 +208,7 @@ class _Preview extends StatelessWidget {
       child: SingleChildScrollView(
         primary: false,
         physics: const NeverScrollableScrollPhysics(),
-        child: MarkdownText(text, foreign: true),
+        child: MarkdownText(text, foreign: true, selectable: false),
       ),
     );
   }

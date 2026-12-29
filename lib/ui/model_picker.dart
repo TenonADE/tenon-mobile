@@ -321,7 +321,7 @@ class ModelSearch extends StatelessWidget {
         onChanged: onChanged,
         autocorrect: false,
         textInputAction: TextInputAction.search,
-        style: context.sizes.ui(colors.textPrimary),
+        style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
         decoration: InputDecoration(
           hintText: Strings.of(context).findModel,
           hintStyle: TextStyle(color: colors.textTertiary),

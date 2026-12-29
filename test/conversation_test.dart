@@ -464,8 +464,11 @@ void main() {
       conversation.open(limit: 1);
       conversation.close();
       expect(conversation.configOf(session), picked);
-      conversation.close();
+      // Domo 主对话还在显示它的待办，也算离开。
+      conversation.open(limit: 1);
+      conversation.close(page: true);
       expect(conversation.configOf(session), session.config);
+      conversation.close();
       expect(conversation.draft.text, '还没发');
       expect(sent<SendTurn>(), isEmpty);
     });

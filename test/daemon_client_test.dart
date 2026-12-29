@@ -73,6 +73,13 @@ void main() {
       'plugins': true,
       'pluginPanels': true,
       'displaySettings': true,
+      'agentApproval': true,
+      'assistSettings': true,
+      'inputSuggestions': true,
+      'instructionSettings': true,
+      'questionCards': true,
+      'proxySettings': true,
+      'contextRefresh': true,
       'projectAvatars': true,
       'projectRemoval': true,
       'projectDirectories': true,
@@ -80,6 +87,7 @@ void main() {
       'sessionOrganization': true,
       'sessionCollaboration': true,
       'questionBatches': true,
+      'backgroundTasks': true,
       'sessionActivity': true,
       'snapshotPaging': true,
       'sessionImages': true,
@@ -340,6 +348,7 @@ void main() {
     late List<int> events;
     late List<int> snapshots;
     late List<bool> live;
+    late List<Exception> failures;
     late void Function() cancel;
 
     Future<FakeLink> subscribe() async {
@@ -347,11 +356,13 @@ void main() {
       events = [];
       snapshots = [];
       live = [];
+      failures = [];
       cancel = client.subscribe(
         's',
         onSnapshot: (snapshot) => snapshots.add(snapshot.cursor),
         onEvent: (event) => events.add(event.seq),
         onLive: (value) => live.add(value),
+        onFailed: failures.add,
       );
       await settle();
       link.reply<GetSnapshot>(const Snapshot(sessionId: 's', cursor: 7, entities: [], items: []));
@@ -443,17 +454,27 @@ void main() {
       expect(snapshots, [7, 3]);
       expect((next.request<Subscribe>().command as Subscribe).cursor, 3);
       final count = next.sent.length;
+      expect(failures, isEmpty);
       await refuse();
       expect(next.sent, hasLength(count));
+      expect((failures.single as RequestFailed).isCode('InvalidCursor'), isTrue);
+      expect(live.last, isFalse);
     });
 
     test('电脑不支持分页时不取整份快照，也不订阅', () async {
       client.start();
       await settle();
       links.last.receive(oldWelcome);
-      client.subscribe('s', onSnapshot: (_) => fail('不该收到'), onEvent: (_) => fail('不该收到'));
+      Exception? failure;
+      client.subscribe(
+        's',
+        onSnapshot: (_) => fail('不该收到'),
+        onEvent: (_) => fail('不该收到'),
+        onFailed: (error) => failure = error,
+      );
       await settle();
       expect(links.last.sent.whereType<Request>(), isEmpty);
+      expect((failure! as RequestFailed).isCode('PeerUnsupported'), isTrue);
     });
 
     test('取消后通知电脑，不再交付事件', () async {

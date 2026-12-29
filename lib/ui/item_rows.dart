@@ -24,6 +24,7 @@ import 'request_rows.dart';
 import 'session_page.dart';
 import 'step_rows.dart';
 import 'theme.dart';
+import 'timeline_view.dart';
 import 'tokens.gen.dart';
 import 'topic_rows.dart';
 import 'wall.dart';
@@ -55,15 +56,15 @@ class ItemRow extends StatelessWidget {
     return switch (item) {
       ToolItem() || ReasoningItem() => StepsRow(row.id, [for (final entry in row.entries) entry.value], timeline),
       UserMessageItem() => timeline.isIncoming(item) ? _Incoming(item, timeline) : _UserMessage(item, timeline),
-      AgentMessageItem(:final text) =>
+      AgentMessageItem() =>
         row.entries.length == 1
-            ? MarkdownText(text, images: true)
+            ? _reply(context, item)
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 12,
                 children: [
                   for (final entry in row.entries)
-                    MarkdownText((entry.value as AgentMessageItem).text, key: ValueKey(entry), images: true),
+                    _reply(context, entry.value as AgentMessageItem, key: ValueKey(entry)),
                 ],
               ),
       PlanItem() => _Plan(item, timeline),
@@ -108,6 +109,14 @@ class ItemRow extends StatelessWidget {
       TopicResultItem() => TopicResult(item, timeline),
     };
   }
+
+  static Widget _reply(BuildContext context, AgentMessageItem item, {Key? key}) => MarkdownText(
+    item.text,
+    key: key,
+    id: item.id,
+    live: context.findAncestorStateOfType<TimelineViewState>()?.isLive(item.turnId) ?? false,
+    images: true,
+  );
 }
 
 String firstLine(String text) => text.trim().split('\n').first;
@@ -601,7 +610,7 @@ class _Plan extends StatelessWidget {
       spacing: 8,
       children: [
         Text(strings.plan, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
-        if (item.text case final text? when text.isNotEmpty) MarkdownText(text),
+        if (item.text case final text? when text.isNotEmpty) MarkdownText(text, id: item.id),
         if (item.steps.isNotEmpty) PlanSteps(item, timeline, live: RequestScope.of(context).live),
       ],
     );
@@ -651,7 +660,7 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
-/// 消息流末尾：正在处理，上一轮没有正常结束的原因，或者后台还在跑。
+/// 消息流末尾：正在处理，上一轮没有正常结束的原因。
 class TurnStatus extends StatelessWidget {
   const TurnStatus(this.timeline, {super.key});
 
@@ -659,7 +668,7 @@ class TurnStatus extends StatelessWidget {
 
   /// 等用户处理时由审批和提问条目说明，这里不显示。
   static bool visible(Timeline timeline, {required bool live}) =>
-      timeline.activeTurnId != null ? !live || !timeline.waiting : timeline.background || _interrupted(timeline);
+      timeline.activeTurnId != null ? !live || !timeline.waiting : _interrupted(timeline);
 
   static bool _interrupted(Timeline timeline) =>
       (timeline.lastEnd?.status ?? EndStatus.completed) != EndStatus.completed;
@@ -700,17 +709,7 @@ class TurnStatus extends StatelessWidget {
             : WallNote(child: line),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        if (_interrupted(timeline)) _reason(strings),
-        if (timeline.background)
-          live
-              ? InfoLine(LineIcons.hourglassMedium, strings.background)
-              : InfoLine(LineIcons.cloudSlash, strings.backgroundStale),
-      ],
-    );
+    return _reason(strings);
   }
 
   Widget _reason(Strings strings) {

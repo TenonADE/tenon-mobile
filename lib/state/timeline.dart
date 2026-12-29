@@ -31,7 +31,8 @@ class Timeline {
   Timeline(Snapshot snapshot) : _cursor = snapshot.cursor, before = snapshot.before, paged = snapshot.before != null {
     _merge(snapshot);
     final session = snapshot.entities.whereType<Session>().firstOrNull;
-    background = session != null && _inBackground(session);
+    background = session?.background ?? false;
+    backgroundTasks = session?.backgroundTasks ?? const [];
     _updatedAt = session?.updatedAt;
     if (session?.topicOf == null) forkedFrom = session?.forkedFrom;
     _isSubagent = session?.parentSessionId != null;
@@ -135,8 +136,19 @@ class Timeline {
     _ => null,
   };
 
-  /// 这一轮结束后，Agent 还有后台命令在跑。
+  /// 原生后台任务可以跨轮运行，旧版电脑只报告标志。
   bool background = false;
+  List<BackgroundTask> backgroundTasks = const [];
+
+  // _items 包含首页窗口之前仍未结束的条目。
+  Iterable<DelegationItem> get activeDelegations => _items.whereType<DelegationItem>().where(
+    (item) => const {
+      DelegationState.queued,
+      DelegationState.accepted,
+      DelegationState.running,
+      DelegationState.awaitingInput,
+    }.contains(item.delegation.state),
+  );
 
   /// 最近一轮的状态和它开始或结束的时间，和活动摘要的算法相同。
   ExecutionStatus? _status;
@@ -291,6 +303,7 @@ class Timeline {
     _latestRunId = newer._latestRunId;
     usage = newer.usage;
     background = newer.background;
+    backgroundTasks = newer.backgroundTasks;
     _ends.addAll(newer._ends);
     _times.addAll(newer._times);
     if (newer._entries.keys.every((id) => _entries.containsKey(id) && !newer._truncated.contains(id))) {
@@ -332,8 +345,12 @@ class Timeline {
         _times[turnId] = (start: _times[turnId]?.start, end: endedAt);
         return true;
       case SessionCreated(:final session) || SessionUpdated(:final session):
-        final changed = _inBackground(session) != background;
-        background = _inBackground(session);
+        final changed =
+            (session.background ?? false) != background ||
+            backgroundTasks.isNotEmpty ||
+            session.backgroundTasks != null;
+        background = session.background ?? false;
+        backgroundTasks = session.backgroundTasks ?? const [];
         _updatedAt = session.updatedAt;
         return changed;
       case ItemAdded(:final item):
@@ -403,6 +420,7 @@ class Timeline {
     final before = entry.value;
     final changed =
         _visible(before) != _visible(item) ||
+        item is DelegationItem ||
         _delegateId(before) != _delegateId(item) ||
         isWaiting(before) != isWaiting(item) ||
         _groupKind(before) != _groupKind(item);
@@ -410,9 +428,6 @@ class Timeline {
     entry.value = item;
     return changed;
   }
-
-  /// 旧版电脑没有这个字段，按没有处理。
-  static bool _inBackground(Session session) => session.background ?? false;
 
   static bool _ended(SessionItem item) => switch (item.toJson()) {
     {'status': 'pending' || 'running'} => false,

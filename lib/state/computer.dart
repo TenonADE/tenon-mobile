@@ -82,6 +82,10 @@ class Computer extends ChangeNotifier {
         };
       },
       onStatus: _onStatus,
+      onDevice: (device) {
+        _setDevice(device);
+        notifyListeners();
+      },
       onListChanged: (list) => switch (list) {
         ListChangedList.projects => _projects.run(),
         ListChangedList.sessions => _sessions.run(),
@@ -159,7 +163,7 @@ class Computer extends ChangeNotifier {
   List<Project> projects = const [];
 
   /// 用户给这台电脑选的图标。
-  DisplayIcon? icon;
+  DisplayIcon? get icon => host.icon;
 
   /// 连上时读到的 Agent。
   List<Runtime> runtimes = const [];
@@ -434,16 +438,18 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _setDevice(Device device) {
+    if (device.name == host.name && mapEquals(device.icon?.toJson(), icon?.toJson())) return;
+    host = host.renamed(device.name, icon: Nullable(device.icon));
+    onHostChanged();
+  }
+
   void _onStatus(ConnectionStatus next, Device? device) {
     // 换了途径，请求没有中断，只有按连接订阅的列表要重读。
     final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
     if (next != ConnectionStatus.open) live = false;
-    if (device != null) icon = device.icon;
-    if (device != null && device.name != host.name) {
-      host = host.renamed(device.name);
-      onHostChanged();
-    }
+    if (device != null) _setDevice(device);
     if (next == ConnectionStatus.open) {
       // 先于会话列表，免得 Domo 先当成普通任务显示。
       if (!switched || client.supports((f) => f.plugins)) unawaited(_readPlugins());

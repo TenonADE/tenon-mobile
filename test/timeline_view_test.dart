@@ -157,7 +157,7 @@ void main() {
       if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
       return null;
     });
-    final text = '${'文' * 220} @小林';
+    final text = '${'文' * 260} @小林';
     final item = UserMessageItem.fromJson({
       ...user('u', text).toJson(),
       'startedAt': DateTime.now().copyWith(hour: 14, minute: 21).millisecondsSinceEpoch,
@@ -574,7 +574,7 @@ void main() {
       expect(find.textContaining(RegExp(r'^\d+s$')), findsOneWidget);
     });
 
-    testWidgets('一轮结束后后台还在运行时写在末尾，跑完就消失', (tester) async {
+    testWidgets('后台状态不再显示在消息末尾', (tester) async {
       Session session(bool? background) => Session.fromJson({
         'type': 'Session',
         'id': 's',
@@ -592,11 +592,11 @@ void main() {
       expect(find.text('后台还在运行'), findsNothing);
       rebuild(() => timeline.apply(ended(2, 't')));
       await tester.pump();
-      expect(find.text('后台还在运行'), findsOneWidget);
+      expect(find.text('后台还在运行'), findsNothing);
       expect(find.byType(Spinner), findsNothing);
       rebuild(() => live = false);
       await tester.pump();
-      expect(find.text('上次同步时后台还在运行，当前状态未知'), findsOneWidget);
+      expect(find.text('上次同步时后台还在运行，当前状态未知'), findsNothing);
       rebuild(() {
         live = true;
         timeline.apply(SessionUpdated(sessionId: 's', seq: 3, session: session(null)));
@@ -1154,6 +1154,19 @@ void main() {
     expect(find.textContaining('**', findRichText: true), findsNothing);
   });
 
+  test('步骤详情里的路径按会话目录、工作树和远端主目录缩短', () {
+    const root = '/Users/alice/dev/app';
+    expect(displayPath('$root/lib/a.dart', root), 'lib/a.dart');
+    const task = '$root-tasks/fix';
+    expect(displayPath('$task/mobile/lib/a.dart', root), 'mobile/lib/a.dart');
+    expect(displayPath('$task/mobile/lib/a.dart', '$task/root'), 'mobile/lib/a.dart');
+    expect(displayPath('/Users/bob/dev/lib/a.dart', root, line: 7), '~/dev/lib/a.dart:7');
+    expect(displayPath('/home/remote/a', root), '~/a');
+    expect(displayPath('/var/lib/a', root), '/var/lib/a');
+    expect(displayPath(r'C:\Users\sam\file.txt', root), '~/file.txt');
+    expect(displayPath(r'C:\repo\lib\a.dart', 'c:/repo/'), 'lib/a.dart');
+  });
+
   testWidgets('命令和输出合在一块，长命令先收起，复制得到去掉外壳的完整命令和输出', (tester) async {
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -1183,7 +1196,7 @@ void main() {
 
     rebuild(() => directory = '/work');
     await tester.pump();
-    expect(find.text('执行目录：/work/app'), findsOneWidget);
+    expect(find.text('执行目录：app'), findsOneWidget);
   });
 
   testWidgets('有回答卡片的提问不再占一步，同一次 MCP 调用中途的提问不影响工具', (tester) async {
@@ -1398,8 +1411,11 @@ void main() {
 
     /// 画面里每条消息的位置。
     Map<String, Offset> positions(WidgetTester tester) => {
-      for (final element in find.textContaining(RegExp('^第 .* 条')).hitTestable().evaluate())
-        (element.widget as Text).textSpan!.toPlainText(): tester.getTopLeft(find.byWidget(element.widget)),
+      for (final element in find.textContaining(RegExp('^第 .* 条')).evaluate())
+        if ((Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio).contains(
+          tester.getCenter(find.byWidget(element.widget)),
+        ))
+          (element.widget as Text).textSpan!.toPlainText(): tester.getTopLeft(find.byWidget(element.widget)),
     };
 
     testWidgets('离开头不到一屏时才取，接上后正在看的内容不动', (tester) async {

@@ -122,7 +122,7 @@ class _SessionsPageState extends State<SessionsPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 3, 16, 5),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
           child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -242,7 +242,7 @@ class _SessionsPageState extends State<SessionsPage> {
       ],
       for (final task in _tasks.pinned) ..._task(strings, task, _start, note: folderName(strings, task), pinned: true),
       if (_tasks.spread case final groups when groups.isNotEmpty) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         for (final group in groups) ..._projectGroup(strings, group),
       ],
       for (final computer in _tasks.shown) ..._computer(strings, computer),
@@ -253,7 +253,7 @@ class _SessionsPageState extends State<SessionsPage> {
   List<Widget> _section(String title, List<Widget> rows, {Color? color}) => [
     if (rows.isNotEmpty) ...[
       Padding(
-        padding: const EdgeInsets.fromLTRB(_start, 12, _start, 4),
+        padding: const EdgeInsets.fromLTRB(_start, 8, _start, 4),
         child: Text(title, style: context.sizes.meta(color ?? context.colors.textSecondary, weight: FontWeight.w600)),
       ),
       ...rows,
@@ -322,7 +322,7 @@ class _SessionsPageState extends State<SessionsPage> {
         ),
     ];
     return [
-      if (rows.isNotEmpty) ...[const SizedBox(height: 12), _line, ...rows],
+      if (rows.isNotEmpty) ...[const SizedBox(height: 8), _line, ...rows],
     ];
   }
 
@@ -340,7 +340,7 @@ class _SessionsPageState extends State<SessionsPage> {
       for (final folder in folders) ...folder.all,
     ]);
     return [
-      const SizedBox(height: 12),
+      const SizedBox(height: 8),
       ListRow(
         x: _start,
         icon: alone
@@ -429,7 +429,7 @@ class _SessionsPageState extends State<SessionsPage> {
   List<Widget> _folders(Strings strings, List<Folder> folders, double x, {bool spread = false}) => [
     for (final folder in folders) ...[
       ..._folder(strings, folder, x, spread: spread),
-      if (folder != folders.last && !_view.folded(folder.key)) const SizedBox(height: 10),
+      if (folder != folders.last && !_view.folded(folder.key)) const SizedBox(height: 8),
     ],
   ];
 

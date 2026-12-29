@@ -46,9 +46,8 @@ void main() {
     await tester.tapOn(find.text('按状态'));
   }
 
-  /// 卡片刚出现或移位后要等一会儿才接受点击，用的是真实时间。
-  Future<void> wait(WidgetTester tester) =>
-      tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 320)));
+  /// 卡片刚出现或移位后要等一会儿才接受点击。
+  Future<void> wait(WidgetTester tester) => tester.pump(const Duration(milliseconds: 320));
 
   Future<void> openSheet(WidgetTester tester) async {
     desk.credited.clear();

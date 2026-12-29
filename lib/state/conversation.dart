@@ -148,6 +148,9 @@ class Conversation extends ChangeNotifier {
   // 首屏可以先显示，但队列必须等订阅补齐才能用最近一轮的结果。
   bool _caughtUp = false;
 
+  /// 没读到内容的原因，断线不算。连着时由 [reload] 重取，重连后自动重取。
+  Exception? loadFailure;
+
   OlderPage older = OlderPage.idle;
 
   ActionFailure? failure;
@@ -165,9 +168,6 @@ class Conversation extends ChangeNotifier {
   void Function()? _unsubscribe;
 
   final _replies = <String, Reply>{};
-
-  /// 上次行增减或请求处理完的时间，这时卡片会移位。
-  DateTime? _shiftedAt;
 
   bool get sending => _outgoing?.direct == true;
 
@@ -195,7 +195,7 @@ class Conversation extends ChangeNotifier {
 
   bool get stopping => running && _stoppingTurnId == timeline!.activeTurnId;
 
-  /// 正在显示它的页面数。会话页退场的动画没放完时，可能又从“需要你”打开。
+  /// 正在显示它的地方：会话页、“需要你”的弹层，以及替它显示待办的上级和 Domo 的会话页。
   int _viewers = 0;
 
   /// 这次打开时取的条数。
@@ -213,7 +213,10 @@ class Conversation extends ChangeNotifier {
     if (!listed) _retry?.cancel();
     if (_viewers == 0 && (!listed || box.items.isEmpty)) _detach();
     if (!_following || box.items.isEmpty) return;
-    if (_unsubscribe == null) _subscribe(DaemonClient.pageSize);
+    if (_unsubscribe == null) {
+      _limit = DaemonClient.pageSize;
+      _subscribe();
+    }
     pump();
   }
 
@@ -221,21 +224,39 @@ class Conversation extends ChangeNotifier {
   ///
   /// 连着时重新取快照，不先显示过时的状态。[offline] 为 true 时先显示会话页上次的内容，连上后更新。
   void open({int limit = DaemonClient.pageSize, bool offline = false}) {
-    if (_viewers++ > 0) return;
-    if (_unsubscribe != null && limit <= _limit) return;
-    if (_unsubscribe != null) _detach();
+    _viewers++;
+    // 队列或别的页面已经取够了就接着用。只取了一条的，会话页打开要重取整屏。
+    if (_unsubscribe != null && limit <= _limit && loadFailure == null) return;
+    _detach();
+    _limit = limit;
     timeline = offline ? _lastPage : null;
-    _subscribe(limit);
+    _subscribe();
   }
 
-  void _subscribe(int limit) {
-    _limit = limit;
+  /// 没读到时用户点重试。
+  void reload() {
+    _subscribe();
+    notifyListeners();
+  }
+
+  void _subscribe() {
+    _unsubscribe?.call();
+    live = _caughtUp = false;
+    loadFailure = null;
     _unsubscribe = _client.subscribe(
       sessionId,
-      limit: limit,
+      limit: _limit,
       onLive: (value) {
         live = value;
-        if (!value) _caughtUp = false;
+        if (value) {
+          loadFailure = null;
+        } else {
+          _caughtUp = false;
+        }
+        notifyListeners();
+      },
+      onFailed: (error) {
+        loadFailure = error;
         notifyListeners();
       },
       onCaughtUp: () {
@@ -260,7 +281,6 @@ class Conversation extends ChangeNotifier {
       onEvent: (event) {
         final before = event is ItemUpdated ? timeline!.item(event.item.id) : null;
         final shifted = timeline!.apply(event);
-        if (shifted) _shiftedAt = DateTime.now();
         if (event case ItemAdded(:final item) || ItemUpdated(:final item) when !isWaiting(item)) {
           _replies.remove(item.id);
           if (batch.value?.itemId == item.id) batch.value = null;
@@ -278,9 +298,10 @@ class Conversation extends ChangeNotifier {
     );
   }
 
-  void close() {
+  /// [page] 为 true 时是会话页关掉，没发出的选择作废。上级会话可能还在显示它的待办。
+  void close({bool page = false}) {
+    if (page) _nextConfig = null;
     if (--_viewers > 0) return;
-    _nextConfig = null;
     if (!_listed || box.items.isEmpty) _detach();
   }
 
@@ -333,17 +354,7 @@ class Conversation extends ChangeNotifier {
   Reply replyTo(String itemId) => _replies[itemId] ??= Reply(_client);
 
   /// 处理一条请求，返回电脑是否接受。
-  ///
-  /// 卡片刚移位时不提交：连按两下时，第二下会落到补上来的另一张卡片上。
-  Future<bool> respond(String itemId, Command command) async => !_justShifted && await replyTo(itemId).submit(command);
-
-  /// 界面自己移动了卡片，例如弹层刚滑出来。
-  void markShifted() => _shiftedAt = DateTime.now();
-
-  bool get _justShifted {
-    final shiftedAt = _shiftedAt;
-    return shiftedAt != null && DateTime.now().difference(shiftedAt) < const Duration(milliseconds: 300);
-  }
+  Future<bool> respond(String itemId, Command command) => replyTo(itemId).submit(command);
 
   /// 电脑能不能收提问卡的回答。
   bool get supportsBatch => _client.supports((features) => features.questionBatches);
@@ -381,7 +392,7 @@ class Conversation extends ChangeNotifier {
 
   /// 从提问卡上发送，输入框里的话一起发出。[recommended] 为 true 时没答的题都按推荐。
   Future<void> sendBatch(QuestionBatchItem item, {bool recommended = false}) async {
-    if (_justShifted || batchLocked) return;
+    if (batchLocked) return;
     if (recommended) batch.value = _draftOf(item).recommended();
     await send();
   }

@@ -14,8 +14,12 @@ import 'connection_notice.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'reply_card.dart';
+import 'steady.dart';
 import 'step_rows.dart';
 import 'theme.dart';
+
+/// 替别的会话显示时，是哪个对话的事，点它打开。
+typedef RequestSource = ({String name, VoidCallback open});
 
 /// 处理请求的卡片需要的会话信息。
 class RequestScope extends InheritedWidget {
@@ -27,6 +31,7 @@ class RequestScope extends InheritedWidget {
     required this.where,
     required this.nameOf,
     this.directory,
+    this.source,
     required super.child,
   });
 
@@ -45,11 +50,18 @@ class RequestScope extends InheritedWidget {
   /// 会话的工作目录，不知道时为 null。
   final String? directory;
 
+  /// 显示在自己的会话里时为 null。
+  final RequestSource? source;
+
   static RequestScope of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<RequestScope>()!;
 
   @override
   bool updateShouldNotify(RequestScope old) =>
-      online != old.online || live != old.live || where != old.where || directory != old.directory;
+      online != old.online ||
+      live != old.live ||
+      where != old.where ||
+      directory != old.directory ||
+      source?.name != old.source?.name;
 }
 
 /// 在别的设备上作答时，返回那台设备的名称。没有设备 ID 且名称相同的是这台手机。
@@ -100,10 +112,13 @@ class ApprovalCard extends StatelessWidget {
         detail: decision == null ? strings.requestExpiredReason : item.decidedByAgent?.reason,
       );
     }
-    final RequestScope(:where, conversation: Conversation(:sessionId)) = RequestScope.of(context);
+    final RequestScope(:where, :directory, conversation: Conversation(:sessionId)) = RequestScope.of(context);
     final note = context.sizes.meta(colors.textSecondary);
+    // 命令可能晚于审批到达。
+    final content = (item, tool);
     return RequestCard(
       itemId: item.id,
+      content: content,
       title: strings.needsApproval,
       notes: [
         if (mcpServerName != null) strings.mcpServer(mcpServerName),
@@ -111,8 +126,8 @@ class ApprovalCard extends StatelessWidget {
       ],
       prompt: prompt,
       body: (_, submit) => [
-        ..._content(tool),
-        if (tool?.cwd case final cwd?) Text(strings.approvalCwd(cwd), style: note),
+        ..._content(tool, directory),
+        if (tool?.cwd case final cwd?) Text(strings.approvalCwd(displayPath(cwd, directory)), style: note),
         Text(where, style: note),
         if (grant != null) Text(_grant(strings, grant), style: note),
         // 命令可能很长，写在按钮旁边才看得到。
@@ -138,11 +153,11 @@ class ApprovalCard extends StatelessWidget {
   List<DiffContent> _diffs(ToolItem? tool) => item.diffs ?? tool?.content.whereType<DiffContent>().toList() ?? const [];
 
   /// 要批准的具体内容，收到的全部列出，不折叠也不截断。
-  List<Widget> _content(ToolItem? tool) {
+  List<Widget> _content(ToolItem? tool, String? directory) {
     final diffs = _diffs(tool);
     final paths = [
       for (final ToolLocation(:path, :line) in tool?.locations ?? const <ToolLocation>[])
-        if (!diffs.any((diff) => diff.path == path)) line == null ? path : '$path:$line',
+        if (!diffs.any((diff) => diff.path == path)) displayPath(path, directory, line: line),
     ];
     final input = tool?.rawInput;
     final showInput =
@@ -206,6 +221,7 @@ class DelegationCard extends StatelessWidget {
     final text = context.sizes.ui(colors.textPrimary);
     return RequestCard(
       itemId: item.id,
+      content: item,
       title: strings.needsAuthorization,
       prompt: switch ((delegation.partner, delegation.targetPeerId)) {
         (final partner?, _) => '${strings.delegationToPartner(partner.name)} · $harness',
@@ -238,6 +254,7 @@ class RequestCard extends StatelessWidget {
   const RequestCard({
     super.key,
     required this.itemId,
+    required this.content,
     required this.title,
     this.notes = const [],
     required this.prompt,
@@ -245,6 +262,9 @@ class RequestCard extends StatelessWidget {
   });
 
   final String itemId;
+
+  /// 见 [WaitingCard.content]。
+  final Object content;
   final String title;
   final List<String> notes;
   final String prompt;
@@ -273,6 +293,7 @@ class RequestCard extends StatelessWidget {
           _ => (online ? null : strings.submitOffline, colors.textSecondary),
         };
         return WaitingCard(
+          content: content,
           title: title,
           children: [
             Text(prompt, style: context.sizes.ui(colors.textPrimary)),
@@ -287,22 +308,28 @@ class RequestCard extends StatelessWidget {
   }
 }
 
-/// 等用户处理的卡片，橙点和橙色标题。
+/// 等用户处理的卡片，橙点和橙色标题。替别的会话显示时先写是哪个对话。
 class WaitingCard extends StatelessWidget {
-  const WaitingCard({super.key, required this.title, required this.children});
+  const WaitingCard({super.key, required this.content, required this.title, required this.children});
 
+  /// 要用户决定的内容。换了以后要重新看清再点。
+  final Object content;
   final String title;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final source = RequestScope.of(context).source;
     return ReplyCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      // 换了内容就整张重建，按钮重新算刚出现，按下后还没松手的那一下作废。
+      key: ValueKey(content),
+      padding: EdgeInsets.fromLTRB(16, source == null ? 12 : 0, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
+          if (source != null) SourceLine(source),
           Row(
             spacing: 9,
             children: [
@@ -317,6 +344,35 @@ class WaitingCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 卡片开头写明是哪个对话的事，点它打开。
+class SourceLine extends StatelessWidget {
+  const SourceLine(this.source, {super.key});
+
+  final RequestSource source;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: source.open,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
+        spacing: 8,
+        children: [
+          Expanded(
+            child: Text(
+              source.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.sizes.title(context.colors.textPrimary),
+            ),
+          ),
+          LineIcon(LineIcons.caretRight, size: 16, color: context.colors.textTertiary),
+        ],
+      ),
+    ),
+  );
 }
 
 /// 一排同样宽的按钮，最多三个一行。有一个放不下时减少每行的个数。
@@ -348,7 +404,7 @@ class ActionButtons extends StatelessWidget {
   );
 }
 
-/// 卡片里的按钮，大小方便拇指点。
+/// 卡片里的按钮，大小方便拇指点。停稳了才能点，见 [Steady]。
 class ActionButton extends StatelessWidget {
   const ActionButton(this.label, {super.key, required this.onPressed, this.primary = false, this.color});
 
@@ -379,16 +435,18 @@ class ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(44),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 8),
-        backgroundColor: primary ? null : color ?? colors.field,
-        foregroundColor: primary ? null : colors.textPrimary,
+    return Steady(
+      child: FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 8),
+          backgroundColor: primary ? null : color ?? colors.field,
+          foregroundColor: primary ? null : colors.textPrimary,
+        ),
+        child: Text(label, textAlign: TextAlign.center),
       ),
-      child: Text(label, textAlign: TextAlign.center),
     );
   }
 }
