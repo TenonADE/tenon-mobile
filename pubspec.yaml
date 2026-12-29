@@ -22,6 +22,8 @@ dependencies:
   markdown: ^7.4.0
   material_ui: ^1.14.0
   mobile_scanner: ^7.5.1
+  # 代码高亮的分词。
+  opal: ^0.4.0
   package_info_plus: ^10.2.2
   path_parsing: ^1.1.0
   path_provider: ^2.1.7

@@ -4,6 +4,7 @@ import '../l10n/strings.dart';
 import 'edge_fade.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
+import 'selectable_body.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
 
@@ -117,10 +118,16 @@ class LongText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = context.sizes.body(context.colors.textPrimary);
-    Widget body({int? maxLines}) =>
-        span == null ? MarkdownText(text, foreign: true) : Text.rich(span!, style: style, maxLines: maxLines);
     final view = context.findAncestorStateOfType<TimelineViewState>();
     final id = this.id;
+    // 收起时不能选字，免得选到看不见的内容。
+    Widget body({int? maxLines, bool selectable = true}) {
+      final key = id != null && selectable ? view?.textKey(id) : null;
+      if (span == null) return MarkdownText(text, key: key, id: id, foreign: true, selectable: selectable);
+      final body = Text.rich(span!, style: style, maxLines: maxLines);
+      return selectable ? SelectableBody(key: key, child: body) : body;
+    }
+
     if (view == null || id == null) return body();
     final size = MediaQuery.textScalerOf(context).scale(style.fontSize!);
     final line = size * style.height!;
@@ -138,13 +145,13 @@ class LongText extends StatelessWidget {
               EdgeFade(
                 bottom: (0, line * 2),
                 child: span != null
-                    ? body(maxLines: _shown)
+                    ? body(maxLines: _shown, selectable: false)
                     : ConstrainedBox(
                         constraints: BoxConstraints(maxHeight: line * _shown),
                         child: SingleChildScrollView(
                           primary: false,
                           physics: const NeverScrollableScrollPhysics(),
-                          child: body(),
+                          child: body(selectable: false),
                         ),
                       ),
               ),
