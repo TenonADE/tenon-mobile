@@ -9,6 +9,9 @@ import 'outbox.dart';
 import 'uploads.dart';
 import 'vault.dart';
 
+/// Git 面板停在哪个仓库，和各仓库没提交的说明。原样作为页面状态带回去，不进待发队列。
+typedef GitDrafts = Map<String, Object>;
+
 /// 草稿和待发队列按电脑公钥、会话 ID 分开。移入和移出队列只写一次，不留下两份。
 class Drafts {
   Drafts._(this._vault);
@@ -30,6 +33,9 @@ class Drafts {
               mentions: readMentions(json),
             );
           }
+          if (json['git'] case {'repo': String repo, 'drafts': Map<String, Object?> texts}) {
+            drafts._git[key] = {'repo': repo, 'drafts': texts.cast<String, String>()};
+          }
           drafts._boxes[key] = Outbox.fromJson(json, entry.key);
         }
       }
@@ -39,6 +45,7 @@ class Drafts {
 
   final Vault _vault;
   final _all = <(String, String), Draft>{};
+  final _git = <(String, String), GitDrafts>{};
   final _boxes = <(String, String), Outbox>{};
   Timer? _saving;
   Future<void>? _writes;
@@ -90,6 +97,18 @@ class Drafts {
     });
   }
 
+  GitDrafts? gitDrafts(String hostId, String id) => _git[(hostId, id)];
+
+  void saveGitDrafts(String hostId, String id, String repo, Map<String, String> drafts) {
+    final key = (hostId, id);
+    if (drafts.isEmpty) {
+      if (_git.remove(key) == null) return;
+    } else {
+      _git[key] = {'repo': repo, 'drafts': drafts};
+    }
+    changed();
+  }
+
   Draft? of(String hostId, String id) => _all[(hostId, id)];
 
   void restore(String hostId, String id, Draft draft) {
@@ -99,11 +118,12 @@ class Drafts {
 
   /// 移除或归档只清普通草稿。原电脑和会话重新列出时接着处理排队的内容。
   void prune(String hostId, bool Function(String id) keep) {
-    final before = _all.length + _boxes.length;
+    final before = _all.length + _boxes.length + _git.length;
     bool remove((String, String) key, Object _) => key.$1 == hostId && !keep(key.$2) && !queued(hostId, key.$2);
     _all.removeWhere(remove);
     _boxes.removeWhere(remove);
-    if (before != _all.length + _boxes.length) changed();
+    _git.removeWhere((key, _) => key.$1 == hostId && !keep(key.$2));
+    if (before != _all.length + _boxes.length + _git.length) changed();
   }
 
   void forget(String hostId) {
@@ -124,12 +144,14 @@ class Drafts {
   Future<void> save() {
     _saving?.cancel();
     final data = <String, Map<String, Object>>{};
-    for (final key in {..._all.keys, ..._boxes.keys}) {
+    for (final key in {..._all.keys, ..._boxes.keys, ..._git.keys}) {
       final draft = _all[key];
       final box = _boxes[key];
-      if (draft == null && (box == null || box.empty)) continue;
+      final git = _git[key];
+      if (git == null && draft == null && (box == null || box.empty)) continue;
       final host = data[key.$1] ??= {};
-      host[key.$2] = draft != null && draft.partners.isEmpty && draft.mentions.isEmpty && (box == null || box.empty)
+      host[key.$2] =
+          git == null && draft != null && draft.partners.isEmpty && draft.mentions.isEmpty && (box == null || box.empty)
           ? draft.text
           : {
               if (draft != null) ...{
@@ -137,6 +159,7 @@ class Drafts {
                 'partners': draft.partners,
                 if (draft.mentions.isNotEmpty) 'mentions': draft.mentions,
               },
+              'git': ?git,
               ...?box?.toJson(),
             };
     }

@@ -6,6 +6,7 @@ import '../state/computer.dart';
 import 'action_sheet.dart';
 import 'app_shell.dart';
 import 'file_paths.dart';
+import 'git_page.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'round_button.dart';
@@ -69,6 +70,8 @@ class SessionPanelMenu extends StatelessWidget {
       onPressed: () => showActionSheet(context, strings.sessionMore, [
         if (fileRoots(computer, session).isNotEmpty) ...[
           SheetItem(strings.filesTitle, icon: LineIcons.folder, onTap: () => _open(context, computer, session)),
+          if (hasGitPanel(computer))
+            SheetItem('Git', icon: LineIcons.gitBranch, onTap: () => openGit(context, computer, session)),
           SheetItem(
             strings.terminalTitle,
             icon: LineIcons.terminalWindow,

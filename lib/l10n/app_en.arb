@@ -1095,6 +1095,7 @@
   "terminalBusy": "A program is running. Closing the terminal will stop it. Go back to the chat to leave it running.",
   "filesTitle": "Files",
   "sessionMore": "More",
+  "openInGit": "View in Git",
   "openInFiles": "Open in Files",
   "panelOffline": "The computer is offline. Make sure Tenon is running there. We’ll retry when it reconnects.",
   "panelOrdinary": "Plugin panels aren’t available over basic relay. Switch to a direct connection or full relay.",

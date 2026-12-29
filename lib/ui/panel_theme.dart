@@ -41,6 +41,7 @@ Map<String, Object> panelEnvironment(BuildContext context) {
     'text.tooltip',
     'status.caution',
     'status.error',
+    'status.error-solid',
     'status.waiting',
     'border.subtle',
     'border.strong',

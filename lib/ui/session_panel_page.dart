@@ -10,6 +10,7 @@ import '../state/session_panel.dart';
 import 'card.dart';
 import 'panel_surface_native.dart' if (dart.library.js_interop) 'panel_surface_web.dart';
 import 'panel_theme.dart';
+import 'question_card.dart';
 import 'section.dart';
 import 'terminal_page.dart';
 import 'theme.dart';
@@ -26,6 +27,8 @@ class SessionPanelPage extends StatefulWidget {
     this.terminal,
     this.target,
     this.acceptsState,
+    this.initialState,
+    this.onState,
     this.closeOnBack = false,
     super.key,
   });
@@ -38,6 +41,8 @@ class SessionPanelPage extends StatefulWidget {
   final TerminalTabs? terminal;
   final PluginLink? target;
   final bool Function(Object?)? acceptsState;
+  final Object? initialState;
+  final ValueChanged<Object?>? onState;
   final bool closeOnBack;
 
   @override
@@ -155,7 +160,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
     }
     final fields = switch (message['type']) {
       'copy' || 'send' => 3,
-      'update' => 2,
+      'update' || 'open' => 2,
       _ => 1,
     };
     if (message.length != fields) return;
@@ -168,7 +173,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
           'type': 'init',
           'environment': panelEnvironment(context),
           'target': ?widget.target?.toJson(),
-          'state': ?_state,
+          'state': ?(_state ?? widget.initialState),
           if (widget.terminal != null) 'cwd': _panel!.cwd,
         });
       case {'type': 'ready'} when !_ready:
@@ -180,10 +185,19 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
       case {'type': 'update', 'change': {'state': final state}}:
         if (_ready && (message['change'] as Map).length == 1 && (widget.acceptsState?.call(state) ?? true)) {
           _state = state;
+          widget.onState?.call(state);
         }
+      case {'type': 'open', 'link': {'type': 'url', 'url': String raw}}
+          when _ready &&
+              widget.pluginId == 'git' &&
+              (message['link'] as Map).length == 2 &&
+              ModalRoute.isCurrentOf(context) == true:
+        final url = safeUrl(raw);
+        if (url != null) unawaited(openUrl(url, Strings.of(context), ScaffoldMessenger.of(context)));
       case {'type': 'close'} when ModalRoute.isCurrentOf(context) == true:
         Navigator.pop(context);
-      case {'type': 'copy', 'text': final String text, 'id': final int id} when _ready && id > 0:
+      case {'type': 'copy', 'text': final String text, 'id': final int id}
+          when _ready && id > 0 && widget.pluginId != 'git':
         unawaited(_copy(_surface!, id, text));
       case {'type': 'send', 'id': int id} when id > 0:
       case {'type': 'received'}:

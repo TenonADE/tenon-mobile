@@ -3,6 +3,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
 import 'files_page.dart';
+import 'git_page.dart';
 import 'line_icon.dart';
 import 'request_rows.dart';
 import 'step_rows.dart';
@@ -58,8 +59,10 @@ class ChangesCard extends StatelessWidget {
                 ?fileButton(context, path, line: tool?.locations.where((l) => l.path == path).firstOrNull?.line),
             ],
           ),
-          if (open)
+          if (open) ...[
             for (final patch in patches) DiffView(patch, header: false),
+            ?gitButton(context, path),
+          ],
         ],
       );
     }

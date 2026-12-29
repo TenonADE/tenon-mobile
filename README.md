@@ -41,6 +41,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/composer.dart` | 对话和新对话共用的输入区 `Composer`：附件、正文、加号、模型、发送；已有对话的 `ChatComposer` 另有停止，下沿是权限和用量 |
 | `lib/ui/usage_sheet.dart` | 点输入区的用量按钮弹出的明细：上下文、额度、token 合计和最近的请求 |
 | `lib/ui/files_page.dart`、`lib/ui/file_paths.dart` | 对话顶栏菜单、只读文件面板、定位和消息校验 |
+| `lib/ui/git_page.dart` | Git 面板、改动汇总入口、请求和状态校验 |
 | `lib/ui/terminal_page.dart` | 终端选择、恢复、关闭确认、输入和网址校验 |
 | `lib/ui/requests_page.dart` | 从用量明细打开请求列表或定位到一次请求，限制网页可以查询的内容 |
 | `lib/ui/session_panel_page.dart`、`lib/state/session_panel.dart` | 对话内的插件面板，负责页面、通道和重连 |
@@ -138,7 +139,7 @@ final cancel = computer.client.subscribe(
 
 - 首次配对依次尝试已知地址、中继的 `/signal` 和 `/client`，不并发使用一次性邀请，握手成功就完成，不等打洞。重连时同时拨已知地址和中继，先完成身份认证和 `Hello`/`Welcome` 的先用。直连先成功就放弃中继。
 - 已知地址不通时继续试 WebRTC 打洞和已开启的旧版辅助直连。中继不可用、被限流或版本不支持都不阻断这些尝试。回到前台或换网时，未连上的中继可立即重拨，被限流的途径仍等满 1 分钟。
-- 基础中继保留侧栏、对话和工具输入，输出最多 1,024 个 Unicode 码点，超出只显示前后各 512。没有附件、图片、文件面板或终端。审批材料有缺失时不能同意。
+- 基础中继保留侧栏、对话和工具输入，输出最多 1,024 个 Unicode 码点，超出只显示前后各 512。没有附件、图片、文件面板、Git 面板或终端。审批材料有缺失时不能同意。
 - 先用上中继时，直连和打洞在后台继续，成功后自动切换。已知地址继续拨，失败后隔 30 秒、1 分钟、2 分钟、5 分钟重试。App 回到前台、手机换了网络或电脑换了地址时立即试一次。
 - `DaemonClient._adopt()` 将新请求和订阅切到新连接。基础中继重连或切回直连时重新取首屏，核对待审批内容或恢复完整历史，其他情况按原游标续订。列表随连接重新读取。旧连接等待在途的请求，提前断开时保留原请求 ID。
 - 要加新的途径，在 `Transport` 里按优先级加一项，在 `Computer` 的 `dial` 里建立 `Link`，切换不用另写。
@@ -437,8 +438,11 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 ## 对话里的内置面板
 
 - 用 `AppShell.open` 打开 `SessionPanelPage`，传对话、电脑、插件 ID、标题和该插件的消息校验函数。需要定位时传协议里的目标。插件 ID、面板 ID 和本地 HTML 文件名一致。新面板要在 `pubspec.yaml` 和 `build-web.mjs` 登记资源和脚本哈希。
-- `SessionPanel` 只打开当前电脑上已启用的内置网页面板，核对返回的会话，只收本通道的数据。网页就绪后才给额度，处理完一条补一条。每次换连接重新打开，旧页面和未完成的消息随旧通道作废。文件和请求的页面状态只在这次打开期间留在内存里。
+- `SessionPanel` 只打开当前电脑上已启用的内置网页面板，核对返回的会话，只收本通道的数据。网页就绪后才给额度，处理完一条补一条。每次换连接重新打开，旧页面和未完成的消息随旧通道作废。文件和请求的页面状态只在这次打开期间留在内存里。Git 提交草稿另存。
 - 文件页从有目录的对话顶栏“更多 → 文件”进入。过程行和改动汇总的文件箭头打开预览，点行仍然展开。目录和查找仅限对话目录，绝对路径只允许打开 App 指定的那一个文件，插件每次读取时再检查真实位置和工作树登记。只转发 `list`、`collapse`、`find`、`open`、`image`，不在电脑上保存浏览记录。
+- 有目录且已启用内置 Git 面板时，从对话顶栏“更多 → Git”进入。展开改动汇总里的文件，点补丁下的“在 Git 中查看”定位当前改动。插件须支持打开 diff，只认当前目录，无仓库也无工作树的私有目录不显示定位入口。已提交的文件可转到最近一次提交。
+- Git 页按仓库查看改动、历史、分支和合并请求，可暂存、取消暂存、丢弃、提交、推送和快进拉取。返回先关确认框或 diff，再回上级列表。外链只允许由 App 校验后交给系统浏览器的 HTTP(S) 网址。断线后重新读取仓库快照和操作结果，不重发写操作。
+- 提交说明随本机草稿按电脑、对话和仓库分别保存，重开时回到上次的仓库。操作成功且说明相同才清除。与桌面一样，序列化状态超过 15,000 字节时先省略展开项，仍超限的说明只在当前页面保留。
 - 默认把返回交给网页。文件页窄屏先从预览回目录，再发 `close`，宽屏并排时直接关闭。直达请求详情由入口设 `closeOnBack`。有状态的面板可用 `acceptsState` 校验断线恢复数据，文件页保留查找、展开、预览和滚动位置。
 - 文件页面由 `plugins/files/` 下的 `node build-mobile.mjs` 生成，提交 `assets/files.html`，用 `node build-mobile.mjs --check` 核对。只加载本地脚本、样式和 Blob 图片，HTML、SVG 只显示源码。
 - 有目录的对话可以从“更多 → 终端”打开项目所在电脑的终端，Agent 远程执行时也一样。顶栏右侧切换、新建或关闭，关闭有前台程序的终端先确认。返回、切换和重连只解除订阅，电脑保留进程和最近 5000 行历史。按电脑和对话在 Vault 里保存插件返回的终端 ID 和选中项，重开时交给电脑核对目录和会话，补发整屏。手机不保存输入、标题或输出。
@@ -514,7 +518,7 @@ node ../design/build.mjs icons-dart=lib/ui/icons.gen.dart objects=assets/objects
 node ../design/build.mjs domo=assets/domo
 ```
 
-用量页和请求页分别由相邻的 `plugins/usage` 和 `plugins/requests` 生成。改动后在对应插件仓运行 `node build-mobile.mjs`，把 `assets/usage.html` 或 `assets/requests.html` 提交到手机仓。加 `--check` 可核对同步。平时构建只用仓库内置资源。
+用量、请求、文件和 Git 页分别由相邻的 `plugins/usage`、`plugins/requests`、`plugins/files` 和 `plugins/git` 生成。改动后在对应插件仓运行 `node build-mobile.mjs`，把 `assets/` 下的同名 HTML 提交到手机仓。加 `--check` 可核对同步。平时构建只用仓库内置资源。
 
 App 图标以桌面的 `../desktop/build/icon.svg` 为准，改了它以后在 macOS 上重新生成安卓、iOS 和网页版的图标，平时构建不需要检出 `desktop`。网页图标内容变了要在 `app-icon.swift`、`web/manifest.json` 和 `web/index.html` 里一起换文件名，否则已添加到主屏幕的可能不更新。
 

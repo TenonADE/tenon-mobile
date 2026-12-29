@@ -2661,6 +2661,7 @@
   "terminalBusy": "终端里还有程序在运行。关闭会结束程序，返回对话可以让它继续运行。",
   "filesTitle": "文件",
   "sessionMore": "更多",
+  "openInGit": "在 Git 中查看",
   "openInFiles": "在文件面板打开",
   "panelOffline": "电脑已离线。请确认电脑上的 Tenon 正在运行，连上后会自动重试。",
   "panelOrdinary": "现在走基础中继，打不开插件面板。请换到直连或完整中继。",
