@@ -82,7 +82,7 @@ class TallRow extends StatelessWidget {
       open: medium ? open : null,
       toggle: medium ? toggle : null,
       toggleLabel: toggleLabel,
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       dim: dim,
       selected: selected,
       onTap: onTap,

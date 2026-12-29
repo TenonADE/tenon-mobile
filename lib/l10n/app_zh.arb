@@ -77,7 +77,77 @@
   "model": "模型",
   "permission": "权限",
   "notChosen": "还没有可选的",
-  "noProjectsHint": "这台电脑上还没有项目。可以选“无项目”，或先在电脑上添加。",
+  "noProjectsHint": "这台电脑上还没有项目。点这里添加，或选“无项目”。",
+  "noProjectsBlocked": "这台电脑上还没有项目，可以先选“无项目”。{reason}",
+  "@noProjectsBlocked": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "addProject": "添加项目",
+  "addProjectOn": "在 {name} 上添加项目",
+  "@addProjectOn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addProjectOffline": "没连上 {name}，连上后才能添加项目。",
+  "@addProjectOffline": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addProjectOrdinary": "现在走基础中继，看不到电脑上的文件夹。换到直连或完整中继后再添加，也可以在电脑上添加。",
+  "addProjectOutdated": "{name} 上的 Tenon 版本太旧，不能在这里添加项目。请更新那台电脑上的 Tenon，或直接在电脑上添加。",
+  "@addProjectOutdated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addProjectFailed": "添加失败：{reason}",
+  "@addProjectFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "folderUp": "上一级",
+  "folderCurrent": "当前文件夹",
+  "folderLoading": "正在读取文件夹",
+  "folderGit": "Git 仓库",
+  "folderEmpty": "里面没有文件夹",
+  "folderAdd": "添加这个文件夹",
+  "folderHome": "主文件夹",
+  "folderDenied": "那台电脑不允许 Tenon 读取“{name}”。在电脑上放开权限后再试，或选别的文件夹。",
+  "@folderDenied": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "folderFailed": "读不到“{name}”：{reason}",
+  "@folderFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "newChatInProject": "在这个项目里新建对话",
+  "newChatOnComputer": "在这台电脑上新建对话",
   "chooseProject": "选择项目",
   "noProjectHint": "在单独的空文件夹里聊，不碰你的项目",
   "changeAssistant": "换 Agent",
@@ -1157,6 +1227,7 @@
   "appVersion": "版本",
   "olderLoading": "正在加载更早的内容…",
   "olderOffline": "连上后继续加载更早的内容",
+  "chatLoadFailed": "没能加载这个对话",
   "olderFailed": "更早的内容没有加载出来",
   "retry": "重试",
   "olderDone": "已到开头",
@@ -1179,6 +1250,14 @@
   "byActivity": "按状态",
   "needsCount": "{count} 件需要你",
   "@needsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "needsElsewhere": "其他对话有 {count} 件需要你",
+  "@needsElsewhere": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -1369,6 +1448,15 @@
     }
   },
   "showLess": "收起",
+  "showMoreLines": "再显示 {count} 行",
+  "@showMoreLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "collapseCode": "收起代码",
   "rename": "改名",
   "taskName": "对话名称",
   "save": "保存",
@@ -2167,5 +2255,165 @@
       }
     }
   },
-  "feedbackClose": "关闭"
+  "feedbackClose": "关闭",
+  "usageQuotaOf": "{name} 额度",
+  "@usageQuotaOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "usageUpdatedAt": "更新于 {time}",
+  "@usageUpdatedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "usageDetails": "明细",
+  "usagePart": "{part, select, Systemprompt{系统提示} Systemtools{系统工具} MCPtools{MCP 工具} MCPserverinstructions{MCP 服务器说明} Memoryfiles{记忆文件} Skills{技能} Messages{对话消息} Customagents{自定义 Agent} other{{name}}}",
+  "@usagePart": {
+    "placeholders": {
+      "part": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "usageCache": "提示词缓存",
+  "usageCacheLeft": "{time}后过期",
+  "@usageCacheLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "usageCacheExpired": "已过期",
+  "usageTokens": "token 用量",
+  "usageTurn": "本轮",
+  "usageTask": "整个对话",
+  "usageInput": "输入",
+  "usageCached": "缓存命中",
+  "usageOutput": "输出",
+  "usageSpeedUnit": "token/秒",
+  "usageCost": "费用",
+  "usageCostRun": "费用（本次运行）",
+  "usageCostSince": "费用（上次整理或换 Agent 后）",
+  "usagePartialOutput": "有些请求没有报告输出，实际输出更多。",
+  "usageKept": "只统计最近 {count} 次请求。",
+  "@usageKept": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "usageRequests": "最近的请求",
+  "usageSpeed": "速度",
+  "usageInputHint": "灰色是缓存命中的部分，蓝色是新输入",
+  "usageTokenSpeed": "{speed} token/秒",
+  "@usageTokenSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "usageFirstToken": "等首字 {time}",
+  "@usageFirstToken": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "usageInputHit": "输入 {tokens}（命中 {percent}）",
+  "@usageInputHit": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "usageInputOnly": "输入 {tokens}",
+  "@usageInputOnly": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
+  "usageOutputOnly": "输出 {tokens}",
+  "@usageOutputOnly": {
+    "placeholders": {
+      "tokens": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "usageTook": "共 {time}",
+  "@usageTook": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "usageSubagent": "子 Agent",
+  "usageCalls": "{count} 次请求合计",
+  "@usageCalls": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "usageSeconds": "{seconds} 秒",
+  "@usageSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaLabel": "{part, select, minutes{{count} 分钟} hours{{count} 小时} Weekly{每周} Opusweekly{Opus 每周} Sonnetweekly{Sonnet 每周} Weeklyincludingoverage{每周（含超额）} Overage{超额用量} Individuallimit{个人上限} Balance{余额} primary{主要额度} secondary{次要额度} other{{label}}}",
+  "@quotaLabel": {
+    "placeholders": {
+      "part": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      },
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "injectedTitle": "Tenon 附加的内容",
+  "injectedLoading": "正在读取…",
+  "injectedFailed": "没能读取：{reason}",
+  "@injectedFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "injectedRole": "长期要求",
+  "injectedTools": "Tenon 的工具",
+  "injectedGuide": "Tenon 的说明",
+  "injectedHandoff": "换 Agent 时带过来的内容",
+  "injectedTotal": "合计",
+  "injectedNote": "发给 Agent 的工具和说明，会占一点上下文。单位是 token，数字是估算。"
 }

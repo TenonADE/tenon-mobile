@@ -8,6 +8,7 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
+import '../state/needs_you.dart';
 import '../state/timeline.dart';
 import 'app_shell.dart';
 import 'card.dart';
@@ -17,7 +18,9 @@ import 'domo_tasks_page.dart';
 import 'feedback_page.dart';
 import 'harness_mark.dart';
 import 'home_page.dart';
+import 'inside_rows.dart';
 import 'line_icon.dart';
+import 'needs_you_row.dart';
 import 'plan_steps.dart';
 import 'request_rows.dart';
 import 'tall_row.dart';
@@ -93,6 +96,7 @@ class _SessionPageState extends State<SessionPage> {
   late final Conversation _conversation = widget.computer.conversation(widget.session.id);
   var _timeline = GlobalKey<TimelineViewState>();
   late final _changes = Listenable.merge([_conversation, widget.computer]);
+  late final InsideNeeds _inside;
   late final AppLifecycleListener _lifecycle;
 
   /// 搜到的消息，和已经找到它的那份内容。
@@ -110,6 +114,7 @@ class _SessionPageState extends State<SessionPage> {
     super.initState();
     _all.add(this);
     _conversation.open(offline: widget.computer.status != ConnectionStatus.open);
+    _inside = InsideNeeds(AppShell.of(context).widget.computers, widget.computer.all, widget.session.id);
     _changes.addListener(_checkSeen);
     _conversation.addListener(_seek);
     _seek();
@@ -131,6 +136,7 @@ class _SessionPageState extends State<SessionPage> {
     _lifecycle.dispose();
     _changes.removeListener(_checkSeen);
     _conversation.removeListener(_seek);
+    _inside.dispose();
     _conversation.close();
     super.dispose();
   }
@@ -226,8 +232,8 @@ class _SessionPageState extends State<SessionPage> {
     widget.session,
     _conversation,
     child: ListenableBuilder(
-      listenable: _conversation,
-      builder: (_, _) => switch (_conversation.timeline) {
+      listenable: Listenable.merge([_conversation, _inside]),
+      builder: (context, _) => switch (_conversation.timeline) {
         null => const Center(child: CircularProgressIndicator()),
         _ when _finding => Center(child: OlderNote(_conversation.older, _conversation.loadOlder)),
         final timeline => NotificationListener<Notification>(
@@ -240,8 +246,8 @@ class _SessionPageState extends State<SessionPage> {
             timeline,
             key: _timeline,
             inset: inset,
-            asked: _conversation.batchLocked ? null : timeline.openBatch,
             found: _found,
+            inside: insideRows(context, _inside),
             older: _conversation.older,
             loadOlder: _conversation.loadOlder,
           ),
@@ -268,6 +274,9 @@ class _SessionPageState extends State<SessionPage> {
               page: 'chat',
             ),
           ),
+        // 手里还有上次的内容，但接不上之后的更新。
+        if (widget.computer.usable && _conversation.loadFailure != null && _conversation.timeline != null)
+          CardBox(padding: const EdgeInsets.all(12), child: _LoadFailed(_conversation)),
         if (widget.computer._parent(widget.session) case final parent?)
           CardBox(
             child: Padding(
@@ -352,15 +361,21 @@ class _Header extends StatelessWidget {
           if (AppShell.backOf(context))
             CardBox(
               radius: TenonRadius.full,
-              child: IconButton(
-                onPressed: () => Navigator.pop(context),
-                tooltip: strings.back,
-                style: IconButton.styleFrom(
-                  fixedSize: const Size.square(44),
-                  padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: LineIcon(LineIcons.caretLeft, size: context.sizes.iconToolbar, color: colors.textPrimary),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    tooltip: strings.back,
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size.square(44),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: LineIcon(LineIcons.caretLeft, size: context.sizes.iconToolbar, color: colors.textPrimary),
+                  ),
+                  NeedsElsewhere(session.id),
+                ],
               ),
             ),
           Expanded(
@@ -471,13 +486,16 @@ extension on Computer {
       projects.where((item) => item.id == session.projectId && item.kind != ProjectKind.scratch).firstOrNull;
 }
 
-/// 给里面的卡片提供会话信息。电脑版本太旧，或断线而手里没有内容时，只显示原因。
+/// 给里面的卡片提供会话信息。电脑版本太旧、断线而手里没有内容，或没读到内容时，只显示原因。
 class SessionScope extends StatelessWidget {
-  const SessionScope(this.computer, this.session, this.conversation, {super.key, required this.child});
+  const SessionScope(this.computer, this.session, this.conversation, {super.key, this.source, required this.child});
 
   final Computer computer;
   final Session session;
   final Conversation conversation;
+
+  /// 见 [RequestScope.source]。
+  final RequestSource? source;
   final Widget child;
 
   String? get harness => computer._harness(session);
@@ -496,10 +514,15 @@ class SessionScope extends StatelessWidget {
       where: _where(Strings.of(context)),
       nameOf: computer.nameOf,
       directory: _directory(),
+      source: source,
       child: computer.outdated
-          ? _Message(Strings.of(context).pagingUpgrade(computer.host.name))
-          : !computer.usable && conversation.timeline == null
-          ? _Message(Strings.of(context).openOffline)
+          ? _Message.text(context, Strings.of(context).pagingUpgrade(computer.host.name), source: source)
+          : conversation.timeline != null
+          ? child!
+          : !computer.usable
+          ? _Message.text(context, Strings.of(context).openOffline, source: source)
+          : conversation.loadFailure != null
+          ? _Message(_LoadFailed(conversation), source: source)
           : child!,
     ),
     child: child,
@@ -527,20 +550,68 @@ class SessionScope extends StatelessWidget {
 
 /// 没有内容可显示时的说明。
 class _Message extends StatelessWidget {
-  const _Message(this.text);
+  const _Message(this.child, {this.source});
 
-  final String text;
+  _Message.text(BuildContext context, String text, {this.source})
+    : child = Text(text, textAlign: TextAlign.center, style: context.sizes.ui(context.colors.textSecondary));
+
+  final Widget child;
+  final RequestSource? source;
 
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(32),
+      padding: EdgeInsets.all(source == null ? 32 : 0),
       child: CardBox(
-        padding: const EdgeInsets.all(16),
-        child: Text(text, textAlign: TextAlign.center, style: context.sizes.ui(context.colors.textSecondary)),
+        padding: EdgeInsets.fromLTRB(16, source == null ? 16 : 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [if (source case final source?) SourceLine(source), child],
+        ),
       ),
     ),
   );
+}
+
+/// 对话没读到：写明原因，可以重试。
+class _LoadFailed extends StatelessWidget {
+  const _LoadFailed(this.conversation);
+
+  final Conversation conversation;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final reason = switch (conversation.loadFailure!) {
+      RequestFailed(error: CommandError(code: 'SessionNotFound')) => strings.taskGone,
+      final failure => '$failure',
+    };
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              LineIcon(LineIcons.warningCircle, size: context.sizes.icon, color: colors.error),
+              Flexible(
+                child: Text(
+                  strings.chatLoadFailed,
+                  style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          Text(reason, textAlign: TextAlign.center, style: context.sizes.meta(colors.textSecondary)),
+          TextButton(onPressed: conversation.reload, child: Text(strings.retry)),
+        ],
+      ),
+    );
+  }
 }
 
 /// 发送的结果还不确定，或者没有成功。

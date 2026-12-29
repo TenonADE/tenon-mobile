@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../state/appearance.dart';
@@ -278,6 +279,9 @@ class TenonSizes extends ThemeExtension<TenonSizes> {
   /// 等宽字体。iOS 没有名为 monospace 的字体。
   TextStyle code(Color color, {FontWeight? weight}) =>
       _style(TypeTokens.code, color, weight).copyWith(fontFamily: 'monospace', fontFamilyFallback: const ['Menlo']);
+
+  /// 输入框里的字。iOS 的浏览器聚焦小于 16 的输入框时会放大整个页面，网页版至少用 16。
+  TextStyle input(TextStyle style) => kIsWeb ? style.copyWith(fontSize: max(16, style.fontSize!)) : style;
 
   TextStyle _style(TypeToken token, Color color, [FontWeight? weight]) => TextStyle(
     fontSize: token.sizes[step.index],
