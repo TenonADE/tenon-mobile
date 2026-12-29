@@ -34,7 +34,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/ui/composer.dart` | 对话和新对话共用的输入区 `Composer`：附件、正文、加号、模型、发送；已有对话的 `ChatComposer` 另有停止，下沿是权限和用量 |
 | `lib/ui/model_picker.dart` | 选模型、思考深度和其他选项 |
 | `lib/state/picture.dart` | 读出用户选的图片，缩小并压成 JPEG；项目头像的裁剪和压缩 |
-| `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版还不保存 |
+| `lib/state/local_file.dart` | App 自己目录里的文件，现在只有背景图片。网页版存在 Cache Storage |
 | `lib/state/timeline.dart` | 一个会话的条目，由最近一段快照、事件和往前翻的页得出，负责合并和去重 |
 | `lib/state/conversation.dart` | 一个会话的输入内容，以及往前翻页、发送、插话、停止和断线后的核对 |
 | `lib/state/new_task.dart` | 在一台电脑上新建对话：第一条消息、附件、默认选择、创建和断线后的核对 |
@@ -387,9 +387,20 @@ node build-web.mjs   # 输出在 build/web，引擎和字体都在里面，页�
 - 引擎不能用系统字体（调用系统字体的接口还在实验，Safari 没有）。缺的字按片段从 `fonts/` 下载，中文每片约 26 KB，用到才下。清单跟着 Flutter 版本走，缓存在 `.dart_tool/web-fonts`。等宽字体是 `web/fonts/mono.woff2`。
 - HTTPS 页面不能连局域网的 `ws://` 地址，电脑要开启中继，连上后照常尝试 WebRTC 直连。邀请里没有中继时直接说明。用 `http://localhost` 开发时可以直连。
 - 配对页默认不保存，写明风险，用户勾选后才存进浏览器。没勾选时密钥、电脑、草稿和设置都只在内存里，见 `Vault`。同意一次后，这个浏览器新添加的电脑也会保存，移除全部电脑后清空。没保存的配对仍留在电脑的已配对设备里，要在电脑上撤销。
-- 保存的内容在 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。所以要用单独的域名部署。
+- 保存的内容在 localStorage 里，同一来源的脚本都能读到，不能当作安全存储。所以要用单独的域名部署，`build-web.mjs` 还会在 `index.html` 里写入 CSP，只允许自己的脚本。新增外部接口时要一起改。
+- 离线缓存在 `service-worker.js`，只有 `build-web.mjs` 会生成 `sw.js`，开发时没有。打开时先用本地的，新版本在后台下载完，下次打开生效。
+- Safari 不能自己识别二维码，用 `scan/` 里的 zxing-wasm。版本由 `mobile_scanner` 指定，升级插件后要核对新文件并改 `build-web.mjs` 里的哈希。
+- 背景图片存在 Cache Storage 的 `files` 里，和其他内容一起保存、一起清空。
 - 在手机和平板的浏览器里打开，配对前先引导添加到主屏幕。iOS 的浏览器和主屏幕应用不共用数据，反过来做要配对两次。
 - 除 `localhost` 外必须用 HTTPS，否则浏览器不提供加密接口。
+- 反馈服务只允许 `https://app.tenon.fans` 跨域提交，见 `../feedback/docs/api.md`。
+
+官方网页版在 `app.tenon.fans`，静态文件放在 vps-hk，Caddy 配置见 [deploy/Caddyfile](deploy/Caddyfile)。每个版本一个目录，切换 `current` 上线，回退时把它指回旧目录：
+
+```sh
+V=$(sed -n 's/^const VERSION = "\(.*\)";/\1/p' build/web/sw.js)
+COPYFILE_DISABLE=1 tar czf - -C build/web . | ssh vps-hk "mkdir -p /srv/tenon-app/$V && tar xzf - --no-same-owner -C /srv/tenon-app/$V && ln -sfn $V /srv/tenon-app/next && mv -T /srv/tenon-app/next /srv/tenon-app/current"
+```
 - 浏览器不能发 WebSocket ping，连不支持心跳的旧版电脑时，网络悄悄断开发现得比手机上慢。
 - 浏览器无法区分信令入口不存在和限流。信令升级失败后仍会尝试一次业务通道，以兼容旧实例。业务通道升级失败后按限流处理，一分钟后再试。原生端收到明确的 429 时直接退避。
 - 浏览器不能放弃还没连上的连接，拨号超时后要等浏览器自己结束。手机上会立即关闭。

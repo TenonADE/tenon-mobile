@@ -89,8 +89,7 @@ class _PairPageState extends State<PairPage> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final body = context.sizes.meta(colors.textSecondary);
-    final canScan =
-        !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
+    final canScan = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -117,14 +116,12 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ],
                 ),
-                Text(
-                  canScan
-                      ? strings.pairSteps
-                      : kIsWeb
-                      ? strings.pairWebHelp
-                      : strings.pasteOnlyHelp,
-                  style: body,
-                ),
+                Text(switch (canScan) {
+                  true when kIsWeb => strings.pairWebScanHelp,
+                  true => strings.pairSteps,
+                  false when kIsWeb => strings.pairWebHelp,
+                  false => strings.pasteOnlyHelp,
+                }, style: body),
                 if (canScan) ...[
                   const SizedBox(height: 16),
                   FilledButton.icon(

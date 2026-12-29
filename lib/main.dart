@@ -12,7 +12,7 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await loadWebFonts();
+  await prepareWebPage();
   runApp(TenonApp(await Computers.load(), installFirst: opensInMobileTab));
 }
 

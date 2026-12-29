@@ -16,8 +16,13 @@
 
   <title>Tenon</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #fff; }
+    @media (prefers-color-scheme: dark) { #loading { background: #0d1117; } }
+  </style>
 </head>
 <body>
+  <div id="loading"><img src="icons/Icon-192.png" width="72" height="72" alt="Tenon"></div>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

@@ -188,3 +188,7 @@ JetBrains Mono (https://github.com/JetBrains/JetBrainsMono), web/fonts/mono.woff
 Copyright 2020 The JetBrains Mono Project Authors
 SIL Open Font License 1.1, see web/fonts/OFL.txt. build-web.mjs also bundles the
 Noto and Roboto fallback fonts from Google Fonts, under the same license.
+
+zxing-wasm 3.1.8 (https://github.com/Sec-ant/zxing-wasm), bundled by build-web.mjs
+Copyright (c) 2023 Ze-Zheng Wu, MIT License (same terms as above)
+Includes zxing-cpp (https://github.com/zxing-cpp/zxing-cpp), Apache License 2.0 (see LICENSE)

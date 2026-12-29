@@ -1,10 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:web/web.dart' as web;
 
+/// 启动前的准备：识别二维码的库和等宽字体都从自己的服务器取。
+///
 /// 网页里没有系统的等宽字体，不加载时代码和改动对不齐。取不到就用普通字体。
-Future<void> loadWebFonts() async {
+Future<void> prepareWebPage() async {
+  // 只在浏览器不能自己识别二维码时加载，例如 Safari。
+  MobileScannerPlatform.instance.setBarcodeLibraryScriptUrl('scan/reader.js');
   try {
     final font = await http.readBytes(Uri.base.resolve('fonts/mono.woff2'));
     await (FontLoader('monospace')..addFont(Future.value(ByteData.sublistView(font)))).load();

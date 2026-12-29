@@ -7,6 +7,7 @@ import 'package:tenon_protocol/connection.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/identity.dart';
+import 'local_file.dart';
 import 'message_input.dart';
 
 /// 已配对的电脑。[publicKey] 是信任的依据，名称、地址和 relay 只用于显示和连接。
@@ -99,6 +100,7 @@ class Vault {
 
   /// 不为 null 时只写到这里。
   Map<String, String>? _memory;
+  Uint8List? _background;
 
   /// 内容会不会留到下次打开。
   bool get keeps => _memory == null;
@@ -111,13 +113,17 @@ class Vault {
     for (final MapEntry(:key, :value) in memory.entries) {
       await _storage.write(key: key, value: value);
     }
+    if (_background case final image?) await writeLocal(_backgroundFile, image);
+    _background = null;
   }
 
   /// 清空保存的内容，退回到只放在内存里。只用于 [askFirst]。
   Future<void> forget() async {
     if (!askFirst || !keeps) return;
+    _background = await readLocal(_backgroundFile);
     _memory = await _storage.readAll();
     await _storage.deleteAll();
+    await deleteLocal(_backgroundFile);
   }
 
   Future<String?> _read(String key) async => switch (_memory) {
@@ -138,6 +144,7 @@ class Vault {
   static const _view = 'view';
   static const _appearance = 'appearance';
   static const _choices = 'choices';
+  static const _backgroundFile = 'background.jpg';
 
   Future<Identity> identity() async {
     if (await _read(_secretKey) case final saved?) return Identity(base64.decode(saved));
@@ -207,6 +214,19 @@ class Vault {
   Future<Map<String, Object?>> appearance() => _object(_appearance);
 
   Future<void> saveAppearance(Map<String, Object?> appearance) => _write(_appearance, jsonEncode(appearance));
+
+  /// 背景图片，没有时为 null。单独存成文件。
+  Future<Uint8List?> background() async => keeps ? readLocal(_backgroundFile) : _background;
+
+  Future<void> saveBackground(Uint8List? jpeg) async {
+    if (!keeps) {
+      _background = jpeg;
+    } else if (jpeg == null) {
+      await deleteLocal(_backgroundFile);
+    } else {
+      await writeLocal(_backgroundFile, jpeg);
+    }
+  }
 
   Future<Map<String, Object?>> _object(String key) async =>
       jsonDecode(await _read(key) ?? '{}') as Map<String, Object?>;

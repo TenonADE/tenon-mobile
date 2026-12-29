@@ -1,5 +1,5 @@
-/// 只有网页版需要，手机上用系统字体。
-Future<void> loadWebFonts() async {}
+/// 只有网页版需要。
+Future<void> prepareWebPage() async {}
 
 const opensInMobileTab = false;
 
