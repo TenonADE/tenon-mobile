@@ -239,32 +239,36 @@ class _NewTaskPageState extends State<NewTaskPage> {
           },
         if (widget.group case Group(:final name) when _computer.organizable)
           _Notice(_joins ? strings.groupJoins(name) : strings.groupJoinsNot(name), Colors.transparent),
-        Composer(
-          _computer,
-          choices,
-          draft: text,
-          uploads: uploads,
-          hint: _computer.usable ? strings.newTaskHint : strings.inputHintOffline,
-          sending: starting,
-          cramped: cramped,
-          onSend: () => _task.ready ? _start : null,
-          onAgent: _chooseAgent,
-          noAgent: checking ? strings.loadingAssistants : strings.notChosen,
-          locked: starting,
-          rim: tight
-              ? null
-              : Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  // 一行放不下时，电脑和项目换到下一行，名称尽量写全。
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    children: [
-                      if (runtime != null) PermissionButton(choices, enabled: !starting),
-                      _place(strings, enabled: !starting),
-                    ],
+        // 引用标签和超长提示跟着正文变。
+        ListenableBuilder(
+          listenable: text,
+          builder: (context, _) => Composer(
+            _computer,
+            choices,
+            draft: text,
+            uploads: uploads,
+            hint: _computer.usable ? strings.newTaskHint : strings.inputHintOffline,
+            sending: starting,
+            cramped: cramped,
+            onSend: () => _task.ready ? _start : null,
+            onAgent: _chooseAgent,
+            noAgent: checking ? strings.loadingAssistants : strings.notChosen,
+            locked: starting,
+            rim: tight
+                ? null
+                : Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    // 一行放不下时，电脑和项目换到下一行，名称尽量写全。
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        if (runtime != null) PermissionButton(choices, enabled: !starting),
+                        _place(strings, enabled: !starting),
+                      ],
+                    ),
                   ),
-                ),
+          ),
         ),
       ],
     );

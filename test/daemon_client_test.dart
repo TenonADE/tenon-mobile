@@ -65,6 +65,15 @@ void main() {
     return links.last;
   }
 
+  test('没有协商 attachments 时不发 ReadAttachment', () async {
+    final link = await open();
+    await expectLater(
+      client.request(const ReadAttachment(attachmentId: 'a')),
+      throwsA(isA<RequestFailed>().having((error) => error.isCode('PeerUnsupported'), 'unsupported', isTrue)),
+    );
+    expect(link.sent.whereType<Request>(), isEmpty);
+  });
+
   test('先握手，之后才能发命令', () async {
     client.start();
     await settle();
@@ -92,7 +101,7 @@ void main() {
       'sessionActivity': true,
       'snapshotPaging': true,
       'sessionImages': true,
-      'attachments': true,
+      'attachments': true, // 上传和读取附件。
       'heartbeat': true,
       'relayService': true,
       'hostRoutes': true,

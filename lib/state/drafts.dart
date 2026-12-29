@@ -62,17 +62,14 @@ class Drafts {
     });
   }
 
-  /// 已传好的附件只记 ID。由长文字转成的附件在上传完成前也要保留原文。
+  /// 已传好的附件只记 ID。长文字转成的附件别处没有原文，电脑又只留没发出的附件几天，所以一直留着原文。
+  /// 重启后重新确认一遍，还在电脑上的不会再传。
   void bindUploads(Uploads uploads, Outbox box) {
     uploads.files.addAll(box.files);
-    int pending() => box.files.where((f) => f.progress != null).length;
-    var unfinished = pending();
     uploads.addListener(() {
-      // 分段上传时只有完成那一次需要重写草稿。
       final files = uploads.savedFiles;
-      if (listEquals(files, box.files) && pending() == unfinished) return;
+      if (listEquals(files, box.files)) return;
       box.files = files;
-      unfinished = pending();
       changed();
     });
     unawaited(uploads.resume());

@@ -234,6 +234,13 @@ void main() {
     final file = task.uploads.files.single;
     expect(file.name, '长文字.txt');
     expect(utf8.decode(file.bytes), long);
+    // 两次粘贴都不长，合起来超出时也要能转换。
+    final half = 'x' * (maxTextBytes ~/ 2 + 1);
+    await type(tester, '@旧对话 $half');
+    expect(find.text('转为附件'), findsNothing);
+    await type(tester, '@旧对话 $half$half');
+    expect(find.text('转为附件'), findsOneWidget);
+    await type(tester, '@旧对话 ');
     await tester.tapOn(find.byTooltip('发送'));
     await tester.waitFor(() => desk.commands.whereType<SendTurn>().isNotEmpty);
     final sent = desk.commands.whereType<SendTurn>().single;
@@ -248,6 +255,37 @@ void main() {
     final item = Queued.fromJson({'id': 'old', 'text': '之前的', 'files': [], 'partners': []}, 's');
     expect(item.mentions, isEmpty);
     expect((item.command('s', null, null) as SendTurn).text, '之前的');
+  });
+
+  test('同名的对话按位置去掉，不留下已经删掉的那个', () {
+    const here = SessionMention('a', '同名');
+    const there = SessionMention('b', '同名', peerId: 'p');
+    MessageInput input() => MessageInput(text: '@同名 和 @同名 ', mentions: const [here, there]);
+    void edit(MessageInput input, String text, int caret) => input.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: caret),
+    );
+
+    final first = input();
+    edit(first, ' 和 @同名 ', 0);
+    expect(first.mentions, [there]);
+    final second = input();
+    edit(second, '@同名 和 ', 6);
+    expect(second.mentions, [here]);
+    // 逐字删除，文字相同也按光标认。
+    final twice = MessageInput(text: '@同名@同名', mentions: const [here, there]);
+    edit(twice, '@同名', 0);
+    expect(twice.mentions, [there]);
+
+    // 在前面再选一个同名的，也排在前面。
+    final third = MessageInput(text: '@ @同名 ', mentions: const [there])..mention(here, 0);
+    edit(third, '@同名 @同名 ', 4);
+    expect(third.mentions, [here, there]);
+    third.forget(there);
+    expect(third.text, '@同名  ');
+    expect(third.mentions, [here]);
+    third.text = '';
+    expect(third.mentions, isEmpty);
   });
 
   testWidgets('写到超限后拦住发送，转成附件保留引用，排队撤回时附件和引用回到输入框', (tester) async {
@@ -358,7 +396,7 @@ void main() {
     expect(desk.commands.whereType<SendTurn>(), hasLength(1));
   });
 
-  testWidgets('新建页保存已上传和上传中的长文字，重启后只续传未完成的附件', (tester) async {
+  testWidgets('新建页保存已上传和上传中的长文字，重启后按原 ID 续传，电脑清掉的也能补上', (tester) async {
     final desk = await start(tester);
     final computers = await tester.openChat([desk], find.text('开始'));
     final task = computers.all.single.newTask;
@@ -392,7 +430,8 @@ void main() {
     expect(restored.uploads.files.last.name, '长文字 2.txt');
     await tester.waitFor(() => restored.uploads.ready);
     final requests = desk.commands.whereType<UploadAttachment>();
-    expect(requests.map((r) => r.attachmentId), ids);
+    expect(requests.map((r) => r.attachmentId), [ids.first, ...ids]);
+    expect(utf8.decode(base64Decode(requests.elementAt(1).data)), long);
     expect(requests.last.toJson(), interrupted!.toJson());
     expect(utf8.decode(base64Decode(requests.last.data)), '下一段$long');
   });

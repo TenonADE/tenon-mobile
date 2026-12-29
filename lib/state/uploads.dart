@@ -38,7 +38,7 @@ class UploadFile {
   /// 已上传的附件只需要电脑上的 ID。重启后没有本地缩略图，用文件名显示。
   UploadFile.uploaded(this.id, this.name) : isText = false, image = false, bytes = Uint8List(0), progress = null;
 
-  Map<String, String> toJson() => {'id': id, 'name': name, if (isText && progress != null) 'text': utf8.decode(bytes)};
+  Map<String, String> toJson() => {'id': id, 'name': name, if (isText) 'text': utf8.decode(bytes)};
 
   final String id;
   final bool image;

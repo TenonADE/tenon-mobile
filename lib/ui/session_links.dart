@@ -79,7 +79,8 @@ class SessionLink extends StatelessWidget {
             child: InkWell(
               onTap: () => _open(context, host, session),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
+                // 输入框里和移除按钮同高，消息里不撑高气泡。
+                constraints: BoxConstraints(minHeight: draft == null ? context.sizes.stepRow : 44),
                 padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space8),
                 child: Align(
                   widthFactor: 1,

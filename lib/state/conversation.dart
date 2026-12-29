@@ -616,6 +616,8 @@ class Conversation extends ChangeNotifier {
     ].join('\n');
     uploads.files.insertAll(0, item.files);
     box.files = uploads.savedFiles;
+    // 重启后取回的文字附件要重新确认电脑上还有没有。
+    unawaited(uploads.resume());
     final current = session;
     if ((editing || _nextConfig == null) &&
         current != null &&

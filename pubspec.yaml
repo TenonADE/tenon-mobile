@@ -27,6 +27,7 @@ dependencies:
   package_info_plus: ^10.2.2
   path_parsing: ^1.1.0
   path_provider: ^2.1.7
+  share_plus: ^13.3.1
   tenon_protocol:
     path: ../protocol/dart
   url_launcher: ^6.3.3

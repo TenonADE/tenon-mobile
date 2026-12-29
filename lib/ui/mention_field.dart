@@ -131,7 +131,7 @@ class _MentionFieldState extends State<MentionField> {
     if (at == null) return;
     final TextEditingValue(:text, :selection) = _input.value;
     if (partner != null) _input.partners = [..._input.partners, PartnerRef(id: partner.id, name: partner.name)];
-    if (session != null) _input.mentions = [..._input.mentions, session];
+    if (session != null) _input.mention(session, at.start);
     _write('${text.substring(0, at.start)}$value ', selection.textAfter(text).replaceFirst(RegExp('^ '), ''));
   }
 

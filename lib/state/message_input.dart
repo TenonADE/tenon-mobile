@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -55,10 +56,56 @@ class MessageInput extends TextEditingController {
   bool get hasMentions => partners.isNotEmpty || mentions.isNotEmpty;
   Iterable<String> get names => [...partners.map((p) => p.name), ...mentions.map((m) => m.title)];
 
+  Iterable<Match> _marks(String text, String title) => _mentionsIn(text, names).where((m) => m[1] == title);
+
+  /// 在 [start] 处选中对话，要在写入 `@标题` 之前调用。同名的按在正文里的先后排。
+  void mention(SessionMention ref, int start) {
+    if (mentions.any((m) => m.id == ref.id && m.peerId == ref.peerId)) return;
+    final same = mentions.where((m) => m.title == ref.title).toList();
+    final before = _marks(text.substring(0, start), ref.title).length;
+    mentions = [...mentions]..insert(before < same.length ? mentions.indexOf(same[before]) : mentions.length, ref);
+  }
+
   void forget(SessionMention ref) {
-    final match = _mentionsIn(text, names).where((m) => m[1] == ref.title).firstOrNull;
+    final same = mentions.where((m) => m.title == ref.title).toList();
+    final match = _marks(text, ref.title).elementAtOrNull(same.indexOf(ref));
     mentions = mentions.where((m) => m != ref).toList();
     if (match != null) text = text.replaceRange(match.start, match.end, '');
+  }
+
+  /// 正文里还留着的对话。同名的只去掉被改到的那一个。
+  List<SessionMention> _kept(TextEditingValue next) {
+    final after = next.text;
+    // 光标后面没有改过。相同的字删掉一份时，只比较前后文字分不出是哪一份。
+    var tail = next.selection.isValid ? after.length - next.selection.end : 0;
+    if (!text.endsWith(after.substring(after.length - tail))) tail = 0;
+    final shorter = min(text.length, after.length);
+    while (tail < shorter &&
+        !next.selection.isValid &&
+        text[text.length - tail - 1] == after[after.length - tail - 1]) {
+      tail++;
+    }
+    var head = 0;
+    while (head < shorter - tail && text[head] == after[head]) {
+      head++;
+    }
+    final gone = <SessionMention>{};
+    for (final title in {for (final m in mentions) m.title}) {
+      final same = mentions.where((m) => m.title == title).toList();
+      final extra = same.length - _marks(after, title).length;
+      if (extra <= 0) continue;
+      final marks = _marks(text, title).toList();
+      bool touched(int i) => i < marks.length && marks[i].end > head && marks[i].start < text.length - tail;
+      gone.addAll(
+        [
+          for (final (i, ref) in same.indexed)
+            if (touched(i)) ref,
+          for (final (i, ref) in same.indexed.toList().reversed)
+            if (!touched(i)) ref,
+        ].take(extra),
+      );
+    }
+    return gone.isEmpty ? mentions : mentions.where((m) => !gone.contains(m)).toList();
   }
 
   /// 正文里 @ 的搭档。要在改正文之前设好。
@@ -71,9 +118,7 @@ class MessageInput extends TextEditingController {
   set value(TextEditingValue next) {
     if (hasMentions && next.text != text) {
       final kept = {for (final match in _mentionsIn(next.text, names)) match[1]};
-      if (mentions.any((m) => !kept.contains(m.title))) {
-        mentions = mentions.where((m) => kept.contains(m.title)).toList();
-      }
+      mentions = _kept(next);
       if (partners.any((partner) => !kept.contains(partner.name))) {
         partners = [
           for (final partner in partners)
