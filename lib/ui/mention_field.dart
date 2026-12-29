@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -21,6 +22,8 @@ bool hasSessionOrFileLookup(Computer computer) =>
     computer.client.supports((f) => f.sessionCollaboration) ||
     computer.client.supports((f) => f.fileSearch) ||
     computer.client.supports((f) => f.remoteProjects);
+
+typedef FieldSuggestion = ({String text, VoidCallback accept});
 
 /// 能查找命令、搭档、对话和文件的输入框。菜单从当前电脑读取，选中的命令只替换命令名。
 class MentionField extends StatefulWidget {
@@ -46,7 +49,7 @@ class MentionField extends StatefulWidget {
   /// 发送按钮现在做的事，不能发送时返回 null。外接键盘按 ⌘ 或 Ctrl 加 Enter 时用。
   final VoidCallback? Function() onSend;
 
-  final Widget Function(FocusNode focus, VoidCallback? mention) builder;
+  final Widget Function(FocusNode focus, VoidCallback? mention, FieldSuggestion? suggestion) builder;
 
   @override
   State<MentionField> createState() => _MentionFieldState();
@@ -61,10 +64,68 @@ class _MentionFieldState extends State<MentionField> {
 
   MessageInput get _input => widget.input;
 
+  late final _changes = Listenable.merge([widget.chat, widget.computer, _input]);
+  AppLifecycleListener? _lifecycle;
+  bool _onTop = false;
+  SuggestInput? _request;
+  String? _suggestion;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.chat != null) {
+      _changes.addListener(_updateSuggestion);
+      _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateSuggestion());
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.chat == null) return;
+    _onTop = ModalRoute.isCurrentOf(context) == true && !AppShell.coveredOf(context);
+    _updateSuggestion();
+  }
+
   @override
   void dispose() {
+    _lifecycle?.dispose();
+    if (widget.chat != null) _changes.removeListener(_updateSuggestion);
     _focus.dispose();
     super.dispose();
+  }
+
+  String? get _eligibleTurn {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!_onTop || state != null && state != AppLifecycleState.resumed) return null;
+    return widget.chat?.suggestionTurnId;
+  }
+
+  void _updateSuggestion() {
+    final turnId = _eligibleTurn;
+    if (turnId == _request?.turnId) return;
+    _request = null;
+    if (_suggestion != null) setState(() => _suggestion = null);
+    if (turnId == null) return;
+    final request = _request = SuggestInput(sessionId: widget.chat!.sessionId, turnId: turnId);
+    // 发送时草稿和队列会接连变化。同一轮清空再输入，也只认最后一次请求。
+    scheduleMicrotask(() async {
+      // 选 /new 会先清空草稿再打开新页，这时 [_onTop] 还没更新。
+      if (!mounted || _request != request || !ModalRoute.of(context)!.isCurrent) return;
+      try {
+        final result = await widget.computer.client.request<InputSuggestion>(request);
+        if (mounted && _request == request && result.text?.isNotEmpty == true) {
+          setState(() => _suggestion = result.text);
+        }
+      } on Exception {
+        // 没有建议时保留默认提示。
+      }
+    });
+  }
+
+  void _acceptSuggestion() {
+    final text = _suggestion;
+    if (text != null && _eligibleTurn == _request?.turnId) _write(text, '');
   }
 
   final _menu = GlobalKey<LookupListState>();
@@ -110,6 +171,10 @@ class _MentionFieldState extends State<MentionField> {
           ? 0
           : null;
       if (delta != null && menu.select(delta)) return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.tab && !keyboard.isControlPressed && !keyboard.isMetaPressed && _suggestion != null) {
+      if (event is KeyDownEvent) _acceptSuggestion();
+      return KeyEventResult.handled;
     }
     if (!enter) return KeyEventResult.ignored;
     if (event is KeyDownEvent) {
@@ -189,7 +254,11 @@ class _MentionFieldState extends State<MentionField> {
                     key: ObjectKey(widget.computer),
                   ),
                 ),
-          child: widget.builder(_focus, none ? null : mention),
+          child: widget.builder(
+            _focus,
+            none ? null : mention,
+            _suggestion == null ? null : (text: _suggestion!, accept: _acceptSuggestion),
+          ),
         );
       },
     );

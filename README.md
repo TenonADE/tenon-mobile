@@ -38,7 +38,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/feedback.dart` | 反馈页的内存草稿、附件校验、电脑日志读取和提交流程；平台信息与日志尾部解压在 `feedback_platform.dart` |
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
 | `lib/state/session_images.dart` | 分段读取对话图片和附件，缓存附件，用户点按后加载外部图片 |
-| `lib/ui/mention_field.dart` | 输入框的 @ 和命令共用的弹层、外接键盘操作 |
+| `lib/ui/mention_field.dart` | 输入框的 @ 和命令共用的弹层、下一句建议和外接键盘操作 |
 | `lib/ui/mention_menu.dart`、`lib/ui/session_links.dart` | 查找搭档、对话和文件，打开草稿和消息里引用的对话 |
 | `lib/ui/command_menu.dart` | 读取、分组、筛选和选择输入框命令 |
 | `lib/ui/queue_tray.dart` | 输入框上方的待发内容和操作 |
@@ -236,6 +236,8 @@ final cancel = computer.client.subscribe(
 - 分叉出来的对话（`forkedFrom`）在开头标出“从这里分叉”，点它回到原对话，要往前翻的翻到头才出现。原对话归档后不在列表里，用 `GetSnapshot` 单独读。话题也带 `forkedFrom`，不标。
 - 在线、可写时，每轮最后一条已完成回复下方，复制旁边可从该条目分出新对话。普通对话空闲时用“从这里分叉”（`ForkSession`），Domo 主对话用“从这里开话题”（`OpenTopic`，需要 `topics`），主对话忙时也能开。话题不能再分出。创建中不重复提交，断线后用相同请求 ID 核对，成功时仍在原页才进入。
 - Domo 主对话顶栏“更多 → 开话题”打开独立草稿，按主对话分别保存。沿用主对话已生效的 Agent、模型和权限，发送时才建话题并发第一句。点话题顶栏的上级名称可回到主对话。
+- 下一句建议只在前台最上层的对话里显示。电脑支持 `inputSuggestions`、在线且会话已同步，最近一轮正常结束，文字和附件都为空时，按会话 ID 和轮次 ID 请求 `SuggestInput`。只读对话、委派的任务、插件发起的轮次，以及正在发送、有队列、待处理请求、提问卡或已选了新 Agent 时都不请求。
+- 建议代替输入提示，最多两行，横屏键盘挤占高度时只留一行。点“填入”或按 Tab 变成普通草稿，光标在末尾，不自动发送。建议不保存，请求失败不提示。切走、开始输入或进入下一轮时旧结果作废，同一轮等条件重新满足才再请求。
 - 输入框上方的提醒见 `lib/ui/context_hint.dart`。Domo 协调插件启用且电脑支持 `contextRefresh` 时，按 `GetContextStatus` 的 `suggestRefresh` 提醒。回复、发送、待处理请求或原生子 Agent 会阻止整理，派出的任务不影响。话题上下文达到 80% 时可接着开新话题，也可同时归档当前话题，忙时需等待。关闭后本次使用期间不再提醒这个话题。
 - 从一个对话打开另一个用 `SessionPage.open`，已经在下面某一页开着时退回那一页。
 - 内容从悬浮的顶栏下面穿过。顶栏高度由 `TimelineView.inset` 传入，定位和“在不在画面里”都从它下面算起。
@@ -462,7 +464,7 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 从“设置”里点一台电脑。各项保存在那台电脑上，进入页面和重连时按协商到的能力读取。只显示读到的值，点选后立即提交，失败时保留原值并显示原因。
 
 - **改名和图标**（`displaySettings`）只在点“保存”时提交。名称留空恢复系统名称，图标可单独恢复，也能点“恢复默认”同时还原两项。握手、`UpdateDevice` 的回复和其他设备触发的 `DeviceUpdated` 都更新同一份配对信息。离线时显示最后的名称和图标，不能改，隐藏下面这些设置。
-- **自动辅助**（`assistSettings`）可分别给自动命名和输入建议选“自动”“指定 Agent 和模型”或“关闭”。指定时用统一模型选择器，只列这台电脑的 Agent，agy、Grok、Cursor 和没列出模型的 Agent 不能选。输入建议还需要 `inputSuggestions`，手机只设置它，建议在桌面输入框里显示。
+- **自动辅助**（`assistSettings`）可分别给自动命名和输入建议选“自动”“指定 Agent 和模型”或“关闭”。指定时用统一模型选择器，只列这台电脑的 Agent，agy、Grok、Cursor 和没列出模型的 Agent 不能选。输入建议还需要 `inputSuggestions`。
 - **基础说明与提问**只改统一提问卡，需要 `instructionSettings`、`questionCards` 和 `questionBatches`。**网络**里的系统代理需要 `proxySettings`。
 - **协作与审批**包括全局委派工具，以及普通对话和 Domo 各自的 Agent 审批（`agentApproval`）。`SetAgentApproval` 要同时传两个值，提交前先重读另一项。
 - **Domo 自动整理上下文**（`contextRefresh`）可选 50% 到 95%，每档相差 5 个百分点，100% 表示关闭。电脑上设过的其他比例也会列出。
