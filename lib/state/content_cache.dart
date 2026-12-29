@@ -56,7 +56,8 @@ class ContentCache {
 
   void changed() {
     if (_closed || !_vault.keeps) return;
-    _timer ??= Timer(const Duration(seconds: 2), flush);
+    // 每次重写整份文件，看着回复时不能太勤。切到后台会立即写。
+    _timer ??= Timer(const Duration(seconds: 30), flush);
   }
 
   Future<void> flush() {
