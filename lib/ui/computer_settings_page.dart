@@ -188,7 +188,7 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                                 ),
                           ],
                         ),
-                        if (online) ComputerOptions(computer, key: ValueKey((computer, computer.client.transport))),
+                        ComputerOptions(computer),
                         Section(children: [RemoveRow(strings.removeThisComputer, onTap: _remove)]),
                       ],
                     ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
+import '../connection/dial.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import 'choose.dart';
@@ -13,9 +14,13 @@ import 'tokens.gen.dart';
 
 /// 只在电脑设置页打开且在线时读取。未返回的项不显示，保存后以电脑的回复为准。
 class ComputerOptions extends StatefulWidget {
-  const ComputerOptions(this.computer, {super.key});
+  ComputerOptions(this.computer, {super.key})
+    : transport = computer.status == ConnectionStatus.open ? computer.client.transport : null;
 
   final Computer computer;
+
+  /// 没连上时为空，不显示。每次换连接都重读，打开着的选项弹层仍能保存。
+  final Transport? transport;
 
   @override
   State<ComputerOptions> createState() => _ComputerOptionsState();
@@ -37,6 +42,23 @@ class _ComputerOptionsState extends State<ComputerOptions> {
   @override
   void initState() {
     super.initState();
+    _readAll();
+  }
+
+  @override
+  void didUpdateWidget(ComputerOptions old) {
+    super.didUpdateWidget(old);
+    if (widget.transport == old.transport) return;
+    _delegation = _cards = _proxy = null;
+    _approval = null;
+    _assist = null;
+    _percent = null;
+    _denied = false;
+    _readAll();
+  }
+
+  void _readAll() {
+    if (widget.transport == null) return;
     final supports = _client.supports;
     // 全局委派是基础命令，没有单独的能力位。
     _read(const GetGlobalDelegationTools());
@@ -91,16 +113,21 @@ class _ComputerOptionsState extends State<ComputerOptions> {
   }
 
   Future<void> _save(Command command) async {
-    if (!mounted || _computer.status != ConnectionStatus.open || !_saving.add(command.runtimeType)) return;
-    setState(() {});
+    if (!mounted) return;
     final strings = Strings.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    if (_computer.status != ConnectionStatus.open) {
+      messenger.showSnackBar(SnackBar(content: Text(strings.computerEditOffline)));
+      return;
+    }
+    if (!_saving.add(command.runtimeType)) return;
+    setState(() {});
     try {
       // 协议要求两项一起写。临提交再读另一项，不用进页面时的旧值覆盖它。
       if (command case SetAgentApproval(:final sessions, :final superAgent)) {
         final changeSessions = sessions != _approval!.sessions;
         final latest = await _client.request<AgentApproval>(const GetAgentApproval());
-        if (!mounted) return;
+        // 已经离开页面也要写完，否则关掉的审批其实还开着。
         _apply(latest);
         command = SetAgentApproval(
           sessions: changeSessions ? sessions : latest.sessions,
@@ -141,6 +168,7 @@ class _ComputerOptionsState extends State<ComputerOptions> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.transport == null) return const SizedBox.shrink();
     final s = Strings.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

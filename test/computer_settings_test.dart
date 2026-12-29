@@ -178,7 +178,7 @@ void main() {
     expect(find.text('卧室'), findsOneWidget);
     expect(find.textContaining('这台电脑离线'), findsOneWidget);
     expect(find.text('改名和图标'), findsNothing);
-    expect(find.byType(ComputerOptions), findsNothing);
+    expect(_row('使用系统代理'), findsNothing);
     expect(desk.commands.whereType<UpdateDevice>(), isEmpty);
     final saved = (await computers.vault.hosts()).single;
     expect(saved.name, '卧室');
@@ -216,6 +216,41 @@ void main() {
     await _tap(tester, _option('关闭'));
     await tester.waitFor(() => tester.widget<SettingRow>(_row('用到多少时整理')).value == '关闭');
     expect(desk.commands.whereType<SetContextSettings>().single.autoRefreshPercent, 100);
+  });
+
+  testWidgets('改完审批马上离开页面，仍然写到电脑', (tester) async {
+    final (desk, _, settings) = await _open(tester);
+    await tester.show(_row('普通对话的 Agent 审批'));
+    await tester.ensureVisible(_row('普通对话的 Agent 审批'));
+    await tester.pump();
+    await tester.tap(_row('普通对话的 Agent 审批'));
+    Navigator.of(tester.element(find.byType(ComputerOptions))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(ComputerOptions), findsNothing);
+    await tester.waitFor(() => desk.commands.whereType<SetAgentApproval>().isNotEmpty);
+    expect(settings.approval.sessions, isFalse);
+  });
+
+  testWidgets('选项弹层开着时重连，选完仍能保存；没连上时说明原因', (tester) async {
+    final (desk, computers, _) = await _open(tester);
+    final computer = computers.all.single;
+    await _tap(tester, _row('用到多少时整理'));
+    final reads = desk.commands.whereType<GetContextSettings>().length;
+    final restore = desk.cut();
+    await tester.waitFor(() => computer.status != ConnectionStatus.open);
+    restore();
+    await tester.waitFor(() => desk.commands.whereType<GetContextSettings>().length > reads);
+    await _tap(tester, _option('关闭'));
+    await tester.waitFor(() => desk.commands.whereType<SetContextSettings>().isNotEmpty);
+    await tester.waitFor(() => tester.widget<SettingRow>(_row('用到多少时整理')).value == '关闭');
+    await _tap(tester, _row('用到多少时整理'));
+    desk.cut();
+    await tester.waitFor(() => computer.status != ConnectionStatus.open);
+    await tester.tap(_option('90%'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.descendant(of: find.byType(SnackBar), matching: find.textContaining('这台电脑离线')), findsOneWidget);
+    expect(desk.commands.whereType<SetContextSettings>(), hasLength(1));
   });
 
   testWidgets('自动命名和输入建议独立写，模型用统一选择器，排除只能用自带结果的 Agent', (tester) async {
