@@ -789,7 +789,10 @@ void main() {
       await tester.runAsync(() async {
         desk.cut();
       });
-      await tester.waitFor(() => find.byType(ConnectionNotice).evaluate().isNotEmpty);
+      await tester.waitFor(() => computers.all.single.buffering);
+      expect(find.byType(ConnectionNotice), findsNothing);
+      await tester.waitOffline();
+      expect(find.byType(ConnectionNotice), findsOneWidget);
       expect(computers.all.single.client.failure, isNull);
       expect(find.descendant(of: find.byType(ConnectionNotice), matching: find.text('反馈')), findsNothing);
 
