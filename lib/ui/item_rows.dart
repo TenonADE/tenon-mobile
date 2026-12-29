@@ -357,35 +357,37 @@ class _Incoming extends StatelessWidget {
     );
   }
 
-  Widget _card(BuildContext context, LineIconData icon, String source, {bool body = true, VoidCallback? onTap}) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          if (onTap == null)
-            InfoLine(icon, source)
-          else
-            Semantics(
-              button: true,
-              child: InkWell(
-                borderRadius: TenonRadius.md,
-                onTap: onTap,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(child: InfoLine(icon, source)),
-                      LineIcon(LineIcons.caretRight, size: 16, color: context.colors.textTertiary),
-                    ],
-                  ),
+  Widget _card(BuildContext context, LineIconData icon, String source, {bool body = true, VoidCallback? onTap}) {
+    final text = spokenText(item);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        if (onTap == null)
+          InfoLine(icon, source)
+        else
+          Semantics(
+            button: true,
+            child: InkWell(
+              borderRadius: TenonRadius.md,
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(child: InfoLine(icon, source)),
+                    LineIcon(LineIcons.caretRight, size: 16, color: context.colors.textTertiary),
+                  ],
                 ),
               ),
             ),
-          if (item.attachments case final files? when files.isNotEmpty) MessageAttachments(files),
-          if (body && item.text.isNotEmpty) LongText('${item.id}/text', item.text),
-        ],
-      );
+          ),
+        if (item.attachments case final files? when files.isNotEmpty) MessageAttachments(files),
+        if (body && text.isNotEmpty) LongText('${item.id}/text', text),
+      ],
+    );
+  }
 }
 
 class _UserMessage extends StatelessWidget {

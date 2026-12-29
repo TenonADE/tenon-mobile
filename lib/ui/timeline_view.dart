@@ -635,6 +635,13 @@ class TimelineViewState extends State<TimelineView> {
       ? item.text
       : null;
 
+  /// 来源卡展示的正文才允许复制；委派审批请求隐藏正文，截断消息也不提供不完整复制。
+  String? _incomingCopyText(UserMessageItem item) {
+    if (item.origin?.kind == UserMessageItemOriginKind.delegation || widget.timeline.incomplete(item)) return null;
+    final text = spokenText(item);
+    return text.isEmpty ? null : text;
+  }
+
   /// 一轮回复一张卡片，不属于任何一轮的条目跟着上一行。
   List<bool> _cardStarts() {
     final starts = <bool>[];
@@ -728,7 +735,20 @@ class TimelineViewState extends State<TimelineView> {
       if (first && last && entry?.value is AgentMessageItem) {
         child = Align(alignment: Alignment.centerLeft, child: child);
       }
-      if (_footers[index] case (:final id, :final reply)) {
+      if (entry != null &&
+          entry.value is UserMessageItem &&
+          widget.timeline.isIncoming(entry.value as UserMessageItem)) {
+        child = ValueListenableBuilder(
+          valueListenable: entry,
+          child: child,
+          builder: (context, item, card) => MessageWithFooter(
+            overlap: gap + 5,
+            text: _incomingCopyText(item as UserMessageItem),
+            time: messageTime(widget.timeline.sentAt(item)),
+            child: card!,
+          ),
+        );
+      } else if (_footers[index] case (:final id, :final reply)) {
         Widget footer(Widget card, String? text, [Widget? branch]) => MessageWithFooter(
           branch: branch,
           overlap: gap + 5,
@@ -763,9 +783,10 @@ class TimelineViewState extends State<TimelineView> {
         (row.id == _statusId && widget.timeline.activeTurnId != null) ||
         _footers.containsKey(index - 1) ||
         previous is UserMessageItem &&
-            !widget.timeline.isIncoming(previous) &&
             (widget.timeline.sentAt(previous) != null ||
-                spokenText(previous).isNotEmpty && !widget.timeline.incomplete(previous));
+                (widget.timeline.isIncoming(previous)
+                    ? _incomingCopyText(previous) != null
+                    : spokenText(previous).isNotEmpty && !widget.timeline.incomplete(previous)));
     return Padding(
       key: ValueKey(row.id),
       padding: EdgeInsets.only(top: first && !afterFooter ? 10 : 0, bottom: index == _rows.length - 1 ? _fade : 0),
