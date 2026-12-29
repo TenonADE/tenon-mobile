@@ -772,6 +772,47 @@
   "stepAwaiting": "等待批准",
   "workingStale": "上次同步时仍在进行，当前状态未知",
   "background": "后台还在运行",
+  "backgroundCount": "{count} 项在后台运行",
+  "@backgroundCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundLast": "上次同步时，{name}还在运行",
+  "@backgroundLast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "backgroundLastCount": "上次同步时，{count} 项还在运行",
+  "@backgroundLastCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundStop": "停止 {name}",
+  "@backgroundStop": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "backgroundKind": "{kind, select, command{命令} subagent{子 Agent} watch{监视} delegation{委派} other{其他}}",
+  "@backgroundKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "backgroundStopping": "正在停止",
   "backgroundStale": "上次同步时后台还在运行，当前状态未知",
   "questionSubmitted": "已提交，等待 Agent 确认",
   "questionUnconfirmed": "答案送达未确认，请核对后再发送",
