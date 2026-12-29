@@ -395,6 +395,12 @@ node ../design/build.mjs domo=assets/domo
 
 用量页由相邻的 `plugins/usage` 生成，平时构建直接使用仓库内置资源。改动后在插件仓库运行 `node build-mobile.mjs`，加 `--check` 可核对同步。依赖和记录口径见插件仓的 README。
 
+App 图标以桌面的 `../desktop/build/icon.svg` 为准，改了它以后在 macOS 上重新生成安卓、iOS 和网页版的图标，平时构建不需要检出 `desktop`。网页图标内容变了要在 `app-icon.swift`、`web/manifest.json` 和 `web/index.html` 里一起换文件名，否则已添加到主屏幕的可能不更新。
+
+```sh
+swift app-icon.swift ../desktop/build/icon.svg
+```
+
 ### 网页版
 
 给暂时装不了 App 的用户用，和 App 是同一套代码。布局按窗口大小判断，拖动窗口就能看手机和平板的样子。构建部署用的文件：
