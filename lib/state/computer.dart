@@ -18,6 +18,7 @@ import 'message_input.dart';
 import 'new_task.dart';
 import 'seen.dart';
 import 'vault.dart';
+import 'web_page.dart';
 
 enum CheckPath { direct, tailscale, assist, relay }
 
@@ -45,7 +46,7 @@ class Computer extends ChangeNotifier {
         }
 
         return switch (transport) {
-          net.Transport.direct => host.addresses.isEmpty ? null : dial(host.addresses, null),
+          net.Transport.direct => !canDialLan || host.addresses.isEmpty ? null : dial(host.addresses, null),
           net.Transport.webrtc => switch (host.relay) {
             null => null,
             final relay => _negotiations.run(cancelled, () {
@@ -270,7 +271,10 @@ class Computer extends ChangeNotifier {
   }
 
   /// 还没读到列表，也没有失败。
-  bool get loading => sessions == null && error == null;
+  bool get loading => sessions == null && error == null && !blocked;
+
+  /// 配对失效或版本不兼容，不会再自动重连，要用户处理。
+  bool get blocked => status == ConnectionStatus.untrusted || status == ConnectionStatus.incompatible;
 
   /// 已连上，读取没有出错，也能提供任务状态。
   bool get healthy => status == ConnectionStatus.open && error == null && reportsActivity;

@@ -6,7 +6,9 @@ import '../connection/dial.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import 'app_shell.dart';
+import 'confirm.dart';
 import 'feedback_page.dart';
+import 'pair_page.dart';
 import 'theme.dart';
 
 Color connectionColor(TenonColors colors, ConnectionStatus status) => switch (status) {
@@ -112,9 +114,21 @@ class ConnectionNotice extends StatelessWidget {
     };
     final stale = list && !computer.live && computer.sessions != null;
     final errorCode = _errorCode;
-    final canFeedback = errorCode != null && AppShell.maybeOf(context) != null;
+    final computers = AppShell.maybeOf(context)?.widget.computers;
+    // 配对失效是在电脑上撤销的，不用反馈，直接给出处理办法。
+    final unpaired = computers != null && status == ConnectionStatus.untrusted;
+    final canFeedback = errorCode != null && computers != null && !unpaired;
+    Widget action(String label, Color color, VoidCallback onPressed) => TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        minimumSize: const Size(44, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Text(label, style: context.sizes.meta(color, weight: FontWeight.w600)),
+    );
     return Container(
-      padding: EdgeInsets.fromLTRB(12, 10, canFeedback ? 4 : 12, 10),
+      padding: EdgeInsets.fromLTRB(12, 10, canFeedback || unpaired ? 4 : 12, unpaired ? 0 : 10),
       decoration: BoxDecoration(
         color: switch (status) {
           ConnectionStatus.open when error == null => colors.waitingSurface,
@@ -123,25 +137,38 @@ class ConnectionNotice extends StatelessWidget {
         },
         borderRadius: TenonRadius.md,
       ),
-      child: Row(
-        spacing: 8,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Dot(connectionColor(colors, status)),
-          Expanded(
-            child: Text(
-              [text, if (stale) strings.listStale].join('\n'),
-              style: context.sizes.meta(colors.textSecondary),
-            ),
-          ),
-          if (canFeedback)
-            TextButton(
-              onPressed: () => FeedbackPage.open(context, computer: computer, page: page, errorCode: errorCode),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          Row(
+            spacing: 8,
+            children: [
+              Dot(connectionColor(colors, status)),
+              Expanded(
+                child: Padding(
+                  // 按钮自带边距，外层右边留得少，文字补上。
+                  padding: EdgeInsets.only(right: unpaired ? 8 : 0),
+                  child: Text(
+                    [text, if (stale) strings.listStale].join('\n'),
+                    style: context.sizes.meta(colors.textSecondary),
+                  ),
+                ),
               ),
-              child: Text(strings.feedback, style: context.sizes.meta(colors.link, weight: FontWeight.w600)),
+              if (canFeedback)
+                action(
+                  strings.feedback,
+                  colors.link,
+                  () => FeedbackPage.open(context, computer: computer, page: page, errorCode: errorCode),
+                ),
+            ],
+          ),
+          if (unpaired)
+            Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                action(strings.remove, colors.error, () => removeUnpaired(context, computers, computer)),
+                action(strings.pairAgain, colors.link, () => AppShell.open(context, PairPage(computers))),
+              ],
             ),
         ],
       ),

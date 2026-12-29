@@ -154,13 +154,15 @@ class _SessionsPageState extends State<SessionsPage> {
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                           child: ConnectionNotice(computer, list: true, page: 'chats'),
                         ),
-                    if (_tasks.listed.isEmpty)
-                      EmptyHint(
-                        strings.noTasks,
-                        split ? strings.noTasksHintSplit : strings.noTasksHint,
-                        loading: _tasks.shown.any((computer) => computer.loading),
-                      )
-                    else ...[
+                    if (_tasks.listed.isEmpty) ...[
+                      // 都连不上时上面已经写了怎么处理。
+                      if (!_tasks.shown.every((computer) => computer.blocked))
+                        EmptyHint(
+                          strings.noTasks,
+                          split ? strings.noTasksHintSplit : strings.noTasksHint,
+                          loading: _tasks.shown.any((computer) => computer.loading),
+                        ),
+                    ] else ...[
                       if (_tasks.agents.isNotEmpty) ...[
                         for (final agent in _tasks.agents) ..._task(strings, agent, _start),
                         _line,

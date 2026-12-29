@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import 'action_sheet.dart';
 import 'app_shell.dart';
+import 'pair_page.dart';
+import 'confirm.dart';
 import 'connection_notice.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
@@ -151,8 +154,16 @@ class _ComputerPicker extends StatelessWidget {
           leading: PlaceIcon.computer(computer, size: context.sizes.iconToolbar),
           trailing: _ComputerState(computers, computer),
           checked: computer == picked,
-          onTap: () => computers.view.computer = computer.host.id,
+          onTap: () => computer.status == ConnectionStatus.untrusted
+              ? resolveUnpaired(context, computers, computer)
+              : computers.view.computer = computer.host.id,
         ),
+      SheetItem(
+        strings.addComputer,
+        icon: LineIcons.plus,
+        divided: true,
+        onTap: () => AppShell.open(context, PairPage(computers)),
+      ),
     ]);
   }
 }
@@ -176,7 +187,10 @@ class _ComputerState extends StatelessWidget {
         children: [
           if (needs > 0)
             Text(strings.needsCount(needs), style: context.sizes.meta(colors.waiting, weight: FontWeight.w600)),
-          Text(computerConnectionState(strings, computer), style: context.sizes.meta(colors.textTertiary)),
+          Text(
+            computerConnectionState(strings, computer),
+            style: context.sizes.meta(computer.blocked ? colors.error : colors.textTertiary),
+          ),
         ],
       );
     },

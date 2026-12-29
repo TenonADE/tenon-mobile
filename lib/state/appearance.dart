@@ -3,7 +3,6 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
-import 'local_file.dart';
 import 'vault.dart';
 
 /// 深浅。
@@ -61,14 +60,13 @@ class Appearance extends ChangeNotifier {
 
   static Future<Appearance> load(Vault vault) async {
     final saved = await vault.appearance();
-    final image = saved['backdrop'] == Backdrop.image.name ? await readLocal(_file) : null;
+    final image = saved['backdrop'] == Backdrop.image.name ? await vault.background() : null;
     return Appearance._(vault, saved, image);
   }
 
   /// [theme] 是它时用导入的主题。
   static const own = 'own';
   static const maxVeil = 80;
-  static const _file = 'background.jpg';
 
   final Vault _vault;
   Mode _mode;
@@ -147,7 +145,7 @@ class Appearance extends ChangeNotifier {
   Uint8List? get image => _image;
 
   Future<void> useImage(Uint8List jpeg) async {
-    await writeLocal(_file, jpeg);
+    await _vault.saveBackground(jpeg);
     _save(() {
       _image = jpeg;
       _backdrop = Backdrop.image;
@@ -166,7 +164,7 @@ class Appearance extends ChangeNotifier {
 
   /// 不再用的图片不留着。
   void _dropImage(Backdrop next) {
-    if (_image != null) unawaited(deleteLocal(_file));
+    if (_image != null) unawaited(_vault.saveBackground(null));
     _image = null;
     _backdrop = next;
   }
