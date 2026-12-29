@@ -104,7 +104,7 @@ class _CodeBlockState extends State<CodeBlock> {
     final body = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       primary: false,
-      padding: EdgeInsets.fromLTRB(12, name.isEmpty ? 12 : 0, 12, long && !open ? 0 : 12),
+      padding: EdgeInsets.fromLTRB(12, name.isEmpty ? 12 : 0, 12, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 16,

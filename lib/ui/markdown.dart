@@ -83,7 +83,7 @@ class MarkdownText extends StatelessWidget {
       tableHeadAlign: TextAlign.center,
       tableBody: table,
       tableBorder: TableBorder.all(color: colors.borderSubtle),
-      tablePadding: const EdgeInsets.only(bottom: 4),
+      tablePadding: const EdgeInsets.only(bottom: 12),
       tableCellsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       // 宽表格横向滚动，不挤成一列一字。
       tableColumnWidth: const IntrinsicColumnWidth(),
@@ -95,7 +95,7 @@ class MarkdownText extends StatelessWidget {
     final blocks = splitMarkdownBlocks(text);
     // `[文字][1]` 的地址常写在文末，每块都带上才认得出来。
     final targets = _linkTarget.allMatches(text).map((match) => match[0]).join('\n');
-    final child = Column(
+    final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: _spacing,
@@ -113,6 +113,8 @@ class MarkdownText extends StatelessWidget {
           ),
       ],
     );
+    // 内嵌横滚条不贴屏幕底边，不能再按系统安全区往上挪。
+    final child = MediaQuery.removePadding(context: context, removeBottom: true, child: content);
     return ChatLinkTaps(child: selectable ? SelectableBody(child: child) : child);
   }
 

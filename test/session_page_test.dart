@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image;
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/state/computer.dart';
@@ -20,6 +23,32 @@ void main() {
     }))!;
     return desk..sessions = [session('s', title: '主对话')];
   }
+
+  testWidgets('横图加载后不滑动也会读取新露出的图片，屏外图片不读', (tester) async {
+    final desk = await start(tester);
+    final bytes = image.encodePng(image.Image(width: 5, height: 1));
+    Attachment file(String id) => Attachment(id: id, name: '$id.png', size: bytes.length, mimeType: 'image/png');
+    final reads = <String>[];
+    desk.answer = (request) {
+      if (request.command case ReadAttachment(:final attachmentId)) {
+        reads.add(attachmentId);
+        return Response(
+          requestId: request.requestId,
+          result: AttachmentData(attachment: file(attachmentId), offset: 0, data: base64Encode(bytes)),
+        );
+      }
+      return null;
+    };
+    desk.items['s'] = [
+      for (var i = 1; i <= 20; i++)
+        UserMessageItem(id: '$i', turnId: '$i', status: 'completed', attachments: [file('$i')], text: ''),
+    ];
+    await tester.openChat([desk], find.byType(TimelineView));
+    // 初始方形占位只能露出三四张，变成横图后能看见倒数第六张。
+    await tester.waitFor(() => reads.contains('15'));
+    expect(reads, isNot(contains('1')));
+    expect(reads.toSet(), hasLength(reads.length));
+  });
 
   group('已读', () {
     var seq = 1;

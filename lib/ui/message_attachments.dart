@@ -58,7 +58,7 @@ class MessageAttachments extends StatelessWidget {
   Widget build(BuildContext context) {
     final images = RequestScope.of(context).conversation.images;
     final pictures = files.where(_image).toList();
-    final single = pictures.length == 1;
+    final limit = (pictures.length == 1 ? 7 : 3.5) * SpaceTokens.space32;
     final alignment = mine ? WrapAlignment.end : WrapAlignment.start;
     const gap = SpaceTokens.space8;
     PreviewFile preview(Attachment file) => (name: file.name, load: () => images.attachment(file));
@@ -74,9 +74,8 @@ class MessageAttachments extends StatelessWidget {
             runSpacing: gap,
             children: [
               for (final (i, file) in pictures.indexed)
-                SizedBox(
-                  width: (single ? 7 : 3.5) * SpaceTokens.space32,
-                  height: (single ? 5 : 3.5) * SpaceTokens.space32,
+                ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: 44, minHeight: 44, maxWidth: limit, maxHeight: limit),
                   child: _Thumbnail(
                     file,
                     images,
@@ -199,6 +198,11 @@ class _Thumbnail extends StatefulWidget {
 }
 
 class _ThumbnailState extends State<_Thumbnail> {
+  // 图片加载后整段对话可能从超出一屏变成一屏内，列表会重建。
+  // 同一个附件的占位沿用上次的比例，避免反复撑高列表、重新解码。
+  static final _ratios = Expando<double>();
+
+  ScrollNotificationObserverState? _observer;
   ScrollPosition? _scroll;
   ui.Image? _image;
   Object? _error;
@@ -213,12 +217,32 @@ class _ThumbnailState extends State<_Thumbnail> {
       _load();
     }
     if (_started) return;
-    _scroll?.removeListener(_schedule);
+    _stopListening();
     _scroll = Scrollable.maybeOf(context)?.position;
     _scroll?.addListener(_schedule);
+    _observer = ScrollNotificationObserver.maybeOf(context);
+    _observer?.addListener(_onMetrics);
   }
 
-  void _schedule() => WidgetsBinding.instance.addPostFrameCallback((_) {
+  // 占位变矮时滚动位置可能没变。Flutter 会在排版后把尺寸通知转成没有位移的更新。
+  void _onMetrics(ScrollNotification notification) {
+    if (notification is ScrollUpdateNotification &&
+        notification.scrollDelta == null &&
+        notification.context == _scroll?.context.notificationContext) {
+      _checkVisible();
+    }
+  }
+
+  void _stopListening() {
+    _scroll?.removeListener(_schedule);
+    _observer?.removeListener(_onMetrics);
+    _scroll = null;
+    _observer = null;
+  }
+
+  void _schedule() => WidgetsBinding.instance.addPostFrameCallback((_) => _checkVisible());
+
+  void _checkVisible() {
     if (!mounted || _started) return;
     final box = context.findRenderObject()! as RenderBox;
     final viewport = RenderAbstractViewport.maybeOf(box);
@@ -226,9 +250,9 @@ class _ThumbnailState extends State<_Thumbnail> {
       final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
       if (top > viewport.paintBounds.height || top + box.size.height < 0) return;
     }
-    _scroll?.removeListener(_schedule);
+    _stopListening();
     _load();
-  });
+  }
 
   Future<void> _load() async {
     setState(() => _started = true);
@@ -245,7 +269,7 @@ class _ThumbnailState extends State<_Thumbnail> {
 
   @override
   void dispose() {
-    _scroll?.removeListener(_schedule);
+    _stopListening();
     _image?.dispose();
     super.dispose();
   }
@@ -254,7 +278,9 @@ class _ThumbnailState extends State<_Thumbnail> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     if (!_started) _schedule();
-    return Semantics(
+    final image = _image;
+    if (image != null) _ratios[widget.file] = image.width / image.height;
+    final thumbnail = Semantics(
       button: true,
       label: strings.imageView(fileName(widget.file.name)),
       child: CardBox(
@@ -262,8 +288,8 @@ class _ThumbnailState extends State<_Thumbnail> {
         color: context.colors.code,
         child: InkWell(
           onTap: widget.open,
-          child: _image != null
-              ? RawImage(image: _image, fit: BoxFit.cover)
+          child: image != null
+              ? RawImage(image: image, fit: BoxFit.contain)
               : Center(
                   child: _error == null || _error is Disconnected && RequestScope.of(context).buffering
                       ? (_started ? const Spinner() : const SizedBox.shrink())
@@ -281,5 +307,6 @@ class _ThumbnailState extends State<_Thumbnail> {
         ),
       ),
     );
+    return AspectRatio(aspectRatio: _ratios[widget.file] ?? 1, child: thumbnail);
   }
 }

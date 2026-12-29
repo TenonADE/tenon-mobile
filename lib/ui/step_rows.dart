@@ -29,6 +29,8 @@ import 'tokens.gen.dart';
 
 part 'tenon_tools.dart';
 
+const _chipSize = 18.0;
+const _chipStride = 14.0;
 const _fileKinds = [ToolKind.edit, ToolKind.delete, ToolKind.move];
 
 /// 连续的思考和工具调用。多于一步时合成一行摘要，点开后逐条列出。
@@ -68,52 +70,42 @@ class StepsRow extends StatelessWidget {
       children: [
         FoldRow(
           id: foldId,
+          step: true,
           leading: SizedBox(
-            width: 22 + 16.0 * (kinds.length - 1),
-            height: 22,
+            width: _chipSize + _chipStride * (kinds.length - 1),
+            height: _chipSize,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 for (final (index, kind) in kinds.indexed)
                   Positioned(
-                    left: 16.0 * index,
+                    left: _chipStride * index,
                     child: ToolChip(kind, outlined: index > 0),
                   ),
               ],
             ),
           ),
-          title: current == null
-              ? Text.rich(
-                  summary.text,
-                  // 文件名和增减数在窄屏上可以换行。
-                  maxLines: open || summary.files ? null : (failures == null ? 1 : 2),
-                  overflow: open || summary.files ? null : TextOverflow.ellipsis,
-                  style: style,
-                )
-              : Wrap(
-                  spacing: SpaceTokens.space8,
-                  children: [
-                    if (summary.files) Text.rich(summary.text, style: style),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          if (awaiting)
-                            TextSpan(
-                              text: '${strings.stepAwaiting} ',
-                              style: TextStyle(color: colors.waiting),
-                            )
-                          else if (_tenonLabel(strings, current) == null)
-                            TextSpan(text: '${strings.stepKind(_kindOf(current).value)} '),
-                          TextSpan(text: _stepTitle(strings, current, _tenonView(context, current, timeline))),
-                        ],
-                      ),
-                      maxLines: _maxLines(awaiting),
-                      overflow: TextOverflow.ellipsis,
-                      style: style,
-                    ),
-                    if (failures != null) Text(failures, style: style),
-                  ],
-                ),
+          title: Text.rich(
+            current == null
+                ? summary.text
+                : TextSpan(
+                    children: [
+                      if (awaiting)
+                        TextSpan(
+                          text: '${strings.stepAwaiting} ',
+                          style: TextStyle(color: colors.waiting),
+                        ),
+                      if (failures != null) TextSpan(text: '$failures · '),
+                      if (!awaiting && _tenonLabel(strings, current) == null)
+                        TextSpan(text: '${strings.stepKind(_kindOf(current).value)} '),
+                      TextSpan(text: _stepTitle(strings, current, _tenonView(context, current, timeline))),
+                      if (summary.files) ...[const TextSpan(text: ' · '), summary.text],
+                    ],
+                  ),
+            maxLines: open ? null : 1,
+            overflow: open ? null : TextOverflow.ellipsis,
+            style: style,
+          ),
           trailing: [
             if (current == null)
               ?_took(timeline.elapsedOf(steps))
@@ -162,6 +154,7 @@ class StepsRow extends StatelessWidget {
       if (n > 0) add(strings.stepCount(kind.value, n));
     }
 
+    if (failures != null) add(failures);
     count(ToolKind.execute);
     for (final kind in _fileKinds) {
       final done = files[kind];
@@ -180,7 +173,6 @@ class StepsRow extends StatelessWidget {
       add(value > 1 ? strings.stepTimes(key, value) : key);
     }
     count(ToolKind.other);
-    if (failures != null) add(failures);
     if (parts.isEmpty) add(strings.stepsThought);
     return (text: TextSpan(children: parts), files: files.isNotEmpty);
   }
@@ -189,9 +181,6 @@ class StepsRow extends StatelessWidget {
 ToolKind _kindOf(SessionItem step) => step is ToolItem ? step.kind : ToolKind.think;
 
 ItemStatus _statusOf(SessionItem step) => step is ToolItem ? step.status : (step as ReasoningItem).status;
-
-/// 等用户批准时多留一行，看得到要批准的是什么。
-int _maxLines(bool awaiting) => awaiting ? 2 : 1;
 
 bool _isRunning(SessionItem step) => const {ItemStatus.pending, ItemStatus.running}.contains(_statusOf(step));
 
@@ -285,9 +274,10 @@ class _Step extends StatelessWidget {
     final view = _tenonView(context, step, timeline);
     final sections = view?.sections ?? _sections(context, step);
     final open = _isOpen(context, step.id);
-    // 展开后正文里就有全文时，标题不重复。不能展开的直接显示全文。
+    final titleOnly = standalone && sections.isEmpty;
+    // 展开后正文里就有全文时，标题不重复。组内没有详情的步骤直接显示全文。
     final repeats = step is ToolItem ? step.command != null : _thought((step as ReasoningItem).text).repeats;
-    final full = sections.isEmpty || (open && !repeats);
+    final full = (!standalone && sections.isEmpty) || (open && !repeats);
     final detail = _stepTitle(strings, step, view);
     final file =
         step is ToolItem &&
@@ -295,48 +285,46 @@ class _Step extends StatelessWidget {
             !const {ToolKind.execute, ToolKind.search, ToolKind.fetch, ToolKind.delete}.contains(kind)
         ? _pathsOf(step).singleOrNull
         : null;
+    final title = summary != null && !open
+        ? TextSpan(style: context.sizes.meta(colors.textSecondary), children: [summary!])
+        : standalone && step is ReasoningItem
+        ? TextSpan(
+            text: [strings.stepKind(kind.value), if (detail.isNotEmpty) detail].join(' · '),
+            style: context.sizes.meta(colors.textSecondary),
+          )
+        : TextSpan(
+            children: [
+              // 和命令接在一起写，换行后命令能用整行的宽度。
+              if (awaiting)
+                TextSpan(
+                  text: '${strings.stepAwaiting} ',
+                  style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
+                )
+              else if (_tenonLabel(strings, step) == null)
+                TextSpan(
+                  text: '${strings.stepKind(kind.value)} ',
+                  style: context.sizes.meta(colors.textBody, weight: FontWeight.w600),
+                ),
+              TextSpan(
+                text: detail,
+                style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
+                    ? context.sizes.meta(colors.textSecondary)
+                    : context.sizes.code(colors.textSecondary),
+              ),
+            ],
+          );
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FoldRow(
           id: sections.isEmpty ? null : step.id,
-          onTap: view?.jump,
+          onTap: titleOnly ? null : view?.jump,
           compact: !standalone,
           leading: ToolChip(kind, failed: failed),
-          title: summary != null && !open
-              ? Text.rich(summary!, style: context.sizes.meta(colors.textSecondary))
-              : standalone && step is ReasoningItem
-              ? Text(
-                  [strings.stepKind(kind.value), if (detail.isNotEmpty) detail].join(' · '),
-                  maxLines: full ? null : 1,
-                  overflow: full ? null : TextOverflow.ellipsis,
-                  style: context.sizes.meta(colors.textSecondary),
-                )
-              : Text.rich(
-                  TextSpan(
-                    children: [
-                      // 和命令接在一起写，换行后命令能用整行的宽度。
-                      if (awaiting)
-                        TextSpan(
-                          text: '${strings.stepAwaiting} ',
-                          style: context.sizes.meta(colors.waiting, weight: FontWeight.w600),
-                        )
-                      else if (_tenonLabel(strings, step) == null)
-                        TextSpan(
-                          text: '${strings.stepKind(kind.value)} ',
-                          style: context.sizes.meta(colors.textBody, weight: FontWeight.w600),
-                        ),
-                      TextSpan(
-                        text: detail,
-                        style: const {ToolKind.search, ToolKind.think, ToolKind.other}.contains(kind)
-                            ? context.sizes.meta(colors.textSecondary)
-                            : context.sizes.code(colors.textSecondary),
-                      ),
-                    ],
-                  ),
-                  maxLines: full ? null : _maxLines(awaiting),
-                  overflow: full ? null : TextOverflow.ellipsis,
-                ),
+          step: true,
+          title: titleOnly
+              ? _titleOnly(step.id, title, open, view?.jump)
+              : Text.rich(title, maxLines: full ? null : 1, overflow: full ? null : TextOverflow.ellipsis),
           trailing: [
             if (diffs.isNotEmpty &&
                 (summary == null || open) &&
@@ -370,7 +358,7 @@ class _Step extends StatelessWidget {
         ),
         if (sections.isNotEmpty && open)
           Padding(
-            padding: const EdgeInsets.only(left: 31, bottom: 8),
+            padding: const EdgeInsets.only(left: _chipSize + SpaceTokens.space8, bottom: 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: sections),
           ),
       ],
@@ -378,6 +366,36 @@ class _Step extends StatelessWidget {
     if (!rail) return column;
     return CustomPaint(painter: _Rail(colors.borderSubtle, context.sizes.stepRow), child: column);
   }
+
+  // 单独一行、没有详情时，只有标题放不下才给展开入口。
+  Widget _titleOnly(String id, TextSpan title, bool open, VoidCallback? jump) => LayoutBuilder(
+    builder: (context, bounds) {
+      final painter = TextPainter(
+        text: title,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout(maxWidth: max(0, bounds.maxWidth - (jump == null ? 0 : FoldRow._caretWidth)));
+      final overflow = painter.didExceedMaxLines;
+      painter.dispose();
+      if (!overflow) {
+        final text = Text.rich(title);
+        return jump == null ? text : FoldRow(id: null, title: text, onTap: jump);
+      }
+      return FoldRow(
+        id: id,
+        title: Text.rich(title, maxLines: open ? null : 1, overflow: open ? null : TextOverflow.ellipsis),
+        trailing: [
+          if (jump != null)
+            IconButton(
+              tooltip: Strings.of(context).openTask,
+              onPressed: jump,
+              icon: LineIcon(LineIcons.arrowSquareOut, size: context.sizes.iconToolbar, color: context.colors.link),
+            ),
+        ],
+      );
+    },
+  );
 
   static List<Widget> _sections(BuildContext context, SessionItem step) {
     final strings = Strings.of(context);
@@ -626,8 +644,8 @@ class _Rail extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawLine(
-    Offset(11, height / 2 + 11),
-    Offset(11, size.height + height / 2 - 11),
+    Offset(_chipSize / 2, (height + _chipSize) / 2),
+    Offset(_chipSize / 2, size.height + (height - _chipSize) / 2),
     Paint()
       ..color = color
       ..strokeWidth = 1.5,
@@ -662,8 +680,8 @@ class ToolChip extends StatelessWidget {
     final colors = context.colors;
     final gray = colors.grayTools && !failed;
     return Container(
-      width: 22,
-      height: 22,
+      width: _chipSize,
+      height: _chipSize,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: failed
@@ -675,7 +693,7 @@ class ToolChip extends StatelessWidget {
             ? Border.all(color: colors.raised, width: 1.5, strokeAlign: BorderSide.strokeAlignOutside)
             : null,
       ),
-      child: LineIcon(icon, size: 14, color: gray ? colors.textSecondary : Colors.white, selected: true),
+      child: Center(child: LineIcon(icon, size: 12, color: gray ? colors.textSecondary : Colors.white, selected: true)),
     );
   }
 }
@@ -684,6 +702,10 @@ bool _isOpen(BuildContext context, String id) => context.findAncestorStateOfType
 
 /// 点一下展开或收起的一行，箭头跟在文字后面。[id] 为 null 时不能展开，没有箭头。
 class FoldRow extends StatelessWidget {
+  static const _caretSize = 16.0;
+  static const _caretGap = 6.0;
+  static const _caretWidth = _caretGap + _caretSize;
+
   const FoldRow({
     super.key,
     required this.id,
@@ -691,6 +713,7 @@ class FoldRow extends StatelessWidget {
     required this.title,
     this.trailing = const [],
     this.compact = false,
+    this.step = false,
     this.onTap,
   });
 
@@ -698,7 +721,8 @@ class FoldRow extends StatelessWidget {
   final Widget? leading;
   final Widget title;
 
-  /// 靠右的用时和状态，最多占一半宽，放不下时换行。
+  /// 过程行收起时要给右侧状态、文件按钮和用时留出一行。
+  final bool step;
   final List<Widget> trailing;
   final bool compact;
   final VoidCallback? onTap;
@@ -707,6 +731,8 @@ class FoldRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final id = this.id;
     final open = id != null && _isOpen(context, id);
+    final rowHeight = compact ? context.sizes.stepRow : 44.0;
+    final linked = step && compact;
     return Semantics(
       expanded: id == null ? null : open,
       child: InkWell(
@@ -715,31 +741,60 @@ class FoldRow extends StatelessWidget {
             onTap ??
             (id == null ? null : () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id)),
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: compact ? context.sizes.stepRow : 44),
+          constraints: BoxConstraints(minHeight: rowHeight),
           child: LayoutBuilder(
             builder: (context, bounds) => Row(
-              spacing: 9,
+              spacing: step ? SpaceTokens.space8 : 9,
+              crossAxisAlignment: linked ? CrossAxisAlignment.start : CrossAxisAlignment.center,
               children: [
-                ?leading,
+                // 多行标题的图标也在第一行中央，和前后两段竖线相接。
+                if (linked)
+                  SizedBox(
+                    width: _chipSize,
+                    height: rowHeight,
+                    child: Center(child: leading),
+                  )
+                else
+                  ?leading,
                 Expanded(
-                  child: Row(
-                    spacing: 6,
-                    children: [
-                      Flexible(child: title),
-                      if (id != null || onTap != null)
-                        LineIcon(
-                          open ? LineIcons.caretDown : LineIcons.caretRight,
-                          size: 16,
-                          color: context.colors.textTertiary,
-                        ),
-                    ],
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: rowHeight),
+                    child: Row(
+                      spacing: _caretGap,
+                      children: [
+                        Flexible(child: title),
+                        if (id != null || onTap != null)
+                          LineIcon(
+                            open ? LineIcons.caretDown : LineIcons.caretRight,
+                            size: _caretSize,
+                            color: context.colors.textTertiary,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-                if (trailing.isNotEmpty)
+                if (step && !open && trailing.isNotEmpty)
                   ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: bounds.maxWidth / 2),
+                    constraints: BoxConstraints(minHeight: rowHeight, maxWidth: bounds.maxWidth * 2 / 3),
+                    child: DefaultTextStyle.merge(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: SpaceTokens.space4,
+                        children: [
+                          for (final item in trailing)
+                            if (item is IconButton) item else Flexible(child: item),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (trailing.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: linked ? rowHeight : 0, maxWidth: bounds.maxWidth / 2),
                     child: Wrap(
                       spacing: 8,
+                      runAlignment: WrapAlignment.center,
                       alignment: WrapAlignment.end,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: trailing,

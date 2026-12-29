@@ -18,6 +18,7 @@ import '../state/uploads.dart';
 import '../state/usage.dart';
 import 'action_sheet.dart';
 import 'agent_picker.dart';
+import 'attachment_preview.dart';
 import 'background_bar.dart';
 import 'card.dart';
 import 'choose.dart';
@@ -30,6 +31,7 @@ import 'mention_field.dart';
 import 'model_picker.dart';
 import 'queue_tray.dart';
 import 'quota_bar.dart';
+import 'round_button.dart';
 import 'runtime_info.dart';
 import 'session_links.dart';
 import 'theme.dart';
@@ -605,7 +607,7 @@ class _Files extends StatelessWidget {
   final Uploads uploads;
   final bool enabled;
 
-  /// 和按钮同高，点哪里都是移除。
+  /// 横屏键盘打开时和按钮同高。
   final bool small;
 
   double get _size => small ? 44 : 60;
@@ -622,10 +624,17 @@ class _Files extends StatelessWidget {
     ),
   );
 
+  void _preview(BuildContext context, UploadFile file) {
+    final pictures = uploads.files.where((item) => item.image).toList();
+    openPreview(context, [
+      for (final UploadFile(:name, :bytes) in pictures) (name: name, load: () async => bytes),
+    ], index: pictures.indexOf(file));
+  }
+
   Widget _tile(BuildContext context, UploadFile file) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    return ClipRRect(
+    final tile = ClipRRect(
       borderRadius: TenonRadius.md,
       child: ColoredBox(
         color: colors.field,
@@ -673,6 +682,12 @@ class _Files extends StatelessWidget {
                     onTap: enabled
                         ? () => showActionSheet(context, file.name, [
                             SheetItem(strings.retry, icon: LineIcons.arrowClockwise, onTap: () => uploads.retry(file)),
+                            if (file.image)
+                              SheetItem(
+                                strings.imageView(file.name),
+                                icon: LineIcons.eye,
+                                onTap: () => _preview(context, file),
+                              ),
                             SheetItem(strings.remove, icon: LineIcons.x, onTap: () => uploads.remove(file)),
                           ])
                         : null,
@@ -690,7 +705,7 @@ class _Files extends StatelessWidget {
                   child: LinearProgressIndicator(value: progress, minHeight: 3, backgroundColor: Colors.transparent),
                 ),
               // 传失败的在菜单里移除，免得点重试时误点到。
-              if (!file.failed)
+              if (!file.failed && !file.image)
                 Positioned(
                   top: 0,
                   right: 0,
@@ -719,6 +734,23 @@ class _Files extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!file.image || file.failed) return tile;
+    // 横屏方图只有 44，移除按钮单独占位，不覆盖预览热区。
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          label: strings.imageView(file.name),
+          child: GestureDetector(onTap: () => _preview(context, file), child: tile),
+        ),
+        RoundButton(
+          LineIcons.x,
+          label: strings.composerRemove(file.name),
+          onPressed: enabled ? () => uploads.remove(file) : null,
+        ),
+      ],
     );
   }
 }
