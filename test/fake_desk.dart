@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -47,6 +48,29 @@ Session session(
 
 ActivitySummary activity(String id, {ExecutionStatus? status, int waiting = 0, int? updatedAt, String? text}) =>
     ActivitySummary(sessionId: id, status: status, waitingCount: waiting, updatedAt: updatedAt, text: text);
+
+/// 在会话 [sessionId] 的条目 [itemId] 里搜到 [word]，[text] 是它所在的那句话。
+MessageMatch match(
+  String sessionId,
+  String itemId,
+  String text,
+  String word, {
+  MessageMatchRole role = MessageMatchRole.assistant,
+  int? at,
+  bool? archived,
+  String? title,
+}) => MessageMatch(
+  sessionId: sessionId,
+  itemId: itemId,
+  role: role,
+  startedAt: at,
+  snippet: text,
+  matchStart: text.indexOf(word),
+  matchEnd: text.indexOf(word) + word.length,
+  archived: archived,
+  projectId: archived == null ? null : 'p',
+  title: title,
+);
 
 /// 一个 Domo，要把 [FakeDesk.coordinator] 设为 `lead`。
 Session domo(String id, {String? title, int? updatedAt, Map<String, Object?>? avatar}) => session(
@@ -199,6 +223,12 @@ class FakeDesk {
   /// 为 false 时模拟不支持导出日志的旧版电脑。
   bool logExport = true;
 
+  /// 搜消息内容的结果，为 null 时模拟不能搜的旧版电脑。
+  Future<MessageMatches> Function(SearchMessages command)? search;
+
+  /// 手机不再等结果的请求。
+  final cancelled = <String>[];
+
   /// 电脑握手时告知的 daemon 版本。
   String? daemonVersion;
 
@@ -286,9 +316,10 @@ class FakeDesk {
     };
   }
 
-  /// 最近 [limit] 条，以及更早的里面还在等处理的。
-  Snapshot _snapshot(String sessionId, int limit) {
-    final all = items[sessionId] ?? const <SessionItem>[];
+  /// [before] 之前或最近的 [limit] 条，以及更早的里面还在等处理的。
+  Snapshot _snapshot(String sessionId, int limit, String? before) {
+    var all = items[sessionId] ?? const <SessionItem>[];
+    if (before != null) all = all.takeWhile((item) => item.id != before).toList();
     final start = max(0, all.length - limit);
     return Snapshot(
       sessionId: sessionId,
@@ -367,6 +398,7 @@ class FakeDesk {
             partners: partners != null,
             favoriteModels: true,
             logExport: logExport,
+            messageSearch: search != null,
             usageHistory: usageHistory,
             pluginPanels: pluginPanels && relayTier != RelayTier.ordinary,
           ),
@@ -378,9 +410,23 @@ class FakeDesk {
       return reply(const Pong());
     }
     if (message is Credit) credited.add(message.streamId);
+    if (message is Cancel) cancelled.add(message.requestId);
     if (message is! Request) return;
     commands.add(message.command);
     if (answer?.call(message) case final custom?) return reply(custom);
+    if (message.command case final SearchMessages command) {
+      return unawaited(
+        search!(command).then(
+          (result) => reply(Response(requestId: message.requestId, result: result)),
+          onError: (_) => reply(
+            Error(
+              requestId: message.requestId,
+              error: const CommandError(code: 'InternalError', message: 'Request failed'),
+            ),
+          ),
+        ),
+      );
+    }
     if (message.command case ReadAvatar(:final sessionId) when !avatars.containsKey(sessionId)) {
       return reply(
         Error(
@@ -427,7 +473,7 @@ class FakeDesk {
             ? [for (final Session(:id) in sessions) _activities[id] ?? ActivitySummary(sessionId: id, waitingCount: 0)]
             : null,
       ),
-      GetSnapshot(:final sessionId, :final limit) => _snapshot(sessionId, limit!),
+      GetSnapshot(:final sessionId, :final limit, :final before) => _snapshot(sessionId, limit!, before),
       Subscribe(:final sessionId) => Subscribed(streamId: sessionId, highWater: 1),
       UpdateSession(:final sessionId) => sessions.firstWhere((session) => session.id == sessionId),
       GetGlobalDelegationTools() => const GlobalDelegationTools(enabled: true),

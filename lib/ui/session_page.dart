@@ -29,13 +29,16 @@ import 'wall.dart';
 
 /// 一个任务的对话。
 class SessionPage extends StatefulWidget {
-  const SessionPage(this.computer, this.session, {super.key, this.title});
+  const SessionPage(this.computer, this.session, {super.key, this.title, this.found});
 
   final Computer computer;
   final Session session;
 
   /// 原生子 Agent 使用卡片里的名称或摘要，其余对话用它补充缺失的标题。
   final String? title;
+
+  /// 从搜索打开时要停在的消息。
+  final MessageMatch? found;
 
   static _SessionPageState? _opened(Computer computer, String id) => _SessionPageState._all
       .where(
@@ -45,17 +48,29 @@ class SessionPage extends StatefulWidget {
       .firstOrNull;
 
   /// 回到已有的对话页，保留滚动和展开位置。从待办直达子 Agent 时，返回用父页替换详情。
-  /// 分栏时从左栏打开的，右栏只留这一个对话。
-  static void open(BuildContext context, Computer computer, Session session, {String? title, bool replace = false}) {
+  /// 分栏时从左栏打开的，右栏只留这一个对话。给了 [found] 时停在那条消息上。
+  static void open(
+    BuildContext context,
+    Computer computer,
+    Session session, {
+    String? title,
+    MessageMatch? found,
+    bool replace = false,
+  }) {
     final below = _opened(computer, session.id);
     final shell = AppShell.of(context);
     final navigator = shell.navigator;
     if (below != null) {
       final target = ModalRoute.of(below.context);
-      return navigator.popUntil((route) => route == target);
+      navigator.popUntil((route) => route == target);
+      if (found != null) below._find(found);
+      return;
     }
     final whole = shell.replaces(context);
-    final route = ShellRoute(SessionPage(computer, session, title: title), instant: whole && shell.split);
+    final route = ShellRoute(
+      SessionPage(computer, session, title: title, found: found),
+      instant: whole && shell.split,
+    );
     // 单列时返回或被别的页面换掉都算离开，盖在下面不算。分栏时由外壳判断。没看到内容的不算看过。
     route.popped.then((_) {
       if (!shell.split && computer.conversation(session.id).timeline != null) computer.leave(session.id);
@@ -78,10 +93,12 @@ class _SessionPageState extends State<SessionPage> {
   static final _all = <_SessionPageState>{};
 
   late final Conversation _conversation = widget.computer.conversation(widget.session.id);
-  final _timeline = GlobalKey<TimelineViewState>();
+  var _timeline = GlobalKey<TimelineViewState>();
   late final _changes = Listenable.merge([_conversation, widget.computer]);
   late final InsideNeeds _inside;
   late final AppLifecycleListener _lifecycle;
+
+  late MessageMatch? _found = widget.found;
 
   @override
   void initState() {
@@ -111,6 +128,11 @@ class _SessionPageState extends State<SessionPage> {
     _conversation.close(page: true);
     super.dispose();
   }
+
+  void _find(MessageMatch found) => setState(() {
+    _found = found;
+    _timeline = GlobalKey();
+  });
 
   /// 排版后再看，新内容可能把末尾推出画面。
   void _checkSeen() => SchedulerBinding.instance
@@ -189,6 +211,7 @@ class _SessionPageState extends State<SessionPage> {
             timeline,
             key: _timeline,
             inset: inset,
+            found: _found,
             inside: insideRows(context, _inside),
             older: _conversation.older,
             loadOlder: _conversation.loadOlder,
