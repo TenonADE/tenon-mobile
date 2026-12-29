@@ -67,7 +67,7 @@ class HomePage extends StatelessWidget {
     );
     if (split) return list;
     return Scaffold(
-      body: Wall(bare: true, child: list),
+      body: Wall(home: true, child: list),
       // 位置由 Scaffold 定，避开系统手势条和底部的提示。
       floatingActionButton: DecoratedBox(
         decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: colors.shadow2),

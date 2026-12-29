@@ -6,6 +6,7 @@ import 'files_page.dart';
 import 'fold.dart';
 import 'git_page.dart';
 import 'line_icon.dart';
+import 'reply_card.dart';
 import 'request_rows.dart';
 import 'step_rows.dart';
 import 'theme.dart';
@@ -77,9 +78,8 @@ class ChangesCard extends StatelessWidget {
       );
     }
 
-    return Material(
-      color: colors.field,
-      borderRadius: TenonRadius.md,
+    return ReplyBlock(
+      field: true,
       child: Padding(
         padding: const EdgeInsets.all(SpaceTokens.space8),
         child: Column(

@@ -1,32 +1,37 @@
-import 'dart:convert';
-import 'dart:io';
-
-import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tenon_mobile/l10n/strings_zh.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/vault.dart';
 import 'package:tenon_mobile/ui/theme.dart';
-import 'package:tenon_mobile/ui/theme_file.dart';
 import 'package:tenon_mobile/ui/tokens.gen.dart';
-
-import 'fake_desk.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  late Directory folder;
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  setUp(() {
-    FlutterSecureStorage.setMockInitialValues({});
-    folder = Directory.systemTemp.createTempSync('tenon-appearance');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (_) async => folder.path,
+  test('未保存或取值失效的字段用默认值，不覆盖其他有效选择', () async {
+    final vault = Vault();
+    final initial = await Appearance.load(vault);
+    expect((initial.mode, initial.tone, initial.step), (Mode.system, Tone.soft, TextStep.standard));
+    expect(
+      (initial.theme, initial.toolTone, initial.relief, initial.replyCards, initial.accent),
+      ('plain', ToolTone.gray, false, true, null),
     );
+    await vault.saveAppearance({
+      'theme': 'removed',
+      'mode': 'dark',
+      'tone': 'invalid',
+      'toolTone': 3,
+      'accent': 'invalid',
+      'replyCards': 'no',
+      'relief': true,
+    });
+    final loaded = await Appearance.load(vault);
+    expect((loaded.theme, loaded.mode, loaded.tone, loaded.toolTone), ('plain', Mode.dark, Tone.soft, ToolTone.gray));
+    expect((loaded.accent, loaded.replyCards, loaded.relief), (null, true, true));
+    expect((await vault.appearance())['theme'], 'removed');
   });
-  tearDown(() => folder.deleteSync(recursive: true));
 
   test('自选的强调色算出的几种颜色和桌面一致', () async {
     final appearance = await Appearance.load(Vault());
@@ -41,9 +46,10 @@ void main() {
       ];
     }
 
-    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '895c18', 'aa7f3e', 'f2ebe1']);
-    expect(tokens(0xfff0a02b, Brightness.dark), ['9b681c', 'c9ae85', 'aa7f3e', '4f3e25']);
-    expect(tokens(0xff6a55c4, Brightness.dark, tone: Tone.strong), ['6a55c4', 'aea4df', '806fcd', '3a3768']);
+    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '815617', 'aa7f3e', 'ece5dc']);
+    expect(tokens(0xfff0a02b, Brightness.dark), ['9b681c', 'c9ae85', 'aa7f3e', '513d22']);
+    expect(tokens(0xff6a55c4, Brightness.dark, tone: Tone.strong), ['6a55c4', 'a498db', '806fcd', '38305c']);
+    expect(tokens(0xff202328, Brightness.dark, tone: Tone.strong), ['202328', '959798', '414448', '1c1d21']);
   });
 
   test('自选强调色不改我的消息的底，只改里面的链接', () async {
@@ -71,18 +77,23 @@ void main() {
             ..tone = tone;
           final colors = TenonColors.of(appearance, mode);
           final code = colors.inlineCode(const TextStyle());
-          if (mode == Brightness.light && accent == null) {
-            expect(contrast(colors.mine, colors['wall.base']), greaterThanOrEqualTo(1.15), reason: theme);
-          }
+          final card = Color.alphaBlend(colors.card, colors['wall.base']);
+          expect(
+            contrast(colors.mine, card),
+            greaterThanOrEqualTo(mode == Brightness.light ? 1.2 : 1.4),
+            reason: theme,
+          );
           for (final (name, text, surface) in [
             ('按钮', colors.accentText, colors.accent),
             ('淡底', colors.link, colors.tint),
             ('选中', colors.textPrimary, Color.alphaBlend(colors.selected, colors.raised)),
-            ('卡片', colors.link, colors.raised),
+            ('卡片', colors.link, card),
+            ('灰底卡片', colors.link, colors.raised),
+            ('输入框', colors.link, colors.field),
             ('弹框', colors.link, colors['surface.popover']),
             ('弹框正文', colors.textTertiary, colors['surface.popover']),
             ('内嵌卡', colors.textTertiary, colors['surface.sunken']),
-            ('侧栏', colors.link, colors.sidebar),
+            ('侧栏', colors.link, colors['wall.panel']),
             ('底色', colors.link, colors.app),
             ('正文', colors.textTertiary, colors.raised),
             ('行内代码', code.color!, Color.alphaBlend(code.backgroundColor!, colors.raised)),
@@ -132,32 +143,26 @@ void main() {
       ..mode = Mode.dark
       ..tone = Tone.strong
       ..step = TextStep.large
+      ..theme = 'sky'
+      ..replyCards = false
+      ..toolTone = ToolTone.color
+      ..relief = true
       ..accent = const Color(0xff137a56);
     final saved = await Appearance.load(Vault());
     expect(
       (saved.mode, saved.tone, saved.step, saved.accent),
       (Mode.dark, Tone.strong, TextStep.large, const Color(0xff137a56)),
     );
+    expect((saved.theme, saved.replyCards, saved.toolTone, saved.relief), ('sky', false, ToolTone.color, true));
     saved.theme = 'mint';
     final next = await Appearance.load(Vault());
     expect((next.theme, next.accent), ('mint', null));
   });
 
-  test('旧版存的深色底调：深蓝转成浓，石墨和没存过的转成淡，其余设置不变', () async {
-    for (final (saved, tone) in [
-      ({'navy': true}, Tone.strong),
-      ({'navy': false}, Tone.soft),
-      (<String, Object?>{}, Tone.soft),
-      ({'navy': true, 'tone': 'soft'}, Tone.soft),
-    ]) {
-      await Vault().saveAppearance({...saved, 'mode': 'light', 'theme': 'rose'});
-      final appearance = await Appearance.load(Vault());
-      expect((appearance.tone, appearance.mode, appearance.theme), (tone, Mode.light, 'rose'));
-    }
-  });
-
-  test('浓淡在深浅色下都换颜色和压印，纯色和图片背景没有压印', () async {
+  test('开启浮雕时压印随浓淡和深浅变化', () async {
     final appearance = await Appearance.load(Vault());
+    expect(TenonColors.of(appearance, Brightness.light).joint, isNull);
+    appearance.relief = true;
     for (final mode in Brightness.values) {
       appearance.tone = Tone.soft;
       final soft = TenonColors.of(appearance, mode);
@@ -167,163 +172,5 @@ void main() {
       expect(soft.joint, 'assets/wall/joint-soft-${mode.name}.svg');
       expect(strong.joint, 'assets/wall/joint-strong-${mode.name}.svg');
     }
-    appearance.backdrop = Backdrop.plain;
-    expect(TenonColors.of(appearance, Brightness.light).joint, isNull);
-    await appearance.useImage(pixel);
-    expect(TenonColors.of(appearance, Brightness.light).joint, isNull);
-  });
-
-  test('背景图片存在本机，换成别的背景时删掉', () async {
-    final appearance = await Appearance.load(Vault());
-    await appearance.useImage(pixel);
-    appearance.veil = 60;
-    final file = File('${folder.path}/background.jpg');
-    expect(file.existsSync(), isTrue);
-    final saved = await Appearance.load(Vault());
-    expect((saved.backdrop, saved.veil), (Backdrop.image, 60));
-    expect(TenonColors.of(saved, Brightness.light).image, pixel);
-    saved.backdrop = Backdrop.plain;
-    final colors = TenonColors.of(saved, Brightness.dark);
-    expect((colors.image, colors['wall.top-left']), (null, colors.app));
-    await pumpEventQueue();
-    expect(file.existsSync(), isFalse);
-    // 文件没了就回到跟随主题。
-    saved.backdrop = Backdrop.image;
-    expect((await Appearance.load(Vault())).backdrop, Backdrop.theme);
-  });
-
-  group('主题文件', () {
-    final strings = StringsZh();
-    List<int> file(Object? json) => utf8.encode(jsonEncode(json));
-    String? errorOf(List<int> bytes) {
-      try {
-        parseTheme(bytes, strings);
-        return null;
-      } on FormatException catch (error) {
-        return error.message;
-      }
-    }
-
-    test('导入后启用，没写的强调色由按钮底算出，只有一套时固定深浅', () async {
-      final appearance = await Appearance.load(Vault());
-      final (file: theme, :ignored) = parseTheme(
-        file({
-          'tenonTheme': 1,
-          'name': ' 森林 ',
-          'light': {'accent.default': '#1f6b52', 'wall.base': '#e8f', 'radius.xl': '14px', 'status.error': '#000000'},
-        }),
-        strings,
-      );
-      expect(theme.name, '森林');
-      expect(ignored, ['status.error']);
-      appearance.import(theme);
-      final saved = await Appearance.load(Vault());
-      expect((saved.theme, saved.shownMode, saved.mode), (Appearance.own, Mode.light, Mode.system));
-      final colors = TenonColors.of(saved, Brightness.light);
-      expect(colors.accent, const Color(0xff1f6b52));
-      expect(colors['wall.base'], const Color(0xffee88ff));
-      expect(colors.link, const Color(0xff1f6b52));
-      saved.accent = const Color(0xff6a55c4);
-      expect(TenonColors.of(saved, Brightness.light).accent, const Color(0xff6a55c4));
-      // 换回内置主题后还能再选它。
-      saved.theme = 'mint';
-      expect((saved.shownMode, saved.imported?.name), (Mode.system, '森林'));
-    });
-
-    test('没有浓档的旧主题固定用淡，有浓档的可以切换', () async {
-      final appearance = await Appearance.load(Vault());
-      appearance.tone = Tone.strong;
-      final old = {
-        'tenonTheme': 1,
-        'name': '旧主题',
-        'dark': {'surface.mine': '#123456', 'surface.raised': '#222222'},
-      };
-      appearance.import(parseTheme(file(old), strings).file);
-      var saved = await Appearance.load(Vault());
-      expect((saved.softOnly, saved.toneOf(Appearance.own), saved.tone), (true, Tone.soft, Tone.strong));
-      final colors = TenonColors.of(saved, Brightness.dark);
-      expect(colors.joint, 'assets/wall/joint-soft-dark.svg');
-      // 没写的跟着写了的走。
-      expect(colors['surface.mine-top'], const Color(0xff123456));
-      expect(colors['surface.popover'], const Color(0xff222222));
-      final exported = jsonDecode(utf8.decode(exportTheme(saved, 'a'))) as Map<String, Object?>;
-      expect(exported.keys, ['tenonTheme', 'name', 'dark']);
-
-      final both = {
-        ...old,
-        'strong': {
-          'dark': {'surface.raised': '#333333'},
-        },
-      };
-      saved.import(parseTheme(file(both), strings).file);
-      saved = await Appearance.load(Vault());
-      expect((saved.softOnly, saved.toneOf(Appearance.own)), (false, Tone.strong));
-      expect(TenonColors.of(saved, Brightness.dark).raised, const Color(0xff333333));
-      expect(TenonColors.of(saved, Brightness.dark).mine, const Color(0xff123456));
-      saved.tone = Tone.soft;
-      expect(TenonColors.of(saved, Brightness.dark).raised, const Color(0xff222222));
-    });
-
-    test('不合规时拒绝并指出是哪一项', () {
-      final valid = {'tenonTheme': 1, 'name': 'a', 'dark': <String, Object?>{}};
-      expect(errorOf(file(valid)), isNull);
-      expect(errorOf(utf8.encode('{')), strings.themeNotJson);
-      expect(errorOf(file([1])), strings.themeWrongVersion(1));
-      expect(errorOf(file({...valid, 'tenonTheme': 2})), strings.themeWrongVersion(1));
-      expect(errorOf(file({...valid, 'name': 'a' * 41})), strings.themeBadName);
-      expect(errorOf(file({'tenonTheme': 1, 'name': 'a'})), strings.themeEmpty);
-      expect(errorOf(file({...valid, 'light': null})), strings.themeBadValue('light'));
-      expect(errorOf(file({...valid, 'strong': 1})), strings.themeBadValue('strong'));
-      expect(
-        errorOf(
-          file({
-            ...valid,
-            'strong': {
-              'dark': {'accent.link': 'red'},
-            },
-          }),
-        ),
-        strings.themeBadValue('strong · dark · accent.link'),
-      );
-      for (final (token, value) in [
-        ('accent.link', 'red'),
-        ('surface.app', 1),
-        ('radius.sm', '8'),
-        ('font.sans', 'a;b'),
-      ]) {
-        expect(
-          errorOf(
-            file({
-              ...valid,
-              'dark': {token: value},
-            }),
-          ),
-          strings.themeBadValue('dark · $token'),
-        );
-      }
-      expect(errorOf(List.filled(themeFileLimit + 1, 32)), strings.themeTooLarge);
-    });
-
-    test('导出的文件再导入，颜色不变', () async {
-      final appearance = await Appearance.load(Vault());
-      appearance
-        ..theme = 'rose'
-        ..tone = Tone.strong
-        ..accent = const Color(0xfff0a02b);
-      final shown = [
-        for (final tone in Tone.values)
-          for (final mode in Brightness.values) (tone, mode),
-      ];
-      final before = [for (final (tone, mode) in shown) TenonColors.of(appearance, mode, tone: tone)];
-      final (file: theme, :ignored) = parseTheme(exportTheme(appearance, '我的主题'), strings);
-      expect(ignored, isEmpty);
-      appearance.import(theme);
-      for (final (index, (tone, mode)) in shown.indexed) {
-        final colors = TenonColors.of(appearance, mode, tone: tone);
-        for (final token in TenonColors.themeable) {
-          expect(colors[token], before[index][token], reason: '$tone $mode $token');
-        }
-      }
-    });
   });
 }

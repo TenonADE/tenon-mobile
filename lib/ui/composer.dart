@@ -167,7 +167,7 @@ class Composer extends StatelessWidget {
           builder: (focus, mention, suggestion) => CardBox(
             radius: TenonRadius.xl,
             padding: const EdgeInsets.all(SpaceTokens.space4),
-            color: colors.image == null ? colors['surface.tray'] : colors.glass,
+            color: colors['surface.tray'],
             child: Column(
               children: [
                 ?background,
@@ -205,10 +205,8 @@ class Composer extends StatelessWidget {
                           ),
                       ],
                       ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: 44,
-                          maxHeight: compact || long ? max(44, context.sizes.rowTall) : double.infinity,
-                        ),
+                        // 行高跟随系统字号和正文档位，用 maxLines 限行，不能再用列表行高裁掉第二行。
+                        constraints: const BoxConstraints(minHeight: 44),
                         child: TextField(
                           controller: draft,
                           inputFormatters: [
@@ -245,7 +243,9 @@ class Composer extends StatelessWidget {
                                     ),
                                   ),
                             isDense: true,
-                            contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                            contentPadding: compact || long
+                                ? const EdgeInsets.symmetric(horizontal: 16, vertical: 4)
+                                : const EdgeInsets.fromLTRB(16, 12, 16, 8),
                             border: InputBorder.none,
                           ),
                         ),
@@ -973,10 +973,7 @@ class _PermissionSheetState extends State<_PermissionSheet> {
                         spacing: 2,
                         children: [
                           Text(strings.unattended, style: context.sizes.ui(colors.textPrimary)),
-                          Text(
-                            choices.unattendedHint(strings),
-                            style: context.sizes.meta(colors.textSecondary),
-                          ),
+                          Text(choices.unattendedHint(strings), style: context.sizes.meta(colors.textSecondary)),
                           if (_failure case final failure?)
                             Semantics(
                               liveRegion: true,

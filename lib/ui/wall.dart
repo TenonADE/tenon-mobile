@@ -10,12 +10,12 @@ import 'theme.dart';
 ///
 /// 平板横屏时整个窗口共用外壳的一张，里面的页面不再画。
 class Wall extends StatelessWidget {
-  const Wall({required this.child, super.key, this.bare = false, this.shown = true, this.side = 0});
+  const Wall({required this.child, super.key, this.home = false, this.chat = false, this.shown = true, this.side = 0});
 
   final Widget child;
 
-  /// 整页文字直接在背景上，不铺压印，图片上垫一层半透明底。
-  final bool bare;
+  final bool home;
+  final bool chat;
 
   /// 为 false 时只有 [child]，来回切换不重建它。
   final bool shown;
@@ -29,39 +29,31 @@ class Wall extends StatelessWidget {
     children: [
       if (shown)
         Positioned.fill(
-          child: WallPaper(bare: bare, side: side),
+          child: WallPaper(home: home, chat: chat, side: side),
         ),
-      if (bare) ColoredBox(color: context.colors.underText, child: child) else child,
+      child,
     ],
   );
 }
 
-/// 背景本身：渐变加很淡的榫卯压印，或纯色、用户的图片。
+/// 背景本身。首页中央有光，其他页面可以铺榫卯压印。
 class WallPaper extends StatelessWidget {
-  const WallPaper({super.key, this.bare = false, this.side = 0});
+  const WallPaper({super.key, this.home = false, this.chat = false, this.side = 0});
 
-  final bool bare;
+  final bool home;
+  final bool chat;
   final double side;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    if (colors.image case final image?) {
-      final light = Theme.of(context).brightness == Brightness.light;
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors['wall.base'],
-          image: DecorationImage(image: MemoryImage(image), fit: BoxFit.cover),
-        ),
-        child: ColoredBox(color: (light ? Colors.white : Colors.black).withValues(alpha: colors.veil)),
-      );
-    }
+    final flat = chat && !colors.replyCards;
     Widget paint([ui.Image? joint]) => CustomPaint(
-      painter: WallPainter(colors, joint: joint, side: side),
+      painter: WallPainter(colors, joint: joint, side: side, home: home, flat: flat),
     );
     // 单独一层，上面滚动时不重画。
     return RepaintBoundary(
-      child: switch (bare ? null : colors.joint) {
+      child: switch (home || flat ? null : colors.joint) {
         null => paint(),
         final joint => FutureBuilder(
           future: jointTile(joint, MediaQuery.devicePixelRatioOf(context)),
@@ -73,7 +65,10 @@ class WallPaper extends StatelessWidget {
 }
 
 class WallPainter extends CustomPainter {
-  const WallPainter(this.colors, {this.joint, this.side = 0});
+  const WallPainter(this.colors, {this.joint, this.side = 0, this.home = false, this.flat = false});
+
+  final bool home;
+  final bool flat;
 
   final TenonColors colors;
 
@@ -86,12 +81,13 @@ class WallPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final area = Offset.zero & size;
-    canvas.drawColor(colors['wall.base'], BlendMode.srcOver);
+    canvas.drawRect(area, Paint()..color = colors['wall.base']);
     // 圆心在一角，宽高各占这么多，到边缘完全透明。先画的在下面。
-    for (final (name, corner, width, height) in const [
-      ('wall.bottom-right', Offset(1, 1), 0.8, 0.85),
-      ('wall.top-right', Offset(1, 0), 0.75, 0.85),
+    for (final (name, corner, width, height) in [
+      ('wall.bottom-right', const Offset(1, 1), 0.8, 0.85),
+      ('wall.top-right', const Offset(1, 0), 0.75, 0.85),
       ('wall.top-left', Offset.zero, 0.75, 0.85),
+      if (home) ('wall.glow', const Offset(0.5, 0.42), 0.48, 0.46),
     ]) {
       final color = colors[name];
       final ellipse = Matrix4.identity()
@@ -110,10 +106,12 @@ class WallPainter extends CustomPainter {
           ),
       );
     }
+    final content = Rect.fromLTRB(side, 0, size.width, size.height);
+    if (flat) canvas.drawRect(content, Paint()..color = colors['wall.veil']);
     if (joint case final joint?) {
       final scale = jointSize / joint.width;
       canvas.drawRect(
-        Rect.fromLTRB(side, 0, size.width, size.height),
+        content,
         Paint()
           ..shader = ImageShader(
             joint,
@@ -126,7 +124,8 @@ class WallPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(WallPainter old) => old.colors != colors || old.joint != joint || old.side != side;
+  bool shouldRepaint(WallPainter old) =>
+      old.colors != colors || old.joint != joint || old.side != side || old.home != home || old.flat != flat;
 }
 
 /// 直接放在背景上的小字，垫一张小卡片才看得清。

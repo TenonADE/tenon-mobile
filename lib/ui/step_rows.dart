@@ -20,6 +20,7 @@ import 'found_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
+import 'reply_card.dart';
 import 'request_rows.dart';
 import 'run_mark.dart';
 import 'runtime_info.dart';
@@ -756,10 +757,8 @@ class _Block extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 4,
       children: [
-        Material(
-          color: colors.field,
-          borderRadius: TenonRadius.md,
-          clipBehavior: Clip.antiAlias,
+        ReplyBlock(
+          field: true,
           child: Stack(
             children: [
               Column(
@@ -1023,7 +1022,7 @@ class CodeBox extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
+      decoration: replyBlock(context),
       child: Text(text, style: context.sizes.code(colors.textPrimary)),
     );
   }
@@ -1136,7 +1135,7 @@ class _DiffLines extends StatelessWidget {
       builder: (context, constraints) => Container(
         width: double.infinity,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: colors.code, borderRadius: TenonRadius.md),
+        decoration: replyBlock(context),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: ConstrainedBox(
