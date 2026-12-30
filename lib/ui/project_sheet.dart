@@ -96,6 +96,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   ({ui.Image image, Crop crop, bool transparent, bool changed})? _photo;
   ({Uint8List bytes, int size})? _encoded;
   int _encoding = 0;
+  String? _originalImageId;
 
   /// 打开时的头像，没变就不发。
   late (_Kind, String?) _before;
@@ -281,6 +282,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     _imageFailure = null;
     _photo?.image.dispose();
     _photo = null;
+    _originalImageId = null;
     _encoded = null;
     _encoding++;
   }
@@ -316,7 +318,11 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         _dropPhoto();
         _kind = _Kind.image;
         _text.clear();
-        if (!saved) _background = null;
+        if (saved) {
+          _originalImageId = (_project.avatar as AvatarImage).id;
+        } else {
+          _background = null;
+        }
         _photo = (image: image, crop: crop, transparent: transparent, changed: !saved);
       });
       pending = null;
@@ -397,6 +403,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       projectId: _project.id,
       name: name == _project.name ? null : Nullable(name),
       avatarSource: changed && _kind == _Kind.automatic && !reset ? _source : null,
+      expectedAvatarId: _computer.projectSetup && (uploaded || backgroundChanged) ? _originalImageId : null,
       letterColor: colorChanged ? Nullable(_letterColor) : null,
       imageBackground: backgroundChanged ? Nullable(_background) : null,
       icon: !changed
@@ -461,6 +468,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         await computer.client.request<Project>(
           UpdateProject(
             projectId: before.id,
+            expectedAvatarId: change.expectedAvatarId,
             name: change.name,
             icon: change.icon,
             avatar: change.avatar,
@@ -484,7 +492,11 @@ class _DisplaySheetState extends State<_DisplaySheet> {
           _otherEmoji.clear();
           _loadIcon();
         }
-        _failure = error is Disconnected ? strings.changeInterrupted : strings.changeFailed('$error');
+        _failure = switch (error) {
+          Disconnected() => strings.changeInterrupted,
+          RequestFailed() when error.isCode('ProjectAvatarChanged') => strings.projectImageChanged,
+          _ => strings.changeFailed('$error'),
+        };
       });
     }
   }

@@ -155,6 +155,7 @@
   "folderNoMatch": "没有匹配的文件夹",
   "avatarFollow": "跟随推荐",
   "projectBackground": "背景",
+  "projectImageChanged": "另一台设备已更换头像。请重新选择头像或重新打开项目设置。",
   "letterColor": "{name, select, blue{蓝色} indigo{靛蓝} pink{玫红} violet{紫色} teal{青色} green{绿色} olive{橄榄绿} slate{岩灰} other{自动}}",
   "@letterColor": {
     "placeholders": {

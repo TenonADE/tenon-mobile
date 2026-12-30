@@ -75,6 +75,7 @@
   "folderNoMatch": "No matching folders",
   "avatarFollow": "Follow recommendations",
   "projectBackground": "Background",
+  "projectImageChanged": "Another device changed this avatar. Choose an avatar again or reopen project settings.",
   "letterColor": "{name, select, blue{Blue} indigo{Indigo} pink{Rose} violet{Violet} teal{Teal} green{Green} olive{Olive} slate{Slate} other{Auto}}",
   "@letterColor": {
     "placeholders": {

@@ -347,7 +347,10 @@ class DaemonClient {
               command is CreateDirectory ||
               command is AddProject && command.settings != null ||
               command is UpdateProject &&
-                  (command.avatarSource != null || command.letterColor != null || command.imageBackground != null)) &&
+                  (command.avatarSource != null ||
+                      command.expectedAvatarId != null ||
+                      command.letterColor != null ||
+                      command.imageBackground != null)) &&
           !supports((f) => f.projectSetup)) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'projectSetup'));
       }
