@@ -1,9 +1,29 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_mobile/ui/chat_link.dart';
 import 'package:tenon_mobile/ui/code_block.dart';
 import 'package:tenon_mobile/ui/markdown.dart';
 
 void main() {
+  test('句中的图片链接保留文字，缩略图在标点后，句尾链接和独立插图不重复', () {
+    final document = md.Document(inlineSyntaxes: [ChatLinkSyntax(imageLink: (uri) => uri.path.endsWith('.png'))]);
+    final nodes = document.parse('点[**横图**](a.png)或[竖图](b.png)。\n\n[文档](doc.md) [截图](c.png)\n![插图](d.png)');
+    placeImageLinks(nodes);
+    final paragraphs = nodes.cast<md.Element>();
+    expect(paragraphs.first.textContent, '点横图或竖图。');
+    final label = paragraphs.first.children!.whereType<md.Element>().first;
+    expect((label.children!.first as md.Element).tag, 'strong');
+    expect(paragraphs.last.textContent.trim(), '文档');
+    for (final (i, names) in [
+      ['a.png', 'b.png'],
+      ['c.png', 'd.png'],
+    ].indexed) {
+      final images = paragraphs[i].children!.whereType<md.Element>().where((e) => e.tag == 'img');
+      expect(images.map((e) => e.attributes['src']), names);
+    }
+  });
+
   group('代码块', () {
     test('标题用文件名，没有才用语言名', () {
       expect(codeInfo('ts', ''), (lang: 'ts', name: 'ts'));

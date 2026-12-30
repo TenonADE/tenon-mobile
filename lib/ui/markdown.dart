@@ -154,6 +154,47 @@ List<String> splitMarkdownBlocks(String text) {
   return blocks..add(lines.sublist(start).join('\n'));
 }
 
+/// 句中的图片链接保留文字，预览放在这段话之后。单独的插图和下一级列表仍在原处。
+void placeImageLinks(List<md.Node> nodes) {
+  for (final node in nodes.whereType<md.Element>()) {
+    final children = node.children;
+    if (children == null) continue;
+    placeImageLinks(children);
+    if (node.tag != 'p' && node.tag != 'li') continue;
+    final result = <md.Node>[];
+    final links = <(int, ImageLink)>[];
+    var continued = false;
+    void flush() {
+      if (continued) {
+        for (final (index, image) in links) {
+          result[index] = image.link;
+          result.add(image);
+        }
+      }
+      links.clear();
+      continued = false;
+    }
+
+    for (final child in children) {
+      if (child is ImageLink) {
+        links.add((result.length, child));
+      } else if (child is md.Element && const {'br', 'img', 'ol', 'ul', 'p'}.contains(child.tag) ||
+          child is md.Text && child.text.startsWith('\n')) {
+        flush();
+      } else if (links.isNotEmpty && (child is! md.Text || child.text.trim().isNotEmpty)) {
+        continued = true;
+      }
+      result.add(child);
+    }
+    flush();
+    if (result.length != children.length) {
+      children
+        ..clear()
+        ..addAll(result);
+    }
+  }
+}
+
 /// 一块 Markdown，内容和样式没变时不重新解析。
 class _Block extends StatefulWidget {
   const _Block(
@@ -221,6 +262,8 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
     );
+    final nodes = document.parse(text);
+    if (images && text.contains('[')) placeImageLinks(nodes);
     _children = MarkdownBuilder(
       delegate: this,
       selectable: false,
@@ -236,7 +279,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
       paddingBuilders: const {},
       listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,
       fitContent: true,
-    ).build(document.parse(text));
+    ).build(nodes);
   }
 
   bool _external(Uri uri) => !kIsWeb && isExternalImageUrl(uri);
@@ -258,10 +301,18 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
       try {
         final path = Uri.decodeComponent(uri.path);
         final name = label == '$uri' && path.split('/').last.isNotEmpty ? path.split('/').last : label;
-        if (_external(uri)) return SessionPicture(name: name, url: uri);
-        final picture = SessionPicture(name: name, path: path, replyId: widget.replyId);
-        if (widget.foreign) return picture;
-        return Builder(builder: (context) => Wrap(children: [picture, ?fileButton(context, path)]));
+        final external = _external(uri);
+        final picture = external
+            ? SessionPicture(name: name, url: uri)
+            : SessionPicture(name: name, path: path, replyId: widget.replyId);
+        // Markdown 的行内元素放在 Wrap 里。占满这一行，避免缩略图接在短句末尾。
+        return Align(
+          alignment: Alignment.centerLeft,
+          heightFactor: 1,
+          child: external || widget.foreign
+              ? picture
+              : Builder(builder: (context) => Wrap(children: [picture, ?fileButton(context, path)])),
+        );
       } on FormatException {
         // 无法解码的地址保留替代文字。
       }
