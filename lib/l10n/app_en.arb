@@ -60,6 +60,48 @@
   "folderGit": "Git repository",
   "folderEmpty": "No folders inside",
   "folderAdd": "Add this folder",
+  "folderNext": "Next",
+  "folderRoot": "Root",
+  "folderOpen": "Open project",
+  "folderEdit": "Edit path",
+  "folderGo": "Go",
+  "folderNew": "New folder",
+  "folderCreate": "Create",
+  "folderNameHint": "Folder name",
+  "folderPlaces": "Locations",
+  "folderAlready": "Added",
+  "folderExists": "A file or folder with this name already exists.",
+  "folderBadName": "Use a single folder name of up to 255 characters without path separators.",
+  "folderFilter": "Filter folders",
+  "folderNoMatch": "No matching folders",
+  "avatarFollow": "Follow recommendations",
+  "projectShape": "Shape",
+  "projectShapeName": "{shape, select, circle{Circle} roundedSquare{Rounded square} octagon{Octagon} other{Circle}}",
+  "@projectShapeName": {
+    "placeholders": {
+      "shape": {
+        "type": "String"
+      }
+    }
+  },
+  "projectBackground": "Background",
+  "projectImageChanged": "Another device changed this avatar. Choose an avatar again or reopen project settings.",
+  "letterColor": "{name, select, blue{Blue} indigo{Indigo} pink{Rose} violet{Violet} teal{Teal} green{Green} olive{Olive} slate{Slate} other{Auto}}",
+  "@letterColor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transparent": "Transparent",
+  "avatarLetters": "Initials",
+  "avatarPinned": "Pinned",
+  "avatarMissing": "The original icon is unavailable. Showing initials for now.",
+  "avatarLoading": "Looking for project icons…",
+  "avatarNoPreview": "Could not read project icons. You can still choose an avatar manually.",
+  "avatarLegacy": "Your current emoji stays until you choose another avatar.",
+  "avatarAutoHint": "Uses the project icon, technology or initials, in that order.",
   "folderHome": "Home",
   "folderDenied": "That computer doesn't allow Tenon to read “{name}”. Allow access there and try again, or choose another folder.",
   "folderFailed": "Couldn't open “{name}”: {reason}",
@@ -889,15 +931,15 @@
   "importOrdinary": "Basic relay doesn’t support chat imports. Switch to a direct connection or full relay.",
   "importOutdated": "Update Tenon on the computer to import chats.",
   "importProjectGone": "This project was removed or moved. Select the project again.",
-  "editProject": "Edit project",
+  "editProject": "Project settings",
   "editOne": "Edit {name}",
   "name": "Name",
   "editOffline": "{name} isn't connected. You can edit once it's back.",
   "editUnsupported": "{name} runs an older version of Tenon. Update it to change the name and avatar.",
-  "avatarOutdated": "This computer runs an older version of Tenon, so only the name, icon, and emoji can be changed. Update it to use text and images.",
-  "avatarKind": "{kind, select, text{Text} icon{Icon} emoji{Emoji} other{Image}}",
+  "avatarOutdated": "This computer runs an older version of Tenon, so only the name and icon can be changed. Update it to use automatic avatars, text and images.",
+  "avatarKind": "{kind, select, automatic{Auto} custom{Custom} icon{Icon} emoji{Emoji} other{Image}}",
   "avatarText": "Avatar text",
-  "avatarTextHint": "Up to two characters. Leave empty to use “{text}” from the project name.",
+  "avatarTextHint": "Up to two characters, for example “{text}”.",
   "otherEmoji": "Other emoji",
   "otherEmojiHint": "Type one with the keyboard",
   "pickPhoto": "Choose from photos",

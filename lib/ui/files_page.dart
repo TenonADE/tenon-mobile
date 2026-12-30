@@ -32,7 +32,7 @@ List<String> fileRoots(Computer computer, Session session) {
     root,
     if (repo != null && repo.root == project!.path)
       for (final other in computer.projects)
-        if (other.repository?.id == repo.id && other.path != root) other.path,
+        if (other.repository?.id == repo.id && other.path == other.repository?.root && other.path != root) other.path,
   ];
 }
 

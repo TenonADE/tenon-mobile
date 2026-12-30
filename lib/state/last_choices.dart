@@ -5,10 +5,11 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import 'model_config.dart';
 import 'vault.dart';
 
-/// 上次发消息时用的 Agent，以及每个 Agent 上次用的模型、深度和权限。只记在这台设备上，发出消息才记。
+/// 各台电脑上次选择的项目父目录，和上次发消息时用的 Agent，以及每个 Agent 上次用的模型、深度和权限。只记在这台设备上，发出消息才记。
 class LastChoices {
   LastChoices._(this._vault, Map<String, Object?> saved)
-    : _runtimes = {...?(saved['runtimes'] as Map?)?.cast<String, String>()},
+    : _parents = {...?(saved['parents'] as Map?)?.cast<String, String>()},
+      _runtimes = {...?(saved['runtimes'] as Map?)?.cast<String, String>()},
       _peers = {...?(saved['peers'] as Map?)?.cast<String, String>()},
       _configs = {
         for (final MapEntry(:key, :value) in ((saved['configs'] as Map?) ?? const {}).entries)
@@ -18,6 +19,13 @@ class LastChoices {
   static Future<LastChoices> load(Vault vault) async => LastChoices._(vault, await vault.choices());
 
   final Vault _vault;
+  final Map<String, String> _parents;
+  String? parentOf(String hostId) => _parents[hostId];
+
+  void rememberParent(String hostId, String path) {
+    _parents[hostId] = path;
+    _save();
+  }
 
   /// 各台电脑上次用的 Agent。
   final Map<String, String> _runtimes;
@@ -60,6 +68,17 @@ class LastChoices {
       _peers[hostId] = remote.peerId;
     }
     _configs[_key(runtimeId, remote?.peerId)] = config;
-    unawaited(_vault.saveChoices({'runtimes': _runtimes, if (_peers.isNotEmpty) 'peers': _peers, 'configs': _configs}));
+    _save();
+  }
+
+  void _save() {
+    unawaited(
+      _vault.saveChoices({
+        'runtimes': _runtimes,
+        if (_peers.isNotEmpty) 'peers': _peers,
+        if (_parents.isNotEmpty) 'parents': _parents,
+        'configs': _configs,
+      }),
+    );
   }
 }

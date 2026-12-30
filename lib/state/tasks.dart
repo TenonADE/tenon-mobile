@@ -148,8 +148,8 @@ class Task {
   /// 所在的项目，找不到时算“无项目”。
   late final Folder folder = _tasks.folderOf(computer, session.projectId);
 
-  /// 代表所在项目的那一个，“无项目”时为 null。
-  Project? get project => folder.project;
+  /// 对话实际所在的项目。多个工作树共用一行时，各自保留自己的头像。
+  late final Project? project = folder.projects.where((item) => item.id == session.projectId).firstOrNull;
 
   String? get branch => computer.branchOf(session);
 
@@ -479,12 +479,15 @@ class Tasks {
 
   /// 同一仓库的几个 worktree 由主工作树代表，没登记主工作树时是第一个。不含“无项目”。
   static Map<String, Folder> _foldersOf(Computer computer) {
-    final repositories = <String, Folder>{};
+    final repositories = <(String, String), Folder>{};
     final folders = <String, Folder>{};
     for (final project in computer.projects) {
       if (project.kind == ProjectKind.scratch) continue;
       final repository = project.repository;
-      final folder = repository == null ? Folder(computer) : repositories[repository.id] ??= Folder(computer);
+      // 只把不同工作树下相同的子目录合并。
+      final folder = repository == null || !project.path.startsWith(repository.root)
+          ? Folder(computer)
+          : repositories[(repository.id, project.path.substring(repository.root.length))] ??= Folder(computer);
       folder.projects.insert(repository?.worktree ?? true ? folder.projects.length : 0, project);
       folders[project.id] = folder;
     }

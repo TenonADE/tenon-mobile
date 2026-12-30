@@ -100,6 +100,62 @@ void main() {
     expect(ids(folders.last.tasks), ['loose']);
   });
 
+  test('新建目录只接受单个名称，长度按协议码点计算', () {
+    for (final name in ['', '.', '..', '../app', r'a\b', 'a' * 256]) {
+      expect(Computer.validFolderName(name), isFalse);
+    }
+    expect(Computer.validFolderName('a' * 254 + '🌲'), isTrue);
+  });
+
+  test('首次添加时用一个请求保存头像和名称，重复添加不改已有项目', () async {
+    await connect();
+    const project = Project(
+      id: 'new',
+      deviceId: 'host',
+      name: 'App',
+      path: '/app',
+      avatarSource: 'initials',
+      avatarShape: ProjectAvatarShape.octagon,
+    );
+    desk.answer = (r) => r.command is AddProject ? Response(requestId: r.requestId, result: project) : null;
+    final computer = computers.all.single;
+    const settings = ProjectSettings(
+      name: Nullable('App'),
+      avatarSource: 'initials',
+      avatarShape: ProjectAvatarShape.octagon,
+    );
+    expect((await computer.addProject('/app', settings: settings)).name, 'App');
+    expect(sent<AddProject>().single.settings?.toJson(), settings.toJson());
+    await computer.addProject('/app');
+    final saved = computer.projects.where((p) => p.path == '/app').single;
+    expect(saved.avatarSource, 'initials');
+    expect(saved.avatarShape, ProjectAvatarShape.octagon);
+    expect(sent<UpdateProject>(), isEmpty);
+  });
+
+  test('同一仓库的子目录独立展示，其他工作树对应的相对目录仍然合并', () async {
+    Project app(String root, String sub) => Project(
+      id: '$root$sub',
+      name: sub,
+      path: '/$root$sub',
+      avatarShape: root == 'main' ? ProjectAvatarShape.circle : ProjectAvatarShape.octagon,
+      deviceId: 'host',
+      repository: ProjectRepository(id: 'repo', root: '/$root', worktree: root != 'main'),
+    );
+    desk
+      ..projects = [app('feat', '/apps/web'), app('main', '/apps/web'), app('main', '/apps/admin'), app('main', '')]
+      ..sessions = [session('web', projectId: 'feat/apps/web')];
+    await connect();
+    final all = tasks();
+    final computer = computers.all.single;
+    final task = all.find('web')!;
+    expect(task.folder.project!.id, 'main/apps/web');
+    expect(task.folder.project!.avatarShape, ProjectAvatarShape.circle);
+    expect(task.project!.avatarShape, ProjectAvatarShape.octagon);
+    expect(all.folderOf(computer, 'main/apps/admin').projects.single.id, 'main/apps/admin');
+    expect(all.folderOf(computer, 'main').projects.single.id, 'main');
+  });
+
   test('同一仓库的 worktree 归到主工作树，只有同一文件夹里派出的挂在上级下面', () async {
     Project project(String id, {String? repository, bool worktree = false, SavedGroup? group}) => Project(
       id: id,

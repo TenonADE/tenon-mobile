@@ -58,6 +58,7 @@ void main() {
       pixel.setRgb(random.nextInt(256), random.nextInt(256), random.nextInt(256));
     }
     final image = await openPicture(codec.encodePng(noise), longest: 2048);
+    expect(await imageTransparency(image), isFalse);
     final (:bytes, :size) = await encodeAvatar(image, centerOf(image));
     expect(bytes.length, lessThanOrEqualTo(avatarLimit));
     final sent = codec.decodeImage(bytes)!;
@@ -68,5 +69,43 @@ void main() {
     expect(edge.zoom, maxZoom);
     expect(cropRect(image, edge).left, 0);
     expect(cropRect(image, edge).bottom, 500);
+  });
+
+  test('透明标志长边留白，重新编辑不缩小，裁剪成品保留 alpha', () async {
+    final logo = codec.Image(width: 160, height: 80, numChannels: 4);
+    codec.fill(logo, color: codec.ColorRgba8(20, 70, 180, 210));
+    final image = await openPicture(codec.encodePng(logo), longest: 2048);
+    addTearDown(image.dispose);
+    expect(await imageTransparency(image), isTrue);
+    final crop = projectCrop(image, transparent: true);
+    expect(image.width / cropSide(image, crop), closeTo(0.74, 0.001));
+    final edge = clampCrop(image, (center: const Offset(-2000, 2000), zoom: 0.1), transparent: true);
+    expect(edge, (center: const Offset(0, 160), zoom: 0.25));
+    final result = await encodeAvatar(image, crop, preserveAlpha: true);
+    final decoded = codec.decodePng(result.bytes)!;
+    expect(decoded.getPixel(0, 0).a, 0);
+    expect(decoded.getPixel(decoded.width ~/ 2, decoded.height ~/ 2).a, closeTo(210, 1));
+    final saved = await openPicture(result.bytes, longest: 256);
+    addTearDown(saved.dispose);
+    expect(projectCrop(saved, transparent: true, saved: true).zoom, 1);
+  });
+
+  test('透明 PNG 超过上限时缩小，完全透明的图片不能当头像', () async {
+    final noise = codec.Image(width: 256, height: 256, numChannels: 4);
+    final empty = await openPicture(codec.encodePng(noise), longest: 256);
+    addTearDown(empty.dispose);
+    await expectLater(imageTransparency(empty), throwsFormatException);
+    final random = Random(23);
+    for (final pixel in noise) {
+      pixel.setRgba(random.nextInt(256), random.nextInt(256), random.nextInt(256), random.nextInt(256));
+    }
+    final image = await openPicture(codec.encodePng(noise), longest: 256);
+    addTearDown(image.dispose);
+    final result = await encodeAvatar(image, centerOf(image), preserveAlpha: true);
+    expect(result.bytes.length, lessThanOrEqualTo(avatarLimit));
+    expect(result.size, lessThan(256));
+    final png = codec.decodePng(result.bytes)!;
+    expect(png.hasAlpha, isTrue);
+    expect(png.any((pixel) => pixel.a < 255), isTrue);
   });
 }

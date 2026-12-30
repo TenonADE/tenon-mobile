@@ -480,9 +480,24 @@ class Computer extends ChangeNotifier {
   /// 现在能浏览它的文件夹、添加项目。基础中继和旧版不行。
   bool get browsable => manageable && client.supports((features) => features.projectDirectories);
 
+  bool get projectSetup =>
+      browsable &&
+      client.supports((f) => f.projectSetup) &&
+      client.supports((f) => f.displaySettings) &&
+      client.supports((f) => f.projectAvatars);
+
+  /// CreateDirectory 的长度单位是 Unicode 码点。
+  static bool validFolderName(String name) =>
+      name.trim().isNotEmpty &&
+      name != '.' &&
+      name != '..' &&
+      !name.contains(RegExp(r'[/\\\x00]')) &&
+      name.runes.length <= 255;
+
   /// 把一个文件夹添加为项目。已经添加过时返回现有的那个。
-  Future<Project> addProject(String path) async {
-    final project = await client.request<Project>(AddProject(path: path));
+  Future<Project> addProject(String path, {ProjectSettings? settings}) async {
+    if (settings != null && !projectSetup) throw const Disconnected();
+    final project = await client.request<Project>(AddProject(path: path, settings: settings));
     if (projects.every((item) => item.id != project.id)) {
       projects = [...projects, project];
       notifyListeners();

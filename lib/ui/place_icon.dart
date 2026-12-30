@@ -51,6 +51,17 @@ class ObjectImage extends StatelessWidget {
   final Widget Function(Widget image)? frame;
   final Widget? orElse;
 
+  // 浅色细线在白底压暗，深色主题里的单色黑图标反相。只调整图案，保留透明度和背景。
+  Widget _contrast(Widget image, double k, {double offset = 0}) => ColorFiltered(
+    colorFilter: ColorFilter.matrix(<double>[
+      k, 0, 0, 0, offset, // R
+      0, k, 0, 0, offset, // G
+      0, 0, k, 0, offset, // B
+      0, 0, 0, 1, 0, // A
+    ]),
+    child: image,
+  );
+
   @override
   Widget build(BuildContext context) => Image.asset(
     ObjectIcons.asset(name),
@@ -59,7 +70,18 @@ class ObjectImage extends StatelessWidget {
     cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
     excludeFromSemantics: true,
     gaplessPlayback: true,
-    frameBuilder: (_, image, _, _) => frame?.call(image) ?? image,
+    frameBuilder: (context, image, _, _) {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final adjusted = switch (name) {
+        'stack-react' || 'stack-reactnative' when !dark => _contrast(image, 0.66),
+        'stack-electron' => _contrast(image, dark ? 2.05 : 0.76),
+        'stack-astro' when dark => _contrast(image, 1.1, offset: 140),
+        'stack-dotnetcore' when dark => _contrast(image, 1.75),
+        'stack-rust' || 'stack-nextjs' || 'stack-expo' when dark => _contrast(image, -0.94, offset: 240),
+        _ => image,
+      };
+      return frame?.call(adjusted) ?? adjusted;
+    },
     errorBuilder: (_, _, _) => orElse ?? SizedBox.square(dimension: size),
   );
 }
