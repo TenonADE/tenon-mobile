@@ -260,6 +260,7 @@ class RequestCard extends StatelessWidget {
     required this.content,
     required this.title,
     this.notes = const [],
+    this.canSkip = false,
     required this.prompt,
     required this.body,
   });
@@ -270,6 +271,7 @@ class RequestCard extends StatelessWidget {
   final Object content;
   final String title;
   final List<String> notes;
+  final bool canSkip;
   final String prompt;
 
   /// 内容和操作。[submit] 为 null 时正在提交或没连上电脑，不能提交。
@@ -298,6 +300,7 @@ class RequestCard extends StatelessWidget {
         return WaitingCard(
           content: content,
           title: title,
+          skipId: canSkip ? itemId : null,
           children: [
             Text(prompt, style: context.sizes.ui(colors.textPrimary)),
             for (final note in notes) Text(note, style: context.sizes.meta(colors.textSecondary)),
@@ -313,7 +316,9 @@ class RequestCard extends StatelessWidget {
 
 /// 等用户处理的卡片，橙点和橙色标题。替别的会话显示时先写是哪个对话。
 class WaitingCard extends StatelessWidget {
-  const WaitingCard({super.key, required this.content, required this.title, required this.children});
+  const WaitingCard({super.key, required this.content, required this.title, required this.children, this.skipId});
+
+  final String? skipId;
 
   /// 要用户决定的内容。换了以后要重新看清再点。
   final Object content;
@@ -323,7 +328,7 @@ class WaitingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final source = RequestScope.of(context).source;
+    final RequestScope(:source, :conversation, :online) = RequestScope.of(context);
     return ReplyCard(
       // 换了内容就整张重建，按钮重新算刚出现，按下后还没松手的那一下作废。
       key: ValueKey(content),
@@ -340,6 +345,13 @@ class WaitingCard extends StatelessWidget {
               Expanded(
                 child: Text(title, style: context.sizes.ui(colors.waiting, weight: FontWeight.w600)),
               ),
+              if (skipId case final id? when conversation.supportsSkipping)
+                Steady(
+                  child: TextButton(
+                    onPressed: online && !conversation.replyTo(id).busy ? () => conversation.skipQuestion(id) : null,
+                    child: Text(Strings.of(context).questionSkip),
+                  ),
+                ),
             ],
           ),
           ...children,

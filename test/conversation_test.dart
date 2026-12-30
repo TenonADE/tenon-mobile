@@ -338,6 +338,77 @@ void main() {
     });
   });
 
+  group('跳过问题', () {
+    const host = Welcome(
+      versions: protocolVersions,
+      version: 4,
+      features: PeerFeatures(questionBatches: true, questionSkipping: true, snapshotPaging: true),
+    );
+    const question = QuestionItem(
+      id: 'native',
+      turnId: 't1',
+      parentItemId: 'tool',
+      status: RequestStatus.pending,
+      prompt: '怎么选？',
+      options: [],
+      multiSelect: false,
+      allowFreeText: true,
+      secret: false,
+      canSkip: true,
+    );
+
+    test('插话只带看到的普通问题，待后台更新才清掉待办', () async {
+      await open(running: 't1', items: [question], host: host);
+      conversation.draft.text = '都不选';
+      conversation.send();
+      await settle();
+      final command = link().request<SteerTurn>().command as SteerTurn;
+      expect(command.skipQuestions, ['native']);
+      expect(command.text, '都不选');
+      expect(sent<SkipQuestion>(), isEmpty);
+      expect(conversation.timeline!.waitingIds, ['native']);
+      link().reply<SteerTurn>(const Ok());
+      await receive(updated(2, QuestionItem.fromJson({...question.toJson(), 'status': 'expired', 'skipped': true})));
+      expect(conversation.timeline!.waitingIds, isEmpty);
+      expect((conversation.timeline!.item('native') as QuestionItem).skipped, isTrue);
+    });
+
+    test('点跳过按原请求核对，不发送输入框的草稿和推荐项', () async {
+      await open(items: [batch('q')], host: host);
+      conversation.draft.text = '还在写';
+      final result = conversation.skipQuestion('q');
+      await settle();
+      expect(link().request<SkipQuestion>().command.toJson(), {
+        'type': 'SkipQuestion',
+        'sessionId': 's',
+        'questionId': 'q',
+      });
+      await reconnect(host);
+      final requests = sent<SkipQuestion>().toList();
+      expect(requests, hasLength(2));
+      expect(requests.first.requestId, requests.last.requestId);
+      expect(await result, isFalse);
+      link().reply<Subscribe>(const Subscribed(streamId: 'a', highWater: 2));
+      link().reply<SkipQuestion>(const Ok());
+      await settle();
+      await receive(updated(2, batch('q', status: QuestionBatchItemStatus.skipped)));
+      expect(conversation.timeline!.waitingIds, isEmpty);
+      expect(conversation.draft.text, '还在写');
+      expect(sent<SendTurn>(), isEmpty);
+    });
+
+    test('旧电脑不发送跳过命令，原有消息仍可发送', () async {
+      await open(running: 't1', items: [question]);
+      expect(conversation.supportsSkipping, isFalse);
+      expect(await conversation.skipQuestion(question.id), isFalse);
+      expect(sent<SkipQuestion>(), isEmpty);
+      conversation.draft.text = '继续';
+      conversation.send();
+      await settle();
+      expect((link().request<SteerTurn>().command as SteerTurn).skipQuestions, isNull);
+    });
+  });
+
   group('提问卡', () {
     final item = batch('q');
     final answered = batch(

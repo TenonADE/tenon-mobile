@@ -9,21 +9,21 @@ import 'items.dart';
 void main() {
   group('用量合计', () {
     test('命中率按输入算，写入缓存的算进输入', () {
-      final total = UsageTotal([
+      final total = sumUsage([
         usageRecord(input: 10, write: 90, read: 300, output: 5),
         usageRecord(input: 100, read: 500, output: 7, calls: 3),
-      ]);
+      ])!;
       expect((total.input, total.cached, total.output, total.hitRate), (1000, 800, 12, 0.8));
       expect((total.speed, total.partialOutput), (null, false));
     });
 
     test('没有报告的数据不当作 0', () {
-      final bare = UsageTotal([usageRecord(input: 10)]);
+      final bare = sumUsage([usageRecord(input: 10)])!;
       expect((bare.input, bare.cached, bare.output, bare.hitRate, bare.partialOutput), (10, null, null, null, true));
       // 没有报告缓存的请求不拉低命中率。
-      final mixed = UsageTotal([usageRecord(input: 100, read: 100), usageRecord(input: 800)]);
+      final mixed = sumUsage([usageRecord(input: 100, read: 100), usageRecord(input: 800)])!;
       expect((mixed.input, mixed.cached, mixed.hitRate), (1000, 100, 0.5));
-      final missed = UsageTotal([usageRecord(input: 100, read: 0), usageRecord(input: 800)]);
+      final missed = sumUsage([usageRecord(input: 100, read: 0), usageRecord(input: 800)])!;
       expect((missed.input, missed.cached, missed.hitRate), (900, 0, 0));
     });
   });
@@ -50,14 +50,14 @@ void main() {
         fast(took: 501),
       ]) {
         expect(invalid.request.speed, isNull);
-        expect(UsageTotal([invalid, slow]).speed, 20);
+        expect(sumUsage([invalid, slow])!.speed, 20);
       }
     });
 
     test('按主线生成时间加权，子 Agent 只计入用量', () {
-      final total = UsageTotal([fast(), slow, child(900)]);
+      final total = sumUsage([fast(), slow, child(900)])!;
       expect((total.output, total.speed), (1020, 30));
-      expect(UsageTotal([child(900)]).speed, isNull);
+      expect(sumUsage([child(900)])!.speed, isNull);
     });
   });
 
@@ -67,7 +67,7 @@ void main() {
     expect([0.0421, 1.456].map(formatCost), [r'$0.042', r'$1.46']);
   });
 
-  test('先读全部，之后只读到已有的最新一条', () async {
+  test('旧端不支持汇总时每次只读一页，不能当作完整用量', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     useRealNetwork();
     final desk = await FakeDesk.start();
@@ -78,11 +78,24 @@ void main() {
     final history = computers.all.single.usageOf('s');
     int pages() => desk.commands.whereType<ListUsageRequests>().length;
     await history.load();
-    expect((history.records.length, pages()), (1200, 3));
+    expect((history.records.length, pages()), (0, 1));
+    expect(history.incomplete, isTrue);
+    expect(desk.commands.whereType<ListUsageRequests>().single.overview, isTrue);
 
     desk.requests = [usageRecord(at: 1202, input: 1), usageRecord(at: 1201, input: 1), ...desk.requests];
     await history.load();
-    expect((history.records.length, pages()), (1202, 4));
-    expect([for (final record in history.records.take(3)) record.request.at], [1202, 1201, 1200]);
+    expect(pages(), 2);
+    expect(history.overview, isNull);
+
+    desk.usageOverview = const SessionUsageOverview(
+      total: UsageMetrics(requests: 1202, input: 1600, fresh: 120, partialOutput: false),
+      limited: false,
+    );
+    desk.requests = [for (var at = 15; at > 0; at--) usageRecord(at: at, input: 1, output: 50, first: 350, took: 1500)];
+    await history.load();
+    expect(history.records.length, 12);
+    expect(history.overview?.total?.requests, 1202);
+    expect(pages(), 3);
+    expect(history.incomplete, isFalse);
   });
 }

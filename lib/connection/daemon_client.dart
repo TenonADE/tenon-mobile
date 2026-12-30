@@ -58,6 +58,7 @@ class DaemonClient {
     sessionImport: true,
     sessionCollaboration: true, // 引用对话、派活授权和取消委派共用这项协商。
     questionBatches: true,
+    questionSkipping: true,
     backgroundTasks: true,
     sessionActivity: true,
     snapshotPaging: true,
