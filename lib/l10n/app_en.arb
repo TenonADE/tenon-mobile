@@ -244,7 +244,7 @@
   "stepFiles": "{kind, select, edit{Edited {files}} delete{Deleted {files}} other{Moved {files}}}",
   "moreFiles": "{files} and {count, plural, one{1 more file} other{{count} more files}}",
   "stepCount": "{kind, select, execute{{count, plural, one{Ran 1 command} other{Ran {count} commands}}} edit{{count, plural, one{Edited 1 file} other{Edited {count} files}}} delete{{count, plural, one{Deleted 1 file} other{Deleted {count} files}}} move{{count, plural, one{Moved 1 file} other{Moved {count} files}}} read{{count, plural, one{Read 1 file} other{Read {count} files}}} search{{count, plural, one{Searched once} other{Searched {count} times}}} fetch{{count, plural, one{Opened 1 page} other{Opened {count} pages}}} other{{count, plural, one{Used 1 other tool} other{Used other tools {count} times}}}}",
-  "tenonTool": "{name, select, delegate{Delegate a task} list_runtimes{Check available agents} list_sessions{List chats} read_session{Read a chat} send_message{Send a message to a chat} cancel{Cancel a task} get_delegation_tree{Check delegated tasks} approve{Approve a task's request} escalate{Pass a request to you} list_projects{List projects} session_reference{Read a mentioned chat} read_history{Read earlier messages} submit_result{Submit the result} propose_topics{Suggest topics} ask_questions{Ask you questions} submit_topic{Hand back the conclusion} task{Check tasks} task__upsert{Update a task} task__close{Close a task} memory_list{Check memory} memory_search{Search memory} memory_item{Check memory} memory_item__create{Save to memory} memory_item__update{Update memory} memory_item__delete{Delete from memory} other{}}",
+  "tenonTool": "{name, select, delegate{Delegate a task} list_runtimes{Check available agents} list_sessions{List chats} read_session{Read a chat} send_message{Send a message to a chat} cancel{Cancel a task} get_delegation_tree{Check delegated tasks} approve{Approve a task's request} escalate{Pass a request to you} list_projects{List projects} session_reference{Read a mentioned chat} read_history{Read earlier messages} submit_result{Submit the result} propose_topics{Suggest topics} ask_questions{Ask you questions} submit_topic{Hand back the conclusion} task{Check tasks} task__add{Add tasks} task__update{Update a task} task__cancel{Cancel a task} task__upsert{Update a task} task__close{Close a task} memory_list{Check memory} memory_search{Search memory} memory_item{Check memory} memory_item__create{Save to memory} memory_item__update{Update memory} memory_item__delete{Delete from memory} other{}}",
   "toolCount": "{count, plural, =1{1 item} other{{count} items}}",
   "@toolCount": {
     "placeholders": {
@@ -411,6 +411,7 @@
   "briefMore": "Show all",
   "openIssues": "Open issues",
   "resultDecision": "Needs your decision",
+  "resultTasks": "Next steps",
   "delegationExpand": "Expand",
   "resultOutcome": "{outcome, select, partial{Partly finished} other{Blocked and unable to continue}}",
   "resultNotSubmitted": "The agent didn’t submit a conclusion",
@@ -786,6 +787,7 @@
   "domoDoing": "{count} in progress",
   "domoFailed": "{count} failed",
   "domoWaiting": "{count} waiting for you",
+  "domoUnstarted": "{count} not started",
   "domoSep": ", ",
   "domoQuiet": "No tasks in progress",
   "domoRoleOver": "{count} characters over. Shorten it to save",
@@ -802,6 +804,7 @@
   "domoTasksEmpty": "No tasks yet",
   "domoTasksHint": "Hand it something to do and it will send the work to the right agent. Progress and results show up here.",
   "domoTasksNeeds": "Needs your decision {count}",
+  "domoTasksTodo": "Not started {count}",
   "domoTasksRunning": "In progress {count}",
   "domoTasksStale": "Not synced {count}",
   "domoTasksFinished": "Finished {count}",

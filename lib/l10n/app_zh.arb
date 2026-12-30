@@ -444,7 +444,7 @@
       }
     }
   },
-  "tenonTool": "{name, select, delegate{委派任务} list_runtimes{查看可用的 Agent} list_sessions{查看对话列表} read_session{查看对话内容} send_message{给对话发消息} cancel{取消任务} get_delegation_tree{查看委派的任务} approve{批准任务的请求} escalate{把请求转给你} list_projects{查看项目} session_reference{查看引用的对话} read_history{查看较早的对话} submit_result{提交结果} propose_topics{提议话题} ask_questions{向你提问} submit_topic{交回结论} task{查看任务} task__upsert{记录任务} task__close{结束任务} memory_list{查看记忆} memory_search{搜索记忆} memory_item{查看记忆} memory_item__create{写入记忆} memory_item__update{更新记忆} memory_item__delete{删除记忆} other{}}",
+  "tenonTool": "{name, select, delegate{委派任务} list_runtimes{查看可用的 Agent} list_sessions{查看对话列表} read_session{查看对话内容} send_message{给对话发消息} cancel{取消任务} get_delegation_tree{查看委派的任务} approve{批准任务的请求} escalate{把请求转给你} list_projects{查看项目} session_reference{查看引用的对话} read_history{查看较早的对话} submit_result{提交结果} propose_topics{提议话题} ask_questions{向你提问} submit_topic{交回结论} task{查看任务} task__add{记下任务} task__update{更新任务} task__cancel{取消任务} task__upsert{记录任务} task__close{结束任务} memory_list{查看记忆} memory_search{搜索记忆} memory_item{查看记忆} memory_item__create{写入记忆} memory_item__update{更新记忆} memory_item__delete{删除记忆} other{}}",
   "@tenonTool": {
     "placeholders": {
       "name": {
@@ -810,6 +810,7 @@
   "briefMore": "展开全部",
   "openIssues": "遗留问题",
   "resultDecision": "需要你决定",
+  "resultTasks": "后续任务",
   "delegationExpand": "展开",
   "resultOutcome": "{outcome, select, partial{只做完一部分} other{遇到阻碍，没法继续}}",
   "@resultOutcome": {
@@ -1710,6 +1711,7 @@
   "domoDoing": "{count} 个在做",
   "domoFailed": "{count} 个出错",
   "domoWaiting": "{count} 个等你",
+  "domoUnstarted": "{count} 件未开始",
   "domoSep": "，",
   "domoQuiet": "没有进行中的任务",
   "domoRoleOver": "超出 {count} 个字，删减后才能保存",
@@ -1727,6 +1729,14 @@
   "domoTasksHint": "把一件事交给它，它会委派给合适的 Agent。进展和结果都列在这里。",
   "domoTasksNeeds": "等你决定 {count}",
   "@domoTasksNeeds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "domoTasksTodo": "未开始 {count}",
+  "@domoTasksTodo": {
     "placeholders": {
       "count": {
         "type": "int"

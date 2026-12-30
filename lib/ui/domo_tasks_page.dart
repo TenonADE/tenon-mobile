@@ -7,6 +7,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/tasks.dart';
 import 'app_shell.dart';
+import 'confirm.dart';
 import 'connection_notice.dart';
 import 'line_icon.dart';
 import 'plugin_toggle.dart';
@@ -56,7 +57,7 @@ class DomoTasksButton extends StatelessWidget {
 /// 它或它的子对话要用户处理。
 bool _waits(Task task) => task.needsUser || task.needBelow != null;
 
-/// 一个 Domo 派出的任务和状态，按等用户决定、进行中、未同步、已结束分开。点开进入那个对话。
+/// 一个 Domo 的任务和状态，按等用户决定、未开始、进行中、未同步、已结束分开。点开进入那个对话。
 class DomoTasksPage extends StatefulWidget {
   const DomoTasksPage(this.computer, this.session, {super.key});
 
@@ -155,6 +156,30 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     }
   }
 
+  /// 执行一条任务上的动作，写了 confirm 的先问用户。完成后电脑会通知列表更新。
+  Future<void> _act(PluginAction action, PluginViewItem item) async {
+    final s = Strings.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final title = pluginText(action.title, s) ?? '';
+    if (pluginText(action.confirm, s) case final body?) {
+      if (await showConfirm(context, title: title, body: body, action: title) != true) return;
+    }
+    try {
+      await _client.request<PluginActionResult>(
+        InvokePluginAction(
+          pluginId: _plugin!,
+          actionId: action.id,
+          viewId: 'board',
+          itemId: item.id,
+          sessionId: widget.session.id,
+          values: const {},
+        ),
+      );
+    } on Exception catch (error) {
+      if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(s.changeFailed('$error'))));
+    }
+  }
+
   Widget _more(Strings strings, int hidden) => TextButton(
     style: TextButton.styleFrom(
       alignment: Alignment.centerLeft,
@@ -166,12 +191,14 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
 
   List<Widget> _board(Tasks tasks, Strings s, List<PluginViewItem> items) {
     final needs = items.where((i) => i.group == 'needs').toList();
+    final todo = items.where((i) => i.group == 'todo').toList();
     final active = items.where((i) => i.group == 'tasks' && i.tone != PluginViewItemTone.waiting).toList();
     final finished = items.where((i) => i.group == 'finished').toList();
     final failed = active.where((i) => i.tone == PluginViewItemTone.error).length;
     final summary = [
       if (active.length > failed) s.domoDoing(active.length - failed),
       if (failed > 0) s.domoFailed(failed),
+      if (todo.isNotEmpty) s.domoUnstarted(todo.length),
       if (needs.isNotEmpty) s.domoWaiting(needs.length),
     ];
     final main = tasks.find(widget.session.id);
@@ -201,6 +228,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
         ),
       if (items.isEmpty) EmptyHint(s.domoTasksEmpty, s.domoTasksHint, loading: false),
       if (needs.isNotEmpty) section(s.domoTasksNeeds(needs.length), needs),
+      if (todo.isNotEmpty) section(s.domoTasksTodo(todo.length), todo),
       if (active.isNotEmpty) section(s.domoTasksRunning(active.length), active),
       if (finished.isNotEmpty) section(s.domoTasksFinished(finished.length), finished, hidden: hidden),
     ];
@@ -230,6 +258,13 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     final menu = available && target.session.id != widget.session.id && TaskMenus.editable(target)
         ? () => TaskMenus(context, tasks).task(target, nested: false)
         : null;
+    // 派出去的在长按菜单里处理，其余的在这一行上直接操作。
+    final actions = menu != null
+        ? const <PluginAction>[]
+        : [
+            for (final action in _host.coordinator?.manifest.contributes.actions ?? const <PluginAction>[])
+              if (action.fields.isEmpty && (item.actions?.contains(action.id) ?? false)) action,
+          ];
     return InkWell(
       onTap: !available ? null : () => SessionPage.open(context, target.computer, target.session),
       onLongPress: menu,
@@ -273,6 +308,12 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
                 ],
               ),
             ),
+            for (final action in actions)
+              TextButton(
+                onPressed: () => _act(action, item),
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
+                child: Text(pluginText(action.title, s) ?? '', style: context.sizes.meta(colors.textSecondary)),
+              ),
           ],
         ),
       ),

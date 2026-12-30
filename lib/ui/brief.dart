@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_protocol/tenon_protocol.dart' show TopicTask;
 
 import '../l10n/strings.dart';
 import 'edge_fade.dart';
@@ -178,6 +179,51 @@ class FoldButton extends StatelessWidget {
       onPressed: () => view.toggle(context, id),
       style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
       child: Text(view.isOpen(id) ? open : closed),
+    );
+  }
+}
+
+/// 话题交回后还要做的事，已经记进 Domo 的任务。
+class NextTasks extends StatelessWidget {
+  const NextTasks(this.tasks, {super.key});
+
+  final List<TopicTask> tasks;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final text = context.sizes.ui(colors.textBody);
+    final title = context.sizes.ui(colors.textPrimary, weight: FontWeight.w600);
+    return _Block(
+      color: colors.hover,
+      children: [
+        Text('${strings.resultTasks} ${tasks.length}', style: title),
+        for (final TopicTask(title: name, :request, :decision) in tasks)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Text('•', style: text),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: '$name ', style: title),
+                      TextSpan(text: request),
+                      if (decision != null)
+                        TextSpan(
+                          text: '\n${strings.resultDecision} · $decision',
+                          style: TextStyle(color: colors.waiting),
+                        ),
+                    ],
+                  ),
+                  style: text,
+                ),
+              ),
+            ],
+          ),
+      ],
     );
   }
 }
