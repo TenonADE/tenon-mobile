@@ -99,6 +99,7 @@ class DaemonClient {
     messageSearch: true,
     usageHistory: true,
     sessionDeletion: true,
+    sessionWorktree: true,
   );
 
   static const _relayDelays = [

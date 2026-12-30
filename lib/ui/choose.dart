@@ -20,6 +20,7 @@ Future<void> choose(
   List<Option> Function() options, {
   required Listenable listenable,
   List<Widget> Function()? header,
+  List<Widget> Function(BuildContext context)? extraRows,
   Widget Function()? footer,
 }) => showModalBottomSheet(
   context: context,
@@ -37,6 +38,7 @@ Future<void> choose(
               ...?header?.call(),
               OptionTitle(title),
               for (final option in options()) OptionRow(option),
+              ...?extraRows?.call(context),
               if (footer != null) ...[const OptionDivider(), footer()],
             ],
           );

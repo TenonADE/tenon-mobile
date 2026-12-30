@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/ui/git_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
+import 'fake_desk.dart' show session;
+
 const _path = '/tenon/src/main.ts';
 
 const _target = PluginDiffLink(path: _path);
@@ -25,6 +27,32 @@ final _push = {..._repo, 'plan': _plan, 'confirmed': true};
 Map<String, Object?> payload(String method, Object? params) => {'id': 1, 'method': method, 'params': params};
 
 void main() {
+  test('工作树链接只认本机当前对话可见的下级委派', () {
+    final local = {'sessionId': 'root', 'delegationId': 'd'};
+    final sessions = [
+      session('root'),
+      session('other'),
+      session('child', more: {'delegatedFrom': local}),
+      session(
+        'nested',
+        more: {
+          'delegatedFrom': {...local, 'sessionId': 'child'},
+        },
+      ),
+      session(
+        'away',
+        more: {
+          'delegatedFrom': {...local, 'deviceId': 'B'},
+        },
+      ),
+      session('archived', more: {'delegatedFrom': local, 'archived': true}),
+    ];
+    expect(gitRelatedSession('root', 'nested', sessions)?.id, 'nested');
+    for (final id in ['other', 'away', 'archived', 'missing', 'root']) {
+      expect(gitRelatedSession('root', id, sessions), isNull);
+    }
+  });
+
   test('Git 页只执行匹配哈希的脚本，禁止联网和表单提交', () {
     final html = File('assets/git.html').readAsStringSync();
     final script = RegExp('<script type="module">(.*?)</script>', dotAll: true).allMatches(html).single[1]!;
@@ -69,6 +97,25 @@ void main() {
       ('cancel', {..._repo, 'op': 1}),
       ('dismiss', {..._repo, 'op': 1}),
       ('log', {..._repo, 'skip': 0}),
+      ('worktrees', _repo),
+      ('worktreeChanges', {..._repo, 'tree': 'c' * 64}),
+      ('worktreeDiff', {..._repo, 'tree': 'c' * 64, 'group': 'unstaged', 'path': 'src/main.ts'}),
+      ('graph', {..._repo, 'filters': <String, Object?>{}}),
+      (
+        'graph',
+        {
+          ..._repo,
+          'filters': {
+            'query': 'feature',
+            'branch': 'refs/heads/main',
+            'author': 'Alice',
+            'since': 10,
+            'until': 100,
+            'path': 'lib/a.dart',
+          },
+          'cursor': '8a66aab2-ea0d-4444-ab17-f8b01471c379',
+        },
+      ),
       ('commitDetail', {..._repo, 'hash': _hash}),
       ('branches', _repo),
     ]) {
@@ -92,6 +139,32 @@ void main() {
       payload('commit', {..._commit, 'message': false}),
       payload('commit', {..._commit, 'version': 'HEAD'}),
       payload('log', {..._repo, 'skip': -1}),
+      payload('worktrees', {..._repo, 'path': '/other'}),
+      payload('worktreeChanges', {..._repo, 'tree': '../other'}),
+      payload('worktreeDiff', {..._repo, 'tree': 'c' * 64, 'group': 'staged', 'path': '../secret'}),
+      payload('worktreeDiff', {..._repo, 'tree': 'c' * 64, 'group': 'staged', 'path': 'a', 'from': 'b'}),
+      payload('worktreeRemove', {..._repo, 'tree': 'c' * 64}),
+      payload('graph', {
+        ..._repo,
+        'filters': {'path': '../private'},
+      }),
+      payload('graph', {
+        ..._repo,
+        'filters': {'branch': '--all'},
+      }),
+      payload('graph', {
+        ..._repo,
+        'filters': {'author': 'A\nB'},
+      }),
+      payload('graph', {
+        ..._repo,
+        'filters': {'since': -1},
+      }),
+      payload('graph', {
+        ..._repo,
+        'filters': {'command': 'fetch'},
+      }),
+      payload('graph', {..._repo, 'filters': <String, Object?>{}, 'cursor': 'invalid'}),
       payload('cancel', {..._repo, 'op': 0}),
       payload('discard', {..._repo, 'group': 'staged', 'path': 'a', 'stamp': 'stamp'}),
       payload('diff', {..._repo, 'commit': _hash, 'path': 'a', 'from': '../b'}),

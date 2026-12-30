@@ -124,6 +124,7 @@ void main() {
       'projectDirectories': true,
       'projectSetup': true,
       'sessionManagement': true,
+      'sessionWorktree': true,
       'readSync': true,
       'sessionDeletion': true,
       'sessionImport': true,
