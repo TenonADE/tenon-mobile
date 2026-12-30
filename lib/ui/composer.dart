@@ -23,6 +23,7 @@ import 'background_bar.dart';
 import 'card.dart';
 import 'choose.dart';
 import 'context_hint.dart';
+import 'domo_tasks_page.dart';
 import 'handoff_hint.dart';
 import 'harness_mark.dart';
 import 'item_rows.dart';
@@ -367,7 +368,12 @@ class ChatComposer extends StatelessWidget {
           contextHint: session.readOnly ? null : ContextHint(computer, session, conversation),
           background: timeline == null
               ? null
-              : BackgroundBar(computer, timeline, session.id, live: conversation.showLive),
+              : Column(
+                  children: [
+                    BackgroundBar(computer, timeline, session.id, live: conversation.showLive),
+                    if (session.topicOf == null && computer.coordinates(session)) UnstartedBar(computer, session),
+                  ],
+                ),
           draft: draft,
           chat: conversation,
           uploads: uploads,

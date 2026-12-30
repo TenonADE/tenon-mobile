@@ -13,6 +13,7 @@ import '../connection/identity.dart';
 import '../connection/webrtc.dart';
 import 'content_cache.dart';
 import 'conversation.dart';
+import 'domo_board.dart';
 import 'drafts.dart';
 import 'last_choices.dart';
 import 'message_input.dart';
@@ -340,6 +341,7 @@ class Computer extends ChangeNotifier {
   final _readingAvatars = <String>{};
   final _conversations = <String, Conversation>{};
   final _usages = <String, UsageHistory>{};
+  final _boards = <String, DomoBoard>{};
 
   /// 新建页的状态。离开页面后仍保留。
   late final newTask = NewTask(this, _drafts, _newTask);
@@ -718,6 +720,8 @@ class Computer extends ChangeNotifier {
 
   /// 会话页的状态。离开页面后仍保留，没发出去的内容不会丢。
   Conversation? openConversation(String sessionId) => _conversations[sessionId];
+
+  DomoBoard board(String sessionId) => _boards[sessionId] ??= DomoBoard(this, sessionId);
 
   Conversation conversation(String sessionId) => _conversations[sessionId] ??= Conversation(
     client,

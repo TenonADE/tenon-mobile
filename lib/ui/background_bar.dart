@@ -162,10 +162,12 @@ class _BackgroundBarState extends State<BackgroundBar> {
           ),
         ),
         if (task != null && task.stoppable && computer.client.supports((features) => features.backgroundTasks))
-          SizedBox.square(
-            dimension: 44,
+          SizedBox(
+            width: 44,
+            height: TrayLine.height,
             child: IconButton(
               tooltip: strings.backgroundStop(name),
+              padding: EdgeInsets.zero,
               icon: LineIcon(LineIcons.stop, size: context.sizes.icon),
               color: context.colors.textSecondary,
               onPressed: stopping || !computer.usable ? null : () => _stop(task.id),
@@ -175,19 +177,39 @@ class _BackgroundBarState extends State<BackgroundBar> {
     );
   }
 
-  Widget _line(String title, LineIconData? icon, {String? label, VoidCallback? onTap, Widget? trailing}) => InkWell(
+  Widget _line(String title, LineIconData? icon, {String? label, VoidCallback? onTap, Widget? trailing}) => TrayLine(
+    title,
+    icon: icon == null
+        ? Semantics(label: label, child: const BackgroundDots())
+        : LineIcon(icon, size: context.sizes.icon, color: context.colors.background, semanticLabel: label),
+    onTap: onTap,
+    trailing: trailing,
+  );
+}
+
+/// 输入框托盘顶上的一行：后台任务、委派和没开始的任务。
+class TrayLine extends StatelessWidget {
+  const TrayLine(this.title, {required this.icon, super.key, this.onTap, this.trailing});
+
+  /// 低于 44，几行叠起来时中间才不会空出一大截。
+  static const height = 36.0;
+
+  final String title;
+  final Widget icon;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     borderRadius: TenonRadius.md,
     child: Container(
-      constraints: const BoxConstraints(minHeight: 44),
+      constraints: const BoxConstraints(minHeight: height),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         spacing: 8,
         children: [
-          if (icon == null)
-            Semantics(label: label, child: const BackgroundDots())
-          else
-            LineIcon(icon, size: context.sizes.icon, color: context.colors.background, semanticLabel: label),
+          icon,
           Expanded(
             child: Text(
               title,

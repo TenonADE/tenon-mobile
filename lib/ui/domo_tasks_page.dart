@@ -7,6 +7,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/tasks.dart';
 import 'app_shell.dart';
+import 'background_bar.dart';
 import 'confirm.dart';
 import 'connection_notice.dart';
 import 'line_icon.dart';
@@ -54,6 +55,33 @@ class DomoTasksButton extends StatelessWidget {
   }
 }
 
+/// 输入框托盘顶上的一行，和后台任务同样式：记下但没开始的有几件，点开任务面板。
+class UnstartedBar extends StatelessWidget {
+  const UnstartedBar(this.computer, this.session, {super.key});
+
+  final Computer computer;
+  final Session session;
+
+  @override
+  Widget build(BuildContext context) {
+    final board = computer.board(session.id);
+    return ListenableBuilder(
+      listenable: board,
+      builder: (context, _) {
+        final count = board.group('todo').length;
+        if (count == 0) return const SizedBox.shrink();
+        final color = context.colors.textSecondary;
+        return TrayLine(
+          Strings.of(context).domoUnstarted(count),
+          icon: LineIcon(LineIcons.listBullets, size: context.sizes.icon, color: color),
+          onTap: () => AppShell.open(context, DomoTasksPage(computer, session)),
+          trailing: LineIcon(LineIcons.caretRight, size: context.sizes.icon, color: color),
+        );
+      },
+    );
+  }
+}
+
 /// 它或它的子对话要用户处理。
 bool _waits(Task task) => task.needsUser || task.needBelow != null;
 
@@ -74,100 +102,22 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
   bool _all = false;
   late final _host = widget.computer;
   late final _client = _host.client;
-  Object? _transport;
-  String? _plugin;
-  List<PluginViewItem>? _items;
-  int _read = 0;
-  String? _failure;
-
-  @override
-  void initState() {
-    super.initState();
-    _host.addListener(_connect);
-    _client.viewChanged.addListener(_changed);
-    _connect();
-  }
-
-  @override
-  void dispose() {
-    _host.removeListener(_connect);
-    _client.viewChanged.removeListener(_changed);
-    if (_plugin != null && _transport == _client.transport) {
-      _client.request<PluginView>(_command(false)).ignore();
-    }
-    super.dispose();
-  }
-
-  GetPluginView _command(bool subscribe) =>
-      GetPluginView(pluginId: _plugin!, viewId: 'board', sessionId: widget.session.id, subscribe: subscribe);
-
-  void _connect() {
-    final plugin = _host.coordinator;
-    final id =
-        _host.status == ConnectionStatus.open &&
-            _client.supports((f) => f.plugins) &&
-            plugin != null &&
-            widget.session.plugins?.any((b) => b.pluginId == plugin.manifest.id) == true &&
-            (plugin.manifest.contributes.panels?.any((p) => p.id == 'board') == true ||
-                plugin.manifest.id == 'super-agent')
-        ? plugin.manifest.id
-        : null;
-    if (_transport == _client.transport && _plugin == id) return;
-    if (_plugin != null && _transport == _client.transport) {
-      _client.request<PluginView>(_command(false)).ignore();
-    }
-    _read++;
-    _transport = _client.transport;
-    _plugin = id;
-    _items = null;
-    _failure = null;
-    if (id != null) _load();
-  }
-
-  void _changed() {
-    final change = _client.viewChanged.value;
-    if (_plugin != null &&
-        change?.pluginId == _plugin &&
-        change?.sessionId == widget.session.id &&
-        change?.viewId == 'board') {
-      _load();
-    }
-  }
-
-  Future<void> _load() async {
-    final read = ++_read;
-    try {
-      final result = await _client.request<PluginView>(_command(true));
-      if (!mounted || read != _read) return;
-      setState(() {
-        _items = switch (result.content) {
-          PluginListView(:final items) => items,
-          _ => null,
-        };
-        _failure = _items == null ? Strings.of(context).domoOutdated : null;
-      });
-    } on Exception catch (error) {
-      if (mounted && read == _read) {
-        setState(() {
-          _items = null;
-          _failure = '$error';
-        });
-      }
-    }
-  }
+  late final _board = _host.board(widget.session.id);
 
   /// 执行一条任务上的动作，写了 confirm 的先问用户。完成后电脑会通知列表更新。
-  Future<void> _act(PluginAction action, PluginViewItem item) async {
+  Future<void> _act(PluginAction action, PluginViewItem item, String subject) async {
     final s = Strings.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final title = pluginText(action.title, s) ?? '';
-    if (pluginText(action.confirm, s) case final body?) {
-      if (await showConfirm(context, title: title, body: body, action: title) != true) return;
+    if (pluginText(action.confirm, s) case final confirm?) {
+      final body = '$subject\n$confirm';
+      final sure = await showConfirm(context, title: title, body: body, decline: s.back, action: title);
+      if (sure != true) return;
     }
     try {
       await _client.request<PluginActionResult>(
         InvokePluginAction(
-          pluginId: _plugin!,
+          pluginId: _board.plugin!,
           actionId: action.id,
           viewId: 'board',
           itemId: item.id,
@@ -189,7 +139,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     child: Text(_all ? strings.showLess : strings.showMore(hidden)),
   );
 
-  List<Widget> _board(Tasks tasks, Strings s, List<PluginViewItem> items) {
+  List<Widget> _sections(Tasks tasks, Strings s, List<PluginViewItem> items) {
     final needs = items.where((i) => i.group == 'needs').toList();
     final todo = items.where((i) => i.group == 'todo').toList();
     final active = items.where((i) => i.group == 'tasks' && i.tone != PluginViewItemTone.waiting).toList();
@@ -309,7 +259,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
             ),
             for (final action in actions)
               TextButton(
-                onPressed: () => _act(action, item),
+                onPressed: () => _act(action, item, needs && detail != null ? detail : title),
                 style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
                 child: Text(pluginText(action.title, s) ?? '', style: context.sizes.meta(colors.textSecondary)),
               ),
@@ -325,8 +275,9 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     return Scaffold(
       body: PageArea(
         child: ListenableBuilder(
-          listenable: Listenable.merge([...widget.computer.all()]),
+          listenable: Listenable.merge([...widget.computer.all(), _board]),
           builder: (context, _) {
+            final failure = _board.outdated ? strings.domoOutdated : _board.error;
             final tasks = Tasks(widget.computer.all());
             final sent = _sentBy(tasks, widget.session);
             final needs = sent.where(_waits).toList();
@@ -351,20 +302,20 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
                             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                             child: ConnectionNotice(computer, page: 'domo_tasks'),
                           ),
-                      if (_items case final items?)
-                        ..._board(tasks, strings, items)
+                      if (_board.items case final items?)
+                        ..._sections(tasks, strings, items)
                       else ...[
-                        if (_host.status == ConnectionStatus.open && (_plugin == null || _failure != null))
+                        if (_host.status == ConnectionStatus.open && (_board.plugin == null || failure != null))
                           SettingRow(
                             strings.domoBoardFallback,
                             description:
-                                _failure ??
+                                failure ??
                                 (_client.ordinary
                                     ? strings.domoRelay
                                     : _client.supports((f) => f.plugins) && _host.coordinator == null
                                     ? strings.domoUnavailable
                                     : strings.domoOutdated),
-                            onTap: _failure != null ? _load : null,
+                            onTap: failure != null ? _board.load : null,
                           ),
                         if (sent.isEmpty)
                           EmptyHint(
