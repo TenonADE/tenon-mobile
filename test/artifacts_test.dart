@@ -110,7 +110,7 @@ void main() {
     }
   });
 
-  test('产物可跨项目随话题首条消息发送，创建成功不再发第二次', () async {
+  test('产物可跨项目随话题首条消息走可恢复发件箱发送', () async {
     final computer = (await pairAll([desk])).all.single;
     await until(() => computer.plugins.isNotEmpty);
     await computer.setBuiltinEnabled(computer.plugin('artifacts')!, true);
@@ -125,16 +125,16 @@ void main() {
     expect(task.text.hasArtifacts, isTrue);
     await computer.setBuiltinEnabled(computer.plugin('artifacts')!, true);
     expect((await task.start())?.id, 'topic');
-    final message = desk.commands.whereType<OpenTopic>().single.message!;
-    expect(message.resourceReferences!.single.toJson(), {
+    expect(desk.commands.whereType<OpenTopic>().single.message, isNull);
+    await until(() => desk.commands.whereType<SendTurn>().isNotEmpty);
+    final sent = desk.commands.whereType<SendTurn>().single;
+    expect(sent.resourceReferences!.single.toJson(), {
       'pluginId': 'artifacts',
       'kind': 'artifact',
       'id': 'a',
       'title': '首页',
     });
-    expect(message.references, isNull);
-    await settle();
-    expect(desk.commands.whereType<SendTurn>(), isEmpty);
+    expect(sent.references, isNull);
   });
 
   test('只有文件读取能力的旧电脑不能列出产物或静默忽略引用', () async {
