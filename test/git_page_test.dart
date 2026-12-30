@@ -69,6 +69,22 @@ void main() {
       ('cancel', {..._repo, 'op': 1}),
       ('dismiss', {..._repo, 'op': 1}),
       ('log', {..._repo, 'skip': 0}),
+      ('graph', {..._repo, 'filters': <String, Object?>{}}),
+      (
+        'graph',
+        {
+          ..._repo,
+          'filters': {
+            'query': 'feature',
+            'branch': 'refs/heads/main',
+            'author': 'Alice',
+            'since': 10,
+            'until': 100,
+            'path': 'lib/a.dart',
+          },
+          'cursor': '8a66aab2-ea0d-4444-ab17-f8b01471c379',
+        },
+      ),
       ('commitDetail', {..._repo, 'hash': _hash}),
       ('branches', _repo),
     ]) {
@@ -92,6 +108,27 @@ void main() {
       payload('commit', {..._commit, 'message': false}),
       payload('commit', {..._commit, 'version': 'HEAD'}),
       payload('log', {..._repo, 'skip': -1}),
+      payload('graph', {
+        ..._repo,
+        'filters': {'path': '../private'},
+      }),
+      payload('graph', {
+        ..._repo,
+        'filters': {'branch': '--all'},
+      }),
+      payload('graph', {
+        ..._repo,
+        'filters': {'author': 'A\nB'},
+      }),
+      payload('graph', {
+        ..._repo,
+        'filters': {'since': -1},
+      }),
+      payload('graph', {
+        ..._repo,
+        'filters': {'command': 'fetch'},
+      }),
+      payload('graph', {..._repo, 'filters': <String, Object?>{}, 'cursor': 'invalid'}),
       payload('cancel', {..._repo, 'op': 0}),
       payload('discard', {..._repo, 'group': 'staged', 'path': 'a', 'stamp': 'stamp'}),
       payload('diff', {..._repo, 'commit': _hash, 'path': 'a', 'from': '../b'}),
