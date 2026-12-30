@@ -70,7 +70,7 @@
   "folderPlaces": "Locations",
   "folderAlready": "Added",
   "folderExists": "A file or folder with this name already exists.",
-  "folderBadName": "Enter a single folder name without path separators.",
+  "folderBadName": "Use a single folder name of up to 255 characters without path separators.",
   "folderFilter": "Filter folders",
   "folderNoMatch": "No matching folders",
   "avatarFollow": "Follow recommendations",

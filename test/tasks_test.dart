@@ -100,6 +100,13 @@ void main() {
     expect(ids(folders.last.tasks), ['loose']);
   });
 
+  test('新建目录只接受单个名称，长度按协议码点计算', () {
+    for (final name in ['', '.', '..', '../app', r'a\b', 'a' * 256]) {
+      expect(Computer.validFolderName(name), isFalse);
+    }
+    expect(Computer.validFolderName('a' * 254 + '🌲'), isTrue);
+  });
+
   test('首次添加时用一个请求保存头像和名称，重复添加不改已有项目', () async {
     await connect();
     const project = Project(id: 'new', deviceId: 'host', name: 'App', path: '/app', avatarSource: 'initials');

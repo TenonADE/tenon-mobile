@@ -317,7 +317,8 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   bool get _ready =>
       _device ||
       _name.text.trim().isNotEmpty &&
-          (_kind != _Kind.text || _text.text.trim().isNotEmpty) &&
+          (_initialName == _name.text.trim() || _name.text.trim().runes.length <= 200) &&
+          (_kind != _Kind.text || _text.text.trim().isNotEmpty && _text.text.trim().runes.length <= 32) &&
           (_kind != _Kind.image || (_photo == null ? _project.avatar is AvatarImage : _encoded != null));
 
   /// 只发改过的，没有要改的为 null。

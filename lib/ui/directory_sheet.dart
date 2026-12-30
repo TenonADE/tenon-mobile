@@ -69,7 +69,7 @@ class _DirectorySheetState extends State<_DirectorySheet> {
     final text = _input.text.trim();
     if (_loading || _adding || text.isEmpty) return;
     if (_edit == _Edit.newFolder) {
-      if (text == '.' || text == '..' || text.contains(RegExp(r'[/\\]'))) {
+      if (!Computer.validFolderName(text)) {
         setState(() => _failure = Strings.of(context).folderBadName);
         return;
       }
