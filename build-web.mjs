@@ -62,7 +62,7 @@ const scripts = ["usage", "requests", "files", "git", "terminal"].map(name =>
   /script-src ('sha256-[^']+')/.exec(readFileSync(join(root, "assets", name + ".html"), "utf8"))[1]);
 const policy = [
   "default-src 'none'", `script-src 'self' 'wasm-unsafe-eval' ${scripts.join(" ")}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
-  "font-src 'self' data:", "media-src blob:", "worker-src 'self'", "manifest-src 'self'", "frame-src 'self'",
+  "font-src 'self' data:", "media-src blob:", "worker-src 'self'", "manifest-src 'self'", "frame-src 'self' https://sandbox.tenon.fans",
   "connect-src 'self' data: blob: ws://localhost:* ws://127.0.0.1:* wss: https://feedback.tenon.fans https://models.dev/api.json", "base-uri 'self'", "form-action 'none'",
 ].join("; ");
 const index = readFileSync(join(out, "index.html"), "utf8");

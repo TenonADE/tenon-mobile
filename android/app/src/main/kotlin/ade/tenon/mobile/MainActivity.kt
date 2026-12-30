@@ -13,6 +13,7 @@ class UpdateProvider : FileProvider()
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.plugins.add(ArtifactWebViewBridge())
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ade.tenon.mobile/update")
             .setMethodCallHandler { call, result ->
                 if (call.method != "install") {

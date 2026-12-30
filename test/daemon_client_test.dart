@@ -136,6 +136,7 @@ void main() {
       'sessionActivity': true,
       'snapshotPaging': true,
       'sessionImages': true,
+      'artifactFiles': true,
       'attachments': true, // 上传和读取附件。
       'heartbeat': true,
       'relayService': true,
