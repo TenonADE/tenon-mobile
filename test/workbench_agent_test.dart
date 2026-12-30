@@ -100,7 +100,7 @@ void main() {
     task.text.text = '补充';
     task.text.text = '';
     expect(task.text.card, start);
-    task.text.forget(start);
+    task.text.unpin();
     expect(task.ready, isFalse);
     task.attach(article, 'p');
     expect(task.projectId, 'p');
@@ -248,7 +248,7 @@ void main() {
       c.resource('note', 'n', '文章'),
       c.resource('artifact', 'a', '首页'),
     ];
-    expect(refs[0].matches(refs[1]), isFalse);
+    expect(refs[0].same(refs[1]), isFalse);
     chat.draft.setDraft((text: '@A @A @文章 @首页', partners: [], mentions: refs));
     await chat.send(queue: true);
     expect(chat.box.items, hasLength(1));
@@ -288,7 +288,7 @@ void main() {
     other.emit(ended(2, 't'));
     await until(() => chat.failure?.resource?.code == 'TargetOffline');
     expect(chat.box.paused, isTrue);
-    expect(chat.box.items.single.mentions.single, ref);
+    expect(chat.box.items.single.mentions.single.same(ref), isTrue);
     expect(chat.draft.text, '下一条');
     final saved = Queued.fromJson(jsonDecode(jsonEncode(chat.box.items.single)), 's');
     expect(saved.retry!.toJson(), sent.single.command.toJson());
@@ -341,7 +341,7 @@ void main() {
     await chat.send();
     expect(sent, isEmpty);
     expect(chat.failure!.resource!.code, 'PeerNotLinked');
-    expect(chat.draft.mentions.single, ref);
+    expect(chat.draft.mentions.single.same(ref), isTrue);
     desk.answer = answer;
     final receive = other.answer!;
     other.answer = (r) => r.command is SendTurn

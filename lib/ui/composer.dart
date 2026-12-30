@@ -153,7 +153,7 @@ class Composer extends StatelessWidget {
         : null;
     void convert() {
       if (!uploads.addText(draft.text, strings.longFile)) return;
-      draft.text = draft.names.map((name) => '@$name ').join();
+      draft.keepMentions();
     }
 
     void queue() {
@@ -187,20 +187,6 @@ class Composer extends StatelessWidget {
                   child: Column(
                     children: [
                       if (draft.card case final card?) SessionLink(computer, card, draft: draft, locked: sending),
-                      if (draft.inline.isNotEmpty && !compact)
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            spacing: SpaceTokens.space4,
-                            children: [
-                              for (final ref in draft.inline)
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.7),
-                                  child: SessionLink(computer, ref, draft: draft, locked: sending),
-                                ),
-                            ],
-                          ),
-                        ),
                       if (uploads.files.isNotEmpty) ...[
                         if (!cramped) _Files(uploads, enabled: !sending),
                         if (online && !uploads.supported)

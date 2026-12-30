@@ -140,7 +140,7 @@ class _MentionFieldState extends State<MentionField> {
       _write('${command.text} ', after.replaceFirst(RegExp('^ '), ''));
       return;
     }
-    _input.text = after.trimLeft();
+    _write('', after.trimLeft());
     if (command.name == 'new') AppShell.of(context).startNew();
     if (command.name == 'stop') widget.chat?.stop();
   }
@@ -200,21 +200,27 @@ class _MentionFieldState extends State<MentionField> {
     if (at == null) return;
     final TextEditingValue(:text, :selection) = _input.value;
     if (partner != null) _input.partners = [..._input.partners, PartnerRef(id: partner.id, name: partner.name)];
-    if (session != null) _input.mention(session, at.start);
-    _write('${text.substring(0, at.start)}$value ', selection.textAfter(text).replaceFirst(RegExp('^ '), ''));
+    _write(
+      '${text.substring(0, at.start)}$value ',
+      selection.textAfter(text).replaceFirst(RegExp('^ '), ''),
+      session?.at(at.start),
+    );
   }
 
-  void _write(String before, String after) {
-    _input.value = TextEditingValue(
-      text: before + after,
-      selection: TextSelection.collapsed(offset: before.length),
+  void _write(String before, String after, [SessionMention? picked]) {
+    _input.edit(
+      TextEditingValue(
+        text: before + after,
+        selection: TextSelection.collapsed(offset: before.length),
+      ),
+      picked: picked,
     );
     _focus.requestFocus();
   }
 
   @override
   Widget build(BuildContext context) {
-    _input.mentionStyle = mentionStyle(context.colors.link);
+    _input.mentionStyle = TextStyle(color: context.colors.link);
     return ListenableBuilder(
       listenable: Listenable.merge([_input, _focus]),
       builder: (context, _) {

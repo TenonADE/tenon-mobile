@@ -34,36 +34,45 @@ void main() {
 
     final first = input();
     edit(first, ' 和 @同名 ', 0);
-    expect(first.mentions, [there]);
+    expect(first.mentions.map((m) => m.id), ['b']);
     final second = input();
     edit(second, '@同名 和 ', 6);
-    expect(second.mentions, [here]);
+    expect(second.mentions.map((m) => m.id), ['a']);
     // 逐字删除，文字相同也按光标认。
     final twice = MessageInput(text: '@同名@同名', mentions: const [here, there]);
     edit(twice, '@同名', 0);
-    expect(twice.mentions, [there]);
+    expect(twice.mentions.map((m) => m.id), ['b']);
 
     // 在前面再选一个同名的，也排在前面。
-    final third = MessageInput(text: '@ @同名 ', mentions: const [there])..mention(here, 0);
-    edit(third, '@同名 @同名 ', 4);
-    expect(third.mentions, [here, there]);
-    third.forget(there);
-    expect(third.text, '@同名  ');
-    expect(third.mentions, [here]);
+    final third = MessageInput(text: '@ @同名 ', mentions: const [there]);
+    third.edit(
+      const TextEditingValue(text: '@同名 @同名 ', selection: TextSelection.collapsed(offset: 4)),
+      picked: here.at(0),
+    );
+    expect(third.mentions.map((m) => m.id), ['a', 'b']);
+    edit(third, '@同名  ', 4);
+    expect(third.mentions.map((m) => m.id), ['a']);
     third.text = '';
     expect(third.mentions, isEmpty);
   });
 
-  test('同名同 ID 的产物和对话独立，草稿、队列、追加发送都保留资源引用', () {
+  test('同名同 ID 的产物和对话独立，草稿、队列、追加发送都保留资源引用，卡片不受正文影响', () {
     const chat = SessionMention('a', '首页');
-    const resource = SessionMention.artifact('a', '首页');
-    final input = MessageInput(text: '@首页 @', mentions: const [chat])
-      ..mention(resource, 4)
-      ..text = '@首页 @首页 ';
-    expect(input.mentions, [chat, resource]);
+    const card = SessionMention.resource('todo', 't', '首页', pinned: true);
+    final input = MessageInput(text: '@首页 @', mentions: const [card, chat])
+      ..edit(
+        const TextEditingValue(text: '@首页 @首页 ', selection: TextSelection.collapsed(offset: 8)),
+        picked: const SessionMention.resource('artifact', 'a', '首页', deviceId: 'd').at(4),
+      );
+    expect(input.mentions.map((m) => (m.id, m.kind, m.deviceId, m.start)), [
+      ('t', 'todo', null, null),
+      ('a', null, null, 0),
+      ('a', 'artifact', 'd', 4),
+    ]);
+    input.unpin();
     final queued = Queued(id: 'q', text: input.text, files: const [], partners: const [], mentions: input.mentions);
     final saved = Queued.fromJson(jsonDecode(jsonEncode(queued)), 's');
-    expect(saved.mentions.last.artifact, isTrue);
+    expect((saved.mentions.last.artifact, saved.mentions.last.start), (true, 4));
     for (final turn in [null, 't']) {
       final json = saved.command('s', turn, null).toJson();
       expect(json['references'], ['a']);
@@ -71,10 +80,33 @@ void main() {
         {'pluginId': 'workbench', 'kind': 'artifact', 'id': 'a', 'title': '首页'},
       ]);
     }
-    input.forget(chat);
-    expect(input.mentions.single, resource);
+    input.pin(card);
+    input.value = const TextEditingValue(text: ' @首页 ', selection: TextSelection.collapsed(offset: 0));
+    expect(input.mentions.map((m) => (m.kind, m.start)), [('todo', null), ('artifact', 1)]);
+    input.keepMentions();
+    expect((input.text, input.card, input.mentions.last.start), ('@首页 ', card, 0));
     input.clear();
     expect(input.mentions, isEmpty);
+  });
+
+  test('删除已选对话不会把引用转给手打的同名前缀', () {
+    final input = MessageInput(text: '@登录 @登录重构', mentions: const [SessionMention('a', '登录')]);
+    input.value = const TextEditingValue(text: '@登录重构', selection: TextSelection.collapsed(offset: 0));
+    expect(input.mentions, isEmpty);
+  });
+
+  test('同名前缀按选中的位置着色，草稿恢复后仍能查找另一处手打的文字', () {
+    const text = '  @登录重构 @登录重构 @登录';
+    const refs = [SessionMention('a', '登录', start: 2), SessionMention('b', '登录重构', start: 8)];
+    final input = MessageInput(text: text, mentions: readMentions(jsonDecode(jsonEncode({'mentions': refs}))));
+    expect(input.mentions.map((m) => m.start), [2, 8]);
+    const style = TextStyle(color: Color(0xff0000ff));
+    final spans = markMentions(text, [], style, input.mentions);
+    expect(spans.where((s) => s.style == style).map((s) => s.text), ['@登录', '@登录重构']);
+    expect(spans.map((s) => s.text).join(), text);
+    input.selection = TextSelection.collapsed(offset: text.length);
+    expect(mentionAt(input)?.query, '登录');
+    expect(input.trimmed.mentions.map((m) => m.start), [0, 6]);
   });
 
   group('在真实连接上', () {
@@ -111,7 +143,7 @@ void main() {
     test('超限的文字不发送，转成附件保留引用，排队退回时附件和引用回到输入框', () async {
       final chat = await open(running: true);
       desk.steerReferences = false;
-      final body = '@旧对话 $long';
+      final body = '文字 @旧对话 $long';
       chat.draft
         ..mentions = const [SessionMention('old', '旧对话')]
         ..text = body;
@@ -120,15 +152,18 @@ void main() {
       expect((chat.draft.text, chat.box.items.length), (body, 0));
 
       chat.uploads.addText(body, '长文字');
-      chat.draft.text = '@旧对话 ';
+      chat.draft.keepMentions();
+      expect(chat.draft.mentions.single.start, 0);
       await until(() => chat.uploads.ready);
       final file = chat.uploads.files.single;
       expect(utf8.decode(file.bytes), body);
       await chat.send(queue: true);
-      chat.draft.text = '下一句';
+      chat.draft
+        ..mentions = const [SessionMention('far', '远端', peerId: 'peer')]
+        ..text = '下一句 @远端';
       chat.remove(chat.box.items.single, edit: true);
-      expect(chat.draft.text, '@旧对话\n下一句');
-      expect(chat.draft.mentions.single.id, 'old');
+      expect(chat.draft.text, '@旧对话\n下一句 @远端');
+      expect(chat.draft.mentions.map((m) => (m.id, m.start)), [('old', 0), ('far', 9)]);
       expect(chat.uploads.files.single.id, file.id);
     });
 
@@ -172,6 +207,7 @@ void main() {
       final draft = again.all.single.conversation('s').draft;
       expect(draft.text, '还没发 @旧对话 @代码审查');
       expect(draft.mentions.single.title, '旧对话');
+      expect(draft.mentions.single.start, 4);
       expect(draft.partners.single.id, 'review');
       expect(request!.requestId, id);
       final message = request!.command as SendTurn;
