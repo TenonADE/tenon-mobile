@@ -17,7 +17,7 @@ String compactTokens(int tokens) => _compact.format(tokens);
 
 String formatPercent(num ratio) => '${(ratio * 100).round()}%';
 
-String formatSpeed(double speed) => speed < 10 ? speed.toStringAsFixed(1) : '${speed.round()}';
+String formatSpeed(num speed) => speed < 10 ? speed.toStringAsFixed(1) : '${speed.round()}';
 
 String formatCost(num usd) => '\$${usd.toStringAsFixed(usd < 1 ? 3 : 2)}';
 
@@ -28,9 +28,12 @@ extension RequestUsage on UsageRequest {
   /// 全部输入，含缓存命中。
   int get totalInput => freshInput + (cacheReadTokens ?? 0);
 
+  int? get waitMs =>
+      calls != null || firstTokenMs == null || durationMs != null && firstTokenMs! >= durationMs! ? null : firstTokenMs;
+
   /// 生成用了多少毫秒，算不出速度时为 0。
   int get _generationMs {
-    if (durationMs == null || firstTokenMs == null || (outputTokens ?? 0) == 0) return 0;
+    if (durationMs == null || waitMs == null || (outputTokens ?? 0) == 0) return 0;
     // 短回复可能在几毫秒内一起送达，速度失真。
     final ms = durationMs! - firstTokenMs!;
     return ms >= 500 ? ms : 0;
@@ -42,45 +45,54 @@ extension RequestUsage on UsageRequest {
 
 double? _perSecond(int tokens, int ms) => ms == 0 ? null : tokens / (ms / 1000);
 
-/// 几次请求的合计。Agent 没有报告缓存或输出时为 null，不当作 0。
-class UsageTotal {
-  UsageTotal(Iterable<UsageRecord> records) {
-    // 命中率只看报告了缓存的请求。
-    var measured = 0;
-    var (timedOutput, timedMs) = (0, 0);
-    for (final UsageRecord(:request) in records) {
-      input += request.totalInput;
-      if (request.cacheReadTokens case final read?) {
-        cached = (cached ?? 0) + read;
-        measured += request.totalInput;
-      }
-      final tokens = request.outputTokens;
-      if (tokens == null) {
-        partialOutput = true;
-        continue;
-      }
-      output = (output ?? 0) + tokens;
-      final ms = request._generationMs;
-      if (ms > 0 && request.subagent != true) {
-        timedOutput += tokens;
-        timedMs += ms;
-      }
+/// 旧版电脑只返回原始用量页。仅在一页能覆盖整个对话时本地合计。
+UsageMetrics? sumUsage(Iterable<UsageRecord> records) {
+  if (records.isEmpty) return null;
+  var input = 0, measured = 0, calls = 0, children = 0;
+  int? cached, output;
+  var partial = false;
+  var timed = 0, timedOutput = 0, timedMs = 0;
+  final waits = <int>[];
+  for (final record in records) {
+    final request = record.request;
+    calls += request.calls ?? 1;
+    input += request.totalInput;
+    if (request.cacheReadTokens case final read?) {
+      cached = (cached ?? 0) + read;
+      measured += request.totalInput;
     }
-    if (measured > 0) hitRate = cached! / measured;
-    speed = _perSecond(timedOutput, timedMs);
+    if (request.outputTokens case final tokens?) {
+      output = (output ?? 0) + tokens;
+    } else {
+      partial = true;
+    }
+    if (request.subagent == true || record.childSessionId != null) {
+      children += request.calls ?? 1;
+      continue;
+    }
+    if (request.waitMs case final wait?) waits.add(wait);
+    if (request._generationMs > 0) {
+      timed++;
+      timedOutput += request.outputTokens!;
+      timedMs += request._generationMs;
+    }
   }
-
-  /// 全部已知输入，含缓存命中。
-  int input = 0;
-  int? cached;
-  int? output;
-  double? hitRate;
-
-  /// 主线请求每秒输出的 token。
-  double? speed;
-
-  /// 有些请求没有报告输出，[output] 比实际少。
-  bool partialOutput = false;
+  waits.sort();
+  final mid = waits.length ~/ 2;
+  return UsageMetrics(
+    input: input,
+    fresh: input - (cached ?? 0),
+    requests: calls,
+    cached: cached,
+    output: output,
+    hitRate: measured == 0 ? null : cached! / measured,
+    speed: _perSecond(timedOutput, timedMs),
+    firstTokenMs: waits.isEmpty ? null : (waits[mid] + waits[(waits.length - 1) ~/ 2]) / 2,
+    subagentRequests: children,
+    waitRequests: waits.isEmpty ? null : waits.length,
+    timedRequests: timed == 0 ? null : timed,
+    partialOutput: partial,
+  );
 }
 
 /// 是同一次请求。重新读取后对象会换，按内容认。
@@ -96,6 +108,8 @@ class UsageHistory extends ChangeNotifier {
 
   /// 从新到旧。
   List<UsageRecord> records = const [];
+  SessionUsageOverview? overview;
+  bool incomplete = false;
 
   bool _loading = false;
   bool _again = false;
@@ -108,7 +122,28 @@ class UsageHistory extends ChangeNotifier {
     try {
       while (_again) {
         _again = false;
-        records = await _read();
+        // 旧端忽略 overview 时也只取一页，避免为一个弹框下载整个会话。
+        final page = await _client.request<UsageRequestPage>(
+          ListUsageRequests(sessionId: sessionId, overview: true, limit: 12),
+        );
+        incomplete = page.overview == null && page.nextCursor != null;
+        final turnId = page.requests.where((r) => r.request.subagent != true).firstOrNull?.turnId;
+        overview =
+            page.overview ??
+            (incomplete
+                ? null
+                : SessionUsageOverview(
+                    limited: false,
+                    total: sumUsage(page.requests),
+                    turnId: turnId,
+                    turn: turnId == null
+                        ? null
+                        : sumUsage(page.requests.where((r) => (r.parentTurnId ?? r.turnId) == turnId)),
+                  ));
+        records = page.requests
+            .where((r) => r.childSessionId == null && r.request.subagent != true && r.request.waitMs != null)
+            .take(12)
+            .toList();
         notifyListeners();
       }
     } on Disconnected {
@@ -118,25 +153,5 @@ class UsageHistory extends ChangeNotifier {
     } finally {
       _loading = false;
     }
-  }
-
-  /// 从最新一页往回读，遇到已有的最新一条就接上。电脑已删掉更早的，接上的也去掉。
-  Future<List<UsageRecord>> _read() async {
-    final newest = records.firstOrNull;
-    final fresh = <UsageRecord>[];
-    String? cursor;
-    do {
-      final page = await _client.request<UsageRequestPage>(
-        ListUsageRequests(sessionId: sessionId, limit: newest == null ? 500 : 50, cursor: cursor),
-      );
-      final at = newest == null ? -1 : page.requests.indexWhere((record) => sameRecord(record, newest));
-      if (at >= 0) {
-        fresh.addAll(page.requests.take(at).followedBy(records));
-        break;
-      }
-      fresh.addAll(page.requests);
-      cursor = page.nextCursor;
-    } while (cursor != null);
-    return fresh.take(keptRequests).toList();
   }
 }

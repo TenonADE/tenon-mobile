@@ -107,7 +107,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
       viewId: widget.pluginId,
       sessionId: session.id,
       locale: _locale,
-      state: widget.terminal?.state,
+      state: widget.pluginId == 'requests' ? const {'basic': true} : widget.terminal?.state,
     );
     _panel = SessionPanel(panels, command, widget.accepts, _changed, (data) {
       if (widget.terminal?.update(data['payload']) == true) setState(() {});

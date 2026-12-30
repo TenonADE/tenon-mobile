@@ -165,6 +165,7 @@ class FakeDesk {
 
   /// 会话 `s` 的模型请求，从新到旧。
   List<UsageRecord> requests = [];
+  SessionUsageOverview? usageOverview;
   bool pluginPanels = false;
 
   /// 为 false 时模拟没有活动摘要的旧版电脑。
@@ -511,6 +512,10 @@ class FakeDesk {
       UpdateSession(:final sessionId) => sessions.firstWhere((session) => session.id == sessionId),
       GetGlobalDelegationTools() => const GlobalDelegationTools(enabled: true),
       UpdateProject(:final projectId) => projects.firstWhere((project) => project.id == projectId),
+      ListUsageRequests(overview: true, :final limit) when usageOverview != null => UsageRequestPage(
+        requests: requests.take(limit!).toList(),
+        overview: usageOverview,
+      ),
       ListUsageRequests(:final cursor, :final limit) => _usagePage(int.parse(cursor ?? '0'), limit!),
       ReadLogs() => logs ?? const LogData(data: '', truncated: false),
       _ => const Ok(),

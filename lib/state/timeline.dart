@@ -451,7 +451,14 @@ class Timeline {
         _latestRunId = null;
         return hadUsage;
       case UsageUpdated(:final runId) when runId == _latestRunId:
-        usage = UsageUpdated.fromJson({...?usage?.toJson(), ...event.toJson()});
+        final current = usage?.toJson();
+        if (event.contextUsedTokens != null) {
+          current
+            ?..remove('context')
+            ..remove('contextReserveTokens')
+            ..remove('contextAutoCompactTokens');
+        }
+        usage = UsageUpdated.fromJson({...?current, ...event.toJson()});
         return true;
       case TurnStarted(:final turn):
         if (turn.runId != _latestRunId) usage = null;
