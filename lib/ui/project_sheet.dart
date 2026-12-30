@@ -14,10 +14,8 @@ import '../state/computer.dart';
 import '../state/picture.dart';
 import 'line_icon.dart';
 import 'place_icon.dart';
-import 'plugin_toggle.dart';
 import 'project_background.dart';
 import 'project_face.dart';
-import 'section.dart';
 import 'segments.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -104,85 +102,6 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   bool _busy = false;
   String? _failure;
   String? _imageFailure;
-  final _pluginChanges = <String, bool>{};
-
-  bool get _pluginsSupported =>
-      _computer.client.supports((f) => f.plugins) && _computer.client.supports((f) => f.projectPlugins);
-
-  Widget _plugins(Strings s) {
-    final client = _computer.client;
-    if (!_pluginsSupported || client.ordinary) {
-      return _Card(child: SettingRow(s.plugin, description: client.ordinary ? s.domoRelay : s.projectPluginsOld));
-    }
-    if (_computer.pluginError case final error?) {
-      return _Card(child: SettingRow(s.plugin, description: s.injectedFailed(error)));
-    }
-    final plugins = _computer.plugins.where(bindable);
-    final current = _computer.projects.where((p) => p.id == _project.id).firstOrNull ?? _project;
-    Widget toggle(PluginInfo plugin) {
-      final id = plugin.manifest.id;
-      final auto = plugin.autoBind == true;
-      final blocked = auto
-          ? s.domoPluginEverywhere
-          : plugin.enabled
-          ? null
-          : plugin.builtin != true
-          ? s.domoPluginOff
-          : client.supports((f) => f.builtinPlugins)
-          ? null
-          : s.domoOutdated;
-      final saved = current.pluginIds?.contains(id) == true;
-      return PluginToggle(
-        id,
-        plugin,
-        checked: auto || (_pluginChanges[id] ?? saved),
-        description: blocked,
-        onChanged: blocked != null
-            ? null
-            : (on) => setState(() {
-                if (on == saved) {
-                  _pluginChanges.remove(id);
-                } else {
-                  _pluginChanges[id] = on;
-                }
-              }),
-      );
-    }
-
-    return plugins.isEmpty
-        ? const SizedBox.shrink()
-        : _Card(child: Column(children: [for (final p in plugins) toggle(p)]));
-  }
-
-  /// 项目尚未登记时，用预览的初始设置。编辑时合并其他端刚刚保存的插件。
-  Future<List<String>> _savePlugins(Computer computer, Project before, Strings s) async {
-    final fresh = !_adding;
-    final client = computer.client;
-    final changes = Map.of(_pluginChanges);
-    for (final entry in changes.entries) {
-      final plugin = computer.plugin(entry.key);
-      if (plugin == null || plugin.autoBind == true || !bindable(plugin)) {
-        throw Exception(s.domoPluginMissing);
-      }
-      if (!entry.value || plugin.enabled) continue;
-      if (plugin.builtin != true || !client.supports((f) => f.builtinPlugins)) throw Exception(s.domoPluginOff);
-      await client.request<PluginInfo>(SetPluginEnabled(pluginId: entry.key, enabled: true));
-    }
-    final project = fresh
-        ? (await client.request<ListProjectsResult>(const ListProjects())).projects
-              .firstWhere((p) => p.id == before.id, orElse: () => throw Exception(s.toolProjectRemoved))
-        : before;
-    final ids = {...?project.pluginIds};
-    for (final entry in changes.entries) {
-      if (entry.value) {
-        ids.add(entry.key);
-      } else {
-        ids.remove(entry.key);
-      }
-    }
-    return ids.toList();
-  }
-
   Computer get _computer => widget.computer;
 
   /// 旧版电脑会忽略 `avatar` 却回答成功，不能发。
@@ -391,13 +310,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         _photo?.transparent == true &&
         (uploaded || _background != _project.imageBackground);
     final reset = _kind == _Kind.automatic && !_computer.projectSetup;
-    if (!_adding &&
-        name == _initialName &&
-        !changed &&
-        !shapeChanged &&
-        !colorChanged &&
-        !backgroundChanged &&
-        _pluginChanges.isEmpty) {
+    if (!_adding && name == _initialName && !changed && !shapeChanged && !colorChanged && !backgroundChanged) {
       return null;
     }
     if (_device) {
@@ -453,10 +366,6 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         final adding = _adding;
         final parent = widget.parent;
         final change = update as UpdateProject;
-        if (_pluginChanges.isNotEmpty && (!_pluginsSupported || computer.client.ordinary)) {
-          throw Exception(strings.domoOutdated);
-        }
-        final ids = _pluginChanges.isEmpty ? null : await _savePlugins(computer, before, strings);
         if (adding) {
           final project = await computer.addProject(
             before.path,
@@ -468,27 +377,13 @@ class _DisplaySheetState extends State<_DisplaySheet> {
               avatarShape: change.avatarShape,
               letterColor: change.letterColor,
               imageBackground: change.imageBackground,
-              pluginIds: ids,
             ),
           );
           if (parent != null) computer.choices.rememberParent(computer.host.id, parent);
           if (mounted) navigator.pop(project);
           return;
         }
-        await computer.client.request<Project>(
-          UpdateProject(
-            projectId: before.id,
-            expectedAvatarId: change.expectedAvatarId,
-            name: change.name,
-            icon: change.icon,
-            avatar: change.avatar,
-            avatarSource: change.avatarSource,
-            avatarShape: change.avatarShape,
-            letterColor: change.letterColor,
-            imageBackground: change.imageBackground,
-            pluginIds: ids,
-          ),
-        );
+        await computer.client.request<Project>(change);
       }
       if (mounted) navigator.pop();
     } on Exception catch (error) {
@@ -610,7 +505,6 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                           children: [
                             _nameCard(context),
                             _faceCard(context),
-                            if (!_device) _plugins(strings),
                             if (_device || _kind != _Kind.automatic || _source != 'auto')
                               _Card(
                                 child: TextButton(

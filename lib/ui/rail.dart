@@ -8,7 +8,7 @@ import 'line_icon.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 平板横屏最左边的图标栏：新建、对话、用量，设置在最下面。
+/// 平板横屏最左边的图标栏：新建、对话、用量和插件，设置在最下面。
 class Rail extends StatelessWidget {
   const Rail(this.shell, {required this.badge, super.key});
 
@@ -67,6 +67,8 @@ class Rail extends StatelessWidget {
                   ],
                 ),
                 entry(ShellPart.usage, LineIcons.chartBar, strings.usageStatistics),
+                if (computers.shown.any((c) => c.artifactsEnabled))
+                  entry(ShellPart.artifacts, LineIcons.cube, strings.artifacts),
                 const Spacer(),
                 entry(ShellPart.settings, LineIcons.gearSix, strings.settings),
               ],

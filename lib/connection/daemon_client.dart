@@ -41,6 +41,7 @@ class DaemonClient {
     this.onRuntimeUpdated,
     this.onPartners,
     this.onPlugin,
+    this.onArtifact,
     this.onSessionsDeleted,
     this.retryDelays = const [
       Duration(milliseconds: 250),
@@ -64,6 +65,7 @@ class DaemonClient {
     snapshotPaging: true,
     sessionImages: true,
     artifactFiles: true,
+    artifacts: true,
     attachments: true, // UploadAttachment 和 ReadAttachment 共用。
     heartbeat: true,
     relayService: true,
@@ -72,7 +74,6 @@ class DaemonClient {
     directAssist: true,
     plugins: true,
     remoteRun: true, // 远端目录、创建、交接和命令列表。
-    projectPlugins: true,
     builtinPlugins: true,
     superAgentSettings: true,
     pluginPanels: true,
@@ -165,6 +166,7 @@ class DaemonClient {
   /// 电脑推送的全部搭档。
   final void Function(List<Partner> partners)? onPartners;
   final void Function(PluginUpdated update)? onPlugin;
+  final void Function(ArtifactUpdated update)? onArtifact;
   final void Function(List<String> sessionIds)? onSessionsDeleted;
   final viewChanged = ValueNotifier<PluginViewChanged?>(null);
 
@@ -359,6 +361,19 @@ class DaemonClient {
       }
       if (command is ReadArtifactFile && (ordinary || !supports((f) => f.artifactFiles))) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifactFiles'));
+      }
+      final needsArtifacts = switch (command) {
+        ListArtifacts() ||
+        GetArtifact() ||
+        DeleteArtifact() ||
+        ReadArtifactFile(source: ReadArtifactFileSource.artifact) ||
+        SendTurn(resourceReferences: _?) ||
+        SteerTurn(resourceReferences: _?) ||
+        OpenTopic(message: TopicMessage(resourceReferences: _?)) => true,
+        _ => false,
+      };
+      if (needsArtifacts && (ordinary || !supports((f) => f.artifacts))) {
+        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifacts'));
       }
       if (remote && !remoteRun) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'remoteRun'));
@@ -585,6 +600,10 @@ class DaemonClient {
         onPartners?.call(partners);
       case PluginViewChanged():
         viewChanged.value = message;
+      case ArtifactUpdated():
+        if (!ordinary && supports((f) => f.artifacts)) onArtifact?.call(message);
+      case Response(result: final PluginInfo plugin):
+        onPlugin?.call(PluginUpdated(pluginId: plugin.manifest.id, plugin: plugin));
       case PluginUpdated():
         onPlugin?.call(message);
         _panels?.receive(message);

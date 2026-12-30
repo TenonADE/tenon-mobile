@@ -4,6 +4,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/message_input.dart';
+import 'html_run_page.dart';
 import 'line_icon.dart';
 import 'session_page.dart';
 import 'theme.dart';
@@ -29,6 +30,9 @@ class SessionLinks extends StatelessWidget {
     builder: (context, _) => Wrap(
       spacing: SpaceTokens.space4,
       children: [
+        for (final a in item.resourceReferences ?? const <ResourceReference>[])
+          if (a.pluginId == 'artifacts' && a.kind == 'artifact')
+            SessionLink(computer, SessionMention.artifact(a.id, a.title)),
         for (final id in item.references ?? const <String>[]) SessionLink(computer, SessionMention(id, '')),
         for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])
           SessionLink(computer, SessionMention(m.sessionId, m.title ?? '', peerId: m.peerId)),
@@ -67,7 +71,7 @@ class SessionLink extends StatelessWidget {
     final s = Strings.of(context);
     final peer = ref.peerId;
     final host = peer == null ? computer : computer.peer(peer);
-    final session = host?.find(ref.id, on: host)?.session;
+    final session = ref.artifact ? null : host?.find(ref.id, on: host)?.session;
     final title = (draft != null || session == null) && ref.title.isNotEmpty ? ref.title : mentionTitle(s, session);
     final color = draft == null ? context.colors.mineLink : context.colors.link;
     return DecoratedBox(
@@ -77,7 +81,9 @@ class SessionLink extends StatelessWidget {
         children: [
           Flexible(
             child: InkWell(
-              onTap: () => open(context, host, ref.id, session),
+              onTap: ref.artifact
+                  ? () => openArtifact(context, computer, ref.id, ref.title)
+                  : () => open(context, host, ref.id, session),
               child: Container(
                 // 输入框里和移除按钮同高，消息里不撑高气泡。
                 constraints: BoxConstraints(minHeight: draft == null ? context.sizes.stepRow : 44),
@@ -85,7 +91,11 @@ class SessionLink extends StatelessWidget {
                 child: Align(
                   widthFactor: 1,
                   child: Text(
-                    peer == null ? '@$title' : '@$title · ${host?.host.name ?? s.computer}',
+                    ref.artifact
+                        ? '${s.artifacts} · @$title'
+                        : peer == null
+                        ? '@$title'
+                        : '@$title · ${host?.host.name ?? s.computer}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.sizes.meta(color, weight: FontWeight.w600),

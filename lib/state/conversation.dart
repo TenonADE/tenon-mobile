@@ -516,6 +516,7 @@ class Conversation extends ChangeNotifier {
       timeline != null &&
       !isLongText(draft.text) &&
       draft.supported(_client) &&
+      (!draft.hasArtifacts || computer?.artifactsEnabled == true) &&
       uploads.ready &&
       uploads.files.length <= maxUploads &&
       (draft.text.trim().isNotEmpty ||
@@ -732,10 +733,7 @@ class Conversation extends ChangeNotifier {
       batch.value = box.answers = answers;
     }
     if (identical(_sentBatch, answers) && stillOpen) _sentBatch = null;
-    draft.mentions = [
-      ...item.mentions,
-      ...draft.mentions.where((m) => !item.mentions.any((ref) => ref.id == m.id && ref.peerId == m.peerId)),
-    ];
+    draft.mentions = [...item.mentions, ...draft.mentions.where((m) => !item.mentions.any(m.matches))];
     draft.partners = [...item.partners, ...draft.partners.where((p) => !item.partners.any((ref) => ref.id == p.id))];
     draft.text = [
       if (answers != null && !stillOpen)

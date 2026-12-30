@@ -568,6 +568,36 @@ void main() {
     expect(steps(), ['a', 'run', 'fail', 'other', 'cancel', 'missing']);
   });
 
+  test('同轮产物只抵消成功发布，失败、其他工具和还没有卡片的调用保留', () {
+    final timeline = Timeline(
+      snapshot(0, [
+        command('one', 'tenon / publish_artifact', status: ItemStatus.running),
+        command('fail', 'tenon__publish_artifact', status: ItemStatus.failed),
+        command('other', 'mcp__other__publish_artifact'),
+      ]),
+    );
+    const item = ArtifactItem(
+      id: 'card',
+      turnId: 't',
+      artifactId: 'a',
+      action: ArtifactItemAction.created,
+      version: 1,
+      kind: ArtifactKind.html,
+      title: '首页',
+      entry: 'index.html',
+      status: 'completed',
+      fileCount: 1,
+      totalBytes: 123,
+    );
+    Iterable<String> ids() => timeline.rows.expand((r) => r.entries).map((e) => e.value.id);
+    timeline.apply(added(1, item));
+    expect(ids(), ['one', 'fail', 'other', 'card']);
+    timeline.apply(updated(2, command('one', 'tenon / publish_artifact')));
+    expect(ids(), ['fail', 'other', 'card']);
+    timeline.apply(added(3, command('two', 'mcp__tenon__publish_artifact')));
+    expect(ids(), ['fail', 'other', 'card', 'two']);
+  });
+
   test('截取末尾时不切开一个字符', () {
     expect(tail('ab🦊', 1), '');
     expect(tail('ab🦊', 2), '🦊');

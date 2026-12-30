@@ -28,7 +28,7 @@ void main() {
   setUp(() async {
     useRealNetwork();
     desk = await FakeDesk.start();
-    desk.settings = const PeerFeatures(superAgentSettings: true, projectPlugins: true);
+    desk.settings = const PeerFeatures(superAgentSettings: true);
     computers = await pairAll([desk]);
     computer = computers.all.single;
   });
@@ -144,22 +144,13 @@ void main() {
 
   group('绑定', () {
     /// 手机上看到的还是旧绑定，电脑上已经是 [latest]。
-    Future<List<Object?>> save(
-      List<SessionPlugin> latest, {
-      ProjectChange? project,
-      String? plugin,
-      bool on = false,
-    }) async {
+    Future<List<Object?>> save(List<SessionPlugin> latest, ProjectChange project) async {
       computer.putSession(_domo());
       desk
         ..sessions = [_domo(plugins: latest)]
         ..answer = (request) =>
             request.command is SetSessionPlugins ? Response(requestId: request.requestId, result: _domo()) : null;
-      await saveBindings(
-        computer.client,
-        's',
-        (latest) => changeBindings(latest, latest.plugins!.first, project: project, plugin: plugin, on: on),
-      );
+      await saveBindings(computer.client, 's', (latest) => changeBindings(latest, latest.plugins!.first, project));
       return [for (final binding in sent<SetSessionPlugins>().single.plugins) binding.toJson()];
     }
 
@@ -171,7 +162,7 @@ void main() {
     test('增减项目时保留别处刚加的项目和插件', () async {
       final saved = await save(
         elsewhere,
-        project: (latest) =>
+        (latest) =>
             SessionPlugin(pluginId: latest.pluginId, projectIds: [...latest.projectIds!.where((id) => id != 'p'), 'q']),
       );
       expect(saved, [
@@ -181,23 +172,6 @@ void main() {
         },
         {'pluginId': 'other'},
       ]);
-    });
-
-    test('开关插件时保留别处刚加的项目和插件', () async {
-      final saved = await save(elsewhere, plugin: 'memory', on: true);
-      expect(saved, [
-        ...elsewhere.map((binding) => binding.toJson()),
-        {'pluginId': 'memory'},
-      ]);
-    });
-
-    test('关闭插件只去掉这一个', () async {
-      expect(await save(elsewhere, plugin: 'other'), [elsewhere.first.toJson()]);
-    });
-
-    test('别处已经打开同一个插件时不重复绑定', () async {
-      final saved = await save(elsewhere, plugin: 'other', on: true);
-      expect(saved, [for (final binding in elsewhere) binding.toJson()]);
     });
   });
 }

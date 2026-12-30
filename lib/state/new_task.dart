@@ -176,6 +176,7 @@ class NewTask extends ChangeNotifier {
       written &&
       !isLongText(text.text) &&
       text.supported(_computer.client) &&
+      (!text.hasArtifacts || _computer.artifactsEnabled) &&
       uploads.ready;
 
   /// [id] 为 null 时是“无项目”。
@@ -282,6 +283,7 @@ class NewTask extends ChangeNotifier {
     final command = switch (main) {
       final parent? => OpenTopic(
         sessionId: parent.id,
+        message: text.hasArtifacts ? composeMessage(message, [for (final file in files) file.id]) : null,
         runtimeId: parent.remote == null ? runtime!.id : null,
         config: config,
       ),
@@ -327,7 +329,9 @@ class NewTask extends ChangeNotifier {
     }
     text.clear();
     uploads.clear([for (final file in files) file.id]);
-    unawaited(_computer.conversation(session.id).sendFirst(message, files));
+    if (command is! OpenTopic || command.message == null) {
+      unawaited(_computer.conversation(session.id).sendFirst(message, files));
+    }
     if (group != null && _computer.organizable) {
       final join = UpdateSession(sessionId: session.id, group: Nullable(group));
       unawaited(

@@ -54,6 +54,29 @@ void main() {
     expect(third.mentions, isEmpty);
   });
 
+  test('同名同 ID 的产物和对话独立，草稿、队列、追加发送都保留资源引用', () {
+    const chat = SessionMention('a', '首页');
+    const resource = SessionMention.artifact('a', '首页');
+    final input = MessageInput(text: '@首页 @', mentions: const [chat])
+      ..mention(resource, 4)
+      ..text = '@首页 @首页 ';
+    expect(input.mentions, [chat, resource]);
+    final queued = Queued(id: 'q', text: input.text, files: const [], partners: const [], mentions: input.mentions);
+    final saved = Queued.fromJson(jsonDecode(jsonEncode(queued)), 's');
+    expect(saved.mentions.last.artifact, isTrue);
+    for (final turn in [null, 't']) {
+      final json = saved.command('s', turn, null).toJson();
+      expect(json['references'], ['a']);
+      expect(json['resourceReferences'], [
+        {'pluginId': 'artifacts', 'kind': 'artifact', 'id': 'a', 'title': '首页'},
+      ]);
+    }
+    input.forget(chat);
+    expect(input.mentions.single, resource);
+    input.clear();
+    expect(input.mentions, isEmpty);
+  });
+
   group('在真实连接上', () {
     final long = '文字\n' * 22000;
     late FakeDesk desk;

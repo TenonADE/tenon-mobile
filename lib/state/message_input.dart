@@ -6,6 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 
+const maxResourceReferences = 20;
 const maxTextBytes = 150 * 1024;
 
 bool isLongText(String text) => text.length * 3 > maxTextBytes && utf8.encode(text).length > maxTextBytes;
@@ -24,35 +25,72 @@ String? pastedText(TextEditingValue before, TextEditingValue after) {
   return isLongText(inserted) ? inserted : null;
 }
 
-/// 输入时选定的对话。标题跟着草稿走，重命名后仍能按原来的 @ 找到。
+/// 输入时选定的对话或本机产物。标题跟着草稿走，重命名后仍能按原来的 @ 找到。
 class SessionMention {
-  const SessionMention(this.id, this.title, {this.peerId});
+  const SessionMention(this.id, this.title, {this.peerId}) : artifact = false;
+  const SessionMention.artifact(this.id, this.title) : artifact = true, peerId = null;
+
+  final bool artifact;
+  bool matches(SessionMention other) => id == other.id && peerId == other.peerId && artifact == other.artifact;
 
   final String id;
   final String title;
   final String? peerId;
 
-  Map<String, String> toJson() => {'id': id, 'title': title, 'peerId': ?peerId};
+  Map<String, String> toJson() => {'id': id, 'title': title, 'peerId': ?peerId, if (artifact) 'kind': 'artifact'};
 }
 
 List<SessionMention> readMentions(Map<String, dynamic> json) => [
-  for (final ref in json['mentions'] ?? const []) SessionMention(ref['id'], ref['title'], peerId: ref['peerId']),
+  for (final ref in json['mentions'] ?? const [])
+    if (ref['kind'] == 'artifact')
+      SessionMention.artifact(ref['id'], ref['title'])
+    else
+      SessionMention(ref['id'], ref['title'], peerId: ref['peerId']),
 ];
 
 bool supportsMentions(DaemonClient client, List<PartnerRef> partners, List<SessionMention> mentions) =>
     (partners.isEmpty || client.supports((f) => f.partners)) &&
-    (mentions.every((m) => m.peerId != null) || client.supports((f) => f.sessionCollaboration)) &&
+    (mentions.every((m) => !m.artifact) ||
+        !client.ordinary &&
+            client.supports((f) => f.artifacts) &&
+            mentions.where((m) => m.artifact).length <= maxResourceReferences) &&
+    (mentions.every((m) => m.artifact || m.peerId != null) || client.supports((f) => f.sessionCollaboration)) &&
     (mentions.every((m) => m.peerId == null) || client.supports((f) => f.remoteProjects));
 
 typedef Draft = ({String text, List<PartnerRef> partners, List<SessionMention> mentions});
 
-/// 只记录从列表里选中的搭档和对话。正文里的 `@名字` 删掉后跟着去掉。
+/// 首条话题消息与普通发送共用引用拆分，产物绝不送进会话授权列表。
+TopicMessage composeMessage(Draft draft, List<String> attachments) {
+  final local = [
+    for (final m in draft.mentions)
+      if (!m.artifact && m.peerId == null) m.id,
+  ];
+  final remote = [
+    for (final m in draft.mentions)
+      if (m.peerId case final peer?) RemoteSessionReferencesItem(peerId: peer, sessionId: m.id, title: m.title),
+  ];
+  final resources = [
+    for (final m in draft.mentions)
+      if (m.artifact) ResourceReference(pluginId: 'artifacts', kind: 'artifact', id: m.id, title: m.title),
+  ];
+  return TopicMessage(
+    text: draft.text,
+    attachments: attachments.isEmpty ? null : attachments,
+    partners: draft.partners.isEmpty ? null : draft.partners,
+    references: local.isEmpty ? null : local,
+    remoteReferences: remote.isEmpty ? null : remote,
+    resourceReferences: resources.isEmpty ? null : resources,
+  );
+}
+
+/// 只记录从列表里选中的搭档、对话和产物。正文里的 `@名字` 删掉后跟着去掉。
 class MessageInput extends TextEditingController {
   MessageInput({super.text, this.partners = const [], this.mentions = const []});
 
   List<SessionMention> mentions;
   Draft get draft => (text: text, partners: partners, mentions: mentions);
   bool supported(DaemonClient client) => supportsMentions(client, partners, mentions);
+  bool get hasArtifacts => mentions.any((m) => m.artifact);
   bool get hasMentions => partners.isNotEmpty || mentions.isNotEmpty;
   Iterable<String> get names => [...partners.map((p) => p.name), ...mentions.map((m) => m.title)];
 
@@ -60,7 +98,7 @@ class MessageInput extends TextEditingController {
 
   /// 在 [start] 处选中对话，要在写入 `@标题` 之前调用。同名的按在正文里的先后排。
   void mention(SessionMention ref, int start) {
-    if (mentions.any((m) => m.id == ref.id && m.peerId == ref.peerId)) return;
+    if (mentions.any(ref.matches)) return;
     final same = mentions.where((m) => m.title == ref.title).toList();
     final before = _marks(text.substring(0, start), ref.title).length;
     mentions = [...mentions]..insert(before < same.length ? mentions.indexOf(same[before]) : mentions.length, ref);

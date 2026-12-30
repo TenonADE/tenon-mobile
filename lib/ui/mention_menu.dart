@@ -160,7 +160,11 @@ class _MentionMenuState extends State<MentionMenu> {
   Widget _list(BuildContext context, Iterable<Computer> shown) {
     final s = Strings.of(context);
     final needle = widget.query.toLowerCase();
-    final picked = {for (final p in widget.input.partners) p.id, for (final m in widget.input.mentions) m.id};
+    final picked = {
+      for (final p in widget.input.partners) p.id,
+      for (final m in widget.input.mentions)
+        if (!m.artifact) m.id,
+    };
     final rows = <LookupRow>[];
     for (final p in computer.partners ?? const <Partner>[]) {
       if (picked.contains(p.id) || !p.name.toLowerCase().contains(needle)) continue;
@@ -168,6 +172,27 @@ class _MentionMenuState extends State<MentionMenu> {
       rows.add(
         LookupRow(p.id, s.partners, pick, PartnerRow(p, runtime: computer.runtimeById(p.runtimeId), onTap: pick)),
       );
+    }
+
+    final selected = {
+      for (final m in widget.input.mentions)
+        if (m.artifact) m.id,
+    };
+    if (computer.artifactsEnabled && selected.length < maxResourceReferences) {
+      final artifacts =
+          computer.artifacts.where((a) => !selected.contains(a.id) && a.title.toLowerCase().contains(needle)).toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      for (final a in artifacts) {
+        final project = computer.projects.where((p) => p.id == a.projectId).firstOrNull;
+        rows.add(
+          LookupRow(
+            ('artifact', a.id),
+            s.artifacts,
+            () => widget.pick('@${a.title}', session: SessionMention.artifact(a.id, a.title)),
+            _entry(context, a.title, '${project?.name ?? s.noProject} · v${a.latestVersion}'),
+          ),
+        );
+      }
     }
 
     final candidates = <({Session session, String title, String where, Computer host, String? peer})>[];
@@ -235,7 +260,7 @@ class _MentionMenuState extends State<MentionMenu> {
         ),
       );
     }
-    final loading = _typing != null || _request != null || remote && _peers == null;
+    final loading = computer.loadingArtifacts || _typing != null || _request != null || remote && _peers == null;
     final problem = switch (_issue) {
       .offline => s.lookupOffline,
       .ordinary => s.lookupRelay,
@@ -246,16 +271,17 @@ class _MentionMenuState extends State<MentionMenu> {
     };
     if (!loading && rows.isEmpty && needle.isNotEmpty) _missed = needle;
     final waiting = loading && (_missed == null || !needle.startsWith(_missed!));
-    final note =
-        problem ??
-        (waiting
-            ? s.lookupBusy
-            : needle.isEmpty
-            ? s.toolNoMatch
-            : null);
+    final note = computer.artifactsFailed
+        ? s.artifactLoadFailed(computer.host.name)
+        : problem ??
+              (waiting
+                  ? s.lookupBusy
+                  : needle.isEmpty
+                  ? s.toolNoMatch
+                  : null);
     return LookupList(
       key: widget.menu,
-      label: s.mentionMenu,
+      label: computer.artifactsEnabled ? s.mentionMenuArtifacts : s.mentionMenu,
       query: needle,
       rows: rows,
       loading: waiting,

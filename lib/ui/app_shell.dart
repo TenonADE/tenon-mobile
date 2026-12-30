@@ -10,6 +10,7 @@ import '../state/computers.dart';
 import 'appearance_page.dart';
 import 'domo_page.dart';
 import 'domo_tasks_page.dart';
+import 'artifacts_page.dart';
 import 'home_page.dart';
 import 'new_task_page.dart';
 import 'rail.dart';
@@ -22,7 +23,7 @@ import 'usage_page.dart';
 import 'wall.dart';
 
 /// 界面的几处，分栏时在图标栏上切换。
-enum ShellPart { chats, usage, settings }
+enum ShellPart { chats, usage, artifacts, settings }
 
 /// 首页和从它打开的各页，放在自己的 [Navigator] 里。确认框和整窗页面在外层，会盖住它们。
 ///
@@ -148,7 +149,7 @@ class AppShellState extends State<AppShell> {
     return above <= 0 ||
         above == 1 &&
             route is PageRoute &&
-            (part == ShellPart.settings || route is ShellRoute && route.page is SessionPage);
+            (part == ShellPart.settings || part == ShellPart.chats && route is ShellRoute && route.page is SessionPage);
   }
 
   /// 最上面一页是哪个对话。
@@ -257,7 +258,12 @@ class AppShellState extends State<AppShell> {
     }
     if (to == from || to == ShellPart.chats) return;
     navigator.pushAndRemoveUntil(
-      ShellRoute(to == ShellPart.usage ? UsagePage(widget.computers) : SettingsPage(widget.computers), instant: true),
+      ShellRoute(switch (to) {
+        ShellPart.usage => UsagePage(widget.computers),
+        ShellPart.artifacts => ArtifactsPage(widget.computers),
+        ShellPart.settings => SettingsPage(widget.computers),
+        ShellPart.chats => HomePage(widget.computers),
+      }, instant: true),
       (route) => route is PageRoute,
     );
   }
@@ -620,6 +626,7 @@ class ShellRoute extends MaterialPageRoute<void> {
   ShellPart? get part => switch (page) {
     HomePage() => ShellPart.chats,
     UsagePage() => ShellPart.usage,
+    ArtifactsPage() => ShellPart.artifacts,
     SettingsPage() => ShellPart.settings,
     _ => null,
   };

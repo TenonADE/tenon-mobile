@@ -132,6 +132,14 @@ class Composer extends StatelessWidget {
     final height = MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio;
     final compact = cramped || queued && height < 320;
     final long = isLongText(draft.text);
+    final artifactBlocked = online && draft.hasArtifacts && !computer.artifactsEnabled;
+    final mentionIssue = artifactBlocked && computer.client.ordinary
+        ? strings.artifactReferenceRelay
+        : online && !draft.supported(computer.client)
+        ? strings.mentionUpgrade
+        : artifactBlocked
+        ? strings.artifactDisabled
+        : null;
     final blocked = !online
         ? (computer.showOffline ? strings.longOffline : null)
         : !uploads.supported
@@ -250,14 +258,14 @@ class Composer extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (long || online && !draft.supported(computer.client))
+                      if (long || mentionIssue != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space12),
                           child: Row(
                             children: [
                               Expanded(
                                 child: Text(
-                                  long ? blocked ?? strings.longHint : strings.mentionUpgrade,
+                                  long ? blocked ?? strings.longHint : mentionIssue!,
                                   style: context.sizes.meta(colors.textSecondary),
                                 ),
                               ),
@@ -272,7 +280,9 @@ class Composer extends StatelessWidget {
                           children: [
                             _AddButton(
                               uploads,
-                              mentionLabel: hasSessionOrFileLookup(computer)
+                              mentionLabel: computer.artifactsEnabled
+                                  ? strings.mentionMenuArtifacts
+                                  : hasSessionOrFileLookup(computer)
                                   ? strings.mentionMenu
                                   : strings.mentionPartner,
                               mention: mention,

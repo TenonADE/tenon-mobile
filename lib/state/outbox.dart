@@ -39,24 +39,19 @@ class Queued {
 
   Command command(String sessionId, String? turnId, String? runtime, {String? peer, bool questionSkipping = false}) {
     final skipQuestions = questionSkipping && answers == null ? <String>[?skips] : null;
-    final ids = files.isEmpty ? null : [for (final file in files) file.id];
-    final refs = partners.isEmpty ? null : partners;
-    final local = [
-      for (final m in mentions)
-        if (m.peerId == null) m.id,
-    ];
-    final remote = [
-      for (final m in mentions)
-        if (m.peerId case final peer?) RemoteSessionReferencesItem(peerId: peer, sessionId: m.id, title: m.title),
-    ];
+    final message = composeMessage(
+      (text: text, partners: partners, mentions: mentions),
+      [for (final file in files) file.id],
+    );
     return turnId == null
         ? SendTurn(
             sessionId: sessionId,
             text: text,
-            partners: refs,
-            references: local.isEmpty ? null : local,
-            remoteReferences: remote.isEmpty ? null : remote,
-            attachments: ids,
+            partners: message.partners,
+            references: message.references,
+            remoteReferences: message.remoteReferences,
+            resourceReferences: message.resourceReferences,
+            attachments: message.attachments,
             answers: answers?.answers,
             skipQuestions: skipQuestions,
             config: runtimeId == runtime && peerId == peer ? config : null,
@@ -65,10 +60,11 @@ class Queued {
             sessionId: sessionId,
             turnId: turnId,
             text: text,
-            partners: refs,
-            references: local.isEmpty ? null : local,
-            remoteReferences: remote.isEmpty ? null : remote,
-            attachments: ids,
+            partners: message.partners,
+            references: message.references,
+            remoteReferences: message.remoteReferences,
+            resourceReferences: message.resourceReferences,
+            attachments: message.attachments,
             answers: answers?.answers,
             skipQuestions: skipQuestions,
           );

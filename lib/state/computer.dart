@@ -11,6 +11,7 @@ import '../connection/dial.dart' as net;
 import '../connection/direct_assist.dart';
 import '../connection/identity.dart';
 import '../connection/webrtc.dart';
+import 'artifact_files.dart';
 import 'content_cache.dart';
 import 'conversation.dart';
 import 'drafts.dart';
@@ -104,13 +105,16 @@ class Computer extends ChangeNotifier {
       onRoutes: _onRoutes,
       onRuntimeUpdated: _onRuntimeUpdated,
       onPartners: _setPartners,
+      onArtifact: applyArtifact,
       onPlugin: (update) {
+        final wasEnabled = artifactsEnabled;
         cache.changed();
         plugins = [
           for (final p in plugins)
             if (p.manifest.id != update.pluginId) p,
           ?update.plugin,
         ];
+        if (wasEnabled != artifactsEnabled) _syncArtifacts();
         notifyListeners();
       },
     );
@@ -321,6 +325,87 @@ class Computer extends ChangeNotifier {
   String? pluginError;
 
   PluginInfo? plugin(String id) => plugins.where((p) => p.manifest.id == id).firstOrNull;
+
+  /// 协调插件一直运行，项目和 Domo 只管理项目范围。
+  List<PluginInfo> get builtinPlugins =>
+      plugins.where((p) => p.builtin == true && p.manifest.contributes.coordinator != true).toList()
+        ..sort((a, b) => a.manifest.id.compareTo(b.manifest.id));
+
+  Future<void> setBuiltinEnabled(PluginInfo plugin, bool enabled) async {
+    if (!builtinPlugins.contains(plugin) || client.ordinary || !client.supports((f) => f.builtinPlugins)) {
+      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'builtinPlugins'));
+    }
+    await client.request<PluginInfo>(
+      SetPluginEnabled(
+        pluginId: plugin.manifest.id,
+        enabled: enabled,
+        // 旧版宿主还区分启动进程和注入所有对话，跟随这一个开关。
+        autoBind: plugin.autoBind == null ? null : enabled,
+      ),
+    );
+  }
+
+  bool get artifactsEnabled =>
+      status == ConnectionStatus.open &&
+      !client.ordinary &&
+      client.supports((f) => f.artifacts) &&
+      plugin('artifacts')?.enabled == true;
+
+  ArtifactProblem? get snapshotProblem =>
+      artifactProblem(status, client, snapshot: true) ?? (artifactsEnabled ? null : ArtifactProblem.disabled);
+
+  final _artifacts = <String, ArtifactSummary>{};
+  Iterable<ArtifactSummary> get artifacts => _artifacts.values;
+  bool artifactsFailed = false;
+  Map<String, ArtifactSummary?>? _duringLoad;
+  bool get loadingArtifacts => _duringLoad != null;
+
+  void _syncArtifacts() {
+    if (!artifactsEnabled) {
+      _duringLoad = null;
+      _artifacts.clear();
+      artifactsFailed = false;
+    } else if (!loadingArtifacts) {
+      unawaited(refreshArtifacts());
+    }
+  }
+
+  void applyArtifact(ArtifactUpdated update) {
+    if (update.artifact == null) clearArtifactSnapshots(client, update.artifactId);
+    if (!artifactsEnabled) return;
+    _duringLoad?[update.artifactId] = update.artifact;
+    _putArtifact(update.artifactId, update.artifact);
+    notifyListeners();
+  }
+
+  void _putArtifact(String id, ArtifactSummary? artifact) {
+    if (artifact == null) {
+      _artifacts.remove(id);
+    } else {
+      _artifacts[id] = artifact;
+    }
+  }
+
+  Future<void> refreshArtifacts() async {
+    if (!artifactsEnabled || loadingArtifacts) return;
+    // 列表请求期间收到的推送优先，删除也不能被旧列表覆盖。
+    final changes = _duringLoad = <String, ArtifactSummary?>{};
+    artifactsFailed = false;
+    notifyListeners();
+    try {
+      final list = await listArtifacts(client);
+      if (_duringLoad != changes) return;
+      _artifacts
+        ..clear()
+        ..addEntries(list.map((a) => MapEntry(a.id, a)));
+      changes.forEach(_putArtifact);
+    } on Exception {
+      if (_duringLoad != changes) return;
+      artifactsFailed = true;
+    }
+    _duringLoad = null;
+    notifyListeners();
+  }
 
   PluginInfo? get coordinator => plugins
       .where((p) => p.manifest.contributes.coordinator == true && p.enabled && p.status == PluginInfoStatus.running)
@@ -777,6 +862,7 @@ class Computer extends ChangeNotifier {
   @override
   void dispose() {
     _grace?.cancel();
+    _duringLoad = null;
     cache.close();
     live = false;
     for (final chat in _conversations.values) {
@@ -823,6 +909,9 @@ class Computer extends ChangeNotifier {
     // 换了途径，请求没有中断，只有按连接订阅的列表要重读。
     final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
+    _duringLoad = null;
+    _artifacts.clear();
+    artifactsFailed = false;
     _remoteRead++;
     if (next != ConnectionStatus.open) live = false;
     _updateGrace();
@@ -870,6 +959,7 @@ class Computer extends ChangeNotifier {
       if (client.transport != transport) return;
       _coordinators = const {};
       plugins = result.plugins;
+      _syncArtifacts();
       cache.changed();
       pluginError = null;
     } on Disconnected {

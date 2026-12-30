@@ -17,6 +17,7 @@ import 'line_icon.dart';
 import 'partner_page.dart';
 import 'partner_row.dart';
 import 'place_icon.dart';
+import 'plugin_toggle.dart';
 import 'project_sheet.dart';
 import 'quota_bar.dart';
 import 'runtime_detail_page.dart';
@@ -187,6 +188,8 @@ class _ComputerSettingsPageState extends State<ComputerSettingsPage> {
                                 ),
                           ],
                         ),
+                        if (online && !computer.client.ordinary && computer.client.supports((f) => f.builtinPlugins))
+                          BuiltinPlugins(computer),
                         ComputerOptions(computer),
                         Section(children: [RemoveRow(strings.removeThisComputer, onTap: _remove)]),
                       ],
