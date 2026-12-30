@@ -276,7 +276,7 @@ class NewTask extends ChangeNotifier {
 
   Future<Session?> _start(Group? group) async {
     final branch = worktree?.branchName?.trim();
-    final message = (text: text.text.trim(), partners: text.partners, mentions: text.mentions);
+    final message = text.trimmed;
     final files = [...uploads.files];
     final config = this.config;
     final command = switch (main) {

@@ -143,7 +143,7 @@ class Composer extends StatelessWidget {
         : null;
     void convert() {
       if (!uploads.addText(draft.text, strings.longFile)) return;
-      draft.text = draft.names.map((name) => '@$name ').join();
+      draft.keepMentions();
     }
 
     void queue() {
