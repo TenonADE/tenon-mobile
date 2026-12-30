@@ -351,13 +351,7 @@ class _DirectorySheetState extends State<_DirectorySheet> {
                 enabled: enabled,
                 textInputAction: TextInputAction.done,
                 autocorrect: false,
-                decoration: InputDecoration(
-                  hintText: label,
-                  isDense: true,
-                  filled: true,
-                  fillColor: colors.field,
-                  border: const OutlineInputBorder(borderRadius: TenonRadius.md, borderSide: BorderSide.none),
-                ),
+                decoration: colors.inputDecoration(hint: label, fill: colors.popoverInput),
                 onChanged: editing == _Edit.filter
                     ? (value) => setState(() {
                         _filter = value;

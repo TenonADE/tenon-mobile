@@ -40,6 +40,28 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get card => this['surface.card'];
   Color get raised => this['surface.raised'];
   Color get field => this['surface.field'];
+  Color get input => this['surface.input'];
+  Color get popoverInput => this['surface.input-popover'];
+  Color get panelInput => this['wall.input'];
+
+  /// 文本框默认放在卡片里。直接放在弹层、侧栏上时按所在容器传入底色。
+  InputDecoration inputDecoration({String? hint, Color? fill, BorderRadius radius = TenonRadius.md}) {
+    final outline = OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none);
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: textTertiary),
+      filled: true,
+      fillColor: fill ?? input,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      border: outline,
+      enabledBorder: outline,
+      focusedBorder: outline.copyWith(borderSide: BorderSide(color: link, width: 2)),
+      errorBorder: outline.copyWith(borderSide: BorderSide(color: error)),
+      focusedErrorBorder: outline.copyWith(borderSide: BorderSide(color: error, width: 2)),
+    );
+  }
+
   Color get code => this['surface.code'];
   Color get hover => this['surface.hover'];
 
@@ -393,6 +415,9 @@ Map<String, Color> _themed(String name, Tone tone, Brightness mode) {
 /// 各主题共用的颜色。
 const _light = <String, Color>{
   'accent.text': LightTokens.accentText,
+  'surface.input': LightTokens.surfaceInput,
+  'surface.input-popover': LightTokens.surfaceInputPopover,
+  'wall.input': LightTokens.wallInput,
   'surface.selected': LightTokens.surfaceSelected,
   'surface.hover': LightTokens.surfaceHover,
   'surface.tooltip': LightTokens.surfaceTooltip,
@@ -442,6 +467,9 @@ const _light = <String, Color>{
 
 const _dark = <String, Color>{
   'accent.text': DarkTokens.accentText,
+  'surface.input': DarkTokens.surfaceInput,
+  'surface.input-popover': DarkTokens.surfaceInputPopover,
+  'wall.input': DarkTokens.wallInput,
   'surface.selected': DarkTokens.surfaceSelected,
   'surface.hover': DarkTokens.surfaceHover,
   'surface.tooltip': DarkTokens.surfaceTooltip,

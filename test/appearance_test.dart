@@ -89,7 +89,7 @@ void main() {
             ('选中', colors.textPrimary, Color.alphaBlend(colors.selected, colors.raised)),
             ('卡片', colors.link, card),
             ('灰底卡片', colors.link, colors.raised),
-            ('输入框', colors.link, colors.field),
+            ('中性底', colors.link, colors.field),
             ('弹框', colors.link, colors['surface.popover']),
             ('弹框正文', colors.textTertiary, colors['surface.popover']),
             ('内嵌卡', colors.textTertiary, colors['surface.sunken']),
@@ -104,6 +104,32 @@ void main() {
             ],
           ]) {
             expect(contrast(text, surface), greaterThanOrEqualTo(4.5), reason: '$theme $accent $mode $tone $name');
+          }
+        }
+      }
+    }
+  });
+
+  test('各套主题未聚焦的输入底和容器可区分，正文和提示可读', () async {
+    final appearance = await Appearance.load(Vault());
+    for (final theme in builtinThemes.keys) {
+      for (final tone in Tone.values) {
+        appearance
+          ..theme = theme
+          ..tone = tone;
+        for (final mode in Brightness.values) {
+          final colors = TenonColors.of(appearance, mode);
+          for (final (base, fill) in [
+            (colors.raised, colors.input),
+            (colors['surface.sunken'], colors.input),
+            (colors['surface.popover'], colors.popoverInput),
+            (colors['wall.panel'], colors.panelInput),
+          ]) {
+            final input = Color.alphaBlend(fill, base);
+            final where = '$theme $tone $mode $base';
+            expect(contrast(input, base), greaterThanOrEqualTo(1.2), reason: where);
+            expect(contrast(colors.textPrimary, input), greaterThanOrEqualTo(4.5), reason: where);
+            expect(contrast(colors.textTertiary, input), greaterThanOrEqualTo(4.5), reason: where);
           }
         }
       }

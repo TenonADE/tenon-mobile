@@ -177,26 +177,26 @@ class _SessionListPageState extends State<SessionListPage> {
                     focusNode: _focus,
                     autofocus: !widget.archived,
                     style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
-                    decoration: InputDecoration(
-                      hintText: widget.archived ? strings.searchArchivedHint : strings.searchTasksHint,
-                      hintStyle: TextStyle(color: colors.textTertiary),
-                      prefixIcon: LineIcon(
-                        LineIcons.magnifyingGlass,
-                        size: context.sizes.icon,
-                        color: colors.textTertiary,
-                      ),
-                      suffixIcon: split && _query.text.isNotEmpty
-                          ? IconButton(
-                              onPressed: _query.clear,
-                              tooltip: strings.clear,
-                              icon: LineIcon(LineIcons.x, size: context.sizes.icon, color: colors.textTertiary),
-                            )
-                          : null,
-                      isDense: true,
-                      filled: true,
-                      fillColor: split ? colors['wall.field'] : colors.field,
-                      border: const OutlineInputBorder(borderRadius: TenonRadius.full, borderSide: BorderSide.none),
-                    ),
+                    decoration: colors
+                        .inputDecoration(
+                          hint: widget.archived ? strings.searchArchivedHint : strings.searchTasksHint,
+                          fill: colors.panelInput,
+                          radius: TenonRadius.full,
+                        )
+                        .copyWith(
+                          prefixIcon: LineIcon(
+                            LineIcons.magnifyingGlass,
+                            size: context.sizes.icon,
+                            color: colors.textTertiary,
+                          ),
+                          suffixIcon: split && _query.text.isNotEmpty
+                              ? IconButton(
+                                  onPressed: _query.clear,
+                                  tooltip: strings.clear,
+                                  icon: LineIcon(LineIcons.x, size: context.sizes.icon, color: colors.textTertiary),
+                                )
+                              : null,
+                        ),
                   ),
                 ),
                 if (widget.computers.picked case final picked? when !widget.archived && widget.computers.all.length > 1)

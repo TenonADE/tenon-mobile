@@ -260,7 +260,8 @@ class _ModelSheetState extends State<_ModelSheet> {
             ),
           ),
         ),
-        if (models.length >= searchModelsFrom) ModelSearch(onChanged: (value) => setState(() => _query = value)),
+        if (models.length >= searchModelsFrom)
+          ModelSearch(fill: context.colors.popoverInput, onChanged: (value) => setState(() => _query = value)),
         Flexible(
           child: ListView(
             shrinkWrap: true,
@@ -313,9 +314,10 @@ class _ModelSheetState extends State<_ModelSheet> {
 
 /// 按名称找模型。
 class ModelSearch extends StatelessWidget {
-  const ModelSearch({required this.onChanged, super.key});
+  const ModelSearch({required this.onChanged, this.fill, super.key});
 
   final ValueChanged<String> onChanged;
+  final Color? fill;
 
   @override
   Widget build(BuildContext context) {
@@ -327,14 +329,7 @@ class ModelSearch extends StatelessWidget {
         autocorrect: false,
         textInputAction: TextInputAction.search,
         style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
-        decoration: InputDecoration(
-          hintText: Strings.of(context).findModel,
-          hintStyle: TextStyle(color: colors.textTertiary),
-          filled: true,
-          fillColor: colors.field,
-          isDense: true,
-          border: const OutlineInputBorder(borderRadius: TenonRadius.full, borderSide: BorderSide.none),
-        ),
+        decoration: colors.inputDecoration(hint: Strings.of(context).findModel, fill: fill, radius: TenonRadius.full),
       ),
     );
   }

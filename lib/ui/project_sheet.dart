@@ -702,7 +702,10 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Input(Strings.of(context).name, _name, hint: _device ? null : _project.name, maxLength: 200),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: _Input(Strings.of(context).name, _name, hint: _device ? null : _project.name, maxLength: 200),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: _device
@@ -961,7 +964,6 @@ class _DisplaySheetState extends State<_DisplaySheet> {
             strings.avatarText,
             _text,
             hint: auto,
-            filled: true,
             onChanged: (text) {
               if (_kind != _Kind.text) {
                 setState(() {
@@ -1012,7 +1014,6 @@ class _DisplaySheetState extends State<_DisplaySheet> {
             strings.otherEmoji,
             _otherEmoji,
             hint: strings.otherEmojiHint,
-            filled: true,
             onChanged: (text) {
               // 只留最后输入的那个表情，输入法还在拼的先不动。
               final emoji = text.characters.where(_emojiPattern.hasMatch).lastOrNull;
@@ -1144,13 +1145,12 @@ class _Card extends StatelessWidget {
 
 /// 前面带名称的一行输入框。
 class _Input extends StatelessWidget {
-  const _Input(this.label, this.controller, {this.hint, this.maxLength, this.filled = false, this.onChanged});
+  const _Input(this.label, this.controller, {this.hint, this.maxLength, this.onChanged});
 
   final String label;
   final TextEditingController controller;
   final String? hint;
   final int? maxLength;
-  final bool filled;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -1163,27 +1163,17 @@ class _Input extends StatelessWidget {
       autocorrect: false,
       textInputAction: TextInputAction.done,
       style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
-      decoration: InputDecoration(
-        prefixIcon: Padding(
-          padding: EdgeInsets.only(left: filled ? 12 : 16, right: 10),
-          child: Text(label, style: context.sizes.ui(colors.textSecondary)),
-        ),
-        prefixIconConstraints: const BoxConstraints(),
-        hintText: hint,
-        hintStyle: TextStyle(color: colors.textTertiary),
-        counterText: '',
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(vertical: 13),
-        filled: filled,
-        fillColor: colors.field,
-        border: const OutlineInputBorder(borderRadius: TenonRadius.md, borderSide: BorderSide.none),
-        focusedBorder: filled
-            ? OutlineInputBorder(
-                borderRadius: TenonRadius.md,
-                borderSide: BorderSide(color: colors.link, width: 2),
-              )
-            : null,
-      ),
+      decoration: colors
+          .inputDecoration(hint: hint)
+          .copyWith(
+            prefixIcon: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 10),
+              child: Text(label, style: context.sizes.ui(colors.textSecondary)),
+            ),
+            prefixIconConstraints: const BoxConstraints(),
+            counterText: '',
+            contentPadding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+          ),
     );
   }
 }

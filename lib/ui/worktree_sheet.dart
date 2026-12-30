@@ -147,11 +147,9 @@ class _WorktreeSheetState extends State<_WorktreeSheet> {
                           autocorrect: false,
                           enableSuggestions: false,
                           style: sizes.input(sizes.ui(colors.textPrimary)),
-                          decoration: InputDecoration(
-                            hintText: strings.worktreeHint,
-                            errorText: exists ? strings.worktreeExists : null,
-                            errorMaxLines: 3,
-                          ),
+                          decoration: colors
+                              .inputDecoration(hint: strings.worktreeHint, fill: colors.popoverInput)
+                              .copyWith(errorText: exists ? strings.worktreeExists : null, errorMaxLines: 3),
                           onChanged: (_) => setState(() {}),
                         ),
                         const SizedBox(height: 8),
