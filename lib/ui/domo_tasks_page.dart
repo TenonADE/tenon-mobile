@@ -155,6 +155,15 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     }
   }
 
+  Widget _more(Strings strings, int hidden) => TextButton(
+    style: TextButton.styleFrom(
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16),
+    ),
+    onPressed: () => setState(() => _all = !_all),
+    child: Text(_all ? strings.showLess : strings.showMore(hidden)),
+  );
+
   List<Widget> _board(Tasks tasks, Strings s, List<PluginViewItem> items) {
     final needs = items.where((i) => i.group == 'needs').toList();
     final active = items.where((i) => i.group == 'tasks' && i.tone != PluginViewItemTone.waiting).toList();
@@ -171,11 +180,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
       title: title,
       children: [
         for (final item in _all ? list : list.take(list.length - hidden)) _item(tasks, s, item),
-        if (hidden > 0)
-          TextButton(
-            onPressed: () => setState(() => _all = !_all),
-            child: Text(_all ? s.showLess : s.showMore(hidden)),
-          ),
+        if (hidden > 0) _more(s, hidden),
       ],
     );
     return [
@@ -333,12 +338,7 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
                         ...section(
                           strings.domoTasksFinished(finished.length),
                           hidden > 0 && !_all ? finished.take(_visible) : finished,
-                          hidden == 0
-                              ? null
-                              : TextButton(
-                                  onPressed: () => setState(() => _all = !_all),
-                                  child: Text(_all ? strings.showLess : strings.showMore(hidden)),
-                                ),
+                          hidden == 0 ? null : _more(strings, hidden),
                         ),
                       ],
                     ],
