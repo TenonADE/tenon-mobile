@@ -137,6 +137,11 @@ class Connection {
 
   Future<T> request<T extends CommandResult>(Command command, String requestId) async {
     if (_closed) throw const Disconnected();
+    // 老版本会忽略 worktree，在原目录创建对话。换连接后也要检查。
+    if (command case ListWorktreeBranches() || CreateSession(worktree: _?)
+        when !_supports((features) => features.sessionWorktree)) {
+      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'sessionWorktree'));
+    }
     // 旧版会忽略读不懂的字段，把消息当成没带回答，不能试发。
     if (command case SkipQuestion() || SendTurn(skipQuestions: _?) || SteerTurn(skipQuestions: _?)
         when !_supports((features) => features.questionSkipping)) {

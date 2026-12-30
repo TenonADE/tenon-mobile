@@ -23,6 +23,7 @@ import 'round_button.dart';
 import 'session_page.dart';
 import 'theme.dart';
 import 'wall.dart';
+import 'worktree_sheet.dart';
 
 /// 新对话，和电脑首页同一套结构：中间是问候，底部是对话里的那个输入区，下沿多了电脑和项目。
 class NewTaskPage extends StatefulWidget {
@@ -84,7 +85,10 @@ class _NewTaskPageState extends State<NewTaskPage> {
     if (_task.starting case final starting?) {
       _enter(starting);
     } else if (widget.group != null || widget.projectId != null) {
-      _task.pickProject(widget.projectId);
+      final keep = _task.written && widget.projectId == _task.projectId;
+      _task.pickProject(widget.projectId, worktree: keep ? _task.worktree : null);
+    } else if (!_task.written && _task.worktree != null) {
+      _task.pickProject(_task.projectId);
     }
   }
 
@@ -131,6 +135,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     if (next == _computer) return;
     final from = _task;
     final to = next.newTask;
+    if (!to.written && to.worktree != null) to.pickProject(to.projectId);
     // 引用、文字附件和只剩 ID 的附件绑定原电脑，整份保留，避免换机后丢失或串用。
     if (!to.written &&
         !from.text.hasMentions &&
@@ -231,6 +236,10 @@ class _NewTaskPageState extends State<NewTaskPage> {
     final starting = _task.starting != null;
     final main = _task.main;
     final remote = main?.remote != null;
+    final many = widget.computers.all.length > 1;
+    final gap = main == null ? 48.0 : 0.0;
+    // 留下图标和两个短名称的空间，权限文字过长时也能在一行里选项目。
+    final minPlaceWidth = main != null ? 0.0 : (many ? 126.0 : 72.0);
     final choices = _NewChoices(_task, _changes);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -288,25 +297,31 @@ class _NewTaskPageState extends State<NewTaskPage> {
                 : Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    // 只占一行，放不下时省略项目名称。
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        if (runtime != null) PermissionButton(choices, enabled: !starting),
-                        Flexible(
-                          child: main == null
-                              ? _place(strings, enabled: !starting)
-                              : TextButton(
-                                  onPressed: () => Navigator.maybePop(context),
-                                  child: Text(
-                                    main.title ?? strings.untitledTask,
-                                    style: context.sizes.meta(colors.textSecondary),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                    child: LayoutBuilder(
+                      builder: (context, box) => Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        spacing: gap,
+                        children: [
+                          if (runtime != null)
+                            ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: max(0, box.maxWidth - gap - minPlaceWidth)),
+                              child: PermissionButton(choices, enabled: !starting),
+                            ),
+                          Flexible(
+                            child: main == null
+                                ? _place(strings, many: many, enabled: !starting)
+                                : TextButton(
+                                    onPressed: () => Navigator.maybePop(context),
+                                    child: Text(
+                                      main.title ?? strings.untitledTask,
+                                      style: context.sizes.meta(colors.textSecondary),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                ),
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
           ),
@@ -315,19 +330,18 @@ class _NewTaskPageState extends State<NewTaskPage> {
     );
   }
 
-  /// 在哪台电脑的哪个项目里聊，点开一起选。电脑只放图标，只有一台时不放。
-  Widget _place(Strings strings, {required bool enabled}) {
+  /// 在哪台电脑的哪个项目里聊，点开一起选。只有一台电脑时只显示项目。
+  Widget _place(Strings strings, {required bool many, required bool enabled}) {
     final size = context.sizes.icon;
-    final many = widget.computers.all.length > 1;
     return _PlaceButton(
       many ? '${strings.computer} ${_computer.host.name}${strings.listSeparator}${strings.project}' : strings.project,
       _task.scratch ? strings.noProject : _task.project?.name ?? strings.chooseProject,
-      icons: [
-        if (many) PlaceIcon.computer(_computer, size: size),
-        _task.scratch
-            ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
-            : PlaceIcon(_task.project?.icon, fallback: 'folder', size: size),
-      ],
+      computer: many ? _computer : null,
+      icon: _task.worktree != null
+          ? LineIcon(LineIcons.gitBranch, size: size, color: context.colors.link, semanticLabel: strings.worktreeCreate)
+          : _task.scratch
+          ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
+          : PlaceIcon(_task.project?.icon, fallback: 'folder', size: size),
       onTap: enabled ? () => _choosePlace(strings, many: many) : null,
     );
   }
@@ -337,6 +351,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     context,
     strings.project,
     () => _projectOptions(strings),
+    extraRows: (sheet) => [for (final project in _task.projects) _projectRow(sheet, strings, project)],
     listenable: Listenable.merge([
       _picked,
       widget.computers,
@@ -390,9 +405,49 @@ class _NewTaskPageState extends State<NewTaskPage> {
       danger: false,
       onTap: () => _task.pickProject(null),
     ),
-    for (final Project(:id, :name, :path) in _task.projects)
-      (title: name, detail: path, selected: id == _task.project?.id, danger: false, onTap: () => _task.pickProject(id)),
   ];
+
+  Widget _projectRow(BuildContext sheet, Strings strings, Project project) {
+    final task = _task;
+    final computer = _computer;
+    final selected = task.project?.id == project.id;
+    final active = selected ? task.worktree : null;
+    final row = OptionRow((
+      title: project.name,
+      detail: project.path,
+      selected: selected,
+      danger: false,
+      onTap: () => task.pickProject(project.id, worktree: active),
+    ));
+    if (active == null &&
+        (project.repository?.root != project.path || !computer.client.supports((f) => f.sessionWorktree))) {
+      return row;
+    }
+    return Row(
+      children: [
+        Expanded(child: row),
+        Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: IconButton(
+            tooltip: strings.worktreeMore(project.name),
+            icon: LineIcon(
+              active == null ? LineIcons.dotsThree : LineIcons.gitBranch,
+              color: active == null ? context.colors.textSecondary : context.colors.link,
+            ),
+            onPressed: () async {
+              final result = await showWorktreeSheet(sheet, computer, project, active);
+              if (result == null || !sheet.mounted || !mounted || computer != _computer || task.starting != null) {
+                return;
+              }
+              if (!task.projects.any((p) => p.id == project.id)) return;
+              task.pickProject(project.id, worktree: result.value);
+              Navigator.pop(sheet);
+            },
+          ),
+        ),
+      ],
+    );
+  }
 
   /// 项目列表下面的“添加项目”，做不了时写明原因。
   Widget _addRow() {
@@ -414,7 +469,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }
 
   static String _describe(Strings strings, Object failure) => switch (failure) {
-    RequestFailed(:final error) => agentFailure(strings, error) ?? '$failure',
+    RequestFailed(:final error) => worktreeFailure(strings, error) ?? agentFailure(strings, error) ?? '$failure',
     _ => '$failure',
   };
 }
@@ -456,40 +511,67 @@ class _NewChoices extends ComposerChoices {
 
 /// 输入区下沿的电脑和项目，点开换。
 class _PlaceButton extends StatelessWidget {
-  const _PlaceButton(this.label, this.value, {required this.icons, required this.onTap});
+  const _PlaceButton(this.label, this.value, {required this.computer, required this.icon, required this.onTap});
 
   final String label;
   final String value;
-  final List<Widget> icons;
+  final Computer? computer;
+  final Widget icon;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final size = context.sizes.icon;
+    final computer = this.computer;
+    final style = context.sizes.ui(colors.textSecondary);
+    final em = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    const gap = 4.0;
+    const arrow = 14.0;
+    Widget name(String text) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     return Semantics(
       button: true,
       label: label,
       child: InkWell(
         borderRadius: TenonRadius.md,
         onTap: onTap,
-        child: Container(
+        child: SizedBox(
           height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 5,
-            children: [
-              ...icons,
-              Flexible(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.sizes.ui(colors.textSecondary),
-                ),
-              ),
-              LineIcon(LineIcons.caretDown, size: 14, color: colors.textTertiary),
-            ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // 空间不足时依次收起箭头、把项目图标换成分隔线，优先显示两个名字。
+              final available = box.maxWidth - size - gap - (computer == null ? 0 : size + 2 * gap);
+              const arrowWidth = arrow + gap + 6;
+              final showArrow = available >= (computer == null ? 3 : 5) * em + arrowWidth;
+              final divider = computer != null && available < 4 * em;
+              final names = max(0.0, available - (showArrow ? arrowWidth : 0) + (divider ? size - 1 : 0));
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: gap,
+                children: [
+                  if (computer != null) ...[
+                    PlaceIcon.computer(computer, size: size),
+                    Flexible(child: ExcludeSemantics(child: name(computer.host.name))),
+                  ],
+                  if (divider)
+                    VerticalDivider(width: 1, indent: 13, endIndent: 13, color: colors.borderSubtle)
+                  else
+                    icon,
+                  if (computer == null)
+                    Flexible(child: name(value))
+                  else
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: names - min(2 * em, names / 2)),
+                      child: name(value),
+                    ),
+                  if (showArrow)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: LineIcon(LineIcons.caretDown, size: arrow, color: colors.textTertiary),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
