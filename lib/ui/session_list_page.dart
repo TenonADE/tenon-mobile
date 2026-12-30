@@ -445,7 +445,7 @@ class _MoreRow extends StatelessWidget {
     onTap: onTap,
     child: Container(
       constraints: BoxConstraints(minHeight: max(44, context.sizes.row)),
-      padding: EdgeInsets.only(left: 16 + context.sizes.avatar + tallGap, right: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       alignment: Alignment.centerLeft,
       child: Text(text, style: context.sizes.ui(context.colors.textSecondary)),
     ),

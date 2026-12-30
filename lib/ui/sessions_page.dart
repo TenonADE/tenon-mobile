@@ -391,10 +391,7 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
       ], color: context.colors.waiting),
       ..._section(strings.pinned, rows(_tasks.pinned.where((task) => !task.needsUser), pinned: true)),
       ..._review(strings, review, rows(review)),
-      ..._section(
-        strings.runningCount(running.length),
-        _limited(strings, running, 'running', _start + context.sizes.avatar + tallGap, (task) => rows([task])),
-      ),
+      ..._section(strings.runningCount(running.length), _limited(strings, running, 'running', (task) => rows([task]))),
       ..._section(strings.recentRangeOption(_view.range.name), rows(places[TaskPlace.recent] ?? const [])),
     ];
   }
@@ -583,7 +580,7 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
           for (final task in pins) ..._task(strings, task, inner, pinned: true),
           for (final chat in chats) ..._chatGroup(strings, chat, key, inner),
           // 在进行和等处理的不收起。
-          ..._limited(strings, tasks, key, inner, (task) => _task(strings, task, inner), keep: (task) => task.busy),
+          ..._limited(strings, tasks, key, (task) => _task(strings, task, inner), keep: (task) => task.busy),
           if (folder.all.isEmpty && !folder.moved && !computer.blocked) _hint(strings.noTasks, inner + _step),
         ],
       ),
@@ -628,7 +625,6 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
     Strings strings,
     List<Task> tasks,
     String key,
-    double x,
     List<Widget> Function(Task task) row, {
     bool Function(Task task)? keep,
   }) {
@@ -644,13 +640,13 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
           ...row(task)
         else
           ..._fold(more, _expanded.contains(more), () => row(task), part: task.session.id),
-      if (hidden >= 2) _more(strings, more, hidden, x + _step),
+      if (hidden >= 2) _more(strings, more, hidden),
     ];
   }
 
-  Widget _more(Strings strings, String key, int hidden, double x) => _hint(
+  Widget _more(Strings strings, String key, int hidden) => _hint(
     _expanded.contains(key) ? strings.showLess : strings.showMore(hidden),
-    x,
+    _start,
     onTap: () {
       // 各行分开动，太多时直接切换。
       if (hidden <= _movingRows) _move(key);
@@ -853,7 +849,7 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
               ...nested(child)
             else
               ..._fold(more, all, () => nested(child), part: child.session.id),
-          if (shown.length < children.length) _more(strings, more, children.length - shown.length, inner + _step),
+          if (shown.length < children.length) _more(strings, more, children.length - shown.length),
         ];
       }),
     ];
