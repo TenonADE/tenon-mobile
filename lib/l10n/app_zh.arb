@@ -686,6 +686,8 @@
   },
   "approvedUnattended": "自动批准",
   "approvedByAgent": "由上级对话批准",
+  "questionSkip": "跳过",
+  "questionSkipped": "已跳过",
   "questionAnswered": "已回答",
   "questionAnswer": "{title}：{answer}",
   "@questionAnswer": {

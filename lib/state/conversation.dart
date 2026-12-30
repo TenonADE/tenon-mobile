@@ -491,6 +491,10 @@ class Conversation extends ChangeNotifier {
   /// 处理一条请求，返回电脑是否接受。
   Future<bool> respond(String itemId, Command command) => replyTo(itemId).submit(command);
 
+  bool get supportsSkipping => _client.supports((features) => features.questionSkipping);
+
+  Future<bool> skipQuestion(String id) => respond(id, SkipQuestion(sessionId: sessionId, questionId: id));
+
   /// 电脑能不能收提问卡的回答。
   bool get supportsBatch => _client.supports((features) => features.questionBatches);
 
@@ -565,7 +569,7 @@ class Conversation extends ChangeNotifier {
       partners: draft.partners,
       mentions: draft.mentions,
       answers: answers,
-      skips: answers == null ? timeline?.openBatch?.id : null,
+      skips: answers == null ? timeline?.questionToSkip : null,
       config: _nextConfig ?? (direct ? null : current?.config),
       runtimeId: current?.runtimeId ?? _nextRuntimeId,
       peerId: current?.remote?.peerId,
@@ -774,7 +778,8 @@ class Conversation extends ChangeNotifier {
       sessionId,
       how == SendMode.steer ? timeline!.activeTurnId : null,
       session?.runtimeId ?? _nextRuntimeId,
-      session?.remote?.peerId,
+      peer: session?.remote?.peerId,
+      questionSkipping: supportsSkipping,
     );
     return _deliver(item, posting: true);
   }

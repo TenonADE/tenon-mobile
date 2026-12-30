@@ -138,6 +138,10 @@ class Connection {
   Future<T> request<T extends CommandResult>(Command command, String requestId) async {
     if (_closed) throw const Disconnected();
     // 旧版会忽略读不懂的字段，把消息当成没带回答，不能试发。
+    if (command case SkipQuestion() || SendTurn(skipQuestions: _?) || SteerTurn(skipQuestions: _?)
+        when !_supports((features) => features.questionSkipping)) {
+      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'questionSkipping'));
+    }
     if (command case SendTurn(answers: _?) || SteerTurn(answers: _?)
         when !_supports((features) => features.questionBatches)) {
       throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'questionBatches'));

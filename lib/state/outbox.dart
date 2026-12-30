@@ -37,7 +37,8 @@ class Queued {
   bool direct;
   Command? sent;
 
-  Command command(String sessionId, String? turnId, String? runtime, [String? peer]) {
+  Command command(String sessionId, String? turnId, String? runtime, {String? peer, bool questionSkipping = false}) {
+    final skipQuestions = questionSkipping && answers == null ? <String>[?skips] : null;
     final ids = files.isEmpty ? null : [for (final file in files) file.id];
     final refs = partners.isEmpty ? null : partners;
     final local = [
@@ -57,6 +58,7 @@ class Queued {
             remoteReferences: remote.isEmpty ? null : remote,
             attachments: ids,
             answers: answers?.answers,
+            skipQuestions: skipQuestions,
             config: runtimeId == runtime && peerId == peer ? config : null,
           )
         : SteerTurn(
@@ -68,6 +70,7 @@ class Queued {
             remoteReferences: remote.isEmpty ? null : remote,
             attachments: ids,
             answers: answers?.answers,
+            skipQuestions: skipQuestions,
           );
   }
 
