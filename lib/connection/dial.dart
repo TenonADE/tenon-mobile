@@ -58,7 +58,7 @@ abstract interface class Link {
 /// relay 最多等电脑 10 秒，之后才给出原因，手机要等得更久。
 const relayTimeout = Duration(seconds: 15);
 
-/// 同时连接所有已知地址，或单独连接 [relay]。按连上的先后逐个握手。
+/// 同时准备所有已知地址和首次配对的信令连接，按连上的先后逐个握手。
 ///
 /// 握手不能并行：同一份邀请只能用一次，后到的那条会被当成重复使用。
 /// 电脑明确拒绝时抛出 [ConnectionRejected]，其余失败抛出 [DialFailure]。
@@ -67,16 +67,19 @@ Future<(HostHello, Link)> dial(
   Iterable<String> addresses,
   ClientHandshake Function() startHandshake, {
   HostRelay? relay,
+  bool pairingSignal = false,
   Future<void>? cancelled,
   Duration? timeout,
 }) async {
-  if (relay != null && addresses.isNotEmpty) throw ArgumentError('Dial direct addresses first');
+  if (!pairingSignal && relay != null && addresses.isNotEmpty) throw ArgumentError('Dial direct addresses first');
   final opened = StreamController<_Socket>();
   final sockets = <_Socket>{};
   var released = false;
   var failure = DialFailure.unreachable;
+  var limited = false;
 
   void failed(DialFailure next) {
+    if (next == DialFailure.relayLimited) limited = true;
     if (next.index > failure.index) failure = next;
   }
 
@@ -92,6 +95,10 @@ Future<(HostHello, Link)> dial(
     sockets.add(socket);
     try {
       await socket.channel.ready.timeout(timeout);
+      if (pairingSignal && socket.address == null && socket.channel.protocol != 'tenon-relay.v1') {
+        failed(DialFailure.relayUnsupported);
+        return;
+      }
       opened.add(socket);
     } on Exception catch (error) {
       // 其他地址可能还能连上，全部失败时由下面统一报告。
@@ -111,9 +118,12 @@ Future<(HostHello, Link)> dial(
         ),
       if (relay != null)
         connect(
-          _open(Uri.parse('${relay.url}/client'), protocols: ['tenon-relay.v1', relay.routeId]),
-          timeout ?? relayTimeout,
-          (error) => error is WebSocketChannelException && isRateLimited(error)
+          _open(
+            Uri.parse('${relay.url}/${pairingSignal ? 'signal' : 'client'}'),
+            protocols: ['tenon-relay.v1', relay.routeId],
+          ),
+          timeout ?? (pairingSignal ? const Duration(seconds: 8) : relayTimeout),
+          (error) => error is WebSocketChannelException && isRateLimited(error, signal: pairingSignal)
               ? DialFailure.relayLimited
               : DialFailure.relayUnreachable,
         ),
@@ -139,7 +149,7 @@ Future<(HostHello, Link)> dial(
         unawaited(socket.channel.sink.close());
       }
     }
-    throw failure;
+    throw limited ? DialFailure.relayLimited : failure;
   } finally {
     release();
   }

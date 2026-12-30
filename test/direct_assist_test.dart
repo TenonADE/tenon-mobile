@@ -59,6 +59,21 @@ void main() {
     await until(() => host.sockets.single.readyState == WebSocket.closed);
   });
 
+  test('局域网地址一直不回应时，信令先完成配对，邀请只用一次', () async {
+    final silent = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => silent.close(force: true));
+    final waiting = Completer<void>();
+    silent.listen((_) => waiting.complete());
+    final result = pairOverSignal(
+      () => ClientHandshake.pair(paired, hello: identity.hello, secretKey: identity.secretKey),
+      HostRelay(url: endpoint, routeId: route),
+      addresses: ['127.0.0.1:${silent.port}'],
+    );
+    await waiting.future.timeout(const Duration(seconds: 2));
+    expect((await result.timeout(const Duration(seconds: 2))).name, '书房的 Mac');
+    expect(host.pairings, 1);
+  });
+
   test('跨网首次配对在信令上使用邀请，握手成功就完成，不协商直连，之后用同一身份连接', () async {
     final messages = <Message>[];
     host.onMessage = (message, _) => messages.add(message);

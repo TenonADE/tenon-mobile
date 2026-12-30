@@ -9,6 +9,14 @@ import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:web/web.dart' as web;
 
+@JS('tenonTakeInvite')
+external JSString? _takeInvite();
+
+Stream<String> incomingInvites() async* {
+  final invite = _takeInvite()?.toDart;
+  if (invite != null) yield invite;
+}
+
 /// 启动前的准备：识别二维码的库和等宽字体都从自己的服务器取。
 ///
 /// 网页里没有系统的等宽字体，不加载时代码和改动对不齐。取不到就用普通字体。

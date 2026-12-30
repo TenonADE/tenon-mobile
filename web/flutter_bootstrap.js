@@ -1,3 +1,17 @@
+// 在 Flutter 路由和资源加载之前移除片段，应用只读取一次，不写入浏览器存储。
+(() => {
+  let invite = null;
+  if (location.pathname === "/pair") {
+    if (location.href.startsWith("https://app.tenon.fans/pair#")) invite = location.href;
+    history.replaceState(null, "", "/");
+  }
+  globalThis.tenonTakeInvite = () => {
+    const value = invite;
+    invite = null;
+    return value;
+  };
+})();
+
 {{flutter_js}}
 {{flutter_build_config}}
 
