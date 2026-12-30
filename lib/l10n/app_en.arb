@@ -325,6 +325,8 @@
   "approvalDecision": "{decision, select, allowOnce{Allowed (once)} allowSession{Allowed (chat)} allowAlways{Always allowed} deny{Denied} other{Cancelled}}",
   "approvedUnattended": "Auto-approved",
   "approvedByAgent": "Decided by the parent chat",
+  "questionSkip": "Skip",
+  "questionSkipped": "Skipped",
   "questionAnswered": "Answered",
   "questionAnswer": "{title}: {answer}",
   "questionSecret": "The answer isn't shown in the transcript",

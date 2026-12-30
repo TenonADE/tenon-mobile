@@ -373,7 +373,10 @@ class ChatComposer extends StatelessWidget {
           uploads: uploads,
           hint: computer.showOffline
               ? strings.inputHintOffline
-              : timeline?.openBatch != null
+              : timeline?.openBatch != null ||
+                    conversation.supportsSkipping &&
+                        conversation.sendMode == SendMode.steer &&
+                        timeline?.questionToSkip != null
               ? strings.inputHintBatch
               : running && !conversation.steers
               ? strings.inputHintWait
