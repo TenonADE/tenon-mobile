@@ -24,6 +24,19 @@ void main() {
     }
   });
 
+  test('加粗链接和软换行不中断句子，硬换行另起一行', () {
+    final document = md.Document(inlineSyntaxes: [ChatLinkSyntax(imageLink: (uri) => uri.path.endsWith('.png'))]);
+    final nodes = document.parse('请看 **[图片](a.png)** 再核对。\n\n可在[图片](b.png)\n里看到。\n\n[图片](c.png)  \n下一段');
+    placeImageLinks(nodes);
+    final paragraphs = nodes.cast<md.Element>();
+    expect(paragraphs[0].textContent, '请看 图片 再核对。');
+    expect(paragraphs[1].textContent, '可在图片\n里看到。');
+    for (final paragraph in paragraphs.take(2)) {
+      expect((paragraph.children!.last as md.Element).tag, 'img');
+    }
+    expect((paragraphs.last.children!.first as md.Element).tag, 'img');
+  });
+
   group('代码块', () {
     test('标题用文件名，没有才用语言名', () {
       expect(codeInfo('ts', ''), (lang: 'ts', name: 'ts'));

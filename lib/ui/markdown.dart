@@ -162,12 +162,12 @@ void placeImageLinks(List<md.Node> nodes) {
     placeImageLinks(children);
     if (node.tag != 'p' && node.tag != 'li') continue;
     final result = <md.Node>[];
-    final links = <(int, ImageLink)>[];
+    final links = <(List<md.Node>, int, ImageLink)>[];
     var continued = false;
     void flush() {
       if (continued) {
-        for (final (index, image) in links) {
-          result[index] = image.link;
+        for (final (siblings, index, image) in links) {
+          siblings[index] = image.link;
           result.add(image);
         }
       }
@@ -175,15 +175,23 @@ void placeImageLinks(List<md.Node> nodes) {
       continued = false;
     }
 
-    for (final child in children) {
+    void scan(md.Node child, List<md.Node> siblings, int index) {
       if (child is ImageLink) {
-        links.add((result.length, child));
-      } else if (child is md.Element && const {'br', 'img', 'ol', 'ul', 'p'}.contains(child.tag) ||
-          child is md.Text && child.text.startsWith('\n')) {
+        links.add((siblings, index, child));
+      } else if (child is md.Element && const {'strong', 'em', 'del'}.contains(child.tag)) {
+        final parts = child.children!;
+        for (var i = 0; i < parts.length; i++) {
+          scan(parts[i], parts, i);
+        }
+      } else if (child is md.Element && const {'br', 'img', 'ol', 'ul', 'p'}.contains(child.tag)) {
         flush();
       } else if (links.isNotEmpty && (child is! md.Text || child.text.trim().isNotEmpty)) {
         continued = true;
       }
+    }
+
+    for (final child in children) {
+      scan(child, result, result.length);
       result.add(child);
     }
     flush();
