@@ -73,7 +73,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
         ? OpenPluginPanelLocale.zh
         : OpenPluginPanelLocale.en;
     _sync();
-    if (_ready) _surface!.post({'type': 'environment', 'environment': panelEnvironment(context)});
+    if (_ready) _surface!.post({'type': 'environment', 'environment': panelEnvironment(context, embedded: true)});
   }
 
   void _resume() {
@@ -170,7 +170,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
       case {'type': 'loaded'}:
         _surface!.post({
           'type': 'init',
-          'environment': panelEnvironment(context),
+          'environment': panelEnvironment(context, embedded: true),
           'target': ?widget.target?.toJson(),
           'state': ?(_state ?? widget.initialState),
           if (widget.terminal != null) 'cwd': _panel!.cwd,
@@ -241,13 +241,16 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
         if (!didPop) _surface?.post({'type': 'back'});
       },
       child: Scaffold(
+        backgroundColor: context.colors['wall.panel'],
         body: SafeArea(
           child: Column(
             children: [
               PageBar(
                 widget.terminal?.title(strings) ?? title,
+                flat: true,
                 trailing: widget.terminal?.menu(context, _panel, _retry),
               ),
+              Divider(height: 1, thickness: 1, color: context.colors['wall.line']),
               Expanded(
                 child: reason == null
                     ? _view ?? const Center(child: CircularProgressIndicator())
