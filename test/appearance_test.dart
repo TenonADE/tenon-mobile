@@ -119,17 +119,19 @@ void main() {
           ..tone = tone;
         for (final mode in Brightness.values) {
           final colors = TenonColors.of(appearance, mode);
-          for (final (base, fill) in [
-            (colors.raised, colors.input),
-            (colors['surface.sunken'], colors.input),
-            (colors['surface.popover'], colors.popoverInput),
-            (colors['wall.panel'], colors.panelInput),
+          for (final (base, fill, hint) in [
+            (colors.raised, colors.input, colors.textTertiary),
+            (colors['surface.sunken'], colors.input, colors.textTertiary),
+            (colors['surface.popover'], colors.popoverInput, colors.textTertiary),
+            (colors['wall.panel'], colors.panelInput, colors.textTertiary),
+            (colors.field, colors.input, colors.textBody),
+            (Color.alphaBlend(colors.selected, colors.field), colors.input, colors.textBody),
           ]) {
             final input = Color.alphaBlend(fill, base);
             final where = '$theme $tone $mode $base';
             expect(contrast(input, base), greaterThanOrEqualTo(1.2), reason: where);
             expect(contrast(colors.textPrimary, input), greaterThanOrEqualTo(4.5), reason: where);
-            expect(contrast(colors.textTertiary, input), greaterThanOrEqualTo(4.5), reason: where);
+            expect(contrast(hint, input), greaterThanOrEqualTo(4.5), reason: where);
           }
         }
       }
