@@ -163,7 +163,7 @@ class _MentionMenuState extends State<MentionMenu> {
     final picked = {
       for (final p in widget.input.partners) p.id,
       for (final m in widget.input.mentions)
-        if (!m.artifact) m.id,
+        if (m.kind == null) m.id,
     };
     final rows = <LookupRow>[];
     for (final p in computer.partners ?? const <Partner>[]) {
@@ -176,11 +176,51 @@ class _MentionMenuState extends State<MentionMenu> {
 
     final selected = {
       for (final m in widget.input.mentions)
-        if (m.artifact) m.id,
+        if (m.kind != null) (m.kind, m.id),
     };
+    if (computer.todosEnabled && selected.length < maxResourceReferences) {
+      final todos =
+          computer.todos.values
+              .where(
+                (t) =>
+                    t.status != TodoStatus.completed &&
+                    !selected.contains(('todo', t.id)) &&
+                    t.title.toLowerCase().contains(needle),
+              )
+              .toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      for (final t in todos) {
+        final project = computer.projects.where((p) => p.id == t.projectId).firstOrNull;
+        rows.add(
+          LookupRow(
+            ('todo', t.id),
+            s.todos,
+            () => widget.pick('@${t.title}', session: SessionMention.resource('todo', t.id, t.title)),
+            _entry(context, t.title, [s.todos, project?.name ?? s.workbenchGlobal].join(' · ')),
+          ),
+        );
+      }
+      final notes =
+          computer.notes.values
+              .where((n) => !selected.contains(('note', n.id)) && n.title.toLowerCase().contains(needle))
+              .toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      for (final n in notes) {
+        rows.add(
+          LookupRow(
+            ('note', n.id),
+            s.notes,
+            () => widget.pick('@${n.title}', session: SessionMention.resource('note', n.id, n.title)),
+            _entry(context, n.title, [s.notes, noteSource(s, n)].join(' · ')),
+          ),
+        );
+      }
+    }
     if (computer.artifactsEnabled && selected.length < maxResourceReferences) {
       final artifacts =
-          computer.artifacts.where((a) => !selected.contains(a.id) && a.title.toLowerCase().contains(needle)).toList()
+          computer.artifacts
+              .where((a) => !selected.contains(('artifact', a.id)) && a.title.toLowerCase().contains(needle))
+              .toList()
             ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       for (final a in artifacts) {
         final project = computer.projects.where((p) => p.id == a.projectId).firstOrNull;
@@ -189,7 +229,7 @@ class _MentionMenuState extends State<MentionMenu> {
             ('artifact', a.id),
             s.artifacts,
             () => widget.pick('@${a.title}', session: SessionMention.artifact(a.id, a.title)),
-            _entry(context, a.title, '${project?.name ?? s.noProject} · v${a.latestVersion}'),
+            _entry(context, a.title, '${s.artifacts} · ${project?.name ?? s.noProject} · v${a.latestVersion}'),
           ),
         );
       }
@@ -260,7 +300,13 @@ class _MentionMenuState extends State<MentionMenu> {
         ),
       );
     }
-    final loading = computer.loadingArtifacts || _typing != null || _request != null || remote && _peers == null;
+    final loading =
+        computer.loadingTodos ||
+        computer.loadingNotes ||
+        computer.loadingArtifacts ||
+        _typing != null ||
+        _request != null ||
+        remote && _peers == null;
     final problem = switch (_issue) {
       .offline => s.lookupOffline,
       .ordinary => s.lookupRelay,
@@ -281,7 +327,11 @@ class _MentionMenuState extends State<MentionMenu> {
                   : null);
     return LookupList(
       key: widget.menu,
-      label: computer.artifactsEnabled ? s.mentionMenuArtifacts : s.mentionMenu,
+      label: computer.todosEnabled
+          ? s.mentionWorkbench
+          : computer.artifactsEnabled
+          ? s.mentionMenuArtifacts
+          : s.mentionMenu,
       query: needle,
       rows: rows,
       loading: waiting,

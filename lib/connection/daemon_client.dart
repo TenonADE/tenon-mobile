@@ -336,6 +336,14 @@ class DaemonClient {
   bool supports(bool? Function(PeerFeatures features) feature) =>
       feature(features) == true && feature(_hostFeatures) == true;
 
+  bool supportsResource(String kind) =>
+      !ordinary &&
+      switch (kind) {
+        'todo' || 'note' => supports((f) => f.workbench),
+        'artifact' => supports((f) => f.artifacts),
+        _ => false,
+      };
+
   bool get remoteRun => !ordinary && supports((f) => f.remoteRun);
 
   /// 发送命令并等待结果。电脑返回错误时抛出 [RequestFailed]，断线时抛出 [Disconnected]。
@@ -348,6 +356,14 @@ class DaemonClient {
         command is CreateSession && command.remote != null ||
         command is Handoff && command.remote != null ||
         command is ListCommands && command.remote != null;
+    final resources = switch (command) {
+      SendTurn(:final resourceReferences) ||
+      SteerTurn(:final resourceReferences) ||
+      OpenTopic(message: TopicMessage(:final resourceReferences)) => resourceReferences,
+      _ => null,
+    };
+    ResourceReference? unsupported() =>
+        resources?.where((ref) => ref.pluginId == 'workbench' && !supportsResource(ref.kind)).firstOrNull;
     while (true) {
       final connection = _current;
       if (connection == null) throw const Disconnected();
@@ -388,14 +404,16 @@ class DaemonClient {
         ListArtifacts() ||
         GetArtifact() ||
         DeleteArtifact() ||
-        ReadArtifactFile(source: ReadArtifactFileSource.artifact) ||
-        SendTurn(resourceReferences: _?) ||
-        SteerTurn(resourceReferences: _?) ||
-        OpenTopic(message: TopicMessage(resourceReferences: _?)) => true,
+        ReadArtifactFile(source: ReadArtifactFileSource.artifact) => true,
         _ => false,
       };
       if (needsArtifacts && (ordinary || !supports((f) => f.artifacts))) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifacts'));
+      }
+      if (unsupported() case final ref?) {
+        throw RequestFailed(
+          CommandError(code: 'PeerUnsupported', message: ref.kind == 'artifact' ? 'artifacts' : 'workbench'),
+        );
       }
       if (remote && !remoteRun) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'remoteRun'));
@@ -404,7 +422,8 @@ class DaemonClient {
         return await connection.request(command, requestId);
       } on Disconnected {
         // 换了途径，旧连接没等到结果就断了：在新连接上重发。
-        if (_current == null || _current == connection || remote && !remoteRun) rethrow;
+        // 基础中继不能核对原资源命令。这时仍未确认送达，不能当作明确拒绝后另发。
+        if (_current == null || _current == connection || remote && !remoteRun || unsupported() != null) rethrow;
       }
     }
   }

@@ -38,7 +38,7 @@ import 'theme.dart';
 import 'timeline_view.dart';
 import 'tokens.gen.dart';
 import 'topic_rows.dart';
-import 'workbench_page.dart';
+import 'workbench_card.dart';
 
 /// 消息流里的一行，条目内容变化时只重建自己。
 class ItemRow extends StatelessWidget {
@@ -86,19 +86,10 @@ class ItemRow extends StatelessWidget {
                 ],
               ),
       ArtifactItem() => _artifact(context, item),
-      TodosCreatedItem() => InfoLine(
-        LineIcons.listChecks,
-        strings.todoCreated,
-        detail: item.todos.map((t) => t.title).join(strings.listSeparator),
-      ),
-      TodoCompletedItem() => InfoLine(LineIcons.checkCircle, strings.todoCompleted, detail: item.todo.title),
-      NoteSavedItem() => InkWell(
-        onTap: () =>
-            openNote(context, AppShell.of(context).widget.computers, SessionScope.of(context).computer, item.noteId),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: InfoLine(LineIcons.article, strings.noteSaved, detail: item.title, color: colors.link),
-        ),
+      TodosCreatedItem() || TodoCompletedItem() || NoteSavedItem() => WorkbenchCard(
+        item,
+        turnEnd: item.turnId == null ? null : timeline.endedAt(item.turnId!),
+        key: ValueKey(item.id),
       ),
       PlanItem() => FoundMark.wrap(context, item, _Plan(item, timeline)),
       ErrorItem(:final message) => _ErrorCard(message, errorCode: 'session_error'),
@@ -437,7 +428,10 @@ class _UserMessage extends StatelessWidget {
     final references =
         (item.references?.length ?? 0) +
         (item.remoteReferences?.length ?? 0) +
-        (item.resourceReferences?.where((r) => r.pluginId == 'workbench' && r.kind == 'artifact').length ?? 0);
+        (item.resourceReferences
+                ?.where((r) => r.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(r.kind))
+                .length ??
+            0);
     final host = SessionScope.maybeOf(context)?.computer;
     final notes = [
       if (references > 0 && host == null) strings.references(references),
@@ -507,7 +501,7 @@ class Bubble extends StatelessWidget {
         padding: EdgeInsets.only(left: _leftInset(bounds.maxWidth)),
         child: MessageWithFooter(
           mine: true,
-          text: canCopy ? text : null,
+          text: canCopy && text.isNotEmpty ? text : null,
           time: time,
           overlap: 12,
           child: Column(

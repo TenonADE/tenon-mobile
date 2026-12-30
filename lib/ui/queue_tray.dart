@@ -124,8 +124,9 @@ class QueueTray extends StatelessWidget {
     final colors = context.colors;
     final sizes = context.sizes;
     final strings = Strings.of(context);
-    final mode = chat.mode(item.text, item.hasMentions);
+    final mode = chat.mode(item.text, item.needsSteerReferences, startsTodo: item.startsTodo);
     final text = [
+      for (final m in item.mentions.where((m) => m.pinned)) m.title,
       if (item.answers case final answers?) strings.queueAnswers(answers.answered),
       if (item.text.isNotEmpty) item.text else if (item.files.isNotEmpty) item.files.first.name,
     ].join(' · ');

@@ -26,7 +26,8 @@ class Queued {
   final List<UploadFile> files;
   final List<PartnerRef> partners;
   final List<SessionMention> mentions;
-  bool get hasMentions => partners.isNotEmpty || mentions.isNotEmpty;
+  bool get startsTodo => mentions.any((m) => m.startsTodo);
+  bool get needsSteerReferences => partners.isNotEmpty || mentions.any((m) => m.kind == null);
   final BatchDraft? answers;
   final String? skips;
   final String? runtimeId;
@@ -38,6 +39,7 @@ class Queued {
   Command? sent;
 
   Command command(String sessionId, String? turnId, String? runtime, {String? peer, bool questionSkipping = false}) {
+    assert(turnId == null || !startsTodo);
     final skipQuestions = questionSkipping && answers == null ? <String>[?skips] : null;
     final message = composeMessage(
       (text: text, partners: partners, mentions: mentions),

@@ -373,6 +373,16 @@ class Computer extends ChangeNotifier {
   bool get _workbench => _pluginsReady && !client.ordinary && plugin('workbench')?.enabled == true;
   bool get artifactsEnabled => _workbench && client.supports((f) => f.artifacts);
   bool get todosEnabled => _workbench && client.supports((f) => f.workbench);
+  bool resourcesEnabled(Iterable<SessionMention> mentions) =>
+      mentions.every((m) => m.kind == null || (m.artifact ? artifactsEnabled : todosEnabled));
+
+  // 编辑首句期间另一端可能已经删除或完成。已投递的命令仍须按原 ID 核对。
+  bool canStartCard(SessionMention? card) => switch (card?.kind) {
+    'todo' => const {TodoStatus.pending, TodoStatus.inProgress}.contains(todos[card!.id]?.status),
+    'note' => notes.containsKey(card!.id),
+    _ => true,
+  };
+
   void Function()? onTodosReady;
 
   void _syncWorkbench() {
@@ -390,7 +400,16 @@ class Computer extends ChangeNotifier {
       onTodosReady?.call();
     }
     _syncArtifacts();
+    // 列表可能先于插件开关返回，恢复等待工作台的队列。
+    if (_workbench) {
+      for (final chat in _conversations.values) {
+        if (chat.box.items.any((item) => item.mentions.any((m) => m.kind != null))) chat.pump();
+      }
+    }
   }
+
+  // 删除通知不区分撤销与其他设备的删除，只标记本端确认成功的操作。
+  final undone = <(String, String, String)>{};
 
   final _todos = _WorkbenchList<TodoSummary>();
   final _notes = _WorkbenchList<NoteSummary>();
@@ -564,7 +583,15 @@ class Computer extends ChangeNotifier {
   NewTask newTopic(Session main) =>
       _topics[main.id] ??= NewTask(this, _drafts, '$_topicPrefix${main.id}', parent: main);
 
-  Iterable<NewTask> get _draftPages => [newTask, ..._topics.values];
+  // 从工作台打开的输入不能覆盖普通新对话里未发送的文字和附件。
+  static const _resourcePrefix = 'workbench:';
+  final _resourceTasks = <String, NewTask>{};
+  NewTask resourceTask(SessionMention ref) {
+    final key = '$_resourcePrefix${ref.kind}:${ref.id}';
+    return _resourceTasks[key] ??= NewTask(this, _drafts, key);
+  }
+
+  Iterable<NewTask> get _draftPages => [newTask, ..._topics.values, ..._resourceTasks.values];
 
   /// 关闭过上下文提醒的话题，本次打开应用期间不再提醒。
   final quietTopics = <String>{};
@@ -584,6 +611,7 @@ class Computer extends ChangeNotifier {
   void _onSessionsDeleted(List<String> sessionIds) {
     if (sessionIds.isEmpty) return;
     final dropped = sessionIds.toSet();
+    undone.removeWhere((key) => dropped.contains(key.$1));
     if (sessions case final list?) {
       final remaining = [
         for (final session in list)
@@ -662,6 +690,7 @@ class Computer extends ChangeNotifier {
       host.id,
       (id) =>
           id == _newTask ||
+          id.startsWith(_resourcePrefix) ||
           listed.contains(id) ||
           id.startsWith(_topicPrefix) && listed.contains(id.substring(_topicPrefix.length)),
     );

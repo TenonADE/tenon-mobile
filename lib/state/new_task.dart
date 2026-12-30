@@ -108,7 +108,7 @@ class NewTask extends ChangeNotifier {
     if (scratch) return null;
     final selected = projects.where((item) => item.id == _projectId).firstOrNull;
     // 工作树选项属于原项目，项目消失时不能改在另一仓库创建。
-    return selected ?? (_worktree == null ? projects.firstOrNull : null);
+    return selected ?? (_worktree == null && text.card == null ? projects.firstOrNull : null);
   }
 
   static bool usable(Runtime runtime) => (runtime.discoveryStatus ?? .ready) == .ready;
@@ -163,8 +163,20 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 写了话，或选了照片和文件。
-  bool get written => text.text.trim().isNotEmpty || uploads.files.isNotEmpty;
+  /// 工作台引用属于原电脑的草稿，换机时整份保留。
+  bool canUseOn(Computer target) => target == _computer;
+
+  void attach(SessionMention ref, String? projectId, {String? prompt}) {
+    if (starting != null) return;
+    text.pin(ref);
+    if (prompt != null && !text.text.endsWith(prompt)) {
+      text.text = [if (text.text.trim().isNotEmpty) text.text, prompt].join('\n');
+    }
+    pickProject(projectId);
+  }
+
+  /// 写了话、选了照片和文件或挂了工作台卡片。
+  bool get written => text.card != null || text.text.trim().isNotEmpty || uploads.files.isNotEmpty;
 
   /// 都定下来了，可以创建。
   bool get ready =>
@@ -173,10 +185,11 @@ class NewTask extends ChangeNotifier {
       starting == null &&
       (main == null ? scratch || project != null : supportsTopic && !main!.readOnly) &&
       (runtime != null || main?.remote != null) &&
-      written &&
+      text.canSubmit(uploads.files.isNotEmpty) &&
       !isLongText(text.text) &&
       text.supported(_computer.client) &&
-      (!text.hasArtifacts || _computer.artifactsEnabled) &&
+      _computer.resourcesEnabled(text.mentions) &&
+      _computer.canStartCard(text.card) &&
       uploads.ready;
 
   /// [id] 为 null 时是“无项目”。
@@ -253,7 +266,7 @@ class NewTask extends ChangeNotifier {
 
   /// 电脑重新连上后调用。
   void connected() {
-    if (_loaded && (parent == null || hasListeners)) unawaited(load());
+    if (_loaded && (identical(this, _computer.newTask) || hasListeners)) unawaited(load());
     confirm();
   }
 
@@ -268,7 +281,8 @@ class NewTask extends ChangeNotifier {
   /// 建好会话并发出第一条消息。没建成时内容留在这里，建成后就算没发出去也在会话的输入框里。
   ///
   /// [group] 是建好后加入的对话分组。
-  Future<Session?> start({Group? group}) {
+  Future<Session?> start({Group? group, Computer? target}) {
+    if (target != null && !canUseOn(target)) return Future.value();
     if (starting == null && !ready) return Future.value();
     starting ??= _start(group);
     notifyListeners();

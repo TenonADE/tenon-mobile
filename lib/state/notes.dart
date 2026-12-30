@@ -2,6 +2,33 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import 'computer.dart';
+import 'todos.dart';
+
+/// 项目筛选以本机同仓库为先。没有筛选时，只考虑笔记仍关联的项目。
+Future<TodoTarget> noteTarget(Computer source, NoteSummary note, Iterable<Computer> hosts, String? filter) async {
+  final all = [source, ...hosts.where((c) => c != source)];
+  final selected = workbenchProjects(all)[filter];
+  if (selected != null) return selected;
+  List<Session>? archived;
+  final recent = [...note.sessions]..sort((a, b) => b.usedAt.compareTo(a.usedAt));
+  for (final ref in recent) {
+    final c = all.where((c) => c.host.deviceId == ref.deviceId).firstOrNull;
+    if (c == null || !note.projects.any((p) => p.deviceId == ref.deviceId)) continue;
+    var session = c.find(ref.sessionId, on: c)?.session;
+    // 归档后仍然聊过这篇。只在本机列表缺少该对话时查一次。
+    if (session == null && c == source) {
+      archived ??= (await c.client.request<ListSessionsResult>(const ListSessions(includeArchived: true))).sessions;
+      session = archived.where((s) => s.id == ref.sessionId).firstOrNull;
+    }
+    final id = session?.projectId;
+    if (id == null || !note.projects.any((p) => p.deviceId == ref.deviceId && p.projectId == id)) {
+      continue;
+    }
+    final project = projectOf(c, id);
+    if (project != null) return (c, project);
+  }
+  return (source, null);
+}
 
 WorkbenchProject noteProject(Computer c, Project p) =>
     WorkbenchProject(deviceId: c.host.deviceId, projectId: p.id, name: p.name);

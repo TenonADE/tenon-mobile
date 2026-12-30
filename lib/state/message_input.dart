@@ -25,45 +25,57 @@ String? pastedText(TextEditingValue before, TextEditingValue after) {
   return isLongText(inserted) ? inserted : null;
 }
 
-/// 输入时选定的对话或本机产物。标题跟着草稿走，重命名后仍能按原来的 @ 找到。
+/// 工作台卡片和正文里的 @ 共用引用。卡片独立于文字，只有从待办打开才标记开始。
 class SessionMention {
-  const SessionMention(this.id, this.title, {this.peerId}) : artifact = false;
-  const SessionMention.artifact(this.id, this.title) : artifact = true, peerId = null;
+  const SessionMention(this.id, this.title, {this.peerId}) : kind = null, pinned = false;
+  const SessionMention.resource(this.kind, this.id, this.title, {this.pinned = false}) : peerId = null;
+  const SessionMention.artifact(String id, String title) : this.resource('artifact', id, title);
 
-  final bool artifact;
-  bool matches(SessionMention other) => id == other.id && peerId == other.peerId && artifact == other.artifact;
+  final String? kind;
+  final bool pinned;
+  bool get artifact => kind == 'artifact';
+  bool get startsTodo => pinned && kind == 'todo';
+  bool matches(SessionMention other) => id == other.id && peerId == other.peerId && kind == other.kind;
 
   final String id;
   final String title;
   final String? peerId;
 
-  Map<String, String> toJson() => {'id': id, 'title': title, 'peerId': ?peerId, if (artifact) 'kind': 'artifact'};
+  Map<String, Object> toJson() => {
+    'id': id,
+    'title': title,
+    'peerId': ?peerId,
+    'kind': ?kind,
+    if (pinned) 'pinned': true,
+  };
 }
 
 List<SessionMention> readMentions(Map<String, dynamic> json) => [
   for (final ref in json['mentions'] ?? const [])
-    if (ref['kind'] == 'artifact')
-      SessionMention.artifact(ref['id'], ref['title'])
+    if (ref['kind'] case final String kind)
+      SessionMention.resource(kind, ref['id'], ref['title'], pinned: ref['pinned'] == true)
     else
       SessionMention(ref['id'], ref['title'], peerId: ref['peerId']),
 ];
 
 bool supportsMentions(DaemonClient client, List<PartnerRef> partners, List<SessionMention> mentions) =>
     (partners.isEmpty || client.supports((f) => f.partners)) &&
-    (mentions.every((m) => !m.artifact) ||
-        !client.ordinary &&
-            client.supports((f) => f.artifacts) &&
-            mentions.where((m) => m.artifact).length <= maxResourceReferences) &&
-    (mentions.every((m) => m.artifact || m.peerId != null) || client.supports((f) => f.sessionCollaboration)) &&
-    (mentions.every((m) => m.peerId == null) || client.supports((f) => f.remoteProjects));
+    mentions.where((m) => m.kind != null).length <= maxResourceReferences &&
+    mentions.every(
+      (m) => switch (m.kind) {
+        final kind? => client.supportsResource(kind),
+        null =>
+          m.peerId == null ? client.supports((f) => f.sessionCollaboration) : client.supports((f) => f.remoteProjects),
+      },
+    );
 
 typedef Draft = ({String text, List<PartnerRef> partners, List<SessionMention> mentions});
 
-/// 首条话题消息与普通发送共用引用拆分，产物绝不送进会话授权列表。
+/// 首条话题消息与普通发送共用引用拆分，工作台资源不送进会话授权列表。
 TopicMessage composeMessage(Draft draft, List<String> attachments) {
   final local = [
     for (final m in draft.mentions)
-      if (!m.artifact && m.peerId == null) m.id,
+      if (m.kind == null && m.peerId == null) m.id,
   ];
   final remote = [
     for (final m in draft.mentions)
@@ -71,7 +83,14 @@ TopicMessage composeMessage(Draft draft, List<String> attachments) {
   ];
   final resources = [
     for (final m in draft.mentions)
-      if (m.artifact) ResourceReference(pluginId: 'workbench', kind: 'artifact', id: m.id, title: m.title),
+      if (m.kind case final kind?)
+        ResourceReference(
+          pluginId: 'workbench',
+          kind: kind,
+          id: m.id,
+          title: m.title,
+          start: m.startsTodo ? true : null,
+        ),
   ];
   return TopicMessage(
     text: draft.text,
@@ -83,29 +102,63 @@ TopicMessage composeMessage(Draft draft, List<String> attachments) {
   );
 }
 
-/// 只记录从列表里选中的搭档、对话和产物。正文里的 `@名字` 删掉后跟着去掉。
+/// 正文里的 `@名字` 删掉后跟着去掉。
 class MessageInput extends TextEditingController {
   MessageInput({super.text, this.partners = const [], this.mentions = const []});
 
   List<SessionMention> mentions;
   Draft get draft => (text: text, partners: partners, mentions: mentions);
   bool supported(DaemonClient client) => supportsMentions(client, partners, mentions);
+  SessionMention? get card => mentions.where((m) => m.pinned).firstOrNull;
+  Iterable<SessionMention> get inline => mentions.where((m) => !m.pinned);
+  bool canSubmit(bool hasFiles) => text.trim().isNotEmpty || card?.startsTodo == true || card == null && hasFiles;
   bool get hasArtifacts => mentions.any((m) => m.artifact);
+  bool get hasResources => mentions.any((m) => m.kind != null);
+
+  void pin(SessionMention ref) {
+    mentions = [ref, ...inline.where((m) => !ref.matches(m))];
+    notifyListeners();
+  }
+
+  @override
+  void clear() {
+    final hadMentions = hasMentions;
+    mentions = const [];
+    partners = const [];
+    final before = value;
+    super.clear();
+    if (hadMentions && before == value) notifyListeners();
+  }
+
+  // 空文字的首句也要触发草稿保存。
+  void setDraft(Draft first) {
+    mentions = first.mentions;
+    partners = first.partners;
+    final before = value;
+    text = first.text;
+    if (before == value) notifyListeners();
+  }
+
   bool get hasMentions => partners.isNotEmpty || mentions.isNotEmpty;
-  Iterable<String> get names => [...partners.map((p) => p.name), ...mentions.map((m) => m.title)];
+  Iterable<String> get names => [...partners.map((p) => p.name), ...inline.map((m) => m.title)];
 
   Iterable<Match> _marks(String text, String title) => _mentionsIn(text, names).where((m) => m[1] == title);
 
   /// 在 [start] 处选中对话，要在写入 `@标题` 之前调用。同名的按在正文里的先后排。
   void mention(SessionMention ref, int start) {
     if (mentions.any(ref.matches)) return;
-    final same = mentions.where((m) => m.title == ref.title).toList();
+    final same = inline.where((m) => m.title == ref.title).toList();
     final before = _marks(text.substring(0, start), ref.title).length;
     mentions = [...mentions]..insert(before < same.length ? mentions.indexOf(same[before]) : mentions.length, ref);
   }
 
   void forget(SessionMention ref) {
-    final same = mentions.where((m) => m.title == ref.title).toList();
+    if (ref.pinned) {
+      mentions = inline.toList();
+      notifyListeners();
+      return;
+    }
+    final same = inline.where((m) => m.title == ref.title).toList();
     final match = _marks(text, ref.title).elementAtOrNull(same.indexOf(ref));
     mentions = mentions.where((m) => m != ref).toList();
     if (match != null) text = text.replaceRange(match.start, match.end, '');
@@ -128,8 +181,8 @@ class MessageInput extends TextEditingController {
       head++;
     }
     final gone = <SessionMention>{};
-    for (final title in {for (final m in mentions) m.title}) {
-      final same = mentions.where((m) => m.title == title).toList();
+    for (final title in {for (final m in inline) m.title}) {
+      final same = inline.where((m) => m.title == title).toList();
       final extra = same.length - _marks(after, title).length;
       if (extra <= 0) continue;
       final marks = _marks(text, title).toList();
@@ -170,7 +223,7 @@ class MessageInput extends TextEditingController {
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final composing = withComposing && value.isComposingRangeValid ? value.composing : TextRange.empty;
-    List<TextSpan> mark(String text) => markMentions(text, partners, mentionStyle, mentions);
+    List<TextSpan> mark(String text) => markMentions(text, partners, mentionStyle, inline.toList());
     return TextSpan(
       style: style,
       children: composing.isCollapsed

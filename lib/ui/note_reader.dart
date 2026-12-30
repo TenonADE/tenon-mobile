@@ -6,13 +6,16 @@ import '../l10n/strings.dart';
 import '../state/artifact_files.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import '../state/message_input.dart';
 import '../state/notes.dart';
 import '../state/todos.dart';
 import 'action_sheet.dart';
+import 'app_shell.dart';
 import 'card.dart';
 import 'confirm.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
+import 'new_task_page.dart';
 import 'project_face.dart';
 import 'question_card.dart';
 import 'round_button.dart';
@@ -61,12 +64,23 @@ TodoTarget? resolveProject(Computers computers, WorkbenchProject ref) {
 }
 
 class NoteReader extends StatefulWidget {
-  const NoteReader(this.computers, this.computer, this.note, {required this.pending, required this.split, super.key});
+  const NoteReader(
+    this.computers,
+    this.computer,
+    this.note, {
+    required this.pending,
+    required this.split,
+    this.filter,
+    this.preview = false,
+    super.key,
+  });
   final Computers computers;
   final Computer? computer;
   final NoteSummary note;
   final PendingNote? pending;
   final bool split;
+  final String? filter;
+  final bool preview;
 
   @override
   State<NoteReader> createState() => _NoteReaderState();
@@ -203,6 +217,25 @@ class _NoteReaderState extends State<NoteReader> {
     await widget.computer!.writeNote(UpdateNote(noteId: widget.note.id, projects: projects));
   });
 
+  void _talk({String? prompt}) => _run(() async {
+    final source = widget.computer!;
+    final note = widget.note;
+    final (computer, project) = await noteTarget(source, note, widget.computers.shown, widget.filter);
+    if (!mounted || !ModalRoute.of(context)!.isCurrent || !_writable) return;
+    AppShell.open(
+      context,
+      NewTaskPage(
+        widget.computers,
+        computer: computer,
+        projectId: project?.id,
+        noProject: project == null,
+        source: source,
+        card: SessionMention.resource('note', note.id, note.title, pinned: true),
+        prompt: prompt,
+      ),
+    );
+  });
+
   Widget _details() {
     final s = Strings.of(context);
     final note = widget.note;
@@ -300,10 +333,15 @@ class _NoteReaderState extends State<NoteReader> {
     final canEdit = _writable && !_loading && !_failed && _markdown != null;
     final bar = Row(
       children: [
-        RoundButton(LineIcons.caretLeft, label: s.back, plain: true, onPressed: () => Navigator.pop(context)),
+        if (!widget.preview)
+          RoundButton(LineIcons.caretLeft, label: s.back, plain: true, onPressed: () => Navigator.pop(context)),
         Expanded(
           child: Text(
-            widget.split ? s.noteAndArtifacts : s.notes,
+            widget.preview
+                ? s.notes
+                : widget.split
+                ? s.noteAndArtifacts
+                : s.notes,
             style: context.sizes.ui(colors.textSecondary),
             overflow: TextOverflow.ellipsis,
           ),
@@ -326,7 +364,7 @@ class _NoteReaderState extends State<NoteReader> {
               plain: true,
               onPressed: () => openUrl(url, s, ScaffoldMessenger.of(context)),
             ),
-          if (canEdit)
+          if (canEdit && !widget.preview)
             RoundButton(
               LineIcons.pencilSimple,
               label: s.noteEdit,
@@ -337,7 +375,7 @@ class _NoteReaderState extends State<NoteReader> {
                 _editing = true;
               }),
             ),
-          if (_writable || pending != null && !box.sending.contains(note.id))
+          if (!widget.preview && (_writable || pending != null && !box.sending.contains(note.id)))
             RoundButton(
               LineIcons.trash,
               label: pending == null ? s.noteDelete : s.noteDiscard,
@@ -415,7 +453,7 @@ class _NoteReaderState extends State<NoteReader> {
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-                      itemCount: _blocks.length + 2,
+                      itemCount: _blocks.length + (widget.preview ? 1 : 2),
                       itemBuilder: (context, i) {
                         if (i == 0) return header;
                         if (i == _blocks.length + 1) return _details();
@@ -433,6 +471,23 @@ class _NoteReaderState extends State<NoteReader> {
                       },
                     ),
             ),
+            if (!_editing && !widget.preview && _writable)
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: [
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
+                    onPressed: _talk,
+                    icon: const LineIcon(LineIcons.chatCircle),
+                    label: Text(s.noteTalk),
+                  ),
+                  TextButton(
+                    onPressed: () => _talk(prompt: s.noteTodosPrompt),
+                    child: Text(s.noteToTodos),
+                  ),
+                ],
+              ),
           ],
         ),
       ),

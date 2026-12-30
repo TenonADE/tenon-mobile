@@ -7,8 +7,9 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
-import '../state/todos.dart';
+import '../state/message_input.dart';
 import '../state/notes.dart';
+import '../state/todos.dart';
 import 'action_sheet.dart';
 import 'app_shell.dart';
 import 'card.dart';
@@ -17,12 +18,13 @@ import 'fold.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'note_sheet.dart';
-import 'workbench_page.dart';
 import 'place_icon.dart';
 import 'project_face.dart';
 import 'question_card.dart';
 import 'round_button.dart';
+import 'session_page.dart';
 import 'theme.dart';
+import 'workbench_page.dart';
 
 String quadrantLabel(Strings s, TodoQuadrant? q) => switch (q) {
   TodoQuadrant.importantUrgent => s.todoQ1,
@@ -155,11 +157,25 @@ Future<void> showTodoSheet(
     openNote(context, computers, computer, start);
     return;
   }
-  if (start is! TodoSummary || !computer.todosEnabled) return;
-  final project = projectOf(computer, start.projectId);
-  AppShell.open(
-    context,
-    NewTaskPage(computers, computer: computer, projectId: project?.id, noProject: project == null),
+  if (!computer.todosEnabled || start == null) return;
+  final shell = AppShell.of(context);
+  if (start is Session) {
+    SessionPage.open(shell.split ? shell.context : context, computer, start);
+    return;
+  }
+  if (start is! TodoSummary || start.status == TodoStatus.completed) return;
+  if (shell.split && shell.part == ShellPart.workbench) shell.go(ShellPart.chats);
+  shell.navigator.push(
+    ShellRoute(
+      NewTaskPage(
+        computers,
+        computer: computer,
+        projectId: start.projectId,
+        noProject: start.projectId == null,
+        source: computer,
+        card: SessionMention.resource('todo', start.id, start.title, pinned: true),
+      ),
+    ),
   );
 }
 
@@ -539,6 +555,40 @@ class _EditorState extends State<_Editor> {
     }
   }
 
+  Future<ListSessionsResult>? _archived;
+
+  Widget _startButton(Computer c, TodoSummary todo, Strings s) {
+    Widget start() => FilledButton(
+      style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
+      onPressed: () => _save(start: true),
+      child: Text(s.todoStart),
+    );
+    Widget back(Session session) => FilledButton(
+      style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
+      onPressed: () => Navigator.pop(context, session),
+      child: Text(s.todoReturn),
+    );
+    if (todo.status != TodoStatus.inProgress || todo.sessions.isEmpty) return start();
+    final last = todo.sessions.reduce((a, b) => a.usedAt > b.usedAt ? a : b);
+    if (last.deviceId != c.host.deviceId) return const SizedBox.shrink();
+    final session = c.find(last.sessionId, on: c)?.session;
+    if (session != null) return back(session);
+    // 不在侧栏也可能是已归档。确认删除前不能重新开始。
+    return FutureBuilder(
+      future: _archived ??= c.client.request<ListSessionsResult>(const ListSessions(includeArchived: true)),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return TextButton(onPressed: () => setState(() => _archived = null), child: Text(s.retry));
+        }
+        if (!snapshot.hasData) {
+          return const SizedBox.square(dimension: 44, child: Center(child: CircularProgressIndicator()));
+        }
+        final archived = snapshot.data!.sessions.where((t) => t.id == last.sessionId).firstOrNull;
+        return archived == null ? start() : back(archived);
+      },
+    );
+  }
+
   void _save({bool start = false}) {
     final t = widget.todo;
     final title = _editing ? _title.text.trim() : t.title;
@@ -715,7 +765,8 @@ class _EditorState extends State<_Editor> {
                 children: [
                   if (_editing || _project != t.projectId || _quadrant != t.quadrant || _due != t.dueDate)
                     TextButton(onPressed: _save, child: Text(s.save)),
-                  FilledButton(onPressed: () => _save(start: true), child: Text(s.todoStart)),
+                  if (c.todos[t.id] case final current? when current.status != TodoStatus.completed && !_editing)
+                    _startButton(c, current, s),
                 ],
               ),
           ],

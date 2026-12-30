@@ -63,8 +63,9 @@ class Drafts {
     );
     return input..addListener(() {
       final draft = input.draft;
-      if (draft.text.isEmpty ? !_all.containsKey(key) : draft == _all[key]) return;
-      draft.text.isEmpty ? _all.remove(key) : _all[key] = draft;
+      final empty = draft.text.isEmpty && draft.mentions.isEmpty;
+      if (empty ? !_all.containsKey(key) : draft == _all[key]) return;
+      empty ? _all.remove(key) : _all[key] = draft;
       changed();
     });
   }

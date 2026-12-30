@@ -269,6 +269,7 @@ class Conversation extends ChangeNotifier {
         _awaitTurn != null ||
         box.items.isNotEmpty ||
         draft.text.isNotEmpty ||
+        draft.card != null ||
         uploads.files.isNotEmpty ||
         handoff.runtime != null ||
         !_client.supports((f) => f.inputSuggestions)) {
@@ -516,12 +517,11 @@ class Conversation extends ChangeNotifier {
       timeline != null &&
       !isLongText(draft.text) &&
       draft.supported(_client) &&
-      (!draft.hasArtifacts || computer?.artifactsEnabled == true) &&
+      (!draft.hasResources || computer?.resourcesEnabled(draft.mentions) == true) &&
+      (computer?.canStartCard(draft.card) ?? true) &&
       uploads.ready &&
       uploads.files.length <= maxUploads &&
-      (draft.text.trim().isNotEmpty ||
-          uploads.files.isNotEmpty ||
-          _readyBatch != null && (handoff.runtime == null || inPlace));
+      (draft.canSubmit(uploads.files.isNotEmpty) || _readyBatch != null && (handoff.runtime == null || inPlace));
 
   /// 改提问卡 [item] 里第 [index] 题的填写。
   void pick(QuestionBatchItem item, int index, BatchPick Function(BatchPick pick) change) {
@@ -542,18 +542,23 @@ class Conversation extends ChangeNotifier {
     await send();
   }
 
-  SendMode mode(String text, bool hasMentions) {
+  SendMode mode(String text, bool needsSteerReferences, {bool startsTodo = false}) {
     if (_outgoing != null || _awaitTurn != null) return SendMode.queue;
     if (!running) return SendMode.send;
-    if (!steers ||
-        hasMentions && !_client.supports((f) => f.steerReferences) ||
+    if (startsTodo ||
+        !steers ||
+        needsSteerReferences && !_client.supports((f) => f.steerReferences) ||
         RegExp(r'^/[^\s/]+(\s|$)').hasMatch(text.trim())) {
       return SendMode.queue;
     }
     return SendMode.steer;
   }
 
-  SendMode get sendMode => mode(draft.text, draft.hasMentions);
+  SendMode get sendMode => mode(
+    draft.text,
+    draft.partners.isNotEmpty || draft.mentions.any((m) => m.kind == null),
+    startsTodo: draft.card?.startsTodo == true,
+  );
 
   Future<void> send({bool queue = false, ValueChanged<Session>? open}) async {
     if (!canSend) return;
@@ -603,10 +608,7 @@ class Conversation extends ChangeNotifier {
   }
 
   Future<void> sendFirst(Draft first, List<UploadFile> files) {
-    draft
-      ..mentions = first.mentions
-      ..partners = first.partners
-      ..text = first.text;
+    draft.setDraft(first);
     uploads.files.addAll(files);
     box.files = [...files];
     return _post(
@@ -661,7 +663,8 @@ class Conversation extends ChangeNotifier {
       (item.sent is! Handoff || (item.sent as Handoff).remote == null || computer!.supportsRemotes) &&
       (item.files.isEmpty || uploads.supported) &&
       supportsMentions(_client, item.partners, item.mentions) &&
-      (item.sent is! SteerTurn || !item.hasMentions || _client.supports((f) => f.steerReferences));
+      (computer?.resourcesEnabled(item.mentions) ?? true) &&
+      (item.sent is! SteerTurn || !item.needsSteerReferences || _client.supports((f) => f.steerReferences));
 
   /// 先核对在途请求。响应早于 TurnStarted 时不能拿上一轮的结束状态推进下一条。
   void pump({bool resume = false}) {
@@ -698,7 +701,7 @@ class Conversation extends ChangeNotifier {
 
   void sendNow(Queued item) {
     if (!canPost(item)) return;
-    final how = mode(item.text, item.hasMentions);
+    final how = mode(item.text, item.needsSteerReferences, startsTodo: item.startsTodo);
     if (how != SendMode.queue) unawaited(_post(item, how));
   }
 

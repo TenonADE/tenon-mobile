@@ -17,6 +17,7 @@ import 'project_face.dart';
 import 'round_button.dart';
 import 'section.dart';
 import 'segments.dart';
+import 'session_links.dart';
 import 'theme.dart';
 import 'todo_sheet.dart';
 import 'wall.dart';
@@ -130,7 +131,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
             ],
           );
         }
-        return NoteReader(computers, c, note, pending: pending, split: split, key: _reader);
+        return NoteReader(computers, c, note, pending: pending, split: split, filter: filter, key: _reader);
       }
 
       if (reading != null && !split) {
@@ -660,7 +661,7 @@ class _NoteCard extends StatelessWidget {
     final colors = context.colors;
     final c = computer;
     final count = c?.todos.values.where((t) => t.note?.id == note.id).length ?? 0;
-    final source = note.site ?? (note.url == null ? null : Uri.tryParse(note.url!)?.host) ?? s.noteSelf;
+    final source = noteSource(s, note);
     var summary = note.summary ?? '';
     if (note.kind == NoteKind.markdown && summary.startsWith(note.title)) {
       summary = summary.substring(note.title.length).trimLeft();

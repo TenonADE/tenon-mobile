@@ -11,8 +11,8 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/message_input.dart';
-import '../state/new_task.dart';
 import '../state/model_config.dart';
+import '../state/new_task.dart';
 import '../state/timeline.dart';
 import '../state/uploads.dart';
 import '../state/usage.dart';
@@ -82,6 +82,7 @@ class Composer extends StatelessWidget {
     this.onAgent,
     this.noAgent = '',
     this.locked = false,
+    this.otherComputer = false,
     this.background,
     this.contextHint,
     this.rim,
@@ -118,6 +119,7 @@ class Composer extends StatelessWidget {
 
   /// 模型现在不能改。
   final bool locked;
+  final bool otherComputer;
   final Widget? background;
   final Widget? contextHint;
   final Widget? rim;
@@ -126,19 +128,19 @@ class Composer extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final online = computer.usable;
+    final online = computer.usable && !otherComputer;
     final conversation = chat;
     final queued = conversation != null && conversation.box.items.any((item) => !item.direct);
     final view = View.of(context);
     final height = MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio;
     final compact = cramped || queued && height < 320;
     final long = isLongText(draft.text);
-    final artifactBlocked = online && draft.hasArtifacts && !computer.artifactsEnabled;
-    final mentionIssue = artifactBlocked && computer.client.ordinary
-        ? strings.artifactReferenceRelay
+    final resourceBlocked = online && !computer.resourcesEnabled(draft.mentions);
+    final mentionIssue = resourceBlocked && computer.client.ordinary
+        ? strings.resourceRelay
         : online && !draft.supported(computer.client)
         ? strings.mentionUpgrade
-        : artifactBlocked
+        : resourceBlocked
         ? strings.artifactDisabled
         : null;
     final blocked = !online
@@ -168,7 +170,7 @@ class Composer extends StatelessWidget {
           computer,
           draft,
           key: ObjectKey(conversation),
-          enabled: !sending,
+          enabled: !sending && !otherComputer,
           chat: conversation,
           task: task,
           onQueue: conversation?.running == true ? queue : null,
@@ -185,13 +187,14 @@ class Composer extends StatelessWidget {
                   lift: false,
                   child: Column(
                     children: [
-                      if (draft.mentions.isNotEmpty && !compact)
+                      if (draft.card case final card?) SessionLink(computer, card, draft: draft, locked: sending),
+                      if (draft.inline.isNotEmpty && !compact)
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             spacing: SpaceTokens.space4,
                             children: [
-                              for (final ref in draft.mentions)
+                              for (final ref in draft.inline)
                                 ConstrainedBox(
                                   constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.7),
                                   child: SessionLink(computer, ref, draft: draft, locked: sending),
@@ -238,9 +241,13 @@ class Composer extends StatelessWidget {
                             context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
                           ),
                           decoration: InputDecoration(
-                            hintText: suggestion?.text ?? hint,
+                            hintText: switch (draft.card?.kind) {
+                              'todo' => strings.todoStartHint,
+                              'note' => strings.noteTalkHint,
+                              _ => suggestion?.text ?? hint,
+                            },
                             hintStyle: TextStyle(color: colors.textTertiary),
-                            hintMaxLines: suggestion == null || compact ? 1 : 2,
+                            hintMaxLines: compact || suggestion == null && draft.card == null ? 1 : 2,
                             suffixIcon: suggestion == null
                                 ? null
                                 : TextButton(
@@ -259,6 +266,32 @@ class Composer extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (draft.card?.kind == 'note' && !sending && !otherComputer && draft.text.trim().isEmpty)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Row(
+                            children: [
+                              for (final (label, prompt) in [
+                                (strings.noteSummarize, strings.noteSummaryPrompt),
+                                if (task == null
+                                    ? computer.projects.any(
+                                        (p) => p.id == chat?.session?.projectId && p.kind != ProjectKind.scratch,
+                                      )
+                                    : task!.projectId != null)
+                                  (strings.noteApply, strings.noteApplyPrompt),
+                                (strings.noteToTodos, strings.noteTodosPrompt),
+                              ])
+                                TextButton(
+                                  onPressed: () {
+                                    draft.text = prompt;
+                                    focus.requestFocus();
+                                  },
+                                  child: Text(label, style: context.sizes.meta(colors.link)),
+                                ),
+                            ],
+                          ),
+                        ),
                       if (long || mentionIssue != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space12),
@@ -281,7 +314,9 @@ class Composer extends StatelessWidget {
                           children: [
                             _AddButton(
                               uploads,
-                              mentionLabel: computer.artifactsEnabled
+                              mentionLabel: computer.todosEnabled
+                                  ? strings.mentionWorkbench
+                                  : computer.artifactsEnabled
                                   ? strings.mentionMenuArtifacts
                                   : hasSessionOrFileLookup(computer)
                                   ? strings.mentionMenu
