@@ -97,6 +97,19 @@ bool _hash(Object? value) => value is String && RegExp(r'^(?:[a-f0-9]{40}|[a-f0-
 bool _id(Object? value) => value is int && value > 0 && value <= 9007199254740991;
 const _groups = {'conflicts', 'staged', 'unstaged', 'untracked'};
 
+bool _historyFilters(Object? value) =>
+    value is Map<String, Object?> &&
+    value.entries.every((entry) {
+      final data = entry.value;
+      return switch (entry.key) {
+        'branch' => _ref(data) && (data as String).startsWith(RegExp(r'refs/(heads|remotes)/')),
+        'author' || 'query' => data is String && !data.contains(RegExp(r'[\x00\r\n]')),
+        'path' => _path(data),
+        'since' || 'until' => data is int && data >= 0 && data <= 253402300799,
+        _ => false,
+      };
+    });
+
 bool _push(Object? plan, Object? confirmed) =>
     plan is Map &&
     plan.length == 6 &&
@@ -135,6 +148,12 @@ bool gitAllowed(Map<String, Object?> payload, PluginDiffLink? target) {
   return switch (method) {
     'select' || 'fetch' || 'branches' => n == 1,
     'log' => n == 2 && skip is int && skip >= 0 && skip <= 9007199254740991,
+    'graph' =>
+      _historyFilters(params['filters']) &&
+          (n == 2 ||
+              n == 3 &&
+                  params['cursor'] is String &&
+                  RegExp(r'^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$').hasMatch(params['cursor'] as String)),
     'commitDetail' => n == 2 && _hash(params['hash']),
     'diff' =>
       _path(params['path']) &&
