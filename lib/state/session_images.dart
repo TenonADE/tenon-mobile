@@ -31,6 +31,7 @@ class SessionImages {
 
   Future<({Uint8List bytes, String version})> read({
     String? path,
+    String? replyId,
     String? itemId,
     int? contentIndex,
     String? version,
@@ -46,6 +47,7 @@ class SessionImages {
         ReadSessionImage(
           sessionId: _sessionId,
           path: path,
+          replyId: replyId,
           itemId: itemId,
           contentIndex: contentIndex,
           version: version,
