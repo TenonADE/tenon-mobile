@@ -7,7 +7,6 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/session_panel.dart';
-import 'card.dart';
 import 'panel_surface_native.dart' if (dart.library.js_interop) 'panel_surface_web.dart';
 import 'panel_theme.dart';
 import 'question_card.dart';
@@ -74,7 +73,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
         ? OpenPluginPanelLocale.zh
         : OpenPluginPanelLocale.en;
     _sync();
-    if (_ready) _surface!.post({'type': 'environment', 'environment': panelEnvironment(context)});
+    if (_ready) _surface!.post({'type': 'environment', 'environment': panelEnvironment(context, embedded: true)});
   }
 
   void _resume() {
@@ -171,7 +170,7 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
       case {'type': 'loaded'}:
         _surface!.post({
           'type': 'init',
-          'environment': panelEnvironment(context),
+          'environment': panelEnvironment(context, embedded: true),
           'target': ?widget.target?.toJson(),
           'state': ?(_state ?? widget.initialState),
           if (widget.terminal != null) 'cwd': _panel!.cwd,
@@ -227,7 +226,6 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final title = widget.title(strings);
-    final inset = widget.terminal == null ? SpaceTokens.space8 : SpaceTokens.space4;
     final reason = switch (_problem) {
       PanelProblem.offline => strings.panelOffline,
       PanelProblem.ordinary => strings.panelOrdinary,
@@ -243,37 +241,35 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
         if (!didPop) _surface?.post({'type': 'back'});
       },
       child: Scaffold(
+        backgroundColor: context.colors['wall.panel'],
         body: SafeArea(
           child: Column(
             children: [
               PageBar(
                 widget.terminal?.title(strings) ?? title,
+                flat: true,
                 trailing: widget.terminal?.menu(context, _panel, _retry),
               ),
+              Divider(height: 1, thickness: 1, color: context.colors['wall.line']),
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(inset, 0, inset, SpaceTokens.space8),
-                  child: PageCard(
-                    child: reason == null
-                        ? _view ?? const Center(child: CircularProgressIndicator())
-                        : Center(
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.all(SpaceTokens.space16),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    reason,
-                                    style: context.sizes.body(context.colors.textSecondary),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  if (_problem == PanelProblem.failed)
-                                    TextButton(onPressed: _retry, child: Text(strings.retry)),
-                                ],
+                child: reason == null
+                    ? _view ?? const Center(child: CircularProgressIndicator())
+                    : Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(SpaceTokens.space16),
+                          child: Column(
+                            children: [
+                              Text(
+                                reason,
+                                style: context.sizes.body(context.colors.textSecondary),
+                                textAlign: TextAlign.center,
                               ),
-                            ),
+                              if (_problem == PanelProblem.failed)
+                                TextButton(onPressed: _retry, child: Text(strings.retry)),
+                            ],
                           ),
-                  ),
-                ),
+                        ),
+                      ),
               ),
             ],
           ),

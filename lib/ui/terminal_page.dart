@@ -155,7 +155,7 @@ class TerminalTabs {
 
     return RoundButton(
       LineIcons.stack,
-      raised: true,
+      plain: true,
       label: s.terminalSwitch,
       onPressed: () => showActionSheet(context, s.terminalSwitch, [
         for (var i = 0; i < _ids.length; i++)

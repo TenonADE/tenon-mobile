@@ -4,7 +4,7 @@ import 'theme.dart';
 import 'tokens.gen.dart';
 
 /// 把当前 Flutter 主题中面板使用的 token 传给内置面板，不在网页里复制主题表。
-Map<String, Object> panelEnvironment(BuildContext context) {
+Map<String, Object> panelEnvironment(BuildContext context, {bool embedded = false}) {
   final colors = context.colors;
   final sizes = context.sizes;
   final scale = MediaQuery.textScalerOf(context);
@@ -82,13 +82,15 @@ Map<String, Object> panelEnvironment(BuildContext context) {
       'rgba(${(color.r * 255).round()},${(color.g * 255).round()},${(color.b * 255).round()},${color.a})';
   String shadow(BoxShadow s) =>
       '${s.offset.dx}px ${s.offset.dy}px ${s.blurRadius}px ${s.spreadRadius}px ${css(s.color)}';
+  final panel = css(colors['wall.panel']);
   return {
     'locale': Localizations.localeOf(context).languageCode == 'zh' ? 'zh' : 'en',
     'appearance': Theme.of(context).brightness.name,
     'theme': {
-      // 透出 App 里这一页的底色或背景。
-      '--tn-surface-panel': 'transparent',
       for (final name in tokens) '--tn-${name.replaceAll('.', '-')}': css(colors[name]),
+      // 内置面板的网页分别用 app、raised 做页面底色。它们和原生顶栏共用侧栏底，独立用量页仍透出背景。
+      '--tn-surface-panel': embedded ? panel : 'transparent',
+      if (embedded) ...{'--tn-surface-app': panel, '--tn-surface-raised': panel},
       '--tn-step': sizes.step.name,
       for (final entry in styles.entries) ...{
         '--tn-type-${entry.key}': '${scale.scale(entry.value.fontSize!)}px',
