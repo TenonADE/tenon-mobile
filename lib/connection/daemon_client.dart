@@ -389,7 +389,7 @@ class DaemonClient {
       if (command is ReadArtifactFile && (ordinary || !supports((f) => f.artifactFiles))) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifactFiles'));
       }
-      if ((command is GrantResource || command is GetTodo || command is ImportTodo) && !resourceAccess) {
+      if ((command is GetTodo || command is ImportTodo) && !resourceAccess) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'resourceAccess'));
       }
       final needsWorkbench = switch (command) {

@@ -19,7 +19,6 @@ class Queued {
     this.config,
     this.direct = false,
     this.sent,
-    this.retry,
   });
 
   final String id;
@@ -38,8 +37,6 @@ class Queued {
   /// 空闲时直接发送，确认前输入框仍显示原文。
   bool direct;
   Command? sent;
-  // 明确拒收的队列消息仍可编辑。同一轮次重试时复用整条命令。
-  Command? retry;
 
   Command command(
     String sessionId,
@@ -47,24 +44,41 @@ class Queued {
     String? runtime, {
     String? peer,
     bool questionSkipping = false,
-    Map<SessionMention, ResourceSource> sources = const {},
+    String? deviceId,
   }) {
     assert(turnId == null || !startsTodo);
     final skipQuestions = questionSkipping && answers == null ? <String>[?skips] : null;
-    final message = composeMessage(
-      (text: text, partners: partners, mentions: mentions),
-      [for (final file in files) file.id],
-      sources: sources,
-    );
+    final ids = files.isEmpty ? null : [for (final file in files) file.id];
+    final refs = partners.isEmpty ? null : partners;
+    final local = [
+      for (final m in mentions)
+        if (m.kind == null && m.peerId == null) m.id,
+    ];
+    final remote = [
+      for (final m in mentions)
+        if (m.peerId case final peer?) RemoteSessionReferencesItem(peerId: peer, sessionId: m.id, title: m.title),
+    ];
+    final resources = [
+      for (final m in mentions)
+        if (m.kind case final kind?)
+          ResourceReference(
+            pluginId: 'workbench',
+            kind: kind,
+            id: m.id,
+            title: m.title,
+            source: m.remoteFrom(deviceId) ? ResourceSource(deviceId: m.deviceId!, name: m.deviceName!) : null,
+            start: m.startsTodo ? true : null,
+          ),
+    ];
     return turnId == null
         ? SendTurn(
             sessionId: sessionId,
             text: text,
-            partners: message.partners,
-            references: message.references,
-            remoteReferences: message.remoteReferences,
-            resourceReferences: message.resourceReferences,
-            attachments: message.attachments,
+            partners: refs,
+            references: local.isEmpty ? null : local,
+            remoteReferences: remote.isEmpty ? null : remote,
+            resourceReferences: resources.isEmpty ? null : resources,
+            attachments: ids,
             answers: answers?.answers,
             skipQuestions: skipQuestions,
             config: runtimeId == runtime && peerId == peer ? config : null,
@@ -73,11 +87,11 @@ class Queued {
             sessionId: sessionId,
             turnId: turnId,
             text: text,
-            partners: message.partners,
-            references: message.references,
-            remoteReferences: message.remoteReferences,
-            resourceReferences: message.resourceReferences,
-            attachments: message.attachments,
+            partners: refs,
+            references: local.isEmpty ? null : local,
+            remoteReferences: remote.isEmpty ? null : remote,
+            resourceReferences: resources.isEmpty ? null : resources,
+            attachments: ids,
             answers: answers?.answers,
             skipQuestions: skipQuestions,
           );
@@ -95,7 +109,6 @@ class Queued {
     'peerId': ?peerId,
     'config': ?config,
     'sent': ?sent,
-    'retry': ?retry,
     if (direct) 'direct': true,
   };
 
@@ -110,12 +123,6 @@ class Queued {
     runtimeId: json['runtimeId'],
     peerId: json['peerId'],
     config: json['config'] == null ? null : SessionConfig.fromJson(json['config']),
-    retry: switch (json['retry']) {
-      {'type': 'SendTurn', 'sessionId': final id} when id == sessionId => SendTurn.fromJson(json['retry']),
-      {'type': 'SteerTurn', 'sessionId': final id} when id == sessionId => SteerTurn.fromJson(json['retry']),
-      null => null,
-      _ => throw const FormatException('Invalid queued retry'),
-    },
     sent: switch (json['sent']) {
       {'type': 'Handoff', 'sessionId': final id} when id == sessionId => Handoff.fromJson(json['sent']),
       {'type': 'SendTurn', 'sessionId': final id} when id == sessionId => SendTurn.fromJson(json['sent']),

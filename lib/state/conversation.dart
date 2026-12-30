@@ -197,8 +197,7 @@ class Conversation extends ChangeNotifier {
   ActionFailure? failure;
 
   /// 已发出、还没确认结果的消息。
-  Queued? _preparing;
-  Queued? get _outgoing => _preparing ?? box.items.where((item) => item.sent != null).firstOrNull;
+  Queued? get _outgoing => box.items.where((item) => item.sent != null).firstOrNull;
   bool _delivering = false;
   String? _awaitTurn;
   Timer? _retry;
@@ -297,7 +296,7 @@ class Conversation extends ChangeNotifier {
   Timeline? _lastPage;
 
   /// 正开着，或有消息还没确认结果。
-  bool get inUse => _viewers > 0 || _preparing != null || _delivering || _listed && box.items.isNotEmpty;
+  bool get inUse => _viewers > 0 || _delivering || _listed && box.items.isNotEmpty;
 
   /// 有队列的会话独立于页面保持订阅。归档、移除和首次同步前不推进。
   void followQueue({required bool listed}) {
@@ -673,7 +672,7 @@ class Conversation extends ChangeNotifier {
   /// 先核对在途请求。响应早于 TurnStarted 时不能拿上一轮的结束状态推进下一条。
   void pump({bool resume = false}) {
     if (_awaitTurn != null && timeline?.hasTurn(_awaitTurn!) == true) _awaitTurn = null;
-    if (box.items.isEmpty || _preparing != null || _delivering || !_ready) return;
+    if (box.items.isEmpty || _delivering || !_ready) return;
     if (_outgoing case final item?) {
       if (_supported(item)) unawaited(_deliver(item));
       return;
@@ -701,7 +700,7 @@ class Conversation extends ChangeNotifier {
     unawaited(_post(next, SendMode.send));
   }
 
-  bool canPost(Queued item) => _outgoing == null && _ready && box.items.contains(item) && _supported(item);
+  bool canPost(Queued item) => !switching && _ready && box.items.contains(item) && _supported(item);
 
   void sendNow(Queued item) {
     if (!canPost(item)) return;
@@ -711,8 +710,8 @@ class Conversation extends ChangeNotifier {
 
   void remove(Queued item, {bool edit = false}) {
     // 换 Agent 期间输入框里的正等着发出，这时退回会并成一条。
-    if (edit && (switching || _preparing != null)) return;
-    if (item == _outgoing || !box.items.remove(item)) return;
+    if (edit && switching) return;
+    if (item.sent != null || !box.items.remove(item)) return;
     if (edit) {
       // 空闲时直接发送的内容还占着输入框。先转到托盘里等确认，避免确认时清掉退回的文字。
       if (_outgoing case final pending? when pending.direct) {
@@ -780,46 +779,14 @@ class Conversation extends ChangeNotifier {
     }
   }
 
-  Future<void> _post(Queued item, SendMode how) async {
-    final turnId = how == SendMode.steer ? timeline!.activeTurnId : null;
-    final retry = item.retry;
-    if (retry is SendTurn && turnId == null || retry is SteerTurn && retry.turnId == turnId) {
-      item.retry = null;
-      item.sent = retry;
-      return _deliver(item, posting: true);
-    }
-    item.retry = null;
-    var sources = const <SessionMention, ResourceSource>{};
-    final host = computer;
-    if (host != null && item.mentions.any((m) => m.remoteFrom(host.host.deviceId))) {
-      _preparing = item;
-      // 直发时草稿还在输入框。插话已经清空输入框，先把消息留在队列。
-      if (!item.direct && !box.items.contains(item)) box.items.insert(0, item);
-      failure = null;
-      notifyListeners();
-      if (!await _save()) {
-        _preparing = null;
-        notifyListeners();
-        return;
-      }
-      try {
-        sources = await host.grantResources(item.mentions);
-      } on ResourceIssue catch (issue) {
-        _preparing = null;
-        _resourceRefused(item, issue);
-        notifyListeners();
-        await _save();
-        return;
-      }
-      _preparing = null;
-    }
+  Future<void> _post(Queued item, SendMode how) {
     box.items.remove(item);
     box.items.insert(0, item);
     item.sent = item.command(
       sessionId,
-      turnId,
+      how == SendMode.steer ? timeline!.activeTurnId : null,
       session?.runtimeId ?? _nextRuntimeId,
-      sources: sources,
+      deviceId: computer?.host.deviceId,
       peer: session?.remote?.peerId,
       questionSkipping: supportsSkipping,
     );
@@ -938,31 +905,14 @@ class Conversation extends ChangeNotifier {
     return sent;
   }
 
-  void _resourceRefused(Queued item, ResourceIssue issue) {
-    if (!item.direct) item.retry = item.sent;
-    item.sent = null;
-    if (item.direct) {
-      box.items.remove(item);
-      _unlockBatch();
-    }
-    box.paused = box.items.isNotEmpty;
-    failure = ActionFailure(resource: issue);
-  }
-
   void _refused(Queued item, RequestFailed? error) {
-    if (item.sent is! Handoff && error != null) {
-      final issue = computer?.resourceFailure(item.mentions, error.error);
-      if (issue != null) return _resourceRefused(item, issue);
-    }
+    final issue = item.sent is Handoff ? null : computer?.resourceFailure(item.mentions, error?.error);
     final steering = item.sent is SteerTurn;
     final uncertain =
         error == null ||
         error.isCode('RequestConflict') ||
         steering && (error.isCode('SteerUnconfirmed') || error.isCode('InternalError'));
     final busy = !steering && error != null && (error.isCode('TurnBusy') || error.isCode('SessionBusy'));
-    if (busy && !item.direct && item.mentions.any((m) => m.remoteFrom(computer?.host.deviceId))) {
-      item.retry = item.sent;
-    }
     item.sent = null;
     if (item.direct ||
         uncertain ||
@@ -975,13 +925,14 @@ class Conversation extends ChangeNotifier {
     } else if (busy) {
       _retry = Timer(const Duration(seconds: 1), pump);
       return;
-    } else if (!steering) {
+    } else if (!steering || issue != null) {
       box.paused = true;
     } else if (error.isCode('TurnNotActive')) {
       return;
     }
     failure = ActionFailure(
       error: error?.error,
+      resource: issue,
       unconfirmed: uncertain,
       mentions: item.partners.isNotEmpty,
       queued: steering && box.items.contains(item),

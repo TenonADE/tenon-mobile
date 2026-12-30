@@ -27,7 +27,7 @@ String resourceMessage(Strings s, ResourceIssue issue) {
     'NotFound' => s.resourceGone,
     'partial' => s.todoMovePartial(name),
     'conflict' => s.todoMoveConflict,
-    _ => s.resourceRetry,
+    _ => s.sendFailed(issue.code),
   };
 }
 

@@ -150,13 +150,12 @@ void main() {
 
   late FakeDesk other;
   late Computer b;
-  const source = ResourceSource(deviceId: 'host', name: '书房', grant: 'opaque');
+  const source = ResourceSource(deviceId: 'host', name: '书房的 Mac');
   Future<void> pair({bool workbench = false, bool access = true, bool running = false}) async {
-    desk.settings = const PeerFeatures(workbench: true, artifacts: true, resourceAccess: true);
+    desk.settings = const PeerFeatures(workbench: true, artifacts: true, resourceAccess: true, remoteProjects: true);
     final answer = desk.answer!;
     desk.answer = (r) {
       final result = switch (r.command) {
-        GrantResource() => const ResourceGranted(source: source),
         GetTodo(:final todoId) => TodoResult(todo: todos[todoId]!),
         ListArtifacts() => ArtifactList(artifacts: [artifact(2)]),
         _ => null,
@@ -166,7 +165,7 @@ void main() {
     other = await FakeDesk.start(name: '客厅');
     other.host.deviceId = 'B';
     other
-      ..settings = PeerFeatures(resourceAccess: access, workbench: workbench)
+      ..settings = PeerFeatures(resourceAccess: access, workbench: workbench, remoteProjects: true)
       ..runtimes = [runtime('r', steer: true)]
       ..sessions = [session('s')]
       ..answer = (r) {
@@ -195,18 +194,19 @@ void main() {
     );
   }
 
-  test('跨电脑空发全局待办，B 没开工作台，A 只签给 B，原样重投', () async {
+  test('跨电脑空发全局待办，手机断开来源电脑、对话电脑没开工作台，重连原样重投', () async {
     await pair();
     final card = c.resource('todo', 'a', 'A', pinned: true);
     final task = c.resourceTask(card)..attach(card, null);
     final target = b.resourceTask(card);
     task.moveDraftTo(target);
     target.pickProject('p');
+    desk.cut();
+    await until(() => !c.usable);
     await target.load();
     expect(target.ready, isTrue);
     expect(target.text.card, card);
     expect(task.text.card, isNull);
-    expect(desk.commands.whereType<GrantResource>(), isEmpty);
     final reply = other.host.onMessage!;
     other.host.onMessage = (message, send) {
       if (message is Request && message.command is SendTurn) {
@@ -219,10 +219,6 @@ void main() {
     await until(() => sent.isNotEmpty);
     final first = sent.single;
     expect(other.commands.whereType<CreateSession>().single.projectId, 'p');
-    expect(
-      desk.commands.whereType<GrantResource>().single.toJson(),
-      const GrantResource(kind: ResourceKind.todo, id: 'a', deviceId: 'B').toJson(),
-    );
     final ref = (first.command as SendTurn).resourceReferences!.single;
     expect(ref.start, isTrue);
     expect(ref.source!.toJson(), source.toJson());
@@ -235,10 +231,9 @@ void main() {
     await other.host.sockets.last.close();
     await until(() => sent.length == 2 && chat.box.items.isEmpty);
     expect(sent.last.toJson(), first.toJson());
-    expect(desk.commands.whereType<GrantResource>(), hasLength(1));
   });
 
-  test('同 ID 引用按电脑分开，排队到轮次结束才申请，含笔记、产物和本机待办', () async {
+  test('同 ID 引用按电脑分开，排队后笔记、产物和跨电脑待办带来源，本机待办省略来源', () async {
     await pair(workbench: true, running: true);
     final chat = b.conversation('s')..open(opened: b.sessions!.single);
     await until(() => chat.live && other.credited.contains('s'));
@@ -252,26 +247,19 @@ void main() {
     chat.draft.setDraft((text: '@A @A @文章 @首页', partners: [], mentions: refs));
     await chat.send(queue: true);
     expect(chat.box.items, hasLength(1));
-    expect(desk.commands.whereType<GrantResource>(), isEmpty);
     final restored = Queued.fromJson(jsonDecode(jsonEncode(chat.box.items.single)), 's');
     expect(restored.mentions.map((m) => m.deviceId), ['host', 'B', 'host', 'host']);
     other.emit(ended(2, 't'));
     await until(() => sent.isNotEmpty);
     final result = (sent.single.command as SendTurn).resourceReferences!;
-    expect(result.map((r) => r.source?.grant), ['opaque', null, 'opaque', 'opaque']);
+    expect(result.map((r) => r.source?.deviceId), ['host', null, 'host', 'host']);
     expect(result.every((r) => r.start == null), isTrue);
-    expect(desk.commands.whereType<GrantResource>().map((g) => g.kind), ResourceKind.values);
   });
 
-  test('排队被拒后原地暂停，再发沿用整条命令，不会重复申请', () async {
+  test('跨电脑引用被拒后原地暂停，保留队列和下一条草稿', () async {
     await pair(running: true);
     final chat = b.conversation('s')..open(opened: b.sessions!.single);
     await until(() => chat.live && other.credited.contains('s'));
-    final answer = desk.answer!;
-    desk.answer = (r) {
-      if (r.command is GrantResource) chat.pump();
-      return answer(r);
-    };
     final receive = other.answer!;
     other.answer = (r) {
       if (r.command is! SendTurn) return receive(r);
@@ -290,13 +278,11 @@ void main() {
     expect(chat.box.paused, isTrue);
     expect(chat.box.items.single.mentions.single.same(ref), isTrue);
     expect(chat.draft.text, '下一条');
-    final saved = Queued.fromJson(jsonDecode(jsonEncode(chat.box.items.single)), 's');
-    expect(saved.retry!.toJson(), sent.single.command.toJson());
+    expect(chat.box.items.single.sent, isNull);
     other.answer = receive;
     chat.pump(resume: true);
     await until(() => chat.box.items.isEmpty);
     expect(sent.last.toJson(), sent.first.toJson());
-    expect(desk.commands.whereType<GrantResource>(), hasLength(1));
   });
 
   test('跨电脑插话和笔记项目都跟随实际电脑，普通会话草稿仍留在原处', () async {
@@ -322,56 +308,71 @@ void main() {
     expect((sent.single.command as SteerTurn).resourceReferences!.single.source!.toJson(), source.toJson());
     desk.send(const NoteUpdated(noteId: 'n'));
     await until(() => c.notes.isEmpty);
-    expect(b.resourceIssue([ref])!.code, 'NotFound');
+    expect(c.resourceIssue([ref])!.code, 'NotFound');
   });
 
-  test('申请失败和目标拒收保留首句，断开的电脑和关闭的工作台提前提示', () async {
+  test('手机断开来源电脑后直接带来源发送，对话电脑拒收时保留原文和引用', () async {
     await pair();
     final chat = b.conversation('s')..open(opened: b.sessions!.single);
     await until(() => chat.live && other.credited.contains('s'));
     final ref = c.resource('note', 'n', '文章');
     chat.draft.setDraft((text: '@文章', partners: [], mentions: [ref]));
-    final answer = desk.answer!;
-    desk.answer = (r) => r.command is GrantResource
-        ? Error(
-            requestId: r.requestId,
-            error: const CommandError(code: 'PeerNotLinked', message: ''),
-          )
-        : answer(r);
-    await chat.send();
-    expect(sent, isEmpty);
-    expect(chat.failure!.resource!.code, 'PeerNotLinked');
-    expect(chat.draft.mentions.single.same(ref), isTrue);
-    desk.answer = answer;
-    final receive = other.answer!;
-    other.answer = (r) => r.command is SendTurn
-        ? Error(
-            requestId: r.requestId,
-            error: const CommandError(code: 'TargetOffline', message: ''),
-          )
-        : receive(r);
-    await chat.send();
-    expect(chat.failure!.resource!.code, 'TargetOffline');
-    expect(chat.failure!.resource!.name, c.host.name);
-    expect(chat.failure!.resource!.target, b.host.name);
-    expect(chat.draft.text, '@文章');
-    desk.send(PluginUpdated(pluginId: 'workbench', plugin: plugin('workbench')));
-    await until(() => !c.todosEnabled);
-    expect(chat.canSend, isFalse);
-    expect(b.resourceIssue([ref])!.code, 'PluginUnavailable');
     desk.cut();
     await until(() => !c.usable);
-    expect(b.resourceIssue([ref])!.code, 'offline');
+    final receive = other.answer!;
+    other.answer = (r) {
+      if (r.command is! SendTurn) return receive(r);
+      sent.add(r);
+      return Error(
+        requestId: r.requestId,
+        error: const CommandError(code: 'PeerNotLinked', message: ''),
+      );
+    };
+    await chat.send();
+    expect((sent.single.command as SendTurn).resourceReferences!.single.source!.toJson(), source.toJson());
+    expect(chat.failure!.resource!.code, 'PeerNotLinked');
+    expect(chat.draft.mentions.single.same(ref), isTrue);
+    expect(chat.draft.text, '@文章');
+    expect(chat.box.items, isEmpty);
+  });
+
+  test('@ 会话候选包含仅由对方连过来的电脑，来源电脑支持时可选无项目会话', () async {
+    await pair();
+    final receive = other.answer!;
+    final inbound = RemoteComputer(
+      peerId: desk.host.peerId,
+      name: c.host.name,
+      state: RemoteComputerState.online,
+      projects: const [],
+    );
+    other.answer = (r) => r.command is ListRemoteProjects
+        ? Response(
+            requestId: r.requestId,
+            result: RemoteProjects(computers: [if ((r.command as ListRemoteProjects).linked == true) inbound]),
+          )
+        : receive(r);
+    expect(await b.mentionPeers(), {c: desk.host.peerId});
+    expect(c.canMentionRemotely(session('temp', projectId: 'tmp')), isTrue);
+    expect(c.canMentionRemotely(session('removed', projectId: 'gone')), isFalse);
   });
 
   test('旧电脑不发送跨机命令，不能按同名本机待办处理', () async {
     await pair(workbench: true, access: false);
     final card = c.resource('todo', 'a', 'A', pinned: true);
     expect(b.resourceIssue([card])!.code, 'PeerUnsupported');
-    await expectLater(b.grantResources([card]), throwsA(isA<ResourceIssue>()));
+    final receive = other.answer!;
+    other.answer = (r) => r.command is ListRemoteProjects
+        ? Response(
+            requestId: r.requestId,
+            result: const RemoteProjects(computers: []),
+          )
+        : receive(r);
+    await b.mentionPeers();
+    expect(other.commands.whereType<ListRemoteProjects>().single.linked, isNull);
+    expect(b.canMentionRemotely(session('temp', projectId: 'tmp')), isFalse);
+    expect(b.canMentionRemotely(session('regular')), isTrue);
     await expectLater(b.client.request<CommandResult>(const GetTodo(todoId: 'a')), throwsA(isA<RequestFailed>()));
     expect(other.commands.whereType<GetTodo>(), isEmpty);
-    expect(desk.commands.whereType<GrantResource>(), isEmpty);
   });
 
   test('完成卡撤销发到条目所在电脑，另一台同 ID 待办不受影响', () async {

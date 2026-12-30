@@ -2803,7 +2803,6 @@
   "resourceDisabled": "请在{name}上开启工作台后重试。",
   "resourceUpgrade": "请更新{name}上的 Tenon 后重试。",
   "resourceGone": "引用的内容已删除，请移除后再发送。",
-  "resourceRetry": "暂时无法使用这条内容，请重新选择后发送。",
   "todoMovePartial": "已存到{name}，原待办还在，请再选一次同一项目完成移动。",
   "todoMoveConflict": "待办有变化，已保留原条目，请核对后再改。",
   "todoFromNote": "待办，来自《{title}》",

@@ -81,15 +81,10 @@ class _MentionMenuState extends State<MentionMenu> {
   bool _reading = false;
   Future<void> _readPeers() async {
     _reading = true;
-    final peers = <Computer, String>{};
+    Map<Computer, String> peers = const {};
     var failed = false;
     try {
-      final result = await computer.client.request<RemoteProjects>(const ListRemoteProjects());
-      for (final peer in result.computers) {
-        if (peer.state != RemoteComputerState.online || peer.error != null) continue;
-        final host = computer.peer(peer.peerId);
-        if (host != null && host != computer) peers[host] = peer.peerId;
-      }
+      peers = await computer.mentionPeers();
     } on Exception {
       failed = true;
     }
@@ -235,7 +230,7 @@ class _MentionMenuState extends State<MentionMenu> {
               (session.title?.isNotEmpty ?? false) &&
               session.id != widget.chat?.sessionId &&
               !picked.contains(session.id) &&
-              (local || host.projects.any((p) => p.id == session.projectId && p.kind != ProjectKind.scratch)) &&
+              (local || host.canMentionRemotely(session)) &&
               (session.title!.toLowerCase().contains(needle) || session.id.toLowerCase().contains(needle)))
             session,
       ];

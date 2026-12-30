@@ -121,42 +121,6 @@ bool supportsMentions(
 
 typedef Draft = ({String text, List<PartnerRef> partners, List<SessionMention> mentions});
 
-/// 首条话题消息与普通发送共用引用拆分，工作台资源不送进会话授权列表。
-TopicMessage composeMessage(
-  Draft draft,
-  List<String> attachments, {
-  Map<SessionMention, ResourceSource> sources = const {},
-}) {
-  final local = [
-    for (final m in draft.mentions)
-      if (m.kind == null && m.peerId == null) m.id,
-  ];
-  final remote = [
-    for (final m in draft.mentions)
-      if (m.peerId case final peer?) RemoteSessionReferencesItem(peerId: peer, sessionId: m.id, title: m.title),
-  ];
-  final resources = [
-    for (final m in draft.mentions)
-      if (m.kind case final kind?)
-        ResourceReference(
-          pluginId: 'workbench',
-          kind: kind,
-          id: m.id,
-          title: m.title,
-          source: sources[m],
-          start: m.startsTodo ? true : null,
-        ),
-  ];
-  return TopicMessage(
-    text: draft.text,
-    attachments: attachments.isEmpty ? null : attachments,
-    partners: draft.partners.isEmpty ? null : draft.partners,
-    references: local.isEmpty ? null : local,
-    remoteReferences: remote.isEmpty ? null : remote,
-    resourceReferences: resources.isEmpty ? null : resources,
-  );
-}
-
 /// 正文里的 `@名字` 删掉后跟着去掉。
 class MessageInput extends TextEditingController {
   MessageInput({super.text, this.partners = const [], List<SessionMention> mentions = const []})

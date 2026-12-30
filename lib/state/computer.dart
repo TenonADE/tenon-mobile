@@ -389,36 +389,30 @@ class Computer extends ChangeNotifier {
   ResourceIssue? resourceIssue(Iterable<SessionMention> mentions) {
     for (final m in mentions) {
       if (m.kind == null) continue;
-      final owner = device(m.deviceId);
-      final remote = owner != this;
-      final name = owner?.host.name ?? m.deviceName;
-      if (owner?.outdated == true) return ResourceIssue('PeerUnsupported', remote ? name : null);
-      if (owner == null || !owner.usable) return ResourceIssue('offline', remote ? name : null);
-      if (client.ordinary || owner.client.ordinary) return const ResourceIssue('relay', null);
-      if (remote && !client.resourceAccess) return ResourceIssue('PeerUnsupported', host.name);
-      if (remote && !owner.client.resourceAccess || !owner.client.supportsResource(m.kind!)) {
-        return ResourceIssue('PeerUnsupported', remote ? name : null);
+      if (client.ordinary) return const ResourceIssue('relay', null);
+      // 跨机引用由对话电脑核对，手机不必连着来源电脑。
+      if (m.remoteFrom(host.deviceId)) {
+        if (!client.resourceAccess) return ResourceIssue('PeerUnsupported', host.name);
+        continue;
       }
-      if (!(m.artifact ? owner.artifactsEnabled : owner.todosEnabled)) {
-        return ResourceIssue('PluginUnavailable', remote ? name : null);
-      }
+      if (!client.supportsResource(m.kind!)) return const ResourceIssue('PeerUnsupported', null);
+      if (!(m.artifact ? artifactsEnabled : todosEnabled)) return const ResourceIssue('PluginUnavailable', null);
       final missing = switch (m.kind) {
-        'todo' => !owner.loadingTodos && !owner.todosFailed && !owner.todos.containsKey(m.id),
-        'note' => !owner.loadingNotes && !owner.notesFailed && !owner.notes.containsKey(m.id),
-        'artifact' => !owner.loadingArtifacts && !owner.artifactsFailed && !owner._artifacts.containsKey(m.id),
+        'todo' => !loadingTodos && !todosFailed && !todos.containsKey(m.id),
+        'note' => !loadingNotes && !notesFailed && !notes.containsKey(m.id),
+        'artifact' => !loadingArtifacts && !artifactsFailed && !_artifacts.containsKey(m.id),
         _ => false,
       };
-      if (missing) return ResourceIssue('NotFound', name);
+      if (missing) return const ResourceIssue('NotFound', null);
     }
     return null;
   }
 
   bool canStartCard(SessionMention? card) {
-    if (card == null) return true;
-    final owner = device(card.deviceId);
+    if (card == null || card.remoteFrom(host.deviceId)) return true;
     return switch (card.kind) {
-      'todo' => const {TodoStatus.pending, TodoStatus.inProgress}.contains(owner?.todos[card.id]?.status),
-      'note' => owner?.notes.containsKey(card.id) == true,
+      'todo' => const {TodoStatus.pending, TodoStatus.inProgress}.contains(todos[card.id]?.status),
+      'note' => notes.containsKey(card.id),
       _ => true,
     };
   }
@@ -431,7 +425,6 @@ class Computer extends ChangeNotifier {
           'NotFound',
           'PluginUnavailable',
           'PeerUnsupported',
-          'PermissionDenied',
         }.contains(error.code)) {
       return null;
     }
@@ -441,29 +434,6 @@ class Computer extends ChangeNotifier {
       for (final m in refs.where((m) => m.remoteFrom(host.deviceId))) device(m.deviceId)?.host.name ?? m.deviceName,
     };
     return ResourceIssue(error.code, names.isEmpty ? null : names.join(' / '), host.name);
-  }
-
-  Future<Map<SessionMention, ResourceSource>> grantResources(List<SessionMention> mentions) async {
-    if (resourceIssue(mentions) case final issue?) throw issue;
-    final sources = <SessionMention, ResourceSource>{};
-    for (final m in mentions.where((m) => m.remoteFrom(host.deviceId))) {
-      final owner = device(m.deviceId);
-      if (owner == null) throw ResourceIssue('offline', m.deviceName);
-      try {
-        final result = await owner.client.request<ResourceGranted>(
-          GrantResource(kind: ResourceKind.fromJson(m.kind), id: m.id, deviceId: host.deviceId),
-        );
-        if (result.source.deviceId != m.deviceId) throw const FormatException();
-        sources[m] = result.source;
-      } on Disconnected {
-        throw ResourceIssue('offline', owner.host.name);
-      } on RequestFailed catch (error) {
-        throw resourceFailure([m], error.error) ?? ResourceIssue('failed', owner.host.name);
-      } on FormatException {
-        throw ResourceIssue('failed', owner.host.name);
-      }
-    }
-    return sources;
   }
 
   void Function()? onTodosReady;
@@ -483,12 +453,9 @@ class Computer extends ChangeNotifier {
       onTodosReady?.call();
     }
     _syncArtifacts();
-    // 对话和引用可能在不同电脑上，任一端就绪时检查等待中的队列。
-    for (final c in all()) {
-      for (final chat in c._conversations.values) {
-        if (chat.box.items.any((item) => item.mentions.any((m) => m.kind != null && c.device(m.deviceId) == this))) {
-          chat.pump();
-        }
+    for (final chat in _conversations.values) {
+      if (chat.box.items.any((item) => item.mentions.any((m) => m.kind != null && !m.remoteFrom(host.deviceId)))) {
+        chat.pump();
       }
     }
   }
@@ -864,6 +831,23 @@ class Computer extends ChangeNotifier {
     final Map<Object?, Object?> names => names[language] as String?,
     final name => name as String?,
   };
+
+  /// 只用于 @ 会话。选远端项目和派任务仍只看主动连接的电脑。
+  Future<Map<Computer, String>> mentionPeers() async {
+    final result = await client.request<RemoteProjects>(
+      ListRemoteProjects(linked: client.resourceAccess ? true : null),
+    );
+    final peers = <Computer, String>{};
+    for (final remote in result.computers) {
+      if (remote.state != RemoteComputerState.online || remote.error != null) continue;
+      final computer = peer(remote.peerId);
+      if (computer != null && computer != this) peers[computer] = remote.peerId;
+    }
+    return peers;
+  }
+
+  bool canMentionRemotely(Session session) =>
+      projects.any((p) => p.id == session.projectId && (p.kind != ProjectKind.scratch || client.resourceAccess));
 
   /// 公钥是 [peerId] 的电脑，没和这台手机配对过时为 null。
   Computer? peer(String peerId) =>

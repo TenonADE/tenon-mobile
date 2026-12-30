@@ -74,7 +74,7 @@ void main() {
     final saved = Queued.fromJson(jsonDecode(jsonEncode(queued)), 's');
     expect((saved.mentions.last.artifact, saved.mentions.last.start), (true, 4));
     for (final turn in [null, 't']) {
-      final json = saved.command('s', turn, null).toJson();
+      final json = saved.command('s', turn, null, deviceId: 'd').toJson();
       expect(json['references'], ['a']);
       expect(json['resourceReferences'], [
         {'pluginId': 'workbench', 'kind': 'artifact', 'id': 'a', 'title': '首页'},
