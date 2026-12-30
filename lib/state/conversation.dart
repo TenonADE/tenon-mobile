@@ -561,13 +561,14 @@ class Conversation extends ChangeNotifier {
     final current = session;
     final answers = next != null && !inPlace ? null : _readyBatch;
     final direct = mode == SendMode.send;
+    final message = draft.trimmed;
     final item = Queued(
       id: newRequestId(),
       direct: direct,
-      text: draft.text.trim(),
+      text: message.text,
       files: [...uploads.files],
-      partners: draft.partners,
-      mentions: draft.mentions,
+      partners: message.partners,
+      mentions: message.mentions,
       answers: answers,
       skips: answers == null ? timeline?.questionToSkip : null,
       config: _nextConfig ?? (direct ? null : current?.config),
@@ -732,18 +733,20 @@ class Conversation extends ChangeNotifier {
       batch.value = box.answers = answers;
     }
     if (identical(_sentBatch, answers) && stillOpen) _sentBatch = null;
-    draft.mentions = [
-      ...item.mentions,
-      ...draft.mentions.where((m) => !item.mentions.any((ref) => ref.id == m.id && ref.peerId == m.peerId)),
-    ];
-    draft.partners = [...item.partners, ...draft.partners.where((p) => !item.partners.any((ref) => ref.id == p.id))];
-    draft.text = [
+    final prefix = [
       if (answers != null && !stillOpen)
         for (final pick in answers.picks)
           if (pick.text.isNotEmpty) pick.text,
-      if (item.text.isNotEmpty) item.text,
-      if (draft.text.isNotEmpty) draft.text,
     ].join('\n');
+    final restored = [if (prefix.isNotEmpty) prefix, if (item.text.isNotEmpty) item.text].join('\n');
+    draft.mentions = [
+      for (final ref in item.mentions) ref.shifted(prefix.isEmpty ? 0 : prefix.length + 1),
+      for (final ref in draft.mentions)
+        if (!item.mentions.any((m) => m.id == ref.id && m.peerId == ref.peerId))
+          ref.shifted(restored.isEmpty ? 0 : restored.length + 1),
+    ];
+    draft.partners = [...item.partners, ...draft.partners.where((p) => !item.partners.any((ref) => ref.id == p.id))];
+    draft.text = [if (restored.isNotEmpty) restored, if (draft.text.isNotEmpty) draft.text].join('\n');
     uploads.files.insertAll(0, item.files);
     box.files = uploads.savedFiles;
     // 重启后取回的文字附件要重新确认电脑上还有没有。

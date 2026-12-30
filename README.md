@@ -41,7 +41,7 @@ Tenon 的手机和平板客户端，使用 Flutter。每台电脑的 daemon 各�
 | `lib/state/shell.dart` | 命令的显示：去掉 shell 外壳，标题跳过 `cd` 等准备语句，找出第一条真正执行的命令 |
 | `lib/state/session_images.dart` | 分段读取对话图片和附件，缓存附件，用户点按后加载外部图片 |
 | `lib/ui/mention_field.dart` | 输入框的 @ 和命令共用的弹层、下一句建议和外接键盘操作 |
-| `lib/ui/mention_menu.dart`、`lib/ui/session_links.dart` | 查找搭档、对话和文件，打开草稿和消息里引用的对话 |
+| `lib/ui/mention_menu.dart`、`lib/ui/session_links.dart` | 查找搭档、对话和文件，打开已发送消息里引用的对话 |
 | `lib/ui/command_menu.dart` | 读取、分组、筛选和选择输入框命令 |
 | `lib/ui/queue_tray.dart` | 输入框上方的待发内容和操作 |
 | `lib/ui/session_picture.dart` | 对话和工具详情里的图片预览与重试 |
@@ -441,7 +441,7 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 新建页和已有对话都能从加号菜单或键入 `@` 查找。先列搭档，再列本机、其他电脑的对话和文件。点选或用方向键加 Enter、Tab 确认。标题允许词间空格，紧跟空格、句末标点或 Esc 收起。没有匹配结果时自动收起，无法查找时提示原因。
 - 本机引用需要 `sessionCollaboration`。按标题或会话 ID 查找，排除当前、已选、无标题和原生子 Agent。保留 Domo、话题和派出的任务。当前项目优先，再按最近活动排序。支持文件查找时每台最多列 5 条对话。
 - 跨机需要 `remoteProjects`。只列手机当前显示且已连接的电脑，发消息的电脑也要在 `ListRemoteProjects` 中确认对方在线且无错误。只能引用对方已登记项目的对话，供 Agent 按需回看。
-- 选中对话或搭档写入 `@名字`，删掉名字也移除引用。引用的对话在输入框和消息中可以点开。发送和插话分别用 `SendTurn` 和 `SteerTurn`，本机对话放在 `references`，跨机对话的电脑、会话和标题放在 `remoteReferences`，搭档放在 `partners`。带引用的插话需要 `steerReferences`，不支持或这一轮无法读取时排队。
+- 选中对话或搭档后，输入框只在正文里用链接色显示 `@名字`。对话只标记从候选里选中的那一处，删掉它就取消引用。发送后可以在消息里点开引用的对话。发送和插话分别用 `SendTurn` 和 `SteerTurn`，本机对话放在 `references`，跨机对话的电脑、会话和标题放在 `remoteReferences`，搭档放在 `partners`。带引用的插话需要 `steerReferences`，不支持或这一轮无法读取时排队。
 - `fileSearch` 可用时，查找词里没有空白就停 120 毫秒后发 `SearchFiles`，最多列 20 条。已有对话按会话 ID 查实际工作目录，新建页查所选项目。换词、换目录或收起时取消请求。选中文件只插入相对路径，不上传。离线、基础中继、电脑版本太旧或新建页未选项目时不查文件。
 
 ### 消息排队和命令
