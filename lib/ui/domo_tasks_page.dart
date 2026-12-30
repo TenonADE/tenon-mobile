@@ -238,7 +238,9 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     final needs = item.group == 'needs';
     final title = pluginText(item.title, s) ?? '';
     final detail = pluginText(item.detail, s);
-    final text = needs ? (detail == null ? '' : title) : [?pluginText(item.status, s), ?detail].join(' · ');
+    // 分组名已经写了未开始，第二行只写要求。
+    final status = item.group == 'todo' ? null : pluginText(item.status, s);
+    final text = needs ? (detail == null ? '' : title) : [?status, ?detail].join(' · ');
     final link = item.link;
     final place = item.place;
     final owner = place?.peerId == null ? _host : _host.peer(place!.peerId!);
@@ -258,13 +260,10 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
     final menu = available && target.session.id != widget.session.id && TaskMenus.editable(target)
         ? () => TaskMenus(context, tasks).task(target, nested: false)
         : null;
-    // 派出去的在长按菜单里处理，其余的在这一行上直接操作。
-    final actions = menu != null
-        ? const <PluginAction>[]
-        : [
-            for (final action in _host.coordinator?.manifest.contributes.actions ?? const <PluginAction>[])
-              if (action.fields.isEmpty && (item.actions?.contains(action.id) ?? false)) action,
-          ];
+    final actions = [
+      for (final action in _host.coordinator?.manifest.contributes.actions ?? const <PluginAction>[])
+        if (action.fields.isEmpty && (item.actions?.contains(action.id) ?? false)) action,
+    ];
     return InkWell(
       onTap: !available ? null : () => SessionPage.open(context, target.computer, target.session),
       onLongPress: menu,

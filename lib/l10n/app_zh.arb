@@ -1724,9 +1724,9 @@
   "domoNewUnsupported": "更新电脑上的 Tenon 后才能新建 Domo。",
   "domoRemoteProjectsOld": "更新这台电脑上的 Tenon 后才能选择其他电脑上的项目。",
   "domoUnpaired": "请先添加任务所在的电脑，连上后再打开。",
-  "domoTasks": "委派的任务",
-  "domoTasksEmpty": "还没有委派任务",
-  "domoTasksHint": "把一件事交给它，它会委派给合适的 Agent。进展和结果都列在这里。",
+  "domoTasks": "任务面板",
+  "domoTasksEmpty": "还没有任务",
+  "domoTasksHint": "你交代的事都会记在这里，它会委派给合适的 Agent。进展和结果也在这里看。",
   "domoTasksNeeds": "等你决定 {count}",
   "@domoTasksNeeds": {
     "placeholders": {
@@ -2596,7 +2596,7 @@
   "feedbackInfoConnection": "连接方式",
   "feedbackInfoErrorCode": "错误码",
   "feedbackInfoAgent": "Agent",
-  "feedbackPageName": "{page, select, settings{设置} chats{对话列表} chat{对话} new_chat{新对话} domo_tasks{委派的任务} needs_you{需要你} other{{page}}}",
+  "feedbackPageName": "{page, select, settings{设置} chats{对话列表} chat{对话} new_chat{新对话} domo_tasks{任务面板} needs_you{需要你} other{{page}}}",
   "@feedbackPageName": {
     "placeholders": {
       "page": {
