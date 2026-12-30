@@ -50,7 +50,7 @@ void main() {
           ListPlugins() => PluginList(
             plugins: [
               plugin('memory'),
-              plugin('artifacts'),
+              plugin('workbench'),
               plugin('third', builtin: false),
               plugin('super-agent', enabled: true, coordinator: true),
             ],
@@ -68,14 +68,14 @@ void main() {
   test('电脑只提供内置插件全局开关，回复、推送和删除同步到本机列表', () async {
     final computer = (await pairAll([desk])).all.single;
     await until(() => computer.plugins.isNotEmpty);
-    expect(computer.builtinPlugins.map((p) => p.manifest.id), ['artifacts', 'memory']);
+    expect(computer.builtinPlugins.map((p) => p.manifest.id), ['memory', 'workbench']);
     expect(computer.artifactsEnabled, isFalse);
     expect(desk.commands.whereType<ListArtifacts>(), isEmpty);
     await computer.setBuiltinEnabled(computer.plugin('memory')!, true);
-    await computer.setBuiltinEnabled(computer.plugin('artifacts')!, true);
+    await computer.setBuiltinEnabled(computer.plugin('workbench')!, true);
     expect(desk.commands.whereType<SetPluginEnabled>().map((c) => (c.pluginId, c.enabled, c.autoBind)), [
       ('memory', true, true),
-      ('artifacts', true, true),
+      ('workbench', true, true),
     ]);
     expect(computer.artifactsEnabled, isTrue);
     await until(() => computer.artifacts.isNotEmpty);
@@ -86,7 +86,7 @@ void main() {
     await until(() => computer.artifacts.isEmpty);
     desk.send(ArtifactUpdated(artifactId: 'a', artifact: artifact(3)));
     await until(() => computer.artifacts.isNotEmpty);
-    desk.send(PluginUpdated(pluginId: 'artifacts', plugin: plugin('artifacts')));
+    desk.send(PluginUpdated(pluginId: 'workbench', plugin: plugin('workbench')));
     await until(() => !computer.artifactsEnabled);
     expect(computer.artifacts, isEmpty);
     expect(computer.snapshotProblem, ArtifactProblem.disabled);
@@ -95,7 +95,7 @@ void main() {
   test('列表请求还在路上时的更新和删除优先于旧回复', () async {
     final computer = (await pairAll([desk])).all.single;
     await until(() => computer.plugins.isNotEmpty);
-    await computer.setBuiltinEnabled(computer.plugin('artifacts')!, true);
+    await computer.setBuiltinEnabled(computer.plugin('workbench')!, true);
     await until(() => computer.artifacts.isNotEmpty);
     final answer = desk.answer!;
     for (final next in [artifact(2), null]) {
@@ -113,23 +113,23 @@ void main() {
   test('产物可跨项目随话题首条消息走可恢复发件箱发送', () async {
     final computer = (await pairAll([desk])).all.single;
     await until(() => computer.plugins.isNotEmpty);
-    await computer.setBuiltinEnabled(computer.plugin('artifacts')!, true);
+    await computer.setBuiltinEnabled(computer.plugin('workbench')!, true);
     final task = computer.newTopic(domo('main'));
     await task.load();
     task.text
       ..mentions = const [SessionMention.artifact('a', '首页')]
       ..text = '参考 @首页';
     expect(task.ready, isTrue);
-    await computer.setBuiltinEnabled(computer.plugin('artifacts')!, false);
+    await computer.setBuiltinEnabled(computer.plugin('workbench')!, false);
     expect(task.ready, isFalse);
     expect(task.text.hasArtifacts, isTrue);
-    await computer.setBuiltinEnabled(computer.plugin('artifacts')!, true);
+    await computer.setBuiltinEnabled(computer.plugin('workbench')!, true);
     expect((await task.start())?.id, 'topic');
     expect(desk.commands.whereType<OpenTopic>().single.message, isNull);
     await until(() => desk.commands.whereType<SendTurn>().isNotEmpty);
     final sent = desk.commands.whereType<SendTurn>().single;
     expect(sent.resourceReferences!.single.toJson(), {
-      'pluginId': 'artifacts',
+      'pluginId': 'workbench',
       'kind': 'artifact',
       'id': 'a',
       'title': '首页',

@@ -107,15 +107,18 @@ class Computer extends ChangeNotifier {
       onRuntimeUpdated: _onRuntimeUpdated,
       onPartners: _setPartners,
       onArtifact: applyArtifact,
+      onTodo: (update) {
+        if (todosEnabled) _putTodo(update.todoId, update.todo);
+      },
       onPlugin: (update) {
-        final wasEnabled = artifactsEnabled;
+        final wasEnabled = plugin('workbench')?.enabled;
         cache.changed();
         plugins = [
           for (final p in plugins)
             if (p.manifest.id != update.pluginId) p,
           ?update.plugin,
         ];
-        if (wasEnabled != artifactsEnabled) _syncArtifacts();
+        if (update.pluginId == 'workbench' && wasEnabled != update.plugin?.enabled) _syncWorkbench();
         notifyListeners();
       },
     );
@@ -134,6 +137,14 @@ class Computer extends ChangeNotifier {
     if (saved != null) {
       _cachedProjects = true;
       projects = saved.projects;
+      if (saved.todos case final list?) {
+        canRecordTodo = true;
+        todos.addEntries(list.map((t) => MapEntry(t.id, t)));
+      }
+      if (saved.artifacts case final list?) {
+        hasArtifactList = true;
+        _artifacts.addEntries(list.map((a) => MapEntry(a.id, a)));
+      }
       sessions = saved.chats.sessions;
       _cachedActivities = {
         for (final activity in saved.chats.activities ?? const <ActivitySummary>[]) activity.sessionId: activity,
@@ -172,6 +183,8 @@ class Computer extends ChangeNotifier {
     }
     return {
       'projects': projects,
+      if (canRecordTodo) 'todos': todos.values.toList(),
+      if (hasArtifactList) 'artifacts': artifacts.toList(),
       'chats': ListSessionsResult(sessions: chats, activities: [for (final session in chats) ?activityOf(session.id)]),
       'harnesses': harnesses,
       'coordinators': [
@@ -346,11 +359,85 @@ class Computer extends ChangeNotifier {
     );
   }
 
-  bool get artifactsEnabled =>
-      status == ConnectionStatus.open &&
-      !client.ordinary &&
-      client.supports((f) => f.artifacts) &&
-      plugin('artifacts')?.enabled == true;
+  // 断线时保留上次开放的入口和列表。只有本次连接已核对开关后才能写入。
+  bool canRecordTodo = false;
+  bool hasArtifactList = false;
+  bool _pluginsReady = false;
+  bool get _workbench => _pluginsReady && !client.ordinary && plugin('workbench')?.enabled == true;
+  bool get artifactsEnabled => _workbench && client.supports((f) => f.artifacts);
+  bool get todosEnabled => _workbench && client.supports((f) => f.workbench);
+  void Function()? onTodosReady;
+
+  void _syncWorkbench() {
+    if (!_pluginsReady) return;
+    canRecordTodo = todosEnabled;
+    hasArtifactList = artifactsEnabled;
+    if (!todosEnabled) {
+      _todoChanges = null;
+      todos.clear();
+      todosFailed = false;
+    } else {
+      unawaited(refreshTodos());
+      onTodosReady?.call();
+    }
+    _syncArtifacts();
+  }
+
+  final todos = <String, TodoSummary>{};
+  bool todosFailed = false;
+  Set<String>? _todoChanges;
+  bool get loadingTodos => _todoChanges != null;
+
+  void _putTodo(String id, TodoSummary? todo) {
+    _todoChanges?.add(id);
+    if (todo == null) {
+      todos.remove(id);
+    } else {
+      todos[id] = todo;
+    }
+    cache.changed();
+    notifyListeners();
+  }
+
+  Future<void> refreshTodos() async {
+    if (!todosEnabled || loadingTodos) return;
+    final changes = _todoChanges = <String>{};
+    todosFailed = false;
+    notifyListeners();
+    try {
+      final listed = <String, TodoSummary>{};
+      String? cursor;
+      do {
+        final page = await client.request<TodoList>(ListTodos(cursor: cursor));
+        if (_todoChanges != changes) return;
+        for (final todo in page.todos) {
+          listed[todo.id] = todo;
+        }
+        cursor = page.nextCursor;
+      } while (cursor != null);
+      // 保留翻页期间已应用的更新和删除，其他条目一次替换。
+      todos.removeWhere((id, _) => !changes.contains(id));
+      listed.removeWhere((id, _) => changes.contains(id));
+      todos.addAll(listed);
+      cache.changed();
+    } on Exception {
+      if (_todoChanges != changes) return;
+      todosFailed = true;
+    }
+    _todoChanges = null;
+    notifyListeners();
+  }
+
+  Future<void> writeTodo(Command command) async {
+    if (!todosEnabled) throw const Disconnected();
+    if (command is DeleteTodo) {
+      await client.request<Ok>(command);
+      if (todosEnabled) _putTodo(command.todoId, null);
+    } else {
+      final result = await client.request<TodoResult>(command);
+      if (todosEnabled) _putTodo(result.todo.id, result.todo);
+    }
+  }
 
   ArtifactProblem? get snapshotProblem =>
       artifactProblem(status, client, snapshot: true) ?? (artifactsEnabled ? null : ArtifactProblem.disabled);
@@ -376,6 +463,7 @@ class Computer extends ChangeNotifier {
     if (!artifactsEnabled) return;
     _duringLoad?[update.artifactId] = update.artifact;
     _putArtifact(update.artifactId, update.artifact);
+    cache.changed();
     notifyListeners();
   }
 
@@ -400,6 +488,7 @@ class Computer extends ChangeNotifier {
         ..clear()
         ..addEntries(list.map((a) => MapEntry(a.id, a)));
       changes.forEach(_putArtifact);
+      cache.changed();
     } on Exception {
       if (_duringLoad != changes) return;
       artifactsFailed = true;
@@ -867,6 +956,8 @@ class Computer extends ChangeNotifier {
   void dispose() {
     _grace?.cancel();
     _duringLoad = null;
+    _todoChanges = null;
+    _pluginsReady = false;
     cache.close();
     live = false;
     for (final chat in _conversations.values) {
@@ -914,8 +1005,9 @@ class Computer extends ChangeNotifier {
     final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
     _duringLoad = null;
-    _artifacts.clear();
-    artifactsFailed = false;
+    _pluginsReady = false;
+    _todoChanges = null;
+    todosFailed = artifactsFailed = false;
     _remoteRead++;
     if (next != ConnectionStatus.open) live = false;
     _updateGrace();
@@ -963,7 +1055,8 @@ class Computer extends ChangeNotifier {
       if (client.transport != transport) return;
       _coordinators = const {};
       plugins = result.plugins;
-      _syncArtifacts();
+      _pluginsReady = true;
+      _syncWorkbench();
       cache.changed();
       pluginError = null;
     } on Disconnected {

@@ -71,7 +71,7 @@ TopicMessage composeMessage(Draft draft, List<String> attachments) {
   ];
   final resources = [
     for (final m in draft.mentions)
-      if (m.artifact) ResourceReference(pluginId: 'artifacts', kind: 'artifact', id: m.id, title: m.title),
+      if (m.artifact) ResourceReference(pluginId: 'workbench', kind: 'artifact', id: m.id, title: m.title),
   ];
   return TopicMessage(
     text: draft.text,

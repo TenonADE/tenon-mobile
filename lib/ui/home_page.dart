@@ -6,7 +6,7 @@ import '../state/computer.dart';
 import '../state/computers.dart';
 import 'action_sheet.dart';
 import 'app_shell.dart';
-import 'artifacts_page.dart';
+import 'workbench_page.dart';
 import 'pair_page.dart';
 import 'confirm.dart';
 import 'connection_notice.dart';
@@ -43,14 +43,6 @@ class HomePage extends StatelessWidget {
       icon: LineIcon(icon, size: context.sizes.iconToolbar),
       style: IconButton.styleFrom(fixedSize: const Size.square(44), foregroundColor: colors.textSecondary),
     );
-    final pluginPages = [
-      if (!split && computers.shown.any((c) => c.artifactsEnabled))
-        SheetItem(
-          strings.artifacts,
-          icon: LineIcons.cube,
-          onTap: () => AppShell.open(context, ArtifactsPage(computers)),
-        ),
-    ];
     final list = PageArea(
       child: Column(
         children: [
@@ -64,16 +56,8 @@ class HomePage extends StatelessWidget {
                 entry(LineIcons.magnifyingGlass, strings.search, () => SessionListPage(computers)),
                 if (!split) ...[
                   entry(LineIcons.chartBar, strings.usageStatistics, () => UsagePage(computers)),
-                  if (pluginPages.isNotEmpty)
-                    IconButton(
-                      onPressed: () => showActionSheet(context, strings.pluginPages, pluginPages),
-                      tooltip: strings.pluginPages,
-                      icon: LineIcon(
-                        LineIcons.puzzlePiece,
-                        size: context.sizes.iconToolbar,
-                        color: colors.textSecondary,
-                      ),
-                    ),
+                  if (computers.showWorkbench)
+                    entry(LineIcons.stack, strings.workbench, () => WorkbenchPage(computers)),
                   entry(LineIcons.gearSix, strings.settings, () => SettingsPage(computers)),
                 ],
               ],

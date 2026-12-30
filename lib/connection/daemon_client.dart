@@ -42,6 +42,7 @@ class DaemonClient {
     this.onPartners,
     this.onPlugin,
     this.onArtifact,
+    this.onTodo,
     this.onSessionsDeleted,
     this.retryDelays = const [
       Duration(milliseconds: 250),
@@ -66,6 +67,7 @@ class DaemonClient {
     sessionImages: true,
     artifactFiles: true,
     artifacts: true,
+    workbench: true,
     attachments: true, // UploadAttachment 和 ReadAttachment 共用。
     heartbeat: true,
     relayService: true,
@@ -167,6 +169,7 @@ class DaemonClient {
   final void Function(List<Partner> partners)? onPartners;
   final void Function(PluginUpdated update)? onPlugin;
   final void Function(ArtifactUpdated update)? onArtifact;
+  final void Function(TodoUpdated update)? onTodo;
   final void Function(List<String> sessionIds)? onSessionsDeleted;
   final viewChanged = ValueNotifier<PluginViewChanged?>(null);
 
@@ -361,6 +364,10 @@ class DaemonClient {
       }
       if (command is ReadArtifactFile && (ordinary || !supports((f) => f.artifactFiles))) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifactFiles'));
+      }
+      if ((command is ListTodos || command is CreateTodo || command is UpdateTodo || command is DeleteTodo) &&
+          (ordinary || !supports((f) => f.workbench))) {
+        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'workbench'));
       }
       final needsArtifacts = switch (command) {
         ListArtifacts() ||
@@ -600,6 +607,8 @@ class DaemonClient {
         onPartners?.call(partners);
       case PluginViewChanged():
         viewChanged.value = message;
+      case TodoUpdated():
+        if (!ordinary && supports((f) => f.workbench)) onTodo?.call(message);
       case ArtifactUpdated():
         if (!ordinary && supports((f) => f.artifacts)) onArtifact?.call(message);
       case Response(result: final PluginInfo plugin):

@@ -28,7 +28,15 @@ import 'worktree_sheet.dart';
 
 /// 新对话，和电脑首页同一套结构：中间是问候，底部是对话里的那个输入区，下沿多了电脑和项目。
 class NewTaskPage extends StatefulWidget {
-  const NewTaskPage(this.computers, {super.key, this.computer, this.projectId, this.group, this.main});
+  const NewTaskPage(
+    this.computers, {
+    super.key,
+    this.computer,
+    this.projectId,
+    this.noProject = false,
+    this.group,
+    this.main,
+  });
 
   final Computers computers;
 
@@ -37,6 +45,7 @@ class NewTaskPage extends StatefulWidget {
 
   /// 先选好的项目。从分组打开时是成员所在的项目，“无项目”为 null。
   final String? projectId;
+  final bool noProject;
 
   /// 建好后加入的对话分组。
   final Group? group;
@@ -85,7 +94,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     // 上次离开时还没建完，先等它，不换掉它的项目。
     if (_task.starting case final starting?) {
       _enter(starting);
-    } else if (widget.group != null || widget.projectId != null) {
+    } else if (widget.group != null || widget.projectId != null || widget.noProject) {
       final keep = _task.written && widget.projectId == _task.projectId;
       _task.pickProject(widget.projectId, worktree: keep ? _task.worktree : null);
     } else if (!_task.written && _task.worktree != null) {

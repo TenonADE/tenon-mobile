@@ -68,7 +68,7 @@ void main() {
       final json = saved.command('s', turn, null).toJson();
       expect(json['references'], ['a']);
       expect(json['resourceReferences'], [
-        {'pluginId': 'artifacts', 'kind': 'artifact', 'id': 'a', 'title': '首页'},
+        {'pluginId': 'workbench', 'kind': 'artifact', 'id': 'a', 'title': '首页'},
       ]);
     }
     input.forget(chat);

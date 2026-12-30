@@ -344,6 +344,7 @@ class FakeDesk {
             superAgentSettings: settings.superAgentSettings,
             builtinPlugins: settings.builtinPlugins,
             artifacts: settings.artifacts,
+            workbench: settings.workbench,
             artifactFiles: settings.artifactFiles,
             remoteRun: settings.remoteRun,
             questionBatches: settings.questionBatches ?? true,

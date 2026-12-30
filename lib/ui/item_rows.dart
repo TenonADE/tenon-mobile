@@ -85,6 +85,13 @@ class ItemRow extends StatelessWidget {
                 ],
               ),
       ArtifactItem() => _artifact(context, item),
+      TodosCreatedItem() => InfoLine(
+        LineIcons.listChecks,
+        strings.todoCreated,
+        detail: item.todos.map((t) => t.title).join(strings.listSeparator),
+      ),
+      TodoCompletedItem() => InfoLine(LineIcons.checkCircle, strings.todoCompleted, detail: item.todo.title),
+      NoteSavedItem() => InfoLine(LineIcons.article, strings.noteSaved, detail: item.title),
       PlanItem() => FoundMark.wrap(context, item, _Plan(item, timeline)),
       ErrorItem(:final message) => _ErrorCard(message, errorCode: 'session_error'),
       NoticeItem(:final text) => InfoLine(LineIcons.info, text, maxLines: null),
@@ -422,7 +429,7 @@ class _UserMessage extends StatelessWidget {
     final references =
         (item.references?.length ?? 0) +
         (item.remoteReferences?.length ?? 0) +
-        (item.resourceReferences?.where((r) => r.pluginId == 'artifacts' && r.kind == 'artifact').length ?? 0);
+        (item.resourceReferences?.where((r) => r.pluginId == 'workbench' && r.kind == 'artifact').length ?? 0);
     final host = SessionScope.maybeOf(context)?.computer;
     final notes = [
       if (references > 0 && host == null) strings.references(references),

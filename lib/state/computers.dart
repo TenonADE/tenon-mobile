@@ -16,6 +16,7 @@ import 'feedback.dart';
 import 'last_choices.dart';
 import 'seen.dart';
 import 'tasks.dart';
+import 'todos.dart';
 import 'usage_hosts.dart';
 import 'vault.dart';
 import 'view_settings.dart';
@@ -51,6 +52,7 @@ class Computers extends ChangeNotifier {
     this.vault,
     this._identity,
     this._drafts,
+    this.todoOutbox,
     this._partnerDrafts,
     this._roleDrafts,
     this._terminals,
@@ -61,6 +63,7 @@ class Computers extends ChangeNotifier {
     this.updates,
     List<PairedHost> hosts,
   ) {
+    todoOutbox.addListener(notifyListeners);
     view.addListener(notifyListeners);
     all = [for (final host in hosts) _track(host)];
     onSavedElsewhere(() async {
@@ -74,6 +77,7 @@ class Computers extends ChangeNotifier {
       vault,
       await vault.identity(),
       await Drafts.load(vault),
+      await TodoOutbox.load(vault),
       await vault.partnerDrafts(),
       await vault.roleDrafts(),
       await vault.terminals(),
@@ -93,6 +97,15 @@ class Computers extends ChangeNotifier {
   final AndroidUpdates? updates;
   final Identity _identity;
   final Drafts _drafts;
+  final TodoOutbox todoOutbox;
+
+  List<Computer> get todoHosts => shown.where((c) => c.canRecordTodo).toList();
+
+  Iterable<PendingTodo> get pendingTodos => todoOutbox.items.where(
+    (item) => picked == null || picked!.host.id == item.host || !all.any((c) => c.host.id == item.host),
+  );
+
+  bool get showWorkbench => shown.any((c) => c.canRecordTodo || c.hasArtifactList) || pendingTodos.isNotEmpty;
   final Seen _seen;
   final LastChoices _choices;
 
@@ -328,6 +341,7 @@ class Computers extends ChangeNotifier {
 
   @override
   void dispose() {
+    todoOutbox.removeListener(notifyListeners);
     updates?.dispose();
     for (final sub in _deletedSubs.values) {
       unawaited(sub.cancel());
@@ -378,6 +392,7 @@ class Computers extends ChangeNotifier {
           _alignGroups();
           notifyListeners();
         });
+    computer.onTodosReady = () => todoOutbox.send(computer);
     _deletedSubs[computer] = computer.deletedSessions.listen((ids) => _clearDeleted(computer, ids));
     return computer;
   }

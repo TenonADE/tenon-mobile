@@ -483,16 +483,20 @@ class Tasks {
     final folders = <String, Folder>{};
     for (final project in computer.projects) {
       if (project.kind == ProjectKind.scratch) continue;
-      final repository = project.repository;
-      // 只把不同工作树下相同的子目录合并。
-      final folder = repository == null || !project.path.startsWith(repository.root)
-          ? Folder(computer)
-          : repositories[(repository.id, project.path.substring(repository.root.length))] ??= Folder(computer);
-      folder.projects.insert(repository?.worktree ?? true ? folder.projects.length : 0, project);
+      final key = repositoryFolder(project);
+      final folder = key == null ? Folder(computer) : repositories[key] ??= Folder(computer);
+      folder.projects.insert(project.repository?.worktree ?? true ? folder.projects.length : 0, project);
       folders[project.id] = folder;
     }
     return folders;
   }
+}
+
+/// 只把同一仓库不同工作树下相同的子目录合并。
+(String, String)? repositoryFolder(Project project) {
+  final repo = project.repository;
+  if (repo == null || !project.path.startsWith(repo.root)) return null;
+  return (repo.id, project.path.substring(repo.root.length));
 }
 
 /// 各台电脑上现有的项目分组或对话分组。名字不同时取最后改的。

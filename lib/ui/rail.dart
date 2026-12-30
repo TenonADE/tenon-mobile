@@ -67,8 +67,7 @@ class Rail extends StatelessWidget {
                   ],
                 ),
                 entry(ShellPart.usage, LineIcons.chartBar, strings.usageStatistics),
-                if (computers.shown.any((c) => c.artifactsEnabled))
-                  entry(ShellPart.artifacts, LineIcons.cube, strings.artifacts),
+                if (computers.showWorkbench) entry(ShellPart.workbench, LineIcons.stack, strings.workbench),
                 const Spacer(),
                 entry(ShellPart.settings, LineIcons.gearSix, strings.settings),
               ],

@@ -137,6 +137,7 @@ void main() {
       'sessionImages': true,
       'artifactFiles': true,
       'artifacts': true,
+      'workbench': true,
       'attachments': true, // 上传和读取附件。
       'heartbeat': true,
       'relayService': true,

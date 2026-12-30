@@ -31,7 +31,7 @@ class SessionLinks extends StatelessWidget {
       spacing: SpaceTokens.space4,
       children: [
         for (final a in item.resourceReferences ?? const <ResourceReference>[])
-          if (a.pluginId == 'artifacts' && a.kind == 'artifact')
+          if (a.pluginId == 'workbench' && a.kind == 'artifact')
             SessionLink(computer, SessionMention.artifact(a.id, a.title)),
         for (final id in item.references ?? const <String>[]) SessionLink(computer, SessionMention(id, '')),
         for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])

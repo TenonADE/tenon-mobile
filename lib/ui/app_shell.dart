@@ -10,7 +10,7 @@ import '../state/computers.dart';
 import 'appearance_page.dart';
 import 'domo_page.dart';
 import 'domo_tasks_page.dart';
-import 'artifacts_page.dart';
+import 'workbench_page.dart';
 import 'home_page.dart';
 import 'new_task_page.dart';
 import 'rail.dart';
@@ -23,7 +23,7 @@ import 'usage_page.dart';
 import 'wall.dart';
 
 /// 界面的几处，分栏时在图标栏上切换。
-enum ShellPart { chats, usage, artifacts, settings }
+enum ShellPart { chats, usage, workbench, settings }
 
 /// 首页和从它打开的各页，放在自己的 [Navigator] 里。确认框和整窗页面在外层，会盖住它们。
 ///
@@ -260,7 +260,7 @@ class AppShellState extends State<AppShell> {
     navigator.pushAndRemoveUntil(
       ShellRoute(switch (to) {
         ShellPart.usage => UsagePage(widget.computers),
-        ShellPart.artifacts => ArtifactsPage(widget.computers),
+        ShellPart.workbench => WorkbenchPage(widget.computers),
         ShellPart.settings => SettingsPage(widget.computers),
         ShellPart.chats => HomePage(widget.computers),
       }, instant: true),
@@ -626,7 +626,7 @@ class ShellRoute extends MaterialPageRoute<void> {
   ShellPart? get part => switch (page) {
     HomePage() => ShellPart.chats,
     UsagePage() => ShellPart.usage,
-    ArtifactsPage() => ShellPart.artifacts,
+    WorkbenchPage() => ShellPart.workbench,
     SettingsPage() => ShellPart.settings,
     _ => null,
   };
