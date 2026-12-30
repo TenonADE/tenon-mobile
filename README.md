@@ -475,7 +475,7 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 - 文件页面由 `plugins/files/` 下的 `node build-mobile.mjs` 生成，提交 `assets/files.html`，用 `node build-mobile.mjs --check` 核对。只加载本地脚本、样式和 Blob 图片，HTML、SVG 只显示源码。
 - 有目录的对话可以从“更多 → 终端”打开项目所在电脑的终端，Agent 远程执行时也一样。顶栏右侧切换、新建或关闭，关闭有前台程序的终端先确认。返回、切换和重连只解除订阅，电脑保留进程和最近 5000 行历史。按电脑和对话在 Vault 里保存插件返回的终端 ID 和选中项，重开时交给电脑核对目录和会话，补发整屏。手机不保存输入、标题或输出。
 - 终端页只转发 `start`、`resize`、`input`、`clear`、`restart`，不接受网页指定的终端和剪贴板写入。点“选字”用系统菜单复制，点“粘贴”后长按输入框。可见网址点按后由 App 校验，只在系统浏览器打开 HTTP(S)。在 `plugins/terminal/` 运行 `node build-mobile.mjs` 生成并提交 `assets/terminal.html`，加 `--check` 核对。
-- 手机、平板和网页版用 `state.basic` 打开请求页，只转发 `list` 和 `expand`。电脑按变化推送 `summary` 和 `steps`。基础面板不发送命令、回复、请求正文或原始行，查找和对比仅在桌面提供。
+- 手机、平板和网页版先检查内置请求插件版本，低于 0.2.0 时提示更新电脑，不打开详情通道。支持的版本用 `state.basic` 打开请求页，只转发 `list` 和 `expand`。电脑按变化推送 `summary` 和 `steps`。基础面板不发送命令、回复、请求正文或原始行，查找和对比仅在桌面提供。
 
 ## 电脑设置
 

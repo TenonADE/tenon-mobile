@@ -15,6 +15,15 @@ PanelProblem? panelProblem(ConnectionStatus status, DaemonClient client, {requir
   return null;
 }
 
+/// 旧请求插件忽略 basic 并直接推送桌面列表，必须在打开通道前拦下。
+bool _basicRequests(String version) {
+  final parts = RegExp(r'^(\d+)\.(\d+)\.\d+$').firstMatch(version);
+  if (parts == null) return false;
+  final major = int.tryParse(parts[1]!);
+  final minor = int.tryParse(parts[2]!);
+  return (major ?? 0) > 0 || major == 0 && (minor ?? 0) >= 2;
+}
+
 /// 一次连接上的一个对话面板。插件、对话和通道由 App 指定，网页只能传入该面板允许的 payload。
 class SessionPanel {
   SessionPanel(this.panels, this.command, this.accepts, this.changed, this.post);
@@ -71,6 +80,9 @@ class SessionPanel {
     }
     final view = plugin.manifest.contributes.panels?.where((p) => p.id == command.viewId).firstOrNull;
     if (view?.kind != PluginPanelKind.web) return _reset(PanelProblem.outdated);
+    if (command.pluginId == 'requests' && !_basicRequests(plugin.manifest.version)) {
+      return _reset(PanelProblem.outdated);
+    }
     if (_stream != null || _opening) return;
     _opening = true;
     unawaited(_open(++_generation));

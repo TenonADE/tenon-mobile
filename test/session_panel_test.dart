@@ -9,14 +9,14 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import 'fake_desk.dart';
 import 'fake_link.dart';
 
-PluginInfo _plugin(String id, {bool builtin = true, bool enabled = true}) => PluginInfo(
+PluginInfo _plugin(String id, {bool builtin = true, bool enabled = true, String version = '0.1.0'}) => PluginInfo(
   builtin: builtin,
   enabled: enabled,
   status: enabled ? PluginInfoStatus.idle : PluginInfoStatus.disabled,
   manifest: PluginManifest(
     id: id,
     name: id,
-    version: '0.1.0',
+    version: version,
     api: 1,
     entry: 'main.js',
     contributes: PluginContributions(
@@ -73,7 +73,13 @@ void main() {
       if (tier != null) return;
       panel = SessionPanel(
         client.panels!,
-        OpenPluginPanel(pluginId: id, viewId: id, sessionId: 's', locale: OpenPluginPanelLocale.zh),
+        OpenPluginPanel(
+          pluginId: id,
+          viewId: id,
+          sessionId: 's',
+          locale: OpenPluginPanelLocale.zh,
+          state: id == 'requests' ? const {'basic': true} : null,
+        ),
         accepts ?? terminalAllowed,
         problems.add,
         posts.add,
@@ -194,6 +200,18 @@ void main() {
       // 离开后才打开完成。
       await opened();
       expect(sent<ClosePluginPanel>().single.streamId, 'one');
+    });
+
+    test('旧请求插件会发送命令和回复，开始订阅前就阻止打开', () async {
+      await connect('requests');
+      expect(sent<OpenPluginPanel>(), isEmpty);
+      expect(problems, [PanelProblem.outdated]);
+      panel.dispose();
+      client.close();
+      await connect('requests', plugin: _plugin('requests', version: '0.2.0'));
+      expect(sent<OpenPluginPanel>().single.state, {'basic': true});
+      await opened();
+      expect(problems, [null]);
     });
 
     test('不是内置的、关掉的插件和基础中继都不打开', () async {
