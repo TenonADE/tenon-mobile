@@ -42,8 +42,15 @@ Future<Link> dialRelayDirect(ClientHandshake Function() reconnect, HostRelay rel
     );
 
 /// 首次配对：在信令上用邀请握手，电脑这时就登记了这台设备。打洞留给之后的连接，不让用户等。
-Future<HostHello> pairOverSignal(ClientHandshake Function() invitation, HostRelay relay) =>
-    _signal(invitation, relay.routeId, relay.url, true, null, (host, _) async => host);
+Future<HostHello> pairOverSignal(
+  ClientHandshake Function() invitation,
+  HostRelay relay, {
+  Iterable<String> addresses = const [],
+}) async {
+  final (host, socket) = await dial(addresses, invitation, relay: relay, pairingSignal: true);
+  socket.close();
+  return host;
+}
 
 /// IK 握手、一次 offer 和 answer 后立即关闭。这里没有业务 Hello，也不订阅消息。
 Future<String> exchangeAssist(

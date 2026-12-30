@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +35,30 @@ class TenonApp extends StatefulWidget {
 class _TenonAppState extends State<TenonApp> {
   final _navigator = GlobalKey<NavigatorState>();
   late bool _installFirst = widget.installFirst;
+  StreamSubscription<String>? _invites;
+  String? _pendingInvite;
+
+  void _openInvite(String link) {
+    if (_installFirst && widget.computers.all.isEmpty) {
+      setState(() => _pendingInvite = link);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _navigator.currentState?.push(
+        MaterialPageRoute<void>(builder: (_) => PairPage(widget.computers, invitation: link)),
+      );
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _skipInstall() {
+    setState(() => _installFirst = false);
+    if (_pendingInvite case final link?) {
+      _pendingInvite = null;
+      _openInvite(link);
+    }
+  }
 
   // 系统挂起 App 时会断开连接，回来后不等下次定时重试，也立即确认没断的连接还在。
   // 下拉通知栏或控制中心时只失去焦点，不算切到后台，回来只重试。
@@ -50,6 +76,7 @@ class _TenonAppState extends State<TenonApp> {
     super.initState();
     _lifecycle;
     _network;
+    _invites = incomingInvites().listen(_openInvite);
     final updates = widget.computers.updates;
     if (updates != null && updates.automatic) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -63,6 +90,7 @@ class _TenonAppState extends State<TenonApp> {
   void dispose() {
     _lifecycle.dispose();
     _network.cancel();
+    _invites?.cancel();
     super.dispose();
   }
 
@@ -104,7 +132,7 @@ class _TenonAppState extends State<TenonApp> {
         builder: (_, _) => widget.computers.all.isNotEmpty
             ? AppShell(widget.computers)
             : _installFirst
-            ? InstallPage(onSkip: () => setState(() => _installFirst = false))
+            ? InstallPage(onSkip: _skipInstall, invited: _pendingInvite != null)
             : PairPage(widget.computers),
       ),
     );

@@ -1,6 +1,8 @@
 app.tenon.fans {
 	root * /srv/tenon-app/current
 	encode zstd gzip
+	rewrite /pair /index.html
+	header /.well-known/apple-app-site-association Content-Type application/json
 	header X-Content-Type-Options nosniff
 	header X-Frame-Options DENY
 	header Referrer-Policy no-referrer

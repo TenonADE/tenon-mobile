@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tenon_protocol/connection.dart';
 
 import '../l10n/strings.dart';
 import '../state/computers.dart';
+import '../state/web_page.dart';
 import 'app_shell.dart';
 import 'away_page.dart';
 import 'confirm.dart';
@@ -15,9 +18,10 @@ import 'theme.dart';
 
 /// 扫码和粘贴共用一次性邀请的校验和握手。扫码内容不写入输入框。
 class PairPage extends StatefulWidget {
-  const PairPage(this.computers, {super.key});
+  const PairPage(this.computers, {this.invitation, super.key});
 
   final Computers computers;
+  final String? invitation;
 
   @override
   State<PairPage> createState() => _PairPageState();
@@ -29,6 +33,42 @@ class _PairPageState extends State<PairPage> {
   bool _busy = false;
   bool _keep = true;
   PairingFailure? _failure;
+  bool _received = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.invitation case final link?) _receive(link);
+  }
+
+  // 外部链接和剪贴板只预填，明确点确认才向电脑发一次性邀请。
+  void _receive(String value) {
+    _received = false;
+    _link.clear();
+    try {
+      final link = PairingLink.parse(value.trim());
+      if (kIsWeb && link.relay == null && !canDialLan) throw PairingFailure.needsRelay;
+      _link.text = value.trim();
+      _received = true;
+      _failure = null;
+    } on FormatException {
+      _failure = PairingFailure.invalid;
+    } on PairingFailure catch (failure) {
+      _failure = failure;
+    }
+  }
+
+  Future<void> _paste() async {
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } on Exception {
+      // 没有剪贴板权限时仍可长按输入框粘贴。
+    }
+    if (!mounted || _busy) return;
+    if (text != null && text.trim().isNotEmpty) setState(() => _receive(text!));
+    if (!_received) _pasteFocus.requestFocus();
+  }
 
   @override
   void dispose() {
@@ -129,50 +169,65 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ],
                 ),
-                Text(switch (canScan) {
-                  true when kIsWeb => strings.pairWebScanHelp,
-                  true => strings.pairSteps,
-                  false when kIsWeb => strings.pairWebHelp,
-                  false => strings.pasteOnlyHelp,
-                }, style: body),
-                if (canScan) ...[
+                if (_received) ...[
+                  PageCard(
+                    child: ListTile(
+                      leading: const LineIcon(LineIcons.linkSimple),
+                      title: Text(strings.pairReceived),
+                      trailing: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                _link.clear();
+                                _received = false;
+                                _failure = null;
+                              }),
+                        child: Text(strings.pairReplace),
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  Text(switch (canScan) {
+                    true when kIsWeb => strings.pairWebScanHelp,
+                    true => strings.pairSteps,
+                    false when kIsWeb => strings.pairWebHelp,
+                    false => strings.pasteOnlyHelp,
+                  }, style: body),
+                  if (canScan) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      icon: const LineIcon(LineIcons.qrCode),
+                      label: Text(strings.pairScan),
+                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                      onPressed: _busy ? null : _scan,
+                    ),
+                  ],
                   const SizedBox(height: 16),
-                  FilledButton.icon(
-                    icon: const LineIcon(LineIcons.qrCode),
-                    label: Text(strings.pairScan),
-                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-                    onPressed: _busy ? null : _scan,
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _paste,
+                    icon: const LineIcon(LineIcons.linkSimple),
+                    label: Text(strings.pairPaste),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                  ),
+                  const SizedBox(height: 12),
+                  PageCard(
+                    child: TextField(
+                      controller: _link,
+                      focusNode: _pasteFocus,
+                      enabled: !_busy,
+                      obscureText: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      onChanged: (_) => setState(() => _failure = null),
+                      style: context.sizes.input(context.sizes.meta(colors.textPrimary)),
+                      decoration: InputDecoration(
+                        hintText: strings.pairLinkLabel,
+                        hintStyle: TextStyle(color: colors.textTertiary),
+                        border: const OutlineInputBorder(borderRadius: TenonRadius.lg, borderSide: BorderSide.none),
+                      ),
+                    ),
                   ),
                 ],
-                const SizedBox(height: 16),
-                GestureDetector(
-                  onTap: _busy ? null : () => _pasteFocus.requestFocus(),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                    child: Text(
-                      strings.pairPaste,
-                      style: context.sizes.meta(colors.textSecondary, weight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-                PageCard(
-                  child: TextField(
-                    controller: _link,
-                    focusNode: _pasteFocus,
-                    enabled: !_busy,
-                    minLines: 3,
-                    maxLines: 5,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    onChanged: (_) => setState(() => _failure = null),
-                    style: context.sizes.input(context.sizes.meta(colors.textPrimary)),
-                    decoration: InputDecoration(
-                      hintText: 'tenon://pair?…',
-                      hintStyle: TextStyle(color: colors.textTertiary),
-                      border: const OutlineInputBorder(borderRadius: TenonRadius.lg, borderSide: BorderSide.none),
-                    ),
-                  ),
-                ),
                 const SizedBox(height: 6),
                 Text(strings.pairLimits, style: context.sizes.meta(colors.textTertiary)),
                 if (_failure case final failure?) ...[

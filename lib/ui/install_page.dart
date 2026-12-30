@@ -8,9 +8,10 @@ import 'theme.dart';
 
 /// 网页版在手机和平板上配对前，先引导添加到主屏幕。
 class InstallPage extends StatelessWidget {
-  const InstallPage({required this.onSkip, super.key});
+  const InstallPage({required this.onSkip, this.invited = false, super.key});
 
   final VoidCallback onSkip;
+  final bool invited;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +39,10 @@ class InstallPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
               children: [
                 PageTitle(strings.installTitle),
+                if (invited) ...[
+                  const SizedBox(height: 12),
+                  FilledButton(onPressed: onSkip, child: Text(strings.pairBrowserInvite)),
+                ],
                 const SizedBox(height: 10),
                 Text(ios ? strings.installWhyIos : strings.installWhyAndroid, style: body),
                 const SizedBox(height: 16),
@@ -61,11 +66,12 @@ class InstallPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                TextButton(
-                  onPressed: onSkip,
-                  style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-                  child: Text(strings.installSkip),
-                ),
+                if (!invited)
+                  TextButton(
+                    onPressed: onSkip,
+                    style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                    child: Text(strings.installSkip),
+                  ),
                 if (ios)
                   Text(
                     strings.installSkipIos,
