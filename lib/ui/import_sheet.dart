@@ -149,7 +149,7 @@ class _ImportSheetState extends State<_ImportSheet> {
                     TextField(
                       enabled: _busy == null,
                       style: sizes.input(sizes.ui(colors.textPrimary)),
-                      decoration: InputDecoration(hintText: strings.importSearch),
+                      decoration: colors.inputDecoration(hint: strings.importSearch, fill: colors.popoverInput),
                       controller: _query,
                       onChanged: (_) => setState(() {}),
                     ),

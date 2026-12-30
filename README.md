@@ -522,6 +522,8 @@ Domo 的头像见 `../design/README.md` 的“Domo 头像”：
 
 ## 外观
 
+表单和搜索框共用 `TenonColors.inputDecoration`。卡片内使用 `surface.input`，弹窗和底部弹层使用 `surface.input-popover`，侧栏和内置面板使用 `wall.input`。已有独立输入卡片的聊天、配对和反馈不再叠加一层填色。
+
 在“设置 → 外观”里选，立即生效，只存在这台手机上。
 
 - 六套内置主题，默认素净、淡、跟随系统、标准字号、灰色工具图标，背景浮雕默认关。`TenonColors` 在共用颜色上叠加当前主题的颜色，再按 `../design/SPEC.md` 算自选强调色。换主题时强调色回到跟随主题，浓淡不变。

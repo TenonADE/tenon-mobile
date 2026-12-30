@@ -415,10 +415,7 @@ class _PartnerPageState extends State<PartnerPage> {
           autocorrect: false,
           textInputAction: TextInputAction.done,
           style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
-          decoration: InputDecoration.collapsed(
-            hintText: strings.partnerNameHint,
-            hintStyle: TextStyle(color: colors.textTertiary),
-          ),
+          decoration: colors.inputDecoration(hint: strings.partnerNameHint),
         ),
         if (length > _nameLimit) Text('$length / $_nameLimit', style: context.sizes.meta(colors.error)),
         if (_nameTaken) Text(strings.partnerNameTaken, style: context.sizes.meta(colors.error)),

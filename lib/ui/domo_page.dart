@@ -588,7 +588,7 @@ class _DomoPageState extends State<DomoPage> {
               focusNode: _focus,
               enabled: enabled && (_new || _computer.manageable),
               style: context.sizes.input(context.sizes.title(context.colors.textPrimary)),
-              decoration: InputDecoration(hintText: s.domoNamePlaceholder, border: InputBorder.none),
+              decoration: context.colors.inputDecoration(hint: s.domoNamePlaceholder),
             ),
           ),
         ],
@@ -613,7 +613,7 @@ class _DomoPageState extends State<DomoPage> {
         else if (!_new || _showRole) ...[
           if (_new) _Note(s.domoRoleDesc),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16),
+            padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16, vertical: SpaceTokens.space8),
             child: TextField(
               controller: _role,
               enabled: !_creating && !_saving,
@@ -623,7 +623,7 @@ class _DomoPageState extends State<DomoPage> {
                 _saved = _roleError = null;
               },
               style: context.sizes.input(context.sizes.ui(context.colors.textPrimary)),
-              decoration: InputDecoration(hintText: s.domoRolePlaceholder, border: InputBorder.none),
+              decoration: context.colors.inputDecoration(hint: s.domoRolePlaceholder),
             ),
           ),
           if (changed) ...[

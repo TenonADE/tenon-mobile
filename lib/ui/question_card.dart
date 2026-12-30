@@ -568,10 +568,6 @@ class _Input extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    OutlineInputBorder border(Color color) => OutlineInputBorder(
-      borderRadius: TenonRadius.md,
-      borderSide: BorderSide(color: color),
-    );
     return Semantics(
       label: label,
       child: TextFormField(
@@ -586,15 +582,7 @@ class _Input extends StatelessWidget {
         maxLines: secret || number ? 1 : 5,
         keyboardType: number ? const TextInputType.numberWithOptions(signed: true, decimal: true) : null,
         style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: TextStyle(color: colors.textTertiary),
-          isDense: true,
-          filled: true,
-          fillColor: colors.field,
-          enabledBorder: border(colors.field),
-          focusedBorder: border(colors.link),
-        ),
+        decoration: colors.inputDecoration(hint: hint),
       ),
     );
   }

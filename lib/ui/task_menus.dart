@@ -609,7 +609,7 @@ class _NameDialogState extends State<_NameDialog> {
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _save(),
       style: context.sizes.input(context.sizes.ui(context.colors.textPrimary)),
-      decoration: InputDecoration(labelText: widget.label),
+      decoration: context.colors.inputDecoration(fill: context.colors.popoverInput).copyWith(labelText: widget.label),
     ),
   );
 }

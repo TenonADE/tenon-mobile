@@ -20,6 +20,8 @@ abstract final class LightTokens {
   static const surfaceTray = Color(0xccf1f1f3);
   static const surfaceMineTop = Color(0xffe3e3e8);
   static const surfaceMine = Color(0xffdbdbe1);
+  static const surfaceInput = Color(0x1a000000);
+  static const surfaceInputPopover = Color(0xffe5e5e8);
   static const surfaceSelected = Color(0x13232f3d);
   static const surfaceHover = Color(0x0a000000);
   static const surfaceTooltip = Color(0xff26292e);
@@ -31,6 +33,7 @@ abstract final class LightTokens {
   static const wallGlow = Color(0xccf7f7f9);
   static const wallSide = Color(0x0e1b1b26);
   static const wallPanel = Color(0xffdedee1);
+  static const wallInput = Color(0xccffffff);
   static const wallSelected = Color(0xb8ffffff);
   static const wallField = Color(0x80ffffff);
   static const wallLine = Color(0x211a2f46);
@@ -109,6 +112,8 @@ abstract final class DarkTokens {
   static const surfaceTray = Color(0x991a1a1c);
   static const surfaceMineTop = Color(0xff47474e);
   static const surfaceMine = Color(0xff3f3f45);
+  static const surfaceInput = Color(0x1affffff);
+  static const surfaceInputPopover = Color(0xff19191c);
   static const surfaceSelected = Color(0x16ffffff);
   static const surfaceHover = Color(0x0dffffff);
   static const surfaceTooltip = Color(0xff363a3f);
@@ -120,6 +125,7 @@ abstract final class DarkTokens {
   static const wallGlow = Color(0xcc1c1c20);
   static const wallSide = Color(0x57000000);
   static const wallPanel = Color(0xff0d0d0f);
+  static const wallInput = Color(0x1affffff);
   static const wallSelected = Color(0x1affffff);
   static const wallField = Color(0x14ffffff);
   static const wallLine = Color(0x1affffff);

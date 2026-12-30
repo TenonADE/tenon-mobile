@@ -144,23 +144,25 @@ class _Question extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: Semantics(
-                    label: strings.batchOwnOf(question.question),
-                    child: TextFormField(
-                      initialValue: text,
-                      readOnly: onChanged == null,
-                      onTap: () => onChanged?.call((pick) => BatchPick(choice: BatchPick.own, text: pick.text)),
-                      onChanged: (text) => onChanged?.call((_) => BatchPick(choice: BatchPick.own, text: text)),
-                      inputFormatters: [_limit],
-                      minLines: 1,
-                      maxLines: 5,
-                      style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
-                      decoration: InputDecoration(
-                        hintText: strings.batchOwn,
-                        hintStyle: TextStyle(color: colors.textTertiary),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.fromLTRB(0, 12, 12, 12),
-                        border: InputBorder.none,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 4, 4, 4),
+                    child: Semantics(
+                      label: strings.batchOwnOf(question.question),
+                      child: TextFormField(
+                        initialValue: text,
+                        readOnly: onChanged == null,
+                        onTap: () => onChanged?.call((pick) => BatchPick(choice: BatchPick.own, text: pick.text)),
+                        onChanged: (text) => onChanged?.call((_) => BatchPick(choice: BatchPick.own, text: text)),
+                        inputFormatters: [_limit],
+                        minLines: 1,
+                        maxLines: 5,
+                        style: context.sizes.input(context.sizes.ui(colors.textPrimary)),
+                        decoration: colors
+                            .inputDecoration(hint: strings.batchOwn, radius: TenonRadius.sm)
+                            .copyWith(
+                              hintStyle: TextStyle(color: colors.textBody),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            ),
                       ),
                     ),
                   ),
