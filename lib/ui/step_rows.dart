@@ -1131,47 +1131,43 @@ class _DiffLines extends StatelessWidget {
   Widget _block(BuildContext context, List<DiffLine> lines, int digits, double height) {
     final colors = context.colors;
     final style = context.sizes.code(colors.textPrimary);
-    return LayoutBuilder(
-      builder: (context, constraints) => Container(
-        width: double.infinity,
-        clipBehavior: Clip.antiAlias,
-        decoration: replyBlock(context),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: constraints.maxWidth),
-            child: CustomPaint(
-              painter: _Stripes([
-                for (final line in lines)
-                  switch (line.mark) {
-                    '+' => colors.successSurface,
-                    '-' => colors.errorSurface,
-                    _ => null,
-                  },
-              ], height: height),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space12, vertical: _Stripes.top),
-                child: Text.rich(
-                  TextSpan(
-                    style: style,
-                    children: [
-                      for (final (index, (:mark, :text, :number)) in lines.indexed) ...[
-                        TextSpan(
-                          text:
-                              '${index > 0 ? '\n' : ''}${'${number ?? ''}'.padLeft(digits)} ${mark == '@' ? '' : '$mark '}',
-                          style: TextStyle(color: colors.textSecondary),
-                        ),
-                        TextSpan(
-                          text: text,
-                          style: mark == '@' ? TextStyle(color: colors.textTertiary) : null,
-                        ),
-                      ],
-                    ],
-                  ),
-                  // 每行一样高，和底色对得上。
-                  strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
-                ),
+    return Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: replyBlock(context),
+      child: CustomPaint(
+        painter: _Stripes([
+          for (final line in lines)
+            switch (line.mark) {
+              '+' => colors.successSurface,
+              '-' => colors.errorSurface,
+              _ => null,
+            },
+        ], height: height),
+        // 底色铺满整行，横向滚动只移动左右留白之间的代码。
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space12, vertical: _Stripes.top),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Text.rich(
+              TextSpan(
+                style: style,
+                children: [
+                  for (final (index, (:mark, :text, :number)) in lines.indexed) ...[
+                    TextSpan(
+                      text:
+                          '${index > 0 ? '\n' : ''}${'${number ?? ''}'.padLeft(digits)} ${mark == '@' ? '' : '$mark '}',
+                      style: TextStyle(color: colors.textSecondary),
+                    ),
+                    TextSpan(
+                      text: text,
+                      style: mark == '@' ? TextStyle(color: colors.textTertiary) : null,
+                    ),
+                  ],
+                ],
               ),
+              // 每行一样高，和底色对得上。
+              strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
             ),
           ),
         ),
