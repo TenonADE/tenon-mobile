@@ -12,6 +12,7 @@ import '../state/usage.dart';
 import 'changes_card.dart';
 import 'choose.dart';
 import 'delegation_brief.dart';
+import 'domo_projects.dart';
 import 'domo_tasks_page.dart';
 import 'files_page.dart';
 import 'fold.dart';
@@ -236,8 +237,10 @@ class _OverviewState extends State<OverviewSheet> {
         .firstOrNull;
     final managed = [
       for (final p in computer.projects)
-        if (p.kind != ProjectKind.scratch && binding?.projectIds?.contains(p.id) == true) p.name,
-      for (final p in binding?.remoteProjects ?? const <ManagedRemoteProject>[]) p.name ?? p.projectId,
+        if (p.kind != ProjectKind.scratch && binding?.projectIds?.contains(p.id) == true)
+          _entryRow(ProjectIcon(p, image: computer.imageOf(p), open: false), p.name),
+      for (final p in binding?.remoteProjects ?? const <ManagedRemoteProject>[])
+        _entryRow(managedProjectIcon(computer, p.projectId, p), p.name ?? p.projectId),
     ];
     final branch = switch (session.workspace) {
       SessionWorkspace(worktree: true, :final branch) => branch,
@@ -252,9 +255,8 @@ class _OverviewState extends State<OverviewSheet> {
     return Section(
       title: s.overviewInfo,
       children: [
-        if (managed.isNotEmpty)
-          _row(LineIcons.folder, managed.join(s.listSeparator))
-        else if (project != null)
+        ...managed,
+        if (managed.isEmpty && project != null)
           _entryRow(
             ProjectIcon(project, image: computer.imageOf(project), open: false),
             project.kind == ProjectKind.scratch ? s.noProject : project.name,

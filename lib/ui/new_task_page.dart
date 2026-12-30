@@ -334,15 +334,34 @@ class _NewTaskPageState extends State<NewTaskPage> {
   /// 在哪台电脑的哪个项目里聊，点开一起选。只有一台电脑时只显示项目。
   Widget _place(Strings strings, {required bool many, required bool enabled}) {
     final size = context.sizes.icon;
+    final project = _task.scratch
+        ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
+        : ProjectIcon(_task.project, image: _computer.imageOf(_task.project), open: false);
     return _PlaceButton(
       many ? '${strings.computer} ${_computer.host.name}${strings.listSeparator}${strings.project}' : strings.project,
       _task.scratch ? strings.noProject : _task.project?.name ?? strings.chooseProject,
       computer: many ? _computer : null,
-      icon: _task.worktree != null
-          ? LineIcon(LineIcons.gitBranch, size: size, color: context.colors.link, semanticLabel: strings.worktreeCreate)
-          : _task.scratch
-          ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
-          : ProjectIcon(_task.project, image: _computer.imageOf(_task.project), open: false),
+      icon: _task.worktree == null
+          ? project
+          : Stack(
+              clipBehavior: Clip.none,
+              children: [
+                project,
+                Positioned(
+                  right: -4,
+                  bottom: -5,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: context.colors['surface.tray']),
+                    child: LineIcon(
+                      LineIcons.gitBranch,
+                      size: size * 0.68,
+                      color: context.colors.link,
+                      semanticLabel: strings.worktreeCreate,
+                    ),
+                  ),
+                ),
+              ],
+            ),
       onTap: enabled ? () => _choosePlace(strings, many: many) : null,
     );
   }
