@@ -115,18 +115,10 @@ class _DomoTasksPageState extends State<DomoTasksPage> {
       if (sure != true) return;
     }
     try {
-      await _client.request<PluginActionResult>(
-        InvokePluginAction(
-          pluginId: _board.plugin!,
-          actionId: action.id,
-          viewId: 'board',
-          itemId: item.id,
-          sessionId: widget.session.id,
-          values: const {},
-        ),
-      );
+      await _board.invoke(item.id, action.id);
     } on Exception catch (error) {
-      if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(s.changeFailed('$error'))));
+      final message = error is Disconnected ? s.delegationUnknownNote : s.changeFailed('$error');
+      if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 

@@ -48,6 +48,22 @@ class DomoBoard extends ChangeNotifier {
   GetPluginView _command(bool subscribe) =>
       GetPluginView(pluginId: plugin!, viewId: 'board', sessionId: _sessionId, subscribe: subscribe);
 
+  Future<void> invoke(String itemId, String actionId) async {
+    // 用户确认期间可能断线，此时面板已退订。
+    final pluginId = plugin;
+    if (pluginId == null) throw const Disconnected();
+    await _host.client.request<PluginActionResult>(
+      InvokePluginAction(
+        pluginId: pluginId,
+        actionId: actionId,
+        viewId: 'board',
+        itemId: itemId,
+        sessionId: _sessionId,
+        values: const {},
+      ),
+    );
+  }
+
   void _connect() {
     final info = _host.coordinator;
     final session = _host.find(_sessionId, on: _host)?.session;
