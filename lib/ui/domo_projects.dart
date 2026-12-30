@@ -6,9 +6,23 @@ import '../state/computer.dart';
 import '../state/domo.dart';
 import 'choose.dart';
 import 'line_icon.dart';
+import 'project_face.dart';
 import 'section.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
+
+// 其他电脑只用本机已配对的目录，头像异步到达时一起更新。
+Widget managedProjectIcon(Computer computer, String id, [ManagedRemoteProject? remote]) {
+  final owner = remote == null ? computer : computer.peer(remote.peerId);
+  if (owner == null) return const ProjectIcon(null, image: null, open: false);
+  return ListenableBuilder(
+    listenable: owner,
+    builder: (context, _) {
+      final project = owner.projects.where((p) => p.id == id).firstOrNull;
+      return ProjectIcon(project, image: owner.imageOf(project), open: false);
+    },
+  );
+}
 
 class DomoProjects extends StatelessWidget {
   const DomoProjects(this.computer, this.bound, {super.key, this.sessionId, this.onChange, this.note});
@@ -59,7 +73,7 @@ class DomoProjects extends StatelessWidget {
             selected: selected,
             danger: false,
             onTap: !selected && reason != null ? null : () => _toggle(id, remote, !selected),
-          ));
+          ), leading: managedProjectIcon(computer, id, remote));
         }
 
         Widget label(String text) => Padding(
@@ -122,6 +136,7 @@ class DomoProjects extends StatelessWidget {
     final s = Strings.of(context);
     Widget item(String id, String title, [ManagedRemoteProject? remote]) => SettingRow(
       title,
+      leading: managedProjectIcon(computer, id, remote),
       description: remote == null ? null : computer.nameOf(remote.peerId) ?? remote.computer,
       trailing: IconButton(
         tooltip: s.domoProjectRemove(title),
