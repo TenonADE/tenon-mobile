@@ -231,6 +231,10 @@ class _NewTaskPageState extends State<NewTaskPage> {
     final starting = _task.starting != null;
     final main = _task.main;
     final remote = main?.remote != null;
+    final many = widget.computers.all.length > 1;
+    final gap = main == null ? 48.0 : 0.0;
+    // 留下图标和两个短名称的空间，权限文字过长时也能在一行里选项目。
+    final minPlaceWidth = main != null ? 0.0 : (many ? 126.0 : 72.0);
     final choices = _NewChoices(_task, _changes);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -288,25 +292,31 @@ class _NewTaskPageState extends State<NewTaskPage> {
                 : Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    // 只占一行，放不下时省略项目名称。
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        if (runtime != null) PermissionButton(choices, enabled: !starting),
-                        Flexible(
-                          child: main == null
-                              ? _place(strings, enabled: !starting)
-                              : TextButton(
-                                  onPressed: () => Navigator.maybePop(context),
-                                  child: Text(
-                                    main.title ?? strings.untitledTask,
-                                    style: context.sizes.meta(colors.textSecondary),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                    child: LayoutBuilder(
+                      builder: (context, box) => Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        spacing: gap,
+                        children: [
+                          if (runtime != null)
+                            ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: max(0, box.maxWidth - gap - minPlaceWidth)),
+                              child: PermissionButton(choices, enabled: !starting),
+                            ),
+                          Flexible(
+                            child: main == null
+                                ? _place(strings, many: many, enabled: !starting)
+                                : TextButton(
+                                    onPressed: () => Navigator.maybePop(context),
+                                    child: Text(
+                                      main.title ?? strings.untitledTask,
+                                      style: context.sizes.meta(colors.textSecondary),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                ),
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
           ),
@@ -315,19 +325,16 @@ class _NewTaskPageState extends State<NewTaskPage> {
     );
   }
 
-  /// 在哪台电脑的哪个项目里聊，点开一起选。电脑只放图标，只有一台时不放。
-  Widget _place(Strings strings, {required bool enabled}) {
+  /// 在哪台电脑的哪个项目里聊，点开一起选。只有一台电脑时只显示项目。
+  Widget _place(Strings strings, {required bool many, required bool enabled}) {
     final size = context.sizes.icon;
-    final many = widget.computers.all.length > 1;
     return _PlaceButton(
       many ? '${strings.computer} ${_computer.host.name}${strings.listSeparator}${strings.project}' : strings.project,
       _task.scratch ? strings.noProject : _task.project?.name ?? strings.chooseProject,
-      icons: [
-        if (many) PlaceIcon.computer(_computer, size: size),
-        _task.scratch
-            ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
-            : PlaceIcon(_task.project?.icon, fallback: 'folder', size: size),
-      ],
+      computer: many ? _computer : null,
+      icon: _task.scratch
+          ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
+          : PlaceIcon(_task.project?.icon, fallback: 'folder', size: size),
       onTap: enabled ? () => _choosePlace(strings, many: many) : null,
     );
   }
@@ -456,40 +463,67 @@ class _NewChoices extends ComposerChoices {
 
 /// 输入区下沿的电脑和项目，点开换。
 class _PlaceButton extends StatelessWidget {
-  const _PlaceButton(this.label, this.value, {required this.icons, required this.onTap});
+  const _PlaceButton(this.label, this.value, {required this.computer, required this.icon, required this.onTap});
 
   final String label;
   final String value;
-  final List<Widget> icons;
+  final Computer? computer;
+  final Widget icon;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final size = context.sizes.icon;
+    final computer = this.computer;
+    final style = context.sizes.ui(colors.textSecondary);
+    final em = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    const gap = 4.0;
+    const arrow = 14.0;
+    Widget name(String text) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     return Semantics(
       button: true,
       label: label,
       child: InkWell(
         borderRadius: TenonRadius.md,
         onTap: onTap,
-        child: Container(
+        child: SizedBox(
           height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 5,
-            children: [
-              ...icons,
-              Flexible(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.sizes.ui(colors.textSecondary),
-                ),
-              ),
-              LineIcon(LineIcons.caretDown, size: 14, color: colors.textTertiary),
-            ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // 空间不足时依次收起箭头、把项目图标换成分隔线，优先显示两个名字。
+              final available = box.maxWidth - size - gap - (computer == null ? 0 : size + 2 * gap);
+              const arrowWidth = arrow + gap + 6;
+              final showArrow = available >= (computer == null ? 3 : 5) * em + arrowWidth;
+              final divider = computer != null && available < 4 * em;
+              final names = max(0.0, available - (showArrow ? arrowWidth : 0) + (divider ? size - 1 : 0));
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: gap,
+                children: [
+                  if (computer != null) ...[
+                    PlaceIcon.computer(computer, size: size),
+                    Flexible(child: ExcludeSemantics(child: name(computer.host.name))),
+                  ],
+                  if (divider)
+                    VerticalDivider(width: 1, indent: 13, endIndent: 13, color: colors.borderSubtle)
+                  else
+                    icon,
+                  if (computer == null)
+                    Flexible(child: name(value))
+                  else
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: names - min(2 * em, names / 2)),
+                      child: name(value),
+                    ),
+                  if (showArrow)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: LineIcon(LineIcons.caretDown, size: arrow, color: colors.textTertiary),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
