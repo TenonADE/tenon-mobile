@@ -9,6 +9,7 @@ import '../state/message_input.dart';
 import '../state/timeline.dart';
 import '../state/usage.dart';
 import 'app_shell.dart';
+import 'artifacts_page.dart';
 import 'brief.dart';
 import 'card.dart';
 import 'changes_card.dart';
@@ -37,6 +38,7 @@ import 'theme.dart';
 import 'timeline_view.dart';
 import 'tokens.gen.dart';
 import 'topic_rows.dart';
+import 'workbench_card.dart';
 
 /// 消息流里的一行，条目内容变化时只重建自己。
 class ItemRow extends StatelessWidget {
@@ -83,6 +85,12 @@ class ItemRow extends StatelessWidget {
                     ),
                 ],
               ),
+      ArtifactItem() => _artifact(context, item),
+      TodosCreatedItem() || TodoCompletedItem() || NoteSavedItem() => WorkbenchCard(
+        item,
+        turnEnd: item.turnId == null ? null : timeline.endedAt(item.turnId!),
+        key: ValueKey(item.id),
+      ),
       PlanItem() => FoundMark.wrap(context, item, _Plan(item, timeline)),
       ErrorItem(:final message) => _ErrorCard(message, errorCode: 'session_error'),
       NoticeItem(:final text) => InfoLine(LineIcons.info, text, maxLines: null),
@@ -114,6 +122,30 @@ class ItemRow extends StatelessWidget {
       TopicProposalItem() => TopicProposal(item),
       TopicResultItem() => TopicResult(item, timeline),
     };
+  }
+
+  Widget _artifact(BuildContext context, ArtifactItem item) {
+    final chat = SessionScope.maybeOf(context)?.computer;
+    final computer = chat?.device(item.deviceId);
+    final s = Strings.of(context);
+    if (computer == null) {
+      return InfoLine(LineIcons.cube, item.title, detail: '${s.otherComputer} · v${item.version} · ${s.statusOffline}');
+    }
+    return ListenableBuilder(
+      listenable: computer,
+      builder: (_, _) => ArtifactRow(
+        computer,
+        id: item.artifactId,
+        title: item.title,
+        entry: item.entry,
+        version: item.version,
+        kind: item.kind,
+        detail: [
+          if (chat != computer) computer.host.name,
+          item.action == ArtifactItemAction.created ? s.artifactCreated : s.artifactUpdated,
+        ].join(' · '),
+      ),
+    );
   }
 
   static Widget _reply(BuildContext context, AgentMessageItem item, {Key? key}) => MarkdownText(
@@ -399,7 +431,13 @@ class _UserMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    final references = (item.references?.length ?? 0) + (item.remoteReferences?.length ?? 0);
+    final references =
+        (item.references?.length ?? 0) +
+        (item.remoteReferences?.length ?? 0) +
+        (item.resourceReferences
+                ?.where((r) => r.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(r.kind))
+                .length ??
+            0);
     final host = SessionScope.maybeOf(context)?.computer;
     final notes = [
       if (references > 0 && host == null) strings.references(references),
@@ -469,7 +507,7 @@ class Bubble extends StatelessWidget {
         padding: EdgeInsets.only(left: _leftInset(bounds.maxWidth)),
         child: MessageWithFooter(
           mine: true,
-          text: canCopy ? text : null,
+          text: canCopy && text.isNotEmpty ? text : null,
           time: time,
           overlap: 12,
           child: Column(

@@ -107,7 +107,6 @@ void main() {
     expect(hello.features!.toJson(), {
       'plugins': true,
       'remoteRun': true,
-      'projectPlugins': true,
       'builtinPlugins': true,
       'superAgentSettings': true,
       'pluginPanels': true,
@@ -137,6 +136,9 @@ void main() {
       'snapshotPaging': true,
       'sessionImages': true,
       'artifactFiles': true,
+      'artifacts': true,
+      'workbench': true,
+      'resourceAccess': true,
       'attachments': true, // 上传和读取附件。
       'heartbeat': true,
       'relayService': true,

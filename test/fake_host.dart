@@ -14,6 +14,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 /// 测试用的电脑一侧：真实的 WebSocket 和 Noise IK 应答，业务回复由 [onMessage] 决定。
 class FakeHost {
+  String deviceId = 'host';
   FakeHost._(this._server, this._name);
 
   static Future<FakeHost> start({
@@ -61,7 +62,7 @@ class FakeHost {
   String get peerId => _encode(publicKeyOf(_secretKey));
 
   String link({List<String>? addresses, Uint8List? secret}) {
-    return 'tenon://pair?v=1&id=host&pk=$peerId&secret=${_encode(secret ?? _inviteSecret)}'
+    return 'tenon://pair?v=1&id=$deviceId&pk=$peerId&secret=${_encode(secret ?? _inviteSecret)}'
         '${[
           for (final address in addresses ?? [this.address]) '&addr=$address',
         ].join()}';
@@ -80,7 +81,7 @@ class FakeHost {
         if (bytes[1] == 1) pairings++;
         final _Responder responder;
         try {
-          responder = _Responder(bytes, _secretKey, derivePairingPsk(_inviteSecret));
+          responder = _Responder(bytes, _secretKey, derivePairingPsk(_inviteSecret), deviceId);
         } on NoiseProtocolException {
           return socket.close();
         }
@@ -91,7 +92,7 @@ class FakeHost {
           return socket.close();
         }
         final (reply, send, opened) = responder.reply(
-          reason == null ? HostHello(deviceId: 'host', name: _name) : ConnectionReject(reason: reason),
+          reason == null ? HostHello(deviceId: deviceId, name: _name) : ConnectionReject(reason: reason),
         );
         socket.add(reply);
         if (reason != null) return socket.close();
@@ -128,12 +129,12 @@ Future<void> until(bool Function() ready) async {
 
 /// Noise IK / IKpsk1 的应答方。包里只实现了客户端一侧。
 class _Responder {
-  _Responder(Uint8List first, Uint8List secretKey, Uint8List psk) : _paired = first[1] == 1 {
+  _Responder(Uint8List first, Uint8List secretKey, Uint8List psk, String deviceId) : _paired = first[1] == 1 {
     final protocol = 'Noise_IK${_paired ? 'psk1' : ''}_25519_ChaChaPoly_SHA256';
     final name = utf8.encode(protocol);
     _hash = name.length <= 32 ? (Uint8List(32)..setAll(0, name)) : Uint8List.fromList(sha256.convert(name).bytes);
     _chain = _hash;
-    _mixHash([...utf8.encode('tenon/connection'), ...first.take(2), if (_paired) ...utf8.encode('host')]);
+    _mixHash([...utf8.encode('tenon/connection'), ...first.take(2), if (_paired) ...utf8.encode(deviceId)]);
     _mixHash(publicKeyOf(secretKey));
     _remoteEphemeral = Uint8List.sublistView(first, 2, 34);
     _mixEphemeral(_remoteEphemeral);

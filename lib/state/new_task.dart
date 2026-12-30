@@ -8,6 +8,7 @@ import 'computer.dart';
 import 'drafts.dart';
 import 'message_input.dart';
 import 'model_config.dart';
+import 'todos.dart';
 import 'uploads.dart';
 
 /// 在一台电脑上新建任务：第一条消息、各项选择，以及创建途中断线后的核对。
@@ -108,7 +109,7 @@ class NewTask extends ChangeNotifier {
     if (scratch) return null;
     final selected = projects.where((item) => item.id == _projectId).firstOrNull;
     // 工作树选项属于原项目，项目消失时不能改在另一仓库创建。
-    return selected ?? (_worktree == null ? projects.firstOrNull : null);
+    return selected ?? (_worktree == null && text.card == null ? projects.firstOrNull : null);
   }
 
   static bool usable(Runtime runtime) => (runtime.discoveryStatus ?? .ready) == .ready;
@@ -163,8 +164,49 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 写了话，或选了照片和文件。
-  bool get written => text.text.trim().isNotEmpty || uploads.files.isNotEmpty;
+  /// 普通会话、搭档、文字附件和只剩 ID 的文件仍留在原电脑。
+  void moveDraftTo(NewTask to) {
+    if (to.written ||
+        starting != null ||
+        to.starting != null ||
+        text.partners.isNotEmpty ||
+        text.mentions.any((m) => m.kind == null) ||
+        uploads.files.any((f) => f.isText || f.bytes.isEmpty)) {
+      return;
+    }
+    to.text.setDraft((
+      text: text.text,
+      partners: const [],
+      mentions: [
+        for (final m in text.mentions)
+          m.deviceId != null ? m : _computer.resource(m.kind!, m.id, m.title, pinned: m.pinned),
+      ],
+    ));
+    for (final file in uploads.files) {
+      to.uploads.add(UploadFile(file.name, file.bytes));
+    }
+    to.unattended = unattended;
+    if (text.card != null) {
+      to.pickProject(sameProject(_computer, projectId, to._computer));
+    } else if (scratch) {
+      to.pickProject(null);
+    }
+    unattended = false;
+    text.clear();
+    uploads.clear();
+  }
+
+  void attach(SessionMention ref, String? projectId, {String? prompt}) {
+    if (starting != null) return;
+    text.pin(ref);
+    if (prompt != null && !text.text.endsWith(prompt)) {
+      text.text = [if (text.text.trim().isNotEmpty) text.text, prompt].join('\n');
+    }
+    pickProject(projectId);
+  }
+
+  /// 写了话、选了照片和文件或挂了工作台卡片。
+  bool get written => text.card != null || text.text.trim().isNotEmpty || uploads.files.isNotEmpty;
 
   /// 都定下来了，可以创建。
   bool get ready =>
@@ -173,9 +215,11 @@ class NewTask extends ChangeNotifier {
       starting == null &&
       (main == null ? scratch || project != null : supportsTopic && !main!.readOnly) &&
       (runtime != null || main?.remote != null) &&
-      written &&
+      text.canSubmit(uploads.files.isNotEmpty) &&
       !isLongText(text.text) &&
-      text.supported(_computer.client) &&
+      text.supported(_computer.client, _computer.host.deviceId) &&
+      _computer.resourceIssue(text.mentions) == null &&
+      _computer.canStartCard(text.card) &&
       uploads.ready;
 
   /// [id] 为 null 时是“无项目”。
@@ -252,7 +296,7 @@ class NewTask extends ChangeNotifier {
 
   /// 电脑重新连上后调用。
   void connected() {
-    if (_loaded && (parent == null || hasListeners)) unawaited(load());
+    if (_loaded && (identical(this, _computer.newTask) || hasListeners)) unawaited(load());
     confirm();
   }
 

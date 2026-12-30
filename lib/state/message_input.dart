@@ -5,6 +5,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 
+const maxResourceReferences = 20;
 const maxTextBytes = 150 * 1024;
 
 bool isLongText(String text) => text.length * 3 > maxTextBytes && utf8.encode(text).length > maxTextBytes;
@@ -23,38 +24,104 @@ String? pastedText(TextEditingValue before, TextEditingValue after) {
   return isLongText(inserted) ? inserted : null;
 }
 
-/// 输入时选定的对话。标题跟着草稿走，重命名后仍能按原来的 @ 找到。
+/// 工作台卡片和正文里的 @ 共用引用。卡片独立于文字，只有从待办打开才标记开始。
 class SessionMention {
-  const SessionMention(this.id, this.title, {this.peerId, this.start});
+  const SessionMention(this.id, this.title, {this.peerId, this.start})
+    : kind = null,
+      deviceId = null,
+      deviceName = null,
+      pinned = false;
+  const SessionMention.resource(
+    this.kind,
+    this.id,
+    this.title, {
+    this.deviceId,
+    this.deviceName,
+    this.pinned = false,
+    this.start,
+  }) : peerId = null;
+  const SessionMention.artifact(String id, String title) : this.resource('artifact', id, title);
+
+  final String? kind;
+  final String? deviceId;
+  final String? deviceName;
+  bool remoteFrom(String? target) => deviceId != null && deviceId != target;
+  final bool pinned;
+  bool get artifact => kind == 'artifact';
+  bool get startsTodo => pinned && kind == 'todo';
+  bool same(SessionMention other) =>
+      id == other.id && peerId == other.peerId && kind == other.kind && deviceId == other.deviceId;
 
   final String id;
   final String title;
   final String? peerId;
 
-  /// 只在本机草稿和队列里保存位置。旧草稿按正文里的先后顺序定位。
+  /// 只在本机草稿和队列里保存位置。旧草稿按正文里的先后顺序定位，卡片没有位置。
   final int? start;
 
-  SessionMention at(int offset) => SessionMention(id, title, peerId: peerId, start: offset);
+  SessionMention at(int offset) => switch (kind) {
+    null => SessionMention(id, title, peerId: peerId, start: offset),
+    final kind => SessionMention.resource(
+      kind,
+      id,
+      title,
+      deviceId: deviceId,
+      deviceName: deviceName,
+      pinned: pinned,
+      start: offset,
+    ),
+  };
   SessionMention shifted(int delta) => start == null || delta == 0 ? this : at(start! + delta);
 
   bool matches(String text, int at) => at >= 0 && at < text.length && text.startsWith('@$title', at);
 
-  Map<String, Object> toJson() => {'id': id, 'title': title, 'peerId': ?peerId, 'start': ?start};
+  Map<String, Object> toJson() => {
+    'id': id,
+    'title': title,
+    'peerId': ?peerId,
+    'kind': ?kind,
+    'deviceId': ?deviceId,
+    'deviceName': ?deviceName,
+    if (pinned) 'pinned': true,
+    'start': ?start,
+  };
 }
 
 List<SessionMention> readMentions(Map<String, dynamic> json) => [
   for (final ref in json['mentions'] ?? const [])
-    SessionMention(ref['id'], ref['title'], peerId: ref['peerId'], start: ref['start']),
+    if (ref['kind'] case final String kind)
+      SessionMention.resource(
+        kind,
+        ref['id'],
+        ref['title'],
+        deviceId: ref['deviceId'],
+        deviceName: ref['deviceName'],
+        pinned: ref['pinned'] == true,
+        start: ref['start'],
+      )
+    else
+      SessionMention(ref['id'], ref['title'], peerId: ref['peerId'], start: ref['start']),
 ];
 
-bool supportsMentions(DaemonClient client, List<PartnerRef> partners, List<SessionMention> mentions) =>
+bool supportsMentions(
+  DaemonClient client,
+  List<PartnerRef> partners,
+  List<SessionMention> mentions, [
+  String? deviceId,
+]) =>
     (partners.isEmpty || client.supports((f) => f.partners)) &&
-    (mentions.every((m) => m.peerId != null) || client.supports((f) => f.sessionCollaboration)) &&
-    (mentions.every((m) => m.peerId == null) || client.supports((f) => f.remoteProjects));
+    mentions.where((m) => m.kind != null).length <= maxResourceReferences &&
+    mentions.every(
+      (m) => switch (m.kind) {
+        final kind? => m.remoteFrom(deviceId) ? client.resourceAccess : client.supportsResource(kind),
+        null =>
+          m.peerId == null ? client.supports((f) => f.sessionCollaboration) : client.supports((f) => f.remoteProjects),
+      },
+    );
 
 typedef Draft = ({String text, List<PartnerRef> partners, List<SessionMention> mentions});
 
-/// 只记录从列表里选中的搭档和对话。正文里的 `@名字` 删掉后跟着去掉。
+/// 正文里的 `@名字` 删掉后跟着去掉。
 class MessageInput extends TextEditingController {
   MessageInput({super.text, this.partners = const [], List<SessionMention> mentions = const []})
     : mentions = _locate(text ?? '', mentions);
@@ -66,19 +133,56 @@ class MessageInput extends TextEditingController {
     return (text: text.trim(), partners: partners, mentions: [for (final ref in mentions) ref.shifted(offset)]);
   }
 
-  bool supported(DaemonClient client) => supportsMentions(client, partners, mentions);
+  bool supported(DaemonClient client, String? deviceId) => supportsMentions(client, partners, mentions, deviceId);
+  SessionMention? get card => mentions.where((m) => m.pinned).firstOrNull;
+  Iterable<SessionMention> get inline => mentions.where((m) => !m.pinned);
+  bool canSubmit(bool hasFiles) => text.trim().isNotEmpty || card?.startsTodo == true || card == null && hasFiles;
+  bool get hasArtifacts => mentions.any((m) => m.artifact);
+  bool get hasResources => mentions.any((m) => m.kind != null);
+
+  void pin(SessionMention ref) {
+    mentions = [ref, ...inline.where((m) => !ref.same(m))];
+    notifyListeners();
+  }
+
+  void unpin() {
+    mentions = inline.toList();
+    notifyListeners();
+  }
+
+  @override
+  void clear() {
+    final hadMentions = hasMentions;
+    mentions = const [];
+    partners = const [];
+    final before = value;
+    super.clear();
+    if (hadMentions && before == value) notifyListeners();
+  }
+
+  // 空文字的首句也要触发草稿保存。
+  void setDraft(Draft first) {
+    mentions = first.mentions;
+    partners = first.partners;
+    final before = value;
+    text = first.text;
+    if (before == value) notifyListeners();
+  }
+
   bool get hasMentions => partners.isNotEmpty || mentions.isNotEmpty;
-  Iterable<String> get names => [...partners.map((p) => p.name), ...mentions.map((m) => m.title)];
+  Iterable<String> get names => [...partners.map((p) => p.name), ...inline.map((m) => m.title)];
 
   static List<SessionMention> _locate(String text, List<SessionMention> refs) {
     if (refs.isEmpty) return const [];
-    final legacy = refs.where((m) => m.start == null);
+    final legacy = refs.where((m) => m.start == null && !m.pinned);
     final matches = legacy.isEmpty
         ? const <Match>[]
         : _mentionsIn(text, legacy.map((m) => m.title)).where((hit) => !refs.any((m) => m.start == hit.start)).toList();
     final result = <SessionMention>[];
     for (final ref in refs) {
-      if (ref.start case final at?) {
+      if (ref.pinned) {
+        result.add(ref);
+      } else if (ref.start case final at?) {
         if (ref.matches(text, at)) result.add(ref);
       } else {
         final found = matches.indexWhere((m) => m[1] == ref.title);
@@ -95,6 +199,7 @@ class MessageInput extends TextEditingController {
       buffer.write('@${p.name} ');
     }
     mentions = mentions.map((ref) {
+      if (ref.pinned) return ref;
       final start = buffer.length;
       buffer.write('@${ref.title} ');
       return ref.at(start);
@@ -108,6 +213,10 @@ class MessageInput extends TextEditingController {
     final caret = next.selection.end;
     final kept = <SessionMention>[];
     for (final ref in mentions) {
+      if (ref.pinned) {
+        kept.add(ref);
+        continue;
+      }
       var start = ref.start!;
       if (start >= caret - delta) {
         start += delta;
@@ -130,14 +239,17 @@ class MessageInput extends TextEditingController {
 
   void edit(TextEditingValue next, {SessionMention? picked}) {
     if (mentions.isNotEmpty) {
-      if (mentions.any((ref) => ref.start == null) || !next.selection.isValid) {
+      if (inline.any((ref) => ref.start == null) || !next.selection.isValid) {
         mentions = _locate(next.text, mentions);
       } else if (next.text != text) {
         mentions = _kept(next);
       }
     }
     if (picked != null) {
-      mentions = [...mentions, picked]..sort((a, b) => a.start!.compareTo(b.start!));
+      mentions = [
+        ?card,
+        ...[...inline, picked]..sort((a, b) => a.start!.compareTo(b.start!)),
+      ];
       if (next == value) notifyListeners();
     }
     if (partners.isNotEmpty && next.text != text) {

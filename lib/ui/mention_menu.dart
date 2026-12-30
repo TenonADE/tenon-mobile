@@ -81,15 +81,10 @@ class _MentionMenuState extends State<MentionMenu> {
   bool _reading = false;
   Future<void> _readPeers() async {
     _reading = true;
-    final peers = <Computer, String>{};
+    Map<Computer, String> peers = const {};
     var failed = false;
     try {
-      final result = await computer.client.request<RemoteProjects>(const ListRemoteProjects());
-      for (final peer in result.computers) {
-        if (peer.state != RemoteComputerState.online || peer.error != null) continue;
-        final host = computer.peer(peer.peerId);
-        if (host != null && host != computer) peers[host] = peer.peerId;
-      }
+      peers = await computer.mentionPeers();
     } on Exception {
       failed = true;
     }
@@ -160,7 +155,11 @@ class _MentionMenuState extends State<MentionMenu> {
   Widget _list(BuildContext context, Iterable<Computer> shown) {
     final s = Strings.of(context);
     final needle = widget.query.toLowerCase();
-    final picked = {for (final p in widget.input.partners) p.id, for (final m in widget.input.mentions) m.id};
+    final picked = {
+      for (final p in widget.input.partners) p.id,
+      for (final m in widget.input.mentions)
+        if (m.kind == null) m.id,
+    };
     final rows = <LookupRow>[];
     for (final p in computer.partners ?? const <Partner>[]) {
       if (picked.contains(p.id) || !p.name.toLowerCase().contains(needle)) continue;
@@ -168,6 +167,56 @@ class _MentionMenuState extends State<MentionMenu> {
       rows.add(
         LookupRow(p.id, s.partners, pick, PartnerRow(p, runtime: computer.runtimeById(p.runtimeId), onTap: pick)),
       );
+    }
+
+    final selected = {
+      for (final m in widget.input.mentions)
+        if (m.kind != null) (m.deviceId ?? computer.host.deviceId, m.kind, m.id),
+    };
+    final hosts = [
+      if (shown.contains(computer) && computer.usable) computer,
+      ...shown.where((h) => h != computer && h.usable),
+    ];
+    if (selected.length < maxResourceReferences) {
+      for (final host in hosts) {
+        void add(String kind, String id, String title, String group, String subtitle) {
+          final key = (host.host.deviceId, kind, id);
+          if (selected.contains(key) || !title.toLowerCase().contains(needle)) return;
+          rows.add(
+            LookupRow(
+              key,
+              group,
+              () => widget.pick('@$title', session: host.resource(kind, id, title)),
+              _entry(context, title, [if (host != computer) host.host.name, group, subtitle].join(' · ')),
+            ),
+          );
+        }
+
+        String? projectName(String? id) => host.projects.where((p) => p.id == id).firstOrNull?.name;
+        if (host.todosEnabled) {
+          final todos = host.todos.values.where((t) => t.status != TodoStatus.completed).toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+          for (final t in todos) {
+            add('todo', t.id, t.title, s.todos, projectName(t.projectId) ?? s.workbenchGlobal);
+          }
+          final notes = host.notes.values.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+          for (final n in notes) {
+            add('note', n.id, n.title, s.notes, noteSource(s, n));
+          }
+        }
+        if (host.artifactsEnabled) {
+          final artifacts = host.artifacts.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+          for (final a in artifacts) {
+            add(
+              'artifact',
+              a.id,
+              a.title,
+              s.artifacts,
+              '${projectName(a.projectId) ?? s.noProject} · v${a.latestVersion}',
+            );
+          }
+        }
+      }
     }
 
     final candidates = <({Session session, String title, String where, Computer host, String? peer})>[];
@@ -181,7 +230,7 @@ class _MentionMenuState extends State<MentionMenu> {
               (session.title?.isNotEmpty ?? false) &&
               session.id != widget.chat?.sessionId &&
               !picked.contains(session.id) &&
-              (local || host.projects.any((p) => p.id == session.projectId && p.kind != ProjectKind.scratch)) &&
+              (local || host.canMentionRemotely(session)) &&
               (session.title!.toLowerCase().contains(needle) || session.id.toLowerCase().contains(needle)))
             session,
       ];
@@ -235,7 +284,11 @@ class _MentionMenuState extends State<MentionMenu> {
         ),
       );
     }
-    final loading = _typing != null || _request != null || remote && _peers == null;
+    final loading =
+        hosts.any((c) => c.loadingTodos || c.loadingNotes || c.loadingArtifacts) ||
+        _typing != null ||
+        _request != null ||
+        remote && _peers == null;
     final problem = switch (_issue) {
       .offline => s.lookupOffline,
       .ordinary => s.lookupRelay,
@@ -246,16 +299,21 @@ class _MentionMenuState extends State<MentionMenu> {
     };
     if (!loading && rows.isEmpty && needle.isNotEmpty) _missed = needle;
     final waiting = loading && (_missed == null || !needle.startsWith(_missed!));
-    final note =
-        problem ??
-        (waiting
-            ? s.lookupBusy
-            : needle.isEmpty
-            ? s.toolNoMatch
-            : null);
+    final note = computer.artifactsFailed
+        ? s.artifactLoadFailed(workbenchName(s, computer))
+        : problem ??
+              (waiting
+                  ? s.lookupBusy
+                  : needle.isEmpty
+                  ? s.toolNoMatch
+                  : null);
     return LookupList(
       key: widget.menu,
-      label: s.mentionMenu,
+      label: hosts.any((c) => c.todosEnabled)
+          ? s.mentionWorkbench
+          : hosts.any((c) => c.artifactsEnabled)
+          ? s.mentionMenuArtifacts
+          : s.mentionMenu,
       query: needle,
       rows: rows,
       loading: waiting,

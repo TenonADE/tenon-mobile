@@ -21,7 +21,17 @@ class ContentCache {
   bool _closed = false;
   late Map<String, Object?> Function() snapshot;
 
-  Future<({List<Project> projects, ListSessionsResult chats, Map<String, String> harnesses, Set<String> coordinators})?>
+  Future<
+    ({
+      List<Project> projects,
+      ListSessionsResult chats,
+      Map<String, String> harnesses,
+      Set<String> coordinators,
+      List<TodoSummary>? todos,
+      List<NoteSummary>? notes,
+      List<ArtifactSummary>? artifacts,
+    })?
+  >
   read() async {
     if (!_vault.keeps) return null;
     try {
@@ -30,6 +40,9 @@ class ContentCache {
       final json = jsonDecode(utf8.decode(bytes)) as Map;
       if (json['version'] != _version) return null;
       final lists = (
+        notes: (json['notes'] as List?)?.map(NoteSummary.fromJson).toList(),
+        todos: (json['todos'] as List?)?.map(TodoSummary.fromJson).toList(),
+        artifacts: (json['artifacts'] as List?)?.map(ArtifactSummary.fromJson).toList(),
         projects: (json['projects'] as List).map(Project.fromJson).toList(),
         chats: ListSessionsResult.fromJson(json['chats']),
         harnesses: Map<String, String>.from(json['harnesses'] as Map),

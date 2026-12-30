@@ -567,6 +567,7 @@ class Timeline {
         _visible(before) != _visible(item) ||
         item is DelegationItem ||
         _delegateId(before) != _delegateId(item) ||
+        _published(before) != _published(item) ||
         isWaiting(before) != isWaiting(item) ||
         _groupKind(before) != _groupKind(item) ||
         (item.turnId != activeTurnId && (_hasChanges(item) || _hasChanges(before) || item is ErrorItem));
@@ -599,6 +600,11 @@ class Timeline {
         if (question.elicitation == null) question.parentItemId,
     };
     final delegated = {for (final item in _items.whereType<DelegationItem>()) item.delegation.id};
+    // 发布工具没有稳定的调用 ID。只抵消同一轮已有卡片的成功调用，失败和未匹配调用保留。
+    final published = <String, int>{};
+    for (final item in _items.whereType<ArtifactItem>()) {
+      if (item.turnId case final id?) published.update(id, (n) => n + 1, ifAbsent: () => 1);
+    }
     final rows = <TimelineRow>[];
     final tails = <String, int>{};
     _diffTools.clear();
@@ -620,6 +626,10 @@ class Timeline {
         tails.putIfAbsent(turnId, () => rows.length);
       }
       if (raised || !_visible(item) || asked.contains(item.id) || delegated.contains(_delegateId(item))) continue;
+      if (_published(item) && (published[item.turnId] ?? 0) > 0) {
+        published[item.turnId!] = published[item.turnId]! - 1;
+        continue;
+      }
       turnId = item.turnId ?? turnId;
       if (turnId != null && turnId != activeTurnId) {
         if (item is ToolItem && _hasChanges(item)) {
@@ -672,6 +682,11 @@ class Timeline {
     ];
   }
 }
+
+bool _published(SessionItem item) =>
+    item is ToolItem &&
+    item.status == ItemStatus.completed &&
+    (tenonToolName(item) ?? item.title) == 'publish_artifact';
 
 /// Claude 是 mcp__tenon__delegate，Pi 和 Grok 可能是 tenon__delegate，Codex 是 tenon / delegate。
 final _tenonTool = RegExp(r'^(?:mcp__tenon__|tenon__|tenon / )([a-z_]+)$');

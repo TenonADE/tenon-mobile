@@ -15,6 +15,7 @@ import 'round_button.dart';
 import 'scan_invite.dart';
 import 'section.dart';
 import 'theme.dart';
+import 'workbench_page.dart';
 
 /// 扫码和粘贴共用一次性邀请的校验和握手。扫码内容不写入输入框。
 class PairPage extends StatefulWidget {
@@ -169,6 +170,14 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ],
                 ),
+                if (widget.computers.all.isEmpty && widget.computers.showWorkbench)
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(builder: (_) => WorkbenchPage(widget.computers)),
+                    ),
+                    child: Text('${strings.workbench} · ${strings.todoQueued}'),
+                  ),
                 if (_received) ...[
                   PageCard(
                     child: ListTile(

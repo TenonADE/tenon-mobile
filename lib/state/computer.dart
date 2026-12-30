@@ -11,6 +11,7 @@ import '../connection/dial.dart' as net;
 import '../connection/direct_assist.dart';
 import '../connection/identity.dart';
 import '../connection/webrtc.dart';
+import 'artifact_files.dart';
 import 'content_cache.dart';
 import 'conversation.dart';
 import 'domo_board.dart';
@@ -22,6 +23,13 @@ import 'seen.dart';
 import 'usage.dart';
 import 'vault.dart';
 import 'web_page.dart';
+
+class ResourceIssue implements Exception {
+  const ResourceIssue(this.code, this.name, [this.target]);
+  final String code;
+  final String? name;
+  final String? target;
+}
 
 enum CheckPath { direct, tailscale, assist, relay }
 
@@ -105,13 +113,22 @@ class Computer extends ChangeNotifier {
       onRoutes: _onRoutes,
       onRuntimeUpdated: _onRuntimeUpdated,
       onPartners: _setPartners,
+      onArtifact: applyArtifact,
+      onTodo: (update) {
+        if (todosEnabled) _put(_todos, update.todoId, update.todo);
+      },
+      onNote: (update) {
+        if (todosEnabled) _put(_notes, update.noteId, update.note);
+      },
       onPlugin: (update) {
+        final wasEnabled = plugin('workbench')?.enabled;
         cache.changed();
         plugins = [
           for (final p in plugins)
             if (p.manifest.id != update.pluginId) p,
           ?update.plugin,
         ];
+        if (update.pluginId == 'workbench' && wasEnabled != update.plugin?.enabled) _syncWorkbench();
         notifyListeners();
       },
     );
@@ -130,6 +147,17 @@ class Computer extends ChangeNotifier {
     if (saved != null) {
       _cachedProjects = true;
       projects = saved.projects;
+      if (saved.todos case final list?) {
+        canRecordTodo = true;
+        todos.addEntries(list.map((t) => MapEntry(t.id, t)));
+      }
+      if (saved.notes case final list?) {
+        notes.addEntries(list.map((n) => MapEntry(n.id, n)));
+      }
+      if (saved.artifacts case final list?) {
+        hasArtifactList = true;
+        _artifacts.addEntries(list.map((a) => MapEntry(a.id, a)));
+      }
       sessions = saved.chats.sessions;
       _cachedActivities = {
         for (final activity in saved.chats.activities ?? const <ActivitySummary>[]) activity.sessionId: activity,
@@ -168,6 +196,9 @@ class Computer extends ChangeNotifier {
     }
     return {
       'projects': projects,
+      if (canRecordTodo) 'todos': todos.values.toList(),
+      if (canRecordTodo) 'notes': notes.values.toList(),
+      if (hasArtifactList) 'artifacts': artifacts.toList(),
       'chats': ListSessionsResult(sessions: chats, activities: [for (final session in chats) ?activityOf(session.id)]),
       'harnesses': harnesses,
       'coordinators': [
@@ -323,6 +354,259 @@ class Computer extends ChangeNotifier {
 
   PluginInfo? plugin(String id) => plugins.where((p) => p.manifest.id == id).firstOrNull;
 
+  /// 协调插件一直运行，项目和 Domo 只管理项目范围。
+  List<PluginInfo> get builtinPlugins =>
+      plugins.where((p) => p.builtin == true && p.manifest.contributes.coordinator != true).toList()
+        ..sort((a, b) => a.manifest.id.compareTo(b.manifest.id));
+
+  Future<void> setBuiltinEnabled(PluginInfo plugin, bool enabled) async {
+    if (!builtinPlugins.contains(plugin) || client.ordinary || !client.supports((f) => f.builtinPlugins)) {
+      throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'builtinPlugins'));
+    }
+    await client.request<PluginInfo>(
+      SetPluginEnabled(
+        pluginId: plugin.manifest.id,
+        enabled: enabled,
+        // 旧版宿主还区分启动进程和注入所有对话，跟随这一个开关。
+        autoBind: plugin.autoBind == null ? null : enabled,
+      ),
+    );
+  }
+
+  // 断线时保留上次开放的入口和列表。只有本次连接已核对开关后才能写入。
+  bool canRecordTodo = false;
+  bool hasArtifactList = false;
+  bool _pluginsReady = false;
+  bool get _workbench => _pluginsReady && !client.ordinary && plugin('workbench')?.enabled == true;
+  bool get artifactsEnabled => _workbench && client.supports((f) => f.artifacts);
+  bool get todosEnabled => _workbench && client.supports((f) => f.workbench);
+  Computer? device(String? id) =>
+      id == null || id == host.deviceId ? this : all().where((c) => c.host.deviceId == id).firstOrNull;
+
+  SessionMention resource(String kind, String id, String title, {bool pinned = false}) =>
+      SessionMention.resource(kind, id, title, deviceId: host.deviceId, deviceName: host.name, pinned: pinned);
+
+  ResourceIssue? resourceIssue(Iterable<SessionMention> mentions) {
+    for (final m in mentions) {
+      if (m.kind == null) continue;
+      if (client.ordinary) return const ResourceIssue('relay', null);
+      // 跨机引用由对话电脑核对，手机不必连着来源电脑。
+      if (m.remoteFrom(host.deviceId)) {
+        if (!client.resourceAccess) return ResourceIssue('PeerUnsupported', host.name);
+        continue;
+      }
+      if (!client.supportsResource(m.kind!)) return const ResourceIssue('PeerUnsupported', null);
+      if (!(m.artifact ? artifactsEnabled : todosEnabled)) return const ResourceIssue('PluginUnavailable', null);
+      final missing = switch (m.kind) {
+        'todo' => !loadingTodos && !todosFailed && !todos.containsKey(m.id),
+        'note' => !loadingNotes && !notesFailed && !notes.containsKey(m.id),
+        'artifact' => !loadingArtifacts && !artifactsFailed && !_artifacts.containsKey(m.id),
+        _ => false,
+      };
+      if (missing) return const ResourceIssue('NotFound', null);
+    }
+    return null;
+  }
+
+  bool canStartCard(SessionMention? card) {
+    if (card == null || card.remoteFrom(host.deviceId)) return true;
+    return switch (card.kind) {
+      'todo' => const {TodoStatus.pending, TodoStatus.inProgress}.contains(todos[card.id]?.status),
+      'note' => notes.containsKey(card.id),
+      _ => true,
+    };
+  }
+
+  ResourceIssue? resourceFailure(Iterable<SessionMention> mentions, ProtocolError? error) {
+    if (error is! CommandError ||
+        !const {
+          'PeerNotLinked',
+          'TargetOffline',
+          'NotFound',
+          'PluginUnavailable',
+          'PeerUnsupported',
+        }.contains(error.code)) {
+      return null;
+    }
+    final refs = mentions.where((m) => m.kind != null);
+    if (refs.isEmpty) return null;
+    final names = {
+      for (final m in refs.where((m) => m.remoteFrom(host.deviceId))) device(m.deviceId)?.host.name ?? m.deviceName,
+    };
+    return ResourceIssue(error.code, names.isEmpty ? null : names.join(' / '), host.name);
+  }
+
+  void Function()? onTodosReady;
+
+  void _syncWorkbench() {
+    if (!_pluginsReady) return;
+    canRecordTodo = todosEnabled;
+    hasArtifactList = artifactsEnabled;
+    if (!todosEnabled) {
+      _todos.reset();
+      _notes.reset();
+      todos.clear();
+      notes.clear();
+    } else {
+      unawaited(refreshTodos());
+      unawaited(refreshNotes());
+      onTodosReady?.call();
+    }
+    _syncArtifacts();
+    for (final chat in _conversations.values) {
+      if (chat.box.items.any((item) => item.mentions.any((m) => m.kind != null && !m.remoteFrom(host.deviceId)))) {
+        chat.pump();
+      }
+    }
+  }
+
+  // 删除通知不区分撤销与其他设备的删除，只标记本端确认成功的操作。
+  final undone = <(String, String, String)>{};
+
+  final _todos = _WorkbenchList<TodoSummary>();
+  final _notes = _WorkbenchList<NoteSummary>();
+  Map<String, TodoSummary> get todos => _todos.items;
+  Map<String, NoteSummary> get notes => _notes.items;
+  bool get todosFailed => _todos.failed;
+  bool get notesFailed => _notes.failed;
+  bool get loadingTodos => _todos.changes != null;
+  bool get loadingNotes => _notes.changes != null;
+
+  void _put<T>(_WorkbenchList<T> list, String id, T? value) {
+    list.changes?.add(id);
+    if (value == null) {
+      list.items.remove(id);
+    } else {
+      list.items[id] = value;
+    }
+    cache.changed();
+    notifyListeners();
+  }
+
+  Future<void> refreshTodos() async {
+    await _refresh(_todos, (cursor) async {
+      final page = await client.request<TodoList>(ListTodos(cursor: cursor));
+      return ({for (final t in page.todos) t.id: t}, page.nextCursor);
+    });
+    if (todosEnabled && !loadingTodos && !todosFailed) onTodosReady?.call();
+  }
+
+  Future<void> refreshNotes() => _refresh(_notes, (cursor) async {
+    final page = await client.request<NoteList>(ListNotes(cursor: cursor));
+    return ({for (final n in page.notes) n.id: n}, page.nextCursor);
+  });
+
+  Future<void> _refresh<T>(_WorkbenchList<T> list, Future<(Map<String, T>, String?)> Function(String?) load) async {
+    if (!todosEnabled || list.changes != null) return;
+    final changes = list.changes = <String>{};
+    list.failed = false;
+    notifyListeners();
+    try {
+      final listed = <String, T>{};
+      String? cursor;
+      do {
+        final page = await load(cursor);
+        if (list.changes != changes) return;
+        listed.addAll(page.$1);
+        cursor = page.$2;
+      } while (cursor != null);
+      // 保留翻页期间已应用的更新和删除，其他条目一次替换。
+      list.items.removeWhere((id, _) => !changes.contains(id));
+      listed.removeWhere((id, _) => changes.contains(id));
+      list.items.addAll(listed);
+      cache.changed();
+    } on Exception {
+      if (list.changes != changes) return;
+      list.failed = true;
+    }
+    list.changes = null;
+    notifyListeners();
+  }
+
+  Future<NoteSummary> writeNote(Command command) async {
+    if (!todosEnabled) throw const Disconnected();
+    final result = await client.request<NoteResult>(command);
+    if (todosEnabled) _put(_notes, result.note.id, result.note);
+    return result.note;
+  }
+
+  Future<void> deleteNote(String id) async {
+    if (!todosEnabled) throw const Disconnected();
+    await client.request<Ok>(DeleteNote(noteId: id));
+    if (todosEnabled) _put(_notes, id, null);
+  }
+
+  Future<TodoSummary?> writeTodo(Command command) async {
+    if (!todosEnabled) throw const Disconnected();
+    if (command is DeleteTodo) {
+      await client.request<Ok>(command);
+      if (todosEnabled) _put(_todos, command.todoId, null);
+      return null;
+    } else {
+      final result = await client.request<TodoResult>(command);
+      if (todosEnabled) _put(_todos, result.todo.id, result.todo);
+      return result.todo;
+    }
+  }
+
+  ArtifactProblem? get snapshotProblem =>
+      artifactProblem(status, client, snapshot: true) ?? (artifactsEnabled ? null : ArtifactProblem.disabled);
+
+  final _artifacts = <String, ArtifactSummary>{};
+  Iterable<ArtifactSummary> get artifacts => _artifacts.values;
+  bool artifactsFailed = false;
+  Map<String, ArtifactSummary?>? _duringLoad;
+  bool get loadingArtifacts => _duringLoad != null;
+
+  void _syncArtifacts() {
+    if (!artifactsEnabled) {
+      _duringLoad = null;
+      _artifacts.clear();
+      artifactsFailed = false;
+    } else if (!loadingArtifacts) {
+      unawaited(refreshArtifacts());
+    }
+  }
+
+  void applyArtifact(ArtifactUpdated update) {
+    if (update.artifact == null) clearArtifactSnapshots(client, update.artifactId);
+    if (!artifactsEnabled) return;
+    _duringLoad?[update.artifactId] = update.artifact;
+    _putArtifact(update.artifactId, update.artifact);
+    cache.changed();
+    notifyListeners();
+  }
+
+  void _putArtifact(String id, ArtifactSummary? artifact) {
+    if (artifact == null) {
+      _artifacts.remove(id);
+    } else {
+      _artifacts[id] = artifact;
+    }
+  }
+
+  Future<void> refreshArtifacts() async {
+    if (!artifactsEnabled || loadingArtifacts) return;
+    // 列表请求期间收到的推送优先，删除也不能被旧列表覆盖。
+    final changes = _duringLoad = <String, ArtifactSummary?>{};
+    artifactsFailed = false;
+    notifyListeners();
+    try {
+      final list = await listArtifacts(client);
+      if (_duringLoad != changes) return;
+      _artifacts
+        ..clear()
+        ..addEntries(list.map((a) => MapEntry(a.id, a)));
+      changes.forEach(_putArtifact);
+      cache.changed();
+    } on Exception {
+      if (_duringLoad != changes) return;
+      artifactsFailed = true;
+    }
+    _duringLoad = null;
+    notifyListeners();
+  }
+
   PluginInfo? get coordinator => plugins
       .where((p) => p.manifest.contributes.coordinator == true && p.enabled && p.status == PluginInfoStatus.running)
       .firstOrNull;
@@ -353,7 +637,17 @@ class Computer extends ChangeNotifier {
   NewTask newTopic(Session main) =>
       _topics[main.id] ??= NewTask(this, _drafts, '$_topicPrefix${main.id}', parent: main);
 
-  Iterable<NewTask> get _draftPages => [newTask, ..._topics.values];
+  // 从工作台打开的输入不能覆盖普通新对话里未发送的文字和附件。
+  static const _resourcePrefix = 'workbench:';
+  final _resourceTasks = <String, NewTask>{};
+  NewTask resourceTask(SessionMention ref) {
+    final key = ref.remoteFrom(host.deviceId)
+        ? '$_resourcePrefix${jsonEncode([ref.deviceId, ref.kind, ref.id])}'
+        : '$_resourcePrefix${ref.kind}:${ref.id}';
+    return _resourceTasks[key] ??= NewTask(this, _drafts, key);
+  }
+
+  Iterable<NewTask> get _draftPages => [newTask, ..._topics.values, ..._resourceTasks.values];
 
   /// 关闭过上下文提醒的话题，本次打开应用期间不再提醒。
   final quietTopics = <String>{};
@@ -373,6 +667,7 @@ class Computer extends ChangeNotifier {
   void _onSessionsDeleted(List<String> sessionIds) {
     if (sessionIds.isEmpty) return;
     final dropped = sessionIds.toSet();
+    undone.removeWhere((key) => dropped.contains(key.$1));
     if (sessions case final list?) {
       final remaining = [
         for (final session in list)
@@ -451,6 +746,7 @@ class Computer extends ChangeNotifier {
       host.id,
       (id) =>
           id == _newTask ||
+          id.startsWith(_resourcePrefix) ||
           listed.contains(id) ||
           id.startsWith(_topicPrefix) && listed.contains(id.substring(_topicPrefix.length)),
     );
@@ -535,6 +831,23 @@ class Computer extends ChangeNotifier {
     final Map<Object?, Object?> names => names[language] as String?,
     final name => name as String?,
   };
+
+  /// 只用于 @ 会话。选远端项目和派任务仍只看主动连接的电脑。
+  Future<Map<Computer, String>> mentionPeers() async {
+    final result = await client.request<RemoteProjects>(
+      ListRemoteProjects(linked: client.resourceAccess ? true : null),
+    );
+    final peers = <Computer, String>{};
+    for (final remote in result.computers) {
+      if (remote.state != RemoteComputerState.online || remote.error != null) continue;
+      final computer = peer(remote.peerId);
+      if (computer != null && computer != this) peers[computer] = remote.peerId;
+    }
+    return peers;
+  }
+
+  bool canMentionRemotely(Session session) =>
+      projects.any((p) => p.id == session.projectId && (p.kind != ProjectKind.scratch || client.resourceAccess));
 
   /// 公钥是 [peerId] 的电脑，没和这台手机配对过时为 null。
   Computer? peer(String peerId) =>
@@ -781,6 +1094,10 @@ class Computer extends ChangeNotifier {
   @override
   void dispose() {
     _grace?.cancel();
+    _duringLoad = null;
+    _todos.reset();
+    _notes.reset();
+    _pluginsReady = false;
     cache.close();
     live = false;
     for (final chat in _conversations.values) {
@@ -827,6 +1144,11 @@ class Computer extends ChangeNotifier {
     // 换了途径，请求没有中断，只有按连接订阅的列表要重读。
     final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
+    _duringLoad = null;
+    _pluginsReady = false;
+    _todos.reset();
+    _notes.reset();
+    artifactsFailed = false;
     _remoteRead++;
     if (next != ConnectionStatus.open) live = false;
     _updateGrace();
@@ -874,6 +1196,8 @@ class Computer extends ChangeNotifier {
       if (client.transport != transport) return;
       _coordinators = const {};
       plugins = result.plugins;
+      _pluginsReady = true;
+      _syncWorkbench();
       cache.changed();
       pluginError = null;
     } on Disconnected {
@@ -1072,5 +1396,16 @@ class _Refresh {
     } finally {
       _running = false;
     }
+  }
+}
+
+class _WorkbenchList<T> {
+  final items = <String, T>{};
+  Set<String>? changes;
+  bool failed = false;
+
+  void reset() {
+    changes = null;
+    failed = false;
   }
 }

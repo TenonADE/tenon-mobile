@@ -12,6 +12,7 @@ class SheetItem {
     this.trailing,
     this.note,
     this.checked = false,
+    this.enabled = true,
     this.divided = false,
     this.items,
     this.detail,
@@ -28,6 +29,7 @@ class SheetItem {
   /// 写在行尾的补充，例如提醒时间。
   final String? note;
   final bool checked;
+  final bool enabled;
 
   /// 上面有一条分隔线。
   final bool divided;
@@ -95,7 +97,7 @@ class _ActionSheetState extends State<_ActionSheet> {
           for (final item in _opened?.items ?? widget.items) ...[
             if (item.divided) Divider(height: 9, thickness: 1, indent: 14, endIndent: 14, color: colors.borderSubtle),
             InkWell(
-              onTap: () => _tap(item),
+              onTap: item.enabled ? () => _tap(item) : null,
               borderRadius: TenonRadius.md,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 50),
@@ -112,7 +114,7 @@ class _ActionSheetState extends State<_ActionSheet> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 14,
                         children: [
-                          Text(item.label, style: context.sizes.ui(colors.textPrimary)),
+                          Text(item.label, style: item.enabled ? context.sizes.ui(colors.textPrimary) : small),
                           if (item.note case final note?) Text(note, style: small),
                           ?item.trailing,
                         ],

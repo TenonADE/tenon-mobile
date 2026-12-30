@@ -25,7 +25,6 @@ import 'domo_avatar_picker.dart';
 import 'domo_projects.dart';
 import 'line_icon.dart';
 import 'model_picker.dart';
-import 'plugin_toggle.dart';
 import 'runtime_info.dart';
 import 'section.dart';
 import 'session_page.dart';
@@ -440,7 +439,7 @@ class _DomoPageState extends State<DomoPage> {
     }
   }
 
-  Future<void> _bind({ProjectChange? project, String? plugin, bool on = false}) async {
+  Future<void> _bind(ProjectChange project) async {
     if (_binding || !mounted) return;
     final s = Strings.of(context);
     final computer = _computer;
@@ -451,7 +450,7 @@ class _DomoPageState extends State<DomoPage> {
       final updated = await saveBindings(_client, _id!, (latest) {
         final coordinator = _coordinator(latest);
         if (coordinator == null) throw Exception(s.domoUnavailable);
-        final bindings = changeBindings(latest, coordinator, project: project, plugin: plugin, on: on);
+        final bindings = changeBindings(latest, coordinator, project);
         if (!_client.supports((f) => f.remoteProjects) && bindings.any((b) => b.remoteProjects != null)) {
           throw Exception(s.domoRemoteProjectsOld);
         }
@@ -672,34 +671,12 @@ class _DomoPageState extends State<DomoPage> {
   }
 
   Widget _extras(Strings s, String? blocked) {
-    final ids = {
-      for (final p in _computer.plugins)
-        if (bindable(p) && p.autoBind != true) p.manifest.id,
-      for (final b in _session!.plugins ?? const <SessionPlugin>[])
-        if (_computer.plugin(b.pluginId) == null && b.pluginId != 'super-agent') b.pluginId,
-    };
-    Widget toggle(String id) {
-      final p = _computer.plugin(id);
-      return PluginToggle(
-        id,
-        p,
-        checked: _session!.plugins?.any((b) => b.pluginId == id) == true,
-        description: p == null
-            ? s.domoPluginMissing
-            : p.enabled
-            ? null
-            : s.domoPluginInactive(p.status == PluginInfoStatus.failed ? s.domoFailedStatus : s.domoInactive),
-        onChanged: blocked != null || _binding ? null : (on) => _bind(plugin: id, on: on),
-      );
-    }
-
     return Section(
       divided: true,
       children: [
         SettingRow(s.domoMore, expanded: _more, onTap: () => setState(() => _more = !_more)),
         if (_more) ...[
           if (blocked == s.domoBusy) _Note(blocked!),
-          for (final id in ids) toggle(id),
           if (_client.supports((f) => f.contextRefresh))
             ComputerOptions(_computer, tidyOnly: true)
           else
@@ -782,7 +759,7 @@ class _DomoPageState extends State<DomoPage> {
                                   if (_new) {
                                     setState(() => _projects = change(bound));
                                   } else {
-                                    _bind(project: change);
+                                    _bind(change);
                                   }
                                 },
                         )

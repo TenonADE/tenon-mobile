@@ -7,9 +7,10 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
+import '../state/message_input.dart';
 import '../state/new_task.dart';
 import '../state/tasks.dart';
-import '../state/uploads.dart';
+import '../state/todos.dart';
 import 'agent_picker.dart';
 import 'app_shell.dart';
 import 'card.dart';
@@ -18,9 +19,11 @@ import 'composer.dart';
 import 'connection_notice.dart';
 import 'directory_sheet.dart';
 import 'line_icon.dart';
+import 'note_reader.dart';
 import 'place_icon.dart';
 import 'project_face.dart';
 import 'round_button.dart';
+import 'session_links.dart';
 import 'session_page.dart';
 import 'theme.dart';
 import 'wall.dart';
@@ -28,15 +31,28 @@ import 'worktree_sheet.dart';
 
 /// 新对话，和电脑首页同一套结构：中间是问候，底部是对话里的那个输入区，下沿多了电脑和项目。
 class NewTaskPage extends StatefulWidget {
-  const NewTaskPage(this.computers, {super.key, this.computer, this.projectId, this.group, this.main});
+  const NewTaskPage(
+    this.computers, {
+    super.key,
+    this.computer,
+    this.projectId,
+    this.noProject = false,
+    this.group,
+    this.main,
+    this.card,
+    this.prompt,
+  });
 
   final Computers computers;
+  final SessionMention? card;
+  final String? prompt;
 
   /// 先选好的电脑。
   final Computer? computer;
 
   /// 先选好的项目。从分组打开时是成员所在的项目，“无项目”为 null。
   final String? projectId;
+  final bool noProject;
 
   /// 建好后加入的对话分组。
   final Group? group;
@@ -68,9 +84,13 @@ class _NewTaskPageState extends State<NewTaskPage> {
   /// 建好了，还没进入。
   Session? _created;
 
-  NewTask get _task => widget.main == null ? _computer.newTask : _computer.newTopic(widget.main!);
+  NewTask _draftOn(Computer c) {
+    if (widget.card case final ref?) return c.resourceTask(ref);
+    return widget.main == null ? c.newTask : c.newTopic(widget.main!);
+  }
 
-  Listenable get _changes => Listenable.merge([widget.computers, _task]);
+  NewTask get _task => _draftOn(_computer);
+  Listenable get _changes => Listenable.merge([widget.computers, _task, _task.text]);
 
   /// 选的项目和 [NewTaskPage.group] 的成员不在一起时不能加入。
   bool get _joins {
@@ -82,10 +102,15 @@ class _NewTaskPageState extends State<NewTaskPage> {
   void initState() {
     super.initState();
     _task.load();
+    if (widget.card case final ref?) {
+      _task.attach(ref, widget.projectId, prompt: widget.prompt);
+      if (_task.starting case final starting?) _enter(starting);
+      return;
+    }
     // 上次离开时还没建完，先等它，不换掉它的项目。
     if (_task.starting case final starting?) {
       _enter(starting);
-    } else if (widget.group != null || widget.projectId != null) {
+    } else if (widget.group != null || widget.projectId != null || widget.noProject) {
       final keep = _task.written && widget.projectId == _task.projectId;
       _task.pickProject(widget.projectId, worktree: keep ? _task.worktree : null);
     } else if (!_task.written && _task.worktree != null) {
@@ -128,28 +153,21 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }
 
   void _start() {
-    if (_task.starting == null) _enter(_task.start(group: widget.group != null && _joins ? widget.group : null));
+    if (_task.starting == null) {
+      _enter(_task.start(group: widget.group != null && _joins ? widget.group : null));
+    }
   }
 
   /// 写好的内容带到新选的电脑，照片和文件重新传。那边已经写了别的就各留各的。
   void _move(Computer next) {
     if (next == _computer) return;
     final from = _task;
-    final to = next.newTask;
+    final to = _draftOn(next);
+    final project = sameProject(_computer, from.projectId, next);
     if (!to.written && to.worktree != null) to.pickProject(to.projectId);
-    // 引用、文字附件和只剩 ID 的附件绑定原电脑，整份保留，避免换机后丢失或串用。
-    if (!to.written &&
-        !from.text.hasMentions &&
-        from.uploads.files.every((file) => !file.isText && file.bytes.isNotEmpty)) {
-      to.text.text = from.text.text;
-      for (final UploadFile(:name, :bytes) in from.uploads.files) {
-        to.uploads.add(UploadFile(name, bytes));
-      }
-      to.unattended = from.unattended;
-      if (from.scratch) to.pickProject(null);
-      from.unattended = false;
-      from.text.clear();
-      from.uploads.clear();
+    from.moveDraftTo(to);
+    if (widget.card case final ref? when to.text.card == null && from.text.card != null) {
+      to.attach(ref, project);
     }
     setState(() => _picked.value = next);
     to.load();
@@ -169,44 +187,70 @@ class _NewTaskPageState extends State<NewTaskPage> {
         shown: !split,
         child: SafeArea(
           bottom: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                child: AppShell.backOf(context)
-                    ? RoundButton(
-                        LineIcons.caretLeft,
-                        label: Strings.of(context).back,
-                        raised: true,
-                        onPressed: () => Navigator.maybePop(context),
-                      )
-                    : const SizedBox.square(dimension: 44),
-              ),
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: _changes,
-                  builder: (context, _) => LayoutBuilder(
-                    builder: (context, box) => Column(
+          child: ListenableBuilder(
+            listenable: _changes,
+            builder: (context, _) {
+              final card = _task.text.card;
+              final owner = _computer.device(card?.deviceId);
+              final note = split && card?.kind == 'note' ? owner?.notes[card!.id] : null;
+              return Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: _greeting(context)),
-                        // 小屏加大字号时放不下，滚动着看，先露出按钮。
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxHeight: box.maxHeight),
-                          child: SingleChildScrollView(
-                            reverse: true,
-                            // 上边留出卡片的阴影，键盘收起时底部是系统的横条，可以贴近一些。
-                            padding: EdgeInsets.symmetric(horizontal: context.chatInset(box.maxWidth))
-                                .copyWith(top: 12, bottom: max(8, screen.padding.bottom - 4)),
-                            child: _bottom(context, cramped: cramped, tight: tight),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                          child: AppShell.backOf(context)
+                              ? RoundButton(
+                                  LineIcons.caretLeft,
+                                  label: Strings.of(context).back,
+                                  raised: true,
+                                  onPressed: () => Navigator.maybePop(context),
+                                )
+                              : const SizedBox.square(dimension: 44),
+                        ),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, box) => Column(
+                              children: [
+                                Expanded(child: _greeting(context)),
+                                // 小屏加大字号时放不下，滚动着看，先露出按钮。
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(maxHeight: box.maxHeight),
+                                  child: SingleChildScrollView(
+                                    reverse: true,
+                                    // 上边留出卡片的阴影，键盘收起时底部是系统的横条，可以贴近一些。
+                                    padding: EdgeInsets.symmetric(horizontal: context.chatInset(box.maxWidth))
+                                        .copyWith(top: 12, bottom: max(8, screen.padding.bottom - 4)),
+                                    child: _bottom(context, cramped: cramped, tight: tight),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-              ),
-            ],
+                  if (note != null)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: NoteReader(
+                          widget.computers,
+                          owner,
+                          note,
+                          key: ValueKey((owner, note.id)),
+                          pending: null,
+                          split: true,
+                          preview: true,
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -233,7 +277,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
   Widget _bottom(BuildContext context, {required bool cramped, required bool tight}) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final NewTask(:text, :uploads, :failure, :interrupted, :loadError, :runtime, :checking) = _task;
+    final NewTask(:text, :uploads) = _task;
+    final NewTask(:failure, :interrupted, :loadError, :runtime, :checking) = _task;
     final starting = _task.starting != null;
     final main = _task.main;
     final remote = main?.remote != null;
@@ -247,7 +292,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       spacing: 6,
       children: [
         if (_computer.outdated)
-          _Notice(strings.pagingUpgrade(_computer.host.name), colors.waitingSurface)
+          _Notice(strings.pagingUpgrade(workbenchName(strings, _computer)), colors.waitingSurface)
         else if (_computer.showOffline)
           CardBox(child: ConnectionNotice(_computer, page: 'new_chat'))
         else if (_computer.usable && main != null && !_task.supportsTopic)
@@ -277,56 +322,57 @@ class _NewTaskPageState extends State<NewTaskPage> {
           },
         if (widget.group case Group(:final name) when _computer.organizable)
           _Notice(_joins ? strings.groupJoins(name) : strings.groupJoinsNot(name), Colors.transparent),
-        // 引用标签和超长提示跟着正文变。
-        ListenableBuilder(
-          listenable: text,
-          builder: (context, _) => Composer(
-            _computer,
-            choices,
-            draft: text,
-            uploads: uploads,
-            hint: _computer.showOffline ? strings.inputHintOffline : strings.newTaskHint,
-            task: _task,
-            sending: starting,
-            cramped: cramped,
-            onSend: () => _task.ready ? _start : null,
-            onAgent: remote ? null : _chooseAgent,
-            noAgent: checking ? strings.loadingAssistants : strings.notChosen,
-            locked: starting,
-            rim: tight
-                ? null
-                : Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: LayoutBuilder(
-                      builder: (context, box) => Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        spacing: gap,
-                        children: [
-                          if (runtime != null)
-                            ConstrainedBox(
-                              constraints: BoxConstraints(maxWidth: max(0, box.maxWidth - gap - minPlaceWidth)),
-                              child: PermissionButton(choices, enabled: !starting),
-                            ),
-                          Flexible(
-                            child: main == null
-                                ? _place(strings, many: many, enabled: !starting)
-                                : TextButton(
-                                    onPressed: () => Navigator.maybePop(context),
-                                    child: Text(
-                                      main.title ?? strings.untitledTask,
-                                      style: context.sizes.meta(colors.textSecondary),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
+        Composer(
+          _computer,
+          choices,
+          draft: text,
+          uploads: uploads,
+          hint: _computer.showOffline ? strings.inputHintOffline : strings.newTaskHint,
+          task: _task,
+          sending: starting,
+          cramped: cramped,
+          onSend: () => _task.ready ? _start : null,
+          onAgent: remote ? null : _chooseAgent,
+          noAgent: checking ? strings.loadingAssistants : strings.notChosen,
+          locked: starting,
+          rim: tight
+              ? null
+              : Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: LayoutBuilder(
+                    builder: (context, box) => Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      spacing: gap,
+                      children: [
+                        if (runtime != null)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: max(0, box.maxWidth - gap - minPlaceWidth)),
+                            child: PermissionButton(choices, enabled: !starting),
                           ),
-                        ],
-                      ),
+                        Flexible(
+                          child: main == null
+                              ? _place(strings, many: many, enabled: !starting)
+                              : TextButton(
+                                  onPressed: () => Navigator.maybePop(context),
+                                  child: Text(
+                                    main.title ?? strings.untitledTask,
+                                    style: context.sizes.meta(colors.textSecondary),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                        ),
+                      ],
                     ),
                   ),
-          ),
+                ),
         ),
+        if (text.card case final ref?
+            when ref.startsTodo &&
+                !ref.remoteFrom(_computer.host.deviceId) &&
+                _computer.todos[ref.id]?.projectId == null)
+          Text(strings.todoGlobalHint, textAlign: TextAlign.center, style: context.sizes.meta(colors.textSecondary)),
       ],
     );
   }
@@ -378,7 +424,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     listenable: Listenable.merge([
       _picked,
       widget.computers,
-      for (final computer in widget.computers.shown) computer.newTask,
+      for (final computer in widget.computers.shown) _draftOn(computer),
     ]),
     header: many
         ? () => [

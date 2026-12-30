@@ -11,8 +11,8 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/message_input.dart';
-import '../state/new_task.dart';
 import '../state/model_config.dart';
+import '../state/new_task.dart';
 import '../state/timeline.dart';
 import '../state/uploads.dart';
 import '../state/usage.dart';
@@ -34,6 +34,7 @@ import 'queue_tray.dart';
 import 'quota_bar.dart';
 import 'round_button.dart';
 import 'runtime_info.dart';
+import 'session_links.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 import 'usage_sheet.dart';
@@ -132,6 +133,15 @@ class Composer extends StatelessWidget {
     final height = MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio;
     final compact = cramped || queued && height < 320;
     final long = isLongText(draft.text);
+    final pending = conversation?.box.items.where((item) => item.sent == null && !item.direct).firstOrNull;
+    final issue = online
+        ? computer.resourceIssue(draft.mentions) ?? (pending == null ? null : computer.resourceIssue(pending.mentions))
+        : null;
+    final mentionIssue = issue != null
+        ? resourceMessage(strings, issue)
+        : online && !draft.supported(computer.client, computer.host.deviceId)
+        ? strings.mentionUpgrade
+        : null;
     final blocked = !online
         ? (computer.showOffline ? strings.longOffline : null)
         : !uploads.supported
@@ -176,6 +186,7 @@ class Composer extends StatelessWidget {
                   lift: false,
                   child: Column(
                     children: [
+                      if (draft.card case final card?) SessionLink(computer, card, draft: draft, locked: sending),
                       if (uploads.files.isNotEmpty) ...[
                         if (!cramped) _Files(uploads, enabled: !sending),
                         if (online && !uploads.supported)
@@ -215,9 +226,13 @@ class Composer extends StatelessWidget {
                             context.sizes.body(sending ? colors.textTertiary : colors.textPrimary),
                           ),
                           decoration: InputDecoration(
-                            hintText: suggestion?.text ?? hint,
+                            hintText: switch (draft.card?.kind) {
+                              'todo' => strings.todoStartHint,
+                              'note' => strings.noteTalkHint,
+                              _ => suggestion?.text ?? hint,
+                            },
                             hintStyle: TextStyle(color: colors.textTertiary),
-                            hintMaxLines: suggestion == null || compact ? 1 : 2,
+                            hintMaxLines: compact || suggestion == null && draft.card == null ? 1 : 2,
                             suffixIcon: suggestion == null
                                 ? null
                                 : TextButton(
@@ -236,14 +251,40 @@ class Composer extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (long || online && !draft.supported(computer.client))
+                      if (draft.card?.kind == 'note' && !sending && draft.text.trim().isEmpty)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Row(
+                            children: [
+                              for (final (label, prompt) in [
+                                (strings.noteSummarize, strings.noteSummaryPrompt),
+                                if (task == null
+                                    ? computer.projects.any(
+                                        (p) => p.id == chat?.session?.projectId && p.kind != ProjectKind.scratch,
+                                      )
+                                    : task!.projectId != null)
+                                  (strings.noteApply, strings.noteApplyPrompt),
+                                (strings.noteToTodos, strings.noteTodosPrompt),
+                              ])
+                                TextButton(
+                                  onPressed: () {
+                                    draft.text = prompt;
+                                    focus.requestFocus();
+                                  },
+                                  child: Text(label, style: context.sizes.meta(colors.link)),
+                                ),
+                            ],
+                          ),
+                        ),
+                      if (long || mentionIssue != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space12),
                           child: Row(
                             children: [
                               Expanded(
                                 child: Text(
-                                  long ? blocked ?? strings.longHint : strings.mentionUpgrade,
+                                  long ? blocked ?? strings.longHint : mentionIssue!,
                                   style: context.sizes.meta(colors.textSecondary),
                                 ),
                               ),
@@ -258,7 +299,11 @@ class Composer extends StatelessWidget {
                           children: [
                             _AddButton(
                               uploads,
-                              mentionLabel: hasSessionOrFileLookup(computer)
+                              mentionLabel: computer.all().any((c) => c.todosEnabled)
+                                  ? strings.mentionWorkbench
+                                  : computer.all().any((c) => c.artifactsEnabled)
+                                  ? strings.mentionMenuArtifacts
+                                  : hasSessionOrFileLookup(computer)
                                   ? strings.mentionMenu
                                   : strings.mentionPartner,
                               mention: mention,

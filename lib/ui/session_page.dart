@@ -732,6 +732,7 @@ class SendNotice extends StatelessWidget {
   }
 
   static String _describe(Strings strings, ActionFailure failure) {
+    if (failure.resource case final issue?) return resourceMessage(strings, issue);
     if (failure.storage) return strings.queueStorage;
     if (failure.queued) return strings.queueSteerFailed;
     if (failure.unconfirmed) return strings.sendUnconfirmed;

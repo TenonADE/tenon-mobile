@@ -41,6 +41,9 @@ class DaemonClient {
     this.onRuntimeUpdated,
     this.onPartners,
     this.onPlugin,
+    this.onArtifact,
+    this.onTodo,
+    this.onNote,
     this.onSessionsDeleted,
     this.retryDelays = const [
       Duration(milliseconds: 250),
@@ -64,6 +67,9 @@ class DaemonClient {
     snapshotPaging: true,
     sessionImages: true,
     artifactFiles: true,
+    artifacts: true,
+    workbench: true,
+    resourceAccess: true,
     attachments: true, // UploadAttachment 和 ReadAttachment 共用。
     heartbeat: true,
     relayService: true,
@@ -72,7 +78,6 @@ class DaemonClient {
     directAssist: true,
     plugins: true,
     remoteRun: true, // 远端目录、创建、交接和命令列表。
-    projectPlugins: true,
     builtinPlugins: true,
     superAgentSettings: true,
     pluginPanels: true,
@@ -165,6 +170,9 @@ class DaemonClient {
   /// 电脑推送的全部搭档。
   final void Function(List<Partner> partners)? onPartners;
   final void Function(PluginUpdated update)? onPlugin;
+  final void Function(ArtifactUpdated update)? onArtifact;
+  final void Function(TodoUpdated update)? onTodo;
+  final void Function(NoteUpdated update)? onNote;
   final void Function(List<String> sessionIds)? onSessionsDeleted;
   final viewChanged = ValueNotifier<PluginViewChanged?>(null);
 
@@ -329,6 +337,16 @@ class DaemonClient {
   bool supports(bool? Function(PeerFeatures features) feature) =>
       feature(features) == true && feature(_hostFeatures) == true;
 
+  bool get resourceAccess => !ordinary && supports((f) => f.resourceAccess);
+
+  bool supportsResource(String kind) =>
+      !ordinary &&
+      switch (kind) {
+        'todo' || 'note' => supports((f) => f.workbench),
+        'artifact' => supports((f) => f.artifacts),
+        _ => false,
+      };
+
   bool get remoteRun => !ordinary && supports((f) => f.remoteRun);
 
   /// 发送命令并等待结果。电脑返回错误时抛出 [RequestFailed]，断线时抛出 [Disconnected]。
@@ -341,6 +359,17 @@ class DaemonClient {
         command is CreateSession && command.remote != null ||
         command is Handoff && command.remote != null ||
         command is ListCommands && command.remote != null;
+    final resources = switch (command) {
+      SendTurn(:final resourceReferences) ||
+      SteerTurn(:final resourceReferences) ||
+      OpenTopic(message: TopicMessage(:final resourceReferences)) => resourceReferences,
+      _ => null,
+    };
+    ResourceReference? unsupported() => resources
+        ?.where(
+          (ref) => ref.pluginId == 'workbench' && (ref.source == null ? !supportsResource(ref.kind) : !resourceAccess),
+        )
+        .firstOrNull;
     while (true) {
       final connection = _current;
       if (connection == null) throw const Disconnected();
@@ -360,6 +389,50 @@ class DaemonClient {
       if (command is ReadArtifactFile && (ordinary || !supports((f) => f.artifactFiles))) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifactFiles'));
       }
+      if ((command is GetTodo || command is ImportTodo) && !resourceAccess) {
+        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'resourceAccess'));
+      }
+      final needsWorkbench = switch (command) {
+        GetTodo() ||
+        ImportTodo() ||
+        ListTodos() ||
+        CreateTodo() ||
+        UpdateTodo() ||
+        DeleteTodo() ||
+        ListNotes() ||
+        GetNote() ||
+        FetchNote() ||
+        SaveNote() ||
+        UpdateNote() ||
+        DeleteNote() ||
+        ReadArtifactFile(source: ReadArtifactFileSource.note) => true,
+        _ => false,
+      };
+      if (needsWorkbench && (ordinary || !supports((f) => f.workbench))) {
+        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'workbench'));
+      }
+      final needsArtifacts = switch (command) {
+        ListArtifacts() ||
+        GetArtifact() ||
+        DeleteArtifact() ||
+        ReadArtifactFile(source: ReadArtifactFileSource.artifact) => true,
+        _ => false,
+      };
+      if (needsArtifacts && (ordinary || !supports((f) => f.artifacts))) {
+        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifacts'));
+      }
+      if (unsupported() case final ref?) {
+        throw RequestFailed(
+          CommandError(
+            code: 'PeerUnsupported',
+            message: ref.source != null
+                ? 'resourceAccess'
+                : ref.kind == 'artifact'
+                ? 'artifacts'
+                : 'workbench',
+          ),
+        );
+      }
       if (remote && !remoteRun) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'remoteRun'));
       }
@@ -367,7 +440,8 @@ class DaemonClient {
         return await connection.request(command, requestId);
       } on Disconnected {
         // 换了途径，旧连接没等到结果就断了：在新连接上重发。
-        if (_current == null || _current == connection || remote && !remoteRun) rethrow;
+        // 基础中继不能核对原资源命令。这时仍未确认送达，不能当作明确拒绝后另发。
+        if (_current == null || _current == connection || remote && !remoteRun || unsupported() != null) rethrow;
       }
     }
   }
@@ -585,6 +659,14 @@ class DaemonClient {
         onPartners?.call(partners);
       case PluginViewChanged():
         viewChanged.value = message;
+      case NoteUpdated():
+        if (!ordinary && supports((f) => f.workbench)) onNote?.call(message);
+      case TodoUpdated():
+        if (!ordinary && supports((f) => f.workbench)) onTodo?.call(message);
+      case ArtifactUpdated():
+        if (!ordinary && supports((f) => f.artifacts)) onArtifact?.call(message);
+      case Response(result: final PluginInfo plugin):
+        onPlugin?.call(PluginUpdated(pluginId: plugin.manifest.id, plugin: plugin));
       case PluginUpdated():
         onPlugin?.call(message);
         _panels?.receive(message);

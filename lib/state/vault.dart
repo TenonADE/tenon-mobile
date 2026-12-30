@@ -193,6 +193,10 @@ class Vault {
 
   Future<void> saveTerminals(Map<String, Map<String, Object>> tabs) => _write('terminals', jsonEncode(tabs));
 
+  Future<Map<String, Object?>> todoOutbox() => _object('todo-outbox');
+
+  Future<void> saveTodoOutbox(Map<String, Object?> data) => _write('todo-outbox', jsonEncode(data));
+
   /// 见 `LastChoices`。
   Future<Map<String, Object?>> choices() => _object(_choices);
 

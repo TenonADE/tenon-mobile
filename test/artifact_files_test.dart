@@ -23,13 +23,15 @@ class _Client extends Fake implements DaemonClient {
   @override
   bool ordinary = false;
   bool supported = true;
+  bool snapshots = true;
   ConnectionStatus status = ConnectionStatus.open;
   final requests = <ReadArtifactFile>[];
   FutureOr<ArtifactFileData> Function(ReadArtifactFile) reply = (_) => part([1]);
 
   @override
   bool supports(bool? Function(PeerFeatures) feature) =>
-      feature(DaemonClient.features) == true && feature(PeerFeatures(artifactFiles: supported)) == true;
+      feature(DaemonClient.features) == true &&
+      feature(PeerFeatures(artifactFiles: supported, artifacts: snapshots)) == true;
 
   @override
   Future<T> request<T extends CommandResult>(Command command, {String? requestId}) async {
@@ -44,6 +46,51 @@ class _Client extends Fake implements DaemonClient {
 void main() {
   late _Client client;
   setUp(() => client = _Client());
+
+  Future<ArtifactFile> snapshot(String id, int version, [String path = 'index.html']) =>
+      readArtifactFile(client, status: () => client.status, artifactId: id, artifactVersion: version, path: path);
+
+  test('快照按电脑、产物、版本和路径隔离，分片指纹独立，清理实时目录不影响重进', () async {
+    client.reply = (r) => r.offset == null ? part([1, 2], size: 3) : part([3], offset: 2, size: 3);
+    final file = await snapshot('a', 2);
+    expect(file.bytes, [1, 2, 3]);
+    const first = {
+      'type': 'ReadArtifactFile',
+      'source': 'artifact',
+      'artifactId': 'a',
+      'artifactVersion': 2,
+      'path': 'index.html',
+    };
+    expect(client.requests.map((r) => r.toJson()), [
+      first,
+      {...first, 'version': 'v1', 'offset': 2},
+    ]);
+    clearArtifactFiles(client, 'a');
+    expect((await snapshot('a', 2)).bytes, same(file.bytes));
+    await snapshot('a', 1);
+    await snapshot('b', 2);
+    await snapshot('a', 2, 'style.css');
+    expect(client.requests, hasLength(8));
+    clearArtifactSnapshots(client, 'a');
+    await snapshot('b', 2);
+    await snapshot('a', 2);
+    expect(client.requests, hasLength(10));
+  });
+
+  test('快照读取和命中缓存均需两项能力，不接受基础中继和无效版本', () async {
+    await snapshot('a', 1);
+    client.ordinary = true;
+    await expectLater(snapshot('a', 1), throwsA(ArtifactProblem.ordinary));
+    client.ordinary = false;
+    client.snapshots = false;
+    await expectLater(snapshot('a', 1), throwsA(ArtifactProblem.outdated));
+    client.snapshots = true;
+    client.supported = false;
+    await expectLater(snapshot('a', 1), throwsA(ArtifactProblem.outdated));
+    client.supported = true;
+    await expectLater(snapshot('a', 0), throwsA(ArtifactProblem.failed));
+    expect(client.requests, hasLength(1));
+  });
 
   test('按相对路径和项目读取，第二片开始带版本和偏移，缓存完整文件', () async {
     client.reply = (command) => command.offset == null ? part([1, 2], size: 3) : part([3], offset: 2, size: 3);

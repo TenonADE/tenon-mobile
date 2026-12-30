@@ -27,6 +27,7 @@ class ActionFailure {
     this.mentions = false,
     this.queued = false,
     this.storage = false,
+    this.resource,
   });
 
   final ProtocolError? error;
@@ -41,6 +42,7 @@ class ActionFailure {
   final bool mentions;
   final bool queued;
   final bool storage;
+  final ResourceIssue? resource;
 }
 
 /// 取更早一页的状态。
@@ -269,6 +271,7 @@ class Conversation extends ChangeNotifier {
         _awaitTurn != null ||
         box.items.isNotEmpty ||
         draft.text.isNotEmpty ||
+        draft.card != null ||
         uploads.files.isNotEmpty ||
         handoff.runtime != null ||
         !_client.supports((f) => f.inputSuggestions)) {
@@ -515,12 +518,12 @@ class Conversation extends ChangeNotifier {
       switchReady &&
       timeline != null &&
       !isLongText(draft.text) &&
-      draft.supported(_client) &&
+      draft.supported(_client, computer?.host.deviceId) &&
+      (!draft.hasResources || computer != null && computer!.resourceIssue(draft.mentions) == null) &&
+      (computer?.canStartCard(draft.card) ?? true) &&
       uploads.ready &&
       uploads.files.length <= maxUploads &&
-      (draft.text.trim().isNotEmpty ||
-          uploads.files.isNotEmpty ||
-          _readyBatch != null && (handoff.runtime == null || inPlace));
+      (draft.canSubmit(uploads.files.isNotEmpty) || _readyBatch != null && (handoff.runtime == null || inPlace));
 
   /// 改提问卡 [item] 里第 [index] 题的填写。
   void pick(QuestionBatchItem item, int index, BatchPick Function(BatchPick pick) change) {
@@ -541,18 +544,23 @@ class Conversation extends ChangeNotifier {
     await send();
   }
 
-  SendMode mode(String text, bool hasMentions) {
+  SendMode mode(String text, bool needsSteerReferences, {bool startsTodo = false}) {
     if (_outgoing != null || _awaitTurn != null) return SendMode.queue;
     if (!running) return SendMode.send;
-    if (!steers ||
-        hasMentions && !_client.supports((f) => f.steerReferences) ||
+    if (startsTodo ||
+        !steers ||
+        needsSteerReferences && !_client.supports((f) => f.steerReferences) ||
         RegExp(r'^/[^\s/]+(\s|$)').hasMatch(text.trim())) {
       return SendMode.queue;
     }
     return SendMode.steer;
   }
 
-  SendMode get sendMode => mode(draft.text, draft.hasMentions);
+  SendMode get sendMode => mode(
+    draft.text,
+    draft.partners.isNotEmpty || draft.mentions.any((m) => m.kind == null),
+    startsTodo: draft.card?.startsTodo == true,
+  );
 
   Future<void> send({bool queue = false, ValueChanged<Session>? open}) async {
     if (!canSend) return;
@@ -603,10 +611,7 @@ class Conversation extends ChangeNotifier {
   }
 
   Future<void> sendFirst(Draft first, List<UploadFile> files) {
-    draft
-      ..mentions = first.mentions
-      ..partners = first.partners
-      ..text = first.text;
+    draft.setDraft(first);
     uploads.files.addAll(files);
     box.files = [...files];
     return _post(
@@ -660,8 +665,9 @@ class Conversation extends ChangeNotifier {
   bool _supported(Queued item) =>
       (item.sent is! Handoff || (item.sent as Handoff).remote == null || computer!.supportsRemotes) &&
       (item.files.isEmpty || uploads.supported) &&
-      supportsMentions(_client, item.partners, item.mentions) &&
-      (item.sent is! SteerTurn || !item.hasMentions || _client.supports((f) => f.steerReferences));
+      supportsMentions(_client, item.partners, item.mentions, computer?.host.deviceId) &&
+      (item.sent != null || computer?.resourceIssue(item.mentions) == null) &&
+      (item.sent is! SteerTurn || !item.needsSteerReferences || _client.supports((f) => f.steerReferences));
 
   /// 先核对在途请求。响应早于 TurnStarted 时不能拿上一轮的结束状态推进下一条。
   void pump({bool resume = false}) {
@@ -698,7 +704,7 @@ class Conversation extends ChangeNotifier {
 
   void sendNow(Queued item) {
     if (!canPost(item)) return;
-    final how = mode(item.text, item.hasMentions);
+    final how = mode(item.text, item.needsSteerReferences, startsTodo: item.startsTodo);
     if (how != SendMode.queue) unawaited(_post(item, how));
   }
 
@@ -742,8 +748,7 @@ class Conversation extends ChangeNotifier {
     draft.mentions = [
       for (final ref in item.mentions) ref.shifted(prefix.isEmpty ? 0 : prefix.length + 1),
       for (final ref in draft.mentions)
-        if (!item.mentions.any((m) => m.id == ref.id && m.peerId == ref.peerId))
-          ref.shifted(restored.isEmpty ? 0 : restored.length + 1),
+        if (!item.mentions.any(ref.same)) ref.shifted(restored.isEmpty ? 0 : restored.length + 1),
     ];
     draft.partners = [...item.partners, ...draft.partners.where((p) => !item.partners.any((ref) => ref.id == p.id))];
     draft.text = [if (restored.isNotEmpty) restored, if (draft.text.isNotEmpty) draft.text].join('\n');
@@ -781,6 +786,7 @@ class Conversation extends ChangeNotifier {
       sessionId,
       how == SendMode.steer ? timeline!.activeTurnId : null,
       session?.runtimeId ?? _nextRuntimeId,
+      deviceId: computer?.host.deviceId,
       peer: session?.remote?.peerId,
       questionSkipping: supportsSkipping,
     );
@@ -900,6 +906,7 @@ class Conversation extends ChangeNotifier {
   }
 
   void _refused(Queued item, RequestFailed? error) {
+    final issue = item.sent is Handoff ? null : computer?.resourceFailure(item.mentions, error?.error);
     final steering = item.sent is SteerTurn;
     final uncertain =
         error == null ||
@@ -918,13 +925,14 @@ class Conversation extends ChangeNotifier {
     } else if (busy) {
       _retry = Timer(const Duration(seconds: 1), pump);
       return;
-    } else if (!steering) {
+    } else if (!steering || issue != null) {
       box.paused = true;
     } else if (error.isCode('TurnNotActive')) {
       return;
     }
     failure = ActionFailure(
       error: error?.error,
+      resource: issue,
       unconfirmed: uncertain,
       mentions: item.partners.isNotEmpty,
       queued: steering && box.items.contains(item),

@@ -87,15 +87,8 @@ Future<Session> saveBindings(
   List<SessionPlugin> Function(Session latest) change,
 ) async => client.request<Session>(SetSessionPlugins(sessionId: id, plugins: change(await _latest(client, id))));
 
-/// 只改点选的项目或插件，并保留其他端的更改。
-List<SessionPlugin> changeBindings(
-  Session latest,
-  SessionPlugin coordinator, {
-  ProjectChange? project,
-  String? plugin,
-  bool on = false,
-}) => [
+/// 只修改协调插件的项目范围，保留其他端和旧版宿主的绑定。
+List<SessionPlugin> changeBindings(Session latest, SessionPlugin coordinator, ProjectChange project) => [
   for (final p in latest.plugins!)
-    if (p == coordinator && project != null) project(managed(p, latest.projectId)) else if (p.pluginId != plugin) p,
-  if (plugin != null && on) SessionPlugin(pluginId: plugin),
+    if (p == coordinator) project(managed(p, latest.projectId)) else p,
 ];

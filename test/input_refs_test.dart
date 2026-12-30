@@ -56,6 +56,39 @@ void main() {
     expect(third.mentions, isEmpty);
   });
 
+  test('同名同 ID 的产物和对话独立，草稿、队列、追加发送都保留资源引用，卡片不受正文影响', () {
+    const chat = SessionMention('a', '首页');
+    const card = SessionMention.resource('todo', 't', '首页', pinned: true);
+    final input = MessageInput(text: '@首页 @', mentions: const [card, chat])
+      ..edit(
+        const TextEditingValue(text: '@首页 @首页 ', selection: TextSelection.collapsed(offset: 8)),
+        picked: const SessionMention.resource('artifact', 'a', '首页', deviceId: 'd').at(4),
+      );
+    expect(input.mentions.map((m) => (m.id, m.kind, m.deviceId, m.start)), [
+      ('t', 'todo', null, null),
+      ('a', null, null, 0),
+      ('a', 'artifact', 'd', 4),
+    ]);
+    input.unpin();
+    final queued = Queued(id: 'q', text: input.text, files: const [], partners: const [], mentions: input.mentions);
+    final saved = Queued.fromJson(jsonDecode(jsonEncode(queued)), 's');
+    expect((saved.mentions.last.artifact, saved.mentions.last.start), (true, 4));
+    for (final turn in [null, 't']) {
+      final json = saved.command('s', turn, null, deviceId: 'd').toJson();
+      expect(json['references'], ['a']);
+      expect(json['resourceReferences'], [
+        {'pluginId': 'workbench', 'kind': 'artifact', 'id': 'a', 'title': '首页'},
+      ]);
+    }
+    input.pin(card);
+    input.value = const TextEditingValue(text: ' @首页 ', selection: TextSelection.collapsed(offset: 0));
+    expect(input.mentions.map((m) => (m.kind, m.start)), [('todo', null), ('artifact', 1)]);
+    input.keepMentions();
+    expect((input.text, input.card, input.mentions.last.start), ('@首页 ', card, 0));
+    input.clear();
+    expect(input.mentions, isEmpty);
+  });
+
   test('删除已选对话不会把引用转给手打的同名前缀', () {
     final input = MessageInput(text: '@登录 @登录重构', mentions: const [SessionMention('a', '登录')]);
     input.value = const TextEditingValue(text: '@登录重构', selection: TextSelection.collapsed(offset: 0));
