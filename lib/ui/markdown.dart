@@ -92,7 +92,7 @@ class MarkdownText extends StatelessWidget {
         border: Border(top: BorderSide(color: colors.borderSubtle)),
       ),
     );
-    final local = images && RequestScope.of(context).conversation.images.supported;
+    final replyId = images && RequestScope.of(context).conversation.images.supported ? id : null;
     final blocks = splitMarkdownBlocks(text);
     // `[文字][1]` 的地址常写在文末，每块都带上才认得出来。
     final targets = _linkTarget.allMatches(text).map((match) => match[0]).join('\n');
@@ -104,13 +104,13 @@ class MarkdownText extends StatelessWidget {
         for (final (index, block) in blocks.indexed)
           _Block(
             targets.isEmpty || !block.contains('[') ? block : '$targets\n\n$block',
-            key: ValueKey((index, images, local)),
+            key: ValueKey((index, images, replyId)),
             id: id == null ? null : '$id/$index',
             live: live,
             style: style,
             foreign: foreign,
             images: images,
-            local: local,
+            replyId: replyId,
           ),
       ],
     );
@@ -164,7 +164,7 @@ class _Block extends StatefulWidget {
     required this.style,
     required this.foreign,
     required this.images,
-    required this.local,
+    required this.replyId,
   });
 
   final String text;
@@ -174,8 +174,8 @@ class _Block extends StatefulWidget {
   final bool foreign;
   final bool images;
 
-  /// 能从电脑取图片。
-  final bool local;
+  /// 只给支持取图的电脑发送回复编号，不包含代码块序号。
+  final String? replyId;
 
   @override
   State<_Block> createState() => _BlockState();
@@ -243,7 +243,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
 
   bool _preview(Uri uri) =>
       imagePath.hasMatch(uri.path) &&
-      (_external(uri) || widget.local && (uri.scheme.isEmpty || uri.scheme == 'file') && uri.host.isEmpty);
+      (_external(uri) || widget.replyId != null && (uri.scheme.isEmpty || uri.scheme == 'file') && uri.host.isEmpty);
 
   Widget _image(Uri uri, String? _, String? alt) {
     final body = widget.style.p!;
@@ -259,7 +259,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
         final path = Uri.decodeComponent(uri.path);
         final name = label == '$uri' && path.split('/').last.isNotEmpty ? path.split('/').last : label;
         if (_external(uri)) return SessionPicture(name: name, url: uri);
-        final picture = SessionPicture(name: name, path: path);
+        final picture = SessionPicture(name: name, path: path, replyId: widget.replyId);
         if (widget.foreign) return picture;
         return Builder(builder: (context) => Wrap(children: [picture, ?fileButton(context, path)]));
       } on FormatException {

@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../connection/connection.dart' show Disconnected;
+import '../connection/connection.dart' show Disconnected, RequestFailed;
 import '../l10n/strings.dart';
 import '../state/session_images.dart';
 import 'attachment_preview.dart';
@@ -12,18 +12,27 @@ import 'theme.dart';
 
 /// 回复和工具详情共用。网址必须点过才请求，路径始终交给对话所在的电脑。
 class SessionPicture extends StatelessWidget {
-  const SessionPicture({super.key, required this.name, this.path, this.url, this.itemId, this.contentIndex});
+  const SessionPicture({
+    super.key,
+    required this.name,
+    this.path,
+    this.url,
+    this.replyId,
+    this.itemId,
+    this.contentIndex,
+  });
 
   final String name;
   final String? path;
   final Uri? url;
+  final String? replyId;
   final String? itemId;
   final int? contentIndex;
 
   @override
   Widget build(BuildContext context) {
     final images = RequestScope.of(context).conversation.images;
-    return _Thumbnail(this, images, key: ValueKey((images, path, url, itemId, contentIndex)));
+    return _Thumbnail(this, images, key: ValueKey((images, path, url, replyId, itemId, contentIndex)));
   }
 }
 
@@ -69,6 +78,7 @@ class _ThumbnailState extends State<_Thumbnail> {
       } else {
         final image = await widget.images.read(
           path: picture.path,
+          replyId: picture.replyId,
           itemId: picture.itemId,
           contentIndex: picture.contentIndex,
           version: original ? _version : null,
@@ -106,7 +116,11 @@ class _ThumbnailState extends State<_Thumbnail> {
     final note = context.sizes.meta(colors.textSecondary);
     final busy = _busy || _error is Disconnected && RequestScope.of(context).buffering;
     final failed = !busy && _error != null;
-    final error = '${failed ? readProblem(strings, _error!, image: true) : strings.imageFailed} · ${strings.retry}';
+    final reason = _error;
+    final denied = reason is RequestFailed && reason.isCode('PermissionDenied');
+    final error = denied
+        ? strings.imageDenied
+        : '${failed ? readProblem(strings, reason!, image: true) : strings.imageFailed} · ${strings.retry}';
     final label = failed
         ? error
         : picture.url != null && bytes == null
@@ -123,14 +137,14 @@ class _ThumbnailState extends State<_Thumbnail> {
           children: [
             Semantics(
               label: label,
-              button: true,
+              button: !denied,
               excludeSemantics: true,
               child: Material(
                 color: colors.code,
                 borderRadius: TenonRadius.md,
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: busy
+                  onTap: busy || denied
                       ? null
                       : bytes == null
                       ? _load
