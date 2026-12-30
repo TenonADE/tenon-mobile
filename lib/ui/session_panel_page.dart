@@ -28,6 +28,7 @@ class SessionPanelPage extends StatefulWidget {
     this.acceptsState,
     this.initialState,
     this.onState,
+    this.onSession,
     this.closeOnBack = false,
     super.key,
   });
@@ -42,6 +43,7 @@ class SessionPanelPage extends StatefulWidget {
   final bool Function(Object?)? acceptsState;
   final Object? initialState;
   final ValueChanged<Object?>? onState;
+  final void Function(BuildContext context, String sessionId)? onSession;
   final bool closeOnBack;
 
   @override
@@ -193,6 +195,12 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
               ModalRoute.isCurrentOf(context) == true:
         final url = safeUrl(raw);
         if (url != null) unawaited(openUrl(url, Strings.of(context), ScaffoldMessenger.of(context)));
+      case {'type': 'open', 'link': {'type': 'session', 'sessionId': String id}}
+          when _ready &&
+              widget.pluginId == 'git' &&
+              (message['link'] as Map).length == 2 &&
+              ModalRoute.isCurrentOf(context) == true:
+        widget.onSession?.call(context, id);
       case {'type': 'close'} when ModalRoute.isCurrentOf(context) == true:
         Navigator.pop(context);
       case {'type': 'copy', 'text': final String text, 'id': final int id}
