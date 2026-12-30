@@ -43,7 +43,7 @@ class _WorkbenchCardState extends State<WorkbenchCard> {
   @override
   Widget build(BuildContext context) {
     final scope = SessionScope.maybeOf(context);
-    final c = scope?.computer;
+    final chat = scope?.computer;
     final s = Strings.of(context);
     final colors = context.colors;
     final item = widget.item;
@@ -57,10 +57,11 @@ class _WorkbenchCardState extends State<WorkbenchCard> {
       TodoCompletedItem() => s.todoCompleted,
       _ => s.todoCreated,
     };
-    final undo = c == null ? null : WorkbenchUndo(c, scope!.session.id, item, turnEnd: widget.turnEnd);
+    final undo = chat == null ? null : WorkbenchUndo(chat, scope!.session.id, item, turnEnd: widget.turnEnd);
     return ListenableBuilder(
-      listenable: Listenable.merge([c]),
+      listenable: Listenable.merge(chat?.all().toList() ?? []),
       builder: (context, _) {
+        final c = undo?.owner;
         final ready = undo?.ready == true;
         final commands = undo?.commands ?? {};
         final rows = <Widget>[];
@@ -110,6 +111,7 @@ class _WorkbenchCardState extends State<WorkbenchCard> {
             line(
               todo?.title ?? card.title,
               [
+                if (c != chat) c?.host.name ?? s.otherComputer,
                 if (todo == null)
                   card.project?.name ?? s.workbenchGlobal
                 else

@@ -11,7 +11,7 @@ import 'package:tenon_mobile/state/todos.dart';
 import 'package:tenon_mobile/state/workbench_undo.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
-import 'artifacts_test.dart' show plugin;
+import 'artifacts_test.dart' show artifact, plugin;
 import 'fake_desk.dart';
 import 'fake_host.dart';
 import 'items.dart';
@@ -82,8 +82,8 @@ void main() {
       };
   });
 
-  Future<void> connect({bool two = false}) async {
-    computers = await pairAll([desk, if (two) await FakeDesk.start()]);
+  Future<void> connect() async {
+    computers = await pairAll([desk]);
     c = computers.all.first;
     await until(() => c.todosEnabled && !c.loadingTodos && !c.loadingNotes);
   }
@@ -148,17 +148,302 @@ void main() {
     expect(await task.start(), isNull);
   });
 
-  test('选到另一台电脑不能建会话，切回原电脑才发出首句', () async {
-    await connect(two: true);
-    final task = c.resourceTask(start)..attach(start, 'p');
-    await task.load();
-    expect(await task.start(target: computers.all.last), isNull);
-    expect(task.text.card, start);
-    expect(desk.commands.whereType<CreateSession>(), isEmpty);
-    await task.start(target: c);
+  late FakeDesk other;
+  late Computer b;
+  const source = ResourceSource(deviceId: 'host', name: '书房', grant: 'opaque');
+  Future<void> pair({bool workbench = false, bool access = true, bool running = false}) async {
+    desk.settings = const PeerFeatures(workbench: true, artifacts: true, resourceAccess: true);
+    final answer = desk.answer!;
+    desk.answer = (r) {
+      final result = switch (r.command) {
+        GrantResource() => const ResourceGranted(source: source),
+        GetTodo(:final todoId) => TodoResult(todo: todos[todoId]!),
+        ListArtifacts() => ArtifactList(artifacts: [artifact(2)]),
+        _ => null,
+      };
+      return result == null ? answer(r) : Response(requestId: r.requestId, result: result);
+    };
+    other = await FakeDesk.start(name: '客厅');
+    other.host.deviceId = 'B';
+    other
+      ..settings = PeerFeatures(resourceAccess: access, workbench: workbench)
+      ..runtimes = [runtime('r', steer: true)]
+      ..sessions = [session('s')]
+      ..answer = (r) {
+        if (r.command is SendTurn || r.command is SteerTurn) sent.add(r);
+        final result = switch (r.command) {
+          ListPlugins() => PluginList(plugins: [plugin('workbench', enabled: workbench)]),
+          ListTodos() => TodoList(todos: [todo('a')]),
+          ListNotes() => const NoteList(notes: []),
+          CreateSession() => session('s'),
+          SendTurn() => turn('next', ExecutionStatus.running),
+          _ => null,
+        };
+        return result == null ? null : Response(requestId: r.requestId, result: result);
+      };
+    if (running) other.entities['s'] = [turn('t', ExecutionStatus.running)];
+    computers = await pairAll([desk, other]);
+    c = computers.all.first;
+    b = computers.all.last;
+    await until(
+      () =>
+          c.todosEnabled &&
+          !c.loadingTodos &&
+          !c.loadingNotes &&
+          !c.loadingArtifacts &&
+          (!workbench || b.todosEnabled && !b.loadingTodos),
+    );
+  }
+
+  test('跨电脑空发全局待办，B 没开工作台，A 只签给 B，原样重投', () async {
+    await pair();
+    final card = c.resource('todo', 'a', 'A', pinned: true);
+    final task = c.resourceTask(card)..attach(card, null);
+    final target = b.resourceTask(card);
+    task.moveDraftTo(target);
+    target.pickProject('p');
+    await target.load();
+    expect(target.ready, isTrue);
+    expect(target.text.card, card);
+    expect(task.text.card, isNull);
+    expect(desk.commands.whereType<GrantResource>(), isEmpty);
+    final reply = other.host.onMessage!;
+    other.host.onMessage = (message, send) {
+      if (message is Request && message.command is SendTurn) {
+        sent.add(message);
+        return;
+      }
+      reply(message, send);
+    };
+    await target.start();
     await until(() => sent.isNotEmpty);
-    expect(desk.commands.whereType<CreateSession>().single.projectId, 'p');
-    expect((sent.single.command as SendTurn).resourceReferences!.single.start, isTrue);
+    final first = sent.single;
+    expect(other.commands.whereType<CreateSession>().single.projectId, 'p');
+    expect(
+      desk.commands.whereType<GrantResource>().single.toJson(),
+      const GrantResource(kind: ResourceKind.todo, id: 'a', deviceId: 'B').toJson(),
+    );
+    final ref = (first.command as SendTurn).resourceReferences!.single;
+    expect(ref.start, isTrue);
+    expect(ref.source!.toJson(), source.toJson());
+    expect(desk.commands.whereType<UpdateTodo>(), isEmpty);
+    expect(desk.commands.whereType<ImportTodo>(), isEmpty);
+    final chat = b.conversation('s');
+    final saved = Queued.fromJson(jsonDecode(jsonEncode(chat.box.items.single)), 's');
+    expect(saved.sent!.toJson(), first.command.toJson());
+    other.host.onMessage = reply;
+    await other.host.sockets.last.close();
+    await until(() => sent.length == 2 && chat.box.items.isEmpty);
+    expect(sent.last.toJson(), first.toJson());
+    expect(desk.commands.whereType<GrantResource>(), hasLength(1));
+  });
+
+  test('同 ID 引用按电脑分开，排队到轮次结束才申请，含笔记、产物和本机待办', () async {
+    await pair(workbench: true, running: true);
+    final chat = b.conversation('s')..open(opened: b.sessions!.single);
+    await until(() => chat.live && other.credited.contains('s'));
+    final refs = [
+      c.resource('todo', 'a', 'A'),
+      b.resource('todo', 'a', 'A'),
+      c.resource('note', 'n', '文章'),
+      c.resource('artifact', 'a', '首页'),
+    ];
+    expect(refs[0].matches(refs[1]), isFalse);
+    chat.draft.setDraft((text: '@A @A @文章 @首页', partners: [], mentions: refs));
+    await chat.send(queue: true);
+    expect(chat.box.items, hasLength(1));
+    expect(desk.commands.whereType<GrantResource>(), isEmpty);
+    final restored = Queued.fromJson(jsonDecode(jsonEncode(chat.box.items.single)), 's');
+    expect(restored.mentions.map((m) => m.deviceId), ['host', 'B', 'host', 'host']);
+    other.emit(ended(2, 't'));
+    await until(() => sent.isNotEmpty);
+    final result = (sent.single.command as SendTurn).resourceReferences!;
+    expect(result.map((r) => r.source?.grant), ['opaque', null, 'opaque', 'opaque']);
+    expect(result.every((r) => r.start == null), isTrue);
+    expect(desk.commands.whereType<GrantResource>().map((g) => g.kind), ResourceKind.values);
+  });
+
+  test('排队被拒后原地暂停，再发沿用整条命令，不会重复申请', () async {
+    await pair(running: true);
+    final chat = b.conversation('s')..open(opened: b.sessions!.single);
+    await until(() => chat.live && other.credited.contains('s'));
+    final answer = desk.answer!;
+    desk.answer = (r) {
+      if (r.command is GrantResource) chat.pump();
+      return answer(r);
+    };
+    final receive = other.answer!;
+    other.answer = (r) {
+      if (r.command is! SendTurn) return receive(r);
+      sent.add(r);
+      return Error(
+        requestId: r.requestId,
+        error: const CommandError(code: 'TargetOffline', message: ''),
+      );
+    };
+    final ref = c.resource('note', 'n', '文章');
+    chat.draft.setDraft((text: '@文章', partners: [], mentions: [ref]));
+    await chat.send(queue: true);
+    chat.draft.text = '下一条';
+    other.emit(ended(2, 't'));
+    await until(() => chat.failure?.resource?.code == 'TargetOffline');
+    expect(chat.box.paused, isTrue);
+    expect(chat.box.items.single.mentions.single, ref);
+    expect(chat.draft.text, '下一条');
+    final saved = Queued.fromJson(jsonDecode(jsonEncode(chat.box.items.single)), 's');
+    expect(saved.retry!.toJson(), sent.single.command.toJson());
+    other.answer = receive;
+    chat.pump(resume: true);
+    await until(() => chat.box.items.isEmpty);
+    expect(sent.last.toJson(), sent.first.toJson());
+    expect(desk.commands.whereType<GrantResource>(), hasLength(1));
+  });
+
+  test('跨电脑插话和笔记项目都跟随实际电脑，普通会话草稿仍留在原处', () async {
+    await pair(running: true);
+    final linked = NoteSummary.fromJson({
+      ...note.toJson(),
+      'projects': [noteProject(b, b.projects.first).toJson()],
+      'sessions': [const WorkbenchSession(deviceId: 'B', sessionId: 's', title: '会话', usedAt: 1).toJson()],
+    });
+    expect(await noteTarget(c, linked, computers.shown, null), (b, b.projects.first));
+    final ref = c.resource('note', 'n', '文章');
+    c.newTask.text.setDraft((text: '@文章', partners: [], mentions: [ref]));
+    c.newTask.moveDraftTo(b.newTask);
+    expect(b.newTask.text.mentions.single.deviceId, c.host.deviceId);
+    b.newTask.text.setDraft((text: '@对话', partners: [], mentions: const [SessionMention('s', '对话')]));
+    b.newTask.moveDraftTo(c.newTask);
+    expect(c.newTask.text.text, isEmpty);
+    expect(b.newTask.text.text, '@对话');
+    final chat = b.conversation('s')..open(opened: b.sessions!.single);
+    await until(() => chat.live && other.credited.contains('s'));
+    chat.draft.setDraft((text: '@文章', partners: [], mentions: [ref]));
+    await chat.send();
+    expect((sent.single.command as SteerTurn).resourceReferences!.single.source!.toJson(), source.toJson());
+    desk.send(const NoteUpdated(noteId: 'n'));
+    await until(() => c.notes.isEmpty);
+    expect(b.resourceIssue([ref])!.code, 'NotFound');
+  });
+
+  test('申请失败和目标拒收保留首句，断开的电脑和关闭的工作台提前提示', () async {
+    await pair();
+    final chat = b.conversation('s')..open(opened: b.sessions!.single);
+    await until(() => chat.live && other.credited.contains('s'));
+    final ref = c.resource('note', 'n', '文章');
+    chat.draft.setDraft((text: '@文章', partners: [], mentions: [ref]));
+    final answer = desk.answer!;
+    desk.answer = (r) => r.command is GrantResource
+        ? Error(
+            requestId: r.requestId,
+            error: const CommandError(code: 'PeerNotLinked', message: ''),
+          )
+        : answer(r);
+    await chat.send();
+    expect(sent, isEmpty);
+    expect(chat.failure!.resource!.code, 'PeerNotLinked');
+    expect(chat.draft.mentions.single, ref);
+    desk.answer = answer;
+    final receive = other.answer!;
+    other.answer = (r) => r.command is SendTurn
+        ? Error(
+            requestId: r.requestId,
+            error: const CommandError(code: 'TargetOffline', message: ''),
+          )
+        : receive(r);
+    await chat.send();
+    expect(chat.failure!.resource!.code, 'TargetOffline');
+    expect(chat.failure!.resource!.name, c.host.name);
+    expect(chat.failure!.resource!.target, b.host.name);
+    expect(chat.draft.text, '@文章');
+    desk.send(PluginUpdated(pluginId: 'workbench', plugin: plugin('workbench')));
+    await until(() => !c.todosEnabled);
+    expect(chat.canSend, isFalse);
+    expect(b.resourceIssue([ref])!.code, 'PluginUnavailable');
+    desk.cut();
+    await until(() => !c.usable);
+    expect(b.resourceIssue([ref])!.code, 'offline');
+  });
+
+  test('旧电脑不发送跨机命令，不能按同名本机待办处理', () async {
+    await pair(workbench: true, access: false);
+    final card = c.resource('todo', 'a', 'A', pinned: true);
+    expect(b.resourceIssue([card])!.code, 'PeerUnsupported');
+    await expectLater(b.grantResources([card]), throwsA(isA<ResourceIssue>()));
+    await expectLater(b.client.request<CommandResult>(const GetTodo(todoId: 'a')), throwsA(isA<RequestFailed>()));
+    expect(other.commands.whereType<GetTodo>(), isEmpty);
+    expect(desk.commands.whereType<GrantResource>(), isEmpty);
+  });
+
+  test('完成卡撤销发到条目所在电脑，另一台同 ID 待办不受影响', () async {
+    todos['a'] = todo('a', status: TodoStatus.completed, updated: 3);
+    await pair(workbench: true);
+    const item = TodoCompletedItem(
+      id: 'i',
+      status: 'completed',
+      todo: TodoCard(deviceId: 'host', todoId: 'a', title: 'A'),
+      previousStatus: TodoStatus.inProgress,
+    );
+    final undo = WorkbenchUndo(b, 's', item, turnEnd: 4);
+    expect(undo.owner, c);
+    await undo.run();
+    expect(c.todos['a']!.status, TodoStatus.inProgress);
+    expect(b.todos['a']!.status, TodoStatus.pending);
+    expect(other.commands.whereType<UpdateTodo>(), isEmpty);
+  });
+
+  test('跨机改项目保留历史和原电脑笔记，删除失败后可继续', () async {
+    todos['b'] = TodoSummary.fromJson({
+      ...todo('b').toJson(),
+      'note': const TodoNote(id: 'n', title: '文章').toJson(),
+      'sessions': [const WorkbenchSession(deviceId: 'B', sessionId: 's', title: '会话', usedAt: 1).toJson()],
+    });
+    await pair(workbench: true);
+    final answer = desk.answer!;
+    desk.answer = (r) => r.command is DeleteTodo
+        ? Error(
+            requestId: r.requestId,
+            error: const CommandError(code: 'InternalError', message: ''),
+          )
+        : answer(r);
+    final receive = other.answer!;
+    TodoSummary? imported;
+    other.answer = (r) => r.command is ImportTodo
+        ? Response(
+            requestId: r.requestId,
+            result: TodoResult(todo: imported ??= (r.command as ImportTodo).todo),
+          )
+        : receive(r);
+    const change = UpdateTodo(todoId: 'b', projectId: Nullable('p'));
+    await expectLater(moveTodo(c, b, change), throwsA(isA<ResourceIssue>().having((e) => e.code, 'issue', 'partial')));
+    expect(c.todos.containsKey('b'), isTrue);
+    expect(imported!.projectId, 'p');
+    expect(imported!.note!.deviceId, c.host.deviceId);
+    expect(b.device(imported!.note!.deviceId), c);
+    expect(imported!.sessions.single.deviceId, 'B');
+    desk.answer = answer;
+    await moveTodo(c, b, change);
+    expect(c.todos.containsKey('b'), isFalse);
+    expect(b.todos['b']!.toJson(), imported!.toJson());
+    expect(other.commands.whereType<ImportTodo>(), hasLength(2));
+  });
+
+  test('目标已有不同内容，保留原待办', () async {
+    await pair(workbench: true);
+    final receive = other.answer!;
+    other.answer = (r) => r.command is ImportTodo
+        ? Response(
+            requestId: r.requestId,
+            result: TodoResult(todo: todo('a')),
+          )
+        : receive(r);
+    await expectLater(
+      moveTodo(c, b, const UpdateTodo(todoId: 'a', projectId: Nullable('p'))),
+      throwsA(isA<ResourceIssue>()),
+    );
+    expect(desk.commands.whereType<DeleteTodo>(), isEmpty);
+    other.cut();
+    await until(() => !b.usable);
+    expect(moveIssue(c, b)!.code, 'offline');
   });
 
   test('笔记优先当前筛选，其次最近聊过的关联项目，无匹配就无项目', () async {

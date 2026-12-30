@@ -138,6 +138,7 @@ void main() {
       'artifactFiles': true,
       'artifacts': true,
       'workbench': true,
+      'resourceAccess': true,
       'attachments': true, // 上传和读取附件。
       'heartbeat': true,
       'relayService': true,

@@ -19,8 +19,7 @@ import 'tokens.gen.dart';
 TextStyle mentionStyle(Color color) => TextStyle(color: color, fontWeight: FontWeight.w600);
 
 bool hasSessionOrFileLookup(Computer computer) =>
-    computer.todosEnabled ||
-    computer.artifactsEnabled ||
+    computer.all().any((c) => c.todosEnabled || c.artifactsEnabled) ||
     computer.client.supports((f) => f.sessionCollaboration) ||
     computer.client.supports((f) => f.fileSearch) ||
     computer.client.supports((f) => f.remoteProjects);

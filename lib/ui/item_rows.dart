@@ -125,9 +125,12 @@ class ItemRow extends StatelessWidget {
   }
 
   Widget _artifact(BuildContext context, ArtifactItem item) {
-    final computer = SessionScope.maybeOf(context)?.computer;
+    final chat = SessionScope.maybeOf(context)?.computer;
+    final computer = chat?.device(item.deviceId);
     final s = Strings.of(context);
-    if (computer == null) return InfoLine(LineIcons.cube, item.title, detail: s.artifactOffline);
+    if (computer == null) {
+      return InfoLine(LineIcons.cube, item.title, detail: '${s.otherComputer} · v${item.version} · ${s.statusOffline}');
+    }
     return ListenableBuilder(
       listenable: computer,
       builder: (_, _) => ArtifactRow(
@@ -137,7 +140,10 @@ class ItemRow extends StatelessWidget {
         entry: item.entry,
         version: item.version,
         kind: item.kind,
-        detail: item.action == ArtifactItemAction.created ? s.artifactCreated : s.artifactUpdated,
+        detail: [
+          if (chat != computer) computer.host.name,
+          item.action == ArtifactItemAction.created ? s.artifactCreated : s.artifactUpdated,
+        ].join(' · '),
       ),
     );
   }

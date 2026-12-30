@@ -23,6 +23,9 @@ typedef TodoTarget = (Computer, Project?);
 
 String projectKey(Computer computer, Project project) {
   final repo = repositoryFolder(project);
+  if (repo != null && project.repository?.repositoryKey != null) {
+    return jsonEncode(['repository', project.repository!.repositoryKey, repo.$2.replaceAll('\\', '/')]);
+  }
   return jsonEncode(repo == null ? ['project', computer.host.id, project.id] : ['repo', repo.$1, repo.$2]);
 }
 
@@ -43,6 +46,60 @@ Map<String, TodoTarget> workbenchProjects(Iterable<Computer> hosts, {Map<String,
     }
   }
   return result;
+}
+
+ResourceIssue? moveIssue(Computer from, Computer to) {
+  if (from == to) return null;
+  for (final c in [from, to]) {
+    if (!c.usable) return ResourceIssue('offline', c.host.name);
+    if (c.client.ordinary) return const ResourceIssue('relay', null);
+    if (!c.client.resourceAccess || !c.client.supports((f) => f.workbench)) {
+      return ResourceIssue('PeerUnsupported', c.host.name);
+    }
+    if (!c.todosEnabled) return ResourceIssue('PluginUnavailable', c.host.name);
+  }
+  return null;
+}
+
+/// 导入按 ID 去重。只有目标内容一致、原条目也没再变过，才删除原件。
+Future<void> moveTodo(Computer from, Computer to, UpdateTodo change) async {
+  if (moveIssue(from, to) case final issue?) throw issue;
+  final projectId = change.projectId!.value!;
+  final get = GetTodo(todoId: change.todoId);
+  final original = (await from.client.request<TodoResult>(get)).todo;
+  if (original.id != change.todoId) throw const ResourceIssue('conflict', null);
+  final note = original.note;
+  final deviceId = note?.deviceId ?? from.host.deviceId;
+  final next = TodoSummary(
+    id: original.id,
+    title: change.title ?? original.title,
+    description: change.description == null ? original.description : change.description!.value,
+    projectId: projectId,
+    quadrant: change.quadrant == null ? original.quadrant : change.quadrant!.value,
+    dueDate: change.dueDate == null ? original.dueDate : change.dueDate!.value,
+    status: original.status,
+    note: note == null
+        ? null
+        : TodoNote(id: note.id, title: note.title, deviceId: deviceId == to.host.deviceId ? null : deviceId),
+    sessions: original.sessions,
+    createdAt: original.createdAt,
+    updatedAt: original.updatedAt,
+    completedAt: original.completedAt,
+  );
+  final imported = await to.writeTodo(ImportTodo(todo: next));
+  if (jsonEncode(imported) != jsonEncode(next)) throw const ResourceIssue('conflict', null);
+  try {
+    final current = (await from.client.request<TodoResult>(get)).todo;
+    if (jsonEncode(original) != jsonEncode(current) || jsonEncode(to.todos[next.id]) != jsonEncode(next)) {
+      throw const ResourceIssue('conflict', null);
+    }
+    if (!to.todosEnabled) throw const Disconnected();
+    await from.writeTodo(DeleteTodo(todoId: original.id));
+  } on ResourceIssue {
+    rethrow;
+  } on Exception {
+    throw ResourceIssue('partial', to.host.name);
+  }
 }
 
 sealed class _Pending {

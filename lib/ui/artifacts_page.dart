@@ -37,11 +37,15 @@ class ArtifactRow extends StatelessWidget {
     final sizes = context.sizes;
     final s = Strings.of(context);
     final problem = computer.snapshotProblem;
+    final deleted =
+        problem == null &&
+        !computer.loadingArtifacts &&
+        !computer.artifactsFailed &&
+        !computer.artifacts.any((a) => a.id == id);
+    final enabled = problem == null && !deleted;
     return CardBox(
       child: InkWell(
-        onTap: problem == null
-            ? () => openArtifact(context, computer, id, title, version: version, entry: entry)
-            : null,
+        onTap: enabled ? () => openArtifact(context, computer, id, title, version: version, entry: entry) : null,
         child: Padding(
           padding: const EdgeInsets.all(SpaceTokens.space12),
           child: Row(
@@ -59,7 +63,13 @@ class ArtifactRow extends StatelessWidget {
                       style: sizes.ui(colors.textPrimary, weight: FontWeight.w600),
                     ),
                     Text(
-                      problem == null ? '${artifactKind(s, kind)} · $detail · v$version' : artifactMessage(s, problem),
+                      [
+                        artifactKind(s, kind),
+                        detail,
+                        'v$version',
+                        if (problem != null) artifactMessage(s, problem),
+                        if (deleted) s.workbenchDeleted,
+                      ].join(' · '),
                       style: sizes.meta(colors.textSecondary),
                       maxLines: problem == null ? 1 : null,
                       overflow: problem == null ? TextOverflow.ellipsis : null,
@@ -67,7 +77,7 @@ class ArtifactRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (problem == null) LineIcon(LineIcons.caretRight, size: sizes.icon, color: colors.textTertiary),
+              if (enabled) LineIcon(LineIcons.caretRight, size: sizes.icon, color: colors.textTertiary),
             ],
           ),
         ),

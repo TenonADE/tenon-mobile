@@ -176,62 +176,51 @@ class _MentionMenuState extends State<MentionMenu> {
 
     final selected = {
       for (final m in widget.input.mentions)
-        if (m.kind != null) (m.kind, m.id),
+        if (m.kind != null) (m.deviceId ?? computer.host.deviceId, m.kind, m.id),
     };
-    if (computer.todosEnabled && selected.length < maxResourceReferences) {
-      final todos =
-          computer.todos.values
-              .where(
-                (t) =>
-                    t.status != TodoStatus.completed &&
-                    !selected.contains(('todo', t.id)) &&
-                    t.title.toLowerCase().contains(needle),
-              )
-              .toList()
+    final hosts = [
+      if (shown.contains(computer) && computer.usable) computer,
+      ...shown.where((h) => h != computer && h.usable),
+    ];
+    if (selected.length < maxResourceReferences) {
+      for (final host in hosts) {
+        void add(String kind, String id, String title, String group, String subtitle) {
+          final key = (host.host.deviceId, kind, id);
+          if (selected.contains(key) || !title.toLowerCase().contains(needle)) return;
+          rows.add(
+            LookupRow(
+              key,
+              group,
+              () => widget.pick('@$title', session: host.resource(kind, id, title)),
+              _entry(context, title, [if (host != computer) host.host.name, group, subtitle].join(' · ')),
+            ),
+          );
+        }
+
+        String? projectName(String? id) => host.projects.where((p) => p.id == id).firstOrNull?.name;
+        if (host.todosEnabled) {
+          final todos = host.todos.values.where((t) => t.status != TodoStatus.completed).toList()
             ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      for (final t in todos) {
-        final project = computer.projects.where((p) => p.id == t.projectId).firstOrNull;
-        rows.add(
-          LookupRow(
-            ('todo', t.id),
-            s.todos,
-            () => widget.pick('@${t.title}', session: SessionMention.resource('todo', t.id, t.title)),
-            _entry(context, t.title, [s.todos, project?.name ?? s.workbenchGlobal].join(' · ')),
-          ),
-        );
-      }
-      final notes =
-          computer.notes.values
-              .where((n) => !selected.contains(('note', n.id)) && n.title.toLowerCase().contains(needle))
-              .toList()
-            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      for (final n in notes) {
-        rows.add(
-          LookupRow(
-            ('note', n.id),
-            s.notes,
-            () => widget.pick('@${n.title}', session: SessionMention.resource('note', n.id, n.title)),
-            _entry(context, n.title, [s.notes, noteSource(s, n)].join(' · ')),
-          ),
-        );
-      }
-    }
-    if (computer.artifactsEnabled && selected.length < maxResourceReferences) {
-      final artifacts =
-          computer.artifacts
-              .where((a) => !selected.contains(('artifact', a.id)) && a.title.toLowerCase().contains(needle))
-              .toList()
-            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      for (final a in artifacts) {
-        final project = computer.projects.where((p) => p.id == a.projectId).firstOrNull;
-        rows.add(
-          LookupRow(
-            ('artifact', a.id),
-            s.artifacts,
-            () => widget.pick('@${a.title}', session: SessionMention.artifact(a.id, a.title)),
-            _entry(context, a.title, '${s.artifacts} · ${project?.name ?? s.noProject} · v${a.latestVersion}'),
-          ),
-        );
+          for (final t in todos) {
+            add('todo', t.id, t.title, s.todos, projectName(t.projectId) ?? s.workbenchGlobal);
+          }
+          final notes = host.notes.values.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+          for (final n in notes) {
+            add('note', n.id, n.title, s.notes, noteSource(s, n));
+          }
+        }
+        if (host.artifactsEnabled) {
+          final artifacts = host.artifacts.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+          for (final a in artifacts) {
+            add(
+              'artifact',
+              a.id,
+              a.title,
+              s.artifacts,
+              '${projectName(a.projectId) ?? s.noProject} · v${a.latestVersion}',
+            );
+          }
+        }
       }
     }
 
@@ -301,9 +290,7 @@ class _MentionMenuState extends State<MentionMenu> {
       );
     }
     final loading =
-        computer.loadingTodos ||
-        computer.loadingNotes ||
-        computer.loadingArtifacts ||
+        hosts.any((c) => c.loadingTodos || c.loadingNotes || c.loadingArtifacts) ||
         _typing != null ||
         _request != null ||
         remote && _peers == null;
@@ -318,7 +305,7 @@ class _MentionMenuState extends State<MentionMenu> {
     if (!loading && rows.isEmpty && needle.isNotEmpty) _missed = needle;
     final waiting = loading && (_missed == null || !needle.startsWith(_missed!));
     final note = computer.artifactsFailed
-        ? s.artifactLoadFailed(computer.host.name)
+        ? s.artifactLoadFailed(workbenchName(s, computer))
         : problem ??
               (waiting
                   ? s.lookupBusy
@@ -327,9 +314,9 @@ class _MentionMenuState extends State<MentionMenu> {
                   : null);
     return LookupList(
       key: widget.menu,
-      label: computer.todosEnabled
+      label: hosts.any((c) => c.todosEnabled)
           ? s.mentionWorkbench
-          : computer.artifactsEnabled
+          : hosts.any((c) => c.artifactsEnabled)
           ? s.mentionMenuArtifacts
           : s.mentionMenu,
       query: needle,

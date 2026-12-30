@@ -345,6 +345,7 @@ class FakeDesk {
             builtinPlugins: settings.builtinPlugins,
             artifacts: settings.artifacts,
             workbench: settings.workbench,
+            resourceAccess: settings.resourceAccess,
             artifactFiles: settings.artifactFiles,
             remoteRun: settings.remoteRun,
             questionBatches: settings.questionBatches ?? true,

@@ -266,15 +266,21 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                 if (busy) LinearProgressIndicator(color: colors.accent),
                 for (final c in hosts) ...[
                   if (c.canRecordTodo && !c.todosEnabled || c.hasArtifactList && !c.artifactsEnabled)
-                    Text(s.workbenchReadOnly(c.host.name), style: context.sizes.meta(colors.textSecondary)),
+                    Text(s.workbenchReadOnly(workbenchName(s, c)), style: context.sizes.meta(colors.textSecondary)),
                   if (c.todosFailed)
-                    TextButton(onPressed: c.refreshTodos, child: Text('${s.todoFailed(c.host.name)} · ${s.retry}')),
+                    TextButton(
+                      onPressed: c.refreshTodos,
+                      child: Text('${s.todoFailed(workbenchName(s, c))} · ${s.retry}'),
+                    ),
                   if (c.notesFailed)
-                    TextButton(onPressed: c.refreshNotes, child: Text('${s.noteFailed(c.host.name)} · ${s.retry}')),
+                    TextButton(
+                      onPressed: c.refreshNotes,
+                      child: Text('${s.noteFailed(workbenchName(s, c))} · ${s.retry}'),
+                    ),
                   if (c.artifactsFailed)
                     TextButton(
                       onPressed: c.refreshArtifacts,
-                      child: Text('${s.artifactLoadFailed(c.host.name)} · ${s.retry}'),
+                      child: Text('${s.artifactLoadFailed(workbenchName(s, c))} · ${s.retry}'),
                     ),
                 ],
                 Expanded(child: LayoutBuilder(builder: (_, box) => content(box.maxWidth))),
@@ -462,7 +468,10 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     final s = Strings.of(context);
     final colors = context.colors;
     final reading = widget.reading;
-    bool related(_Entry e) => reading != null && e.computer == reading.computer && e.todo.note?.id == reading.id;
+    bool related(_Entry e) =>
+        reading != null &&
+        e.computer?.device(e.todo.note?.deviceId) == reading.computer &&
+        e.todo.note?.id == reading.id;
     final linked = entries.where(related).toList();
     final finished = linked.where((e) => e.todo.status == TodoStatus.completed).length;
     final others = entries.where((e) => !related(e));
@@ -565,6 +574,7 @@ class _TodoRow extends StatelessWidget {
     final (:computer, :todo, :pending) = entry;
     final s = Strings.of(context);
     final colors = context.colors;
+    final noteHost = computer?.device(todo.note?.deviceId);
     final done = todo.status == TodoStatus.completed;
     final project = computer == null ? null : projectOf(computer, todo.projectId);
     final writable = pending == null && computer?.todosEnabled == true;
@@ -616,10 +626,13 @@ class _TodoRow extends StatelessWidget {
                     ),
                     if (todo.note case final note?)
                       TextButton.icon(
-                        onPressed: () => openNote(context, computers, computer, note.id),
+                        onPressed: noteHost == null ? null : () => openNote(context, computers, noteHost, note.id),
                         icon: const LineIcon(LineIcons.article, size: 16),
                         label: Text(
-                          computer?.notes[note.id]?.title ?? note.title,
+                          [
+                            noteHost?.notes[note.id]?.title ?? note.title,
+                            if (noteHost != computer) noteHost?.host.name ?? s.otherComputer,
+                          ].join(' · '),
                           style: context.sizes.meta(colors.link),
                         ),
                       ),
@@ -660,7 +673,11 @@ class _NoteCard extends StatelessWidget {
     final s = Strings.of(context);
     final colors = context.colors;
     final c = computer;
-    final count = c?.todos.values.where((t) => t.note?.id == note.id).length ?? 0;
+    final count = computers.shown.fold<int>(
+      0,
+      (sum, host) =>
+          sum + host.todos.values.where((t) => t.note?.id == note.id && host.device(t.note?.deviceId) == c).length,
+    );
     final source = noteSource(s, note);
     var summary = note.summary ?? '';
     if (note.kind == NoteKind.markdown && summary.startsWith(note.title)) {

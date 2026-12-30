@@ -24,6 +24,13 @@ import 'usage.dart';
 import 'vault.dart';
 import 'web_page.dart';
 
+class ResourceIssue implements Exception {
+  const ResourceIssue(this.code, this.name, [this.target]);
+  final String code;
+  final String? name;
+  final String? target;
+}
+
 enum CheckPath { direct, tailscale, assist, relay }
 
 /// 一台已配对的电脑：连接状态、项目和会话列表。断线时保留上次的列表。
@@ -373,15 +380,91 @@ class Computer extends ChangeNotifier {
   bool get _workbench => _pluginsReady && !client.ordinary && plugin('workbench')?.enabled == true;
   bool get artifactsEnabled => _workbench && client.supports((f) => f.artifacts);
   bool get todosEnabled => _workbench && client.supports((f) => f.workbench);
-  bool resourcesEnabled(Iterable<SessionMention> mentions) =>
-      mentions.every((m) => m.kind == null || (m.artifact ? artifactsEnabled : todosEnabled));
+  Computer? device(String? id) =>
+      id == null || id == host.deviceId ? this : all().where((c) => c.host.deviceId == id).firstOrNull;
 
-  // 编辑首句期间另一端可能已经删除或完成。已投递的命令仍须按原 ID 核对。
-  bool canStartCard(SessionMention? card) => switch (card?.kind) {
-    'todo' => const {TodoStatus.pending, TodoStatus.inProgress}.contains(todos[card!.id]?.status),
-    'note' => notes.containsKey(card!.id),
-    _ => true,
-  };
+  SessionMention resource(String kind, String id, String title, {bool pinned = false}) =>
+      SessionMention.resource(kind, id, title, deviceId: host.deviceId, deviceName: host.name, pinned: pinned);
+
+  ResourceIssue? resourceIssue(Iterable<SessionMention> mentions) {
+    for (final m in mentions) {
+      if (m.kind == null) continue;
+      final owner = device(m.deviceId);
+      final remote = owner != this;
+      final name = owner?.host.name ?? m.deviceName;
+      if (owner?.outdated == true) return ResourceIssue('PeerUnsupported', remote ? name : null);
+      if (owner == null || !owner.usable) return ResourceIssue('offline', remote ? name : null);
+      if (client.ordinary || owner.client.ordinary) return const ResourceIssue('relay', null);
+      if (remote && !client.resourceAccess) return ResourceIssue('PeerUnsupported', host.name);
+      if (remote && !owner.client.resourceAccess || !owner.client.supportsResource(m.kind!)) {
+        return ResourceIssue('PeerUnsupported', remote ? name : null);
+      }
+      if (!(m.artifact ? owner.artifactsEnabled : owner.todosEnabled)) {
+        return ResourceIssue('PluginUnavailable', remote ? name : null);
+      }
+      final missing = switch (m.kind) {
+        'todo' => !owner.loadingTodos && !owner.todosFailed && !owner.todos.containsKey(m.id),
+        'note' => !owner.loadingNotes && !owner.notesFailed && !owner.notes.containsKey(m.id),
+        'artifact' => !owner.loadingArtifacts && !owner.artifactsFailed && !owner._artifacts.containsKey(m.id),
+        _ => false,
+      };
+      if (missing) return ResourceIssue('NotFound', name);
+    }
+    return null;
+  }
+
+  bool canStartCard(SessionMention? card) {
+    if (card == null) return true;
+    final owner = device(card.deviceId);
+    return switch (card.kind) {
+      'todo' => const {TodoStatus.pending, TodoStatus.inProgress}.contains(owner?.todos[card.id]?.status),
+      'note' => owner?.notes.containsKey(card.id) == true,
+      _ => true,
+    };
+  }
+
+  ResourceIssue? resourceFailure(Iterable<SessionMention> mentions, ProtocolError? error) {
+    if (error is! CommandError ||
+        !const {
+          'PeerNotLinked',
+          'TargetOffline',
+          'NotFound',
+          'PluginUnavailable',
+          'PeerUnsupported',
+          'PermissionDenied',
+        }.contains(error.code)) {
+      return null;
+    }
+    final refs = mentions.where((m) => m.kind != null);
+    if (refs.isEmpty) return null;
+    final names = {
+      for (final m in refs.where((m) => m.remoteFrom(host.deviceId))) device(m.deviceId)?.host.name ?? m.deviceName,
+    };
+    return ResourceIssue(error.code, names.isEmpty ? null : names.join(' / '), host.name);
+  }
+
+  Future<Map<SessionMention, ResourceSource>> grantResources(List<SessionMention> mentions) async {
+    if (resourceIssue(mentions) case final issue?) throw issue;
+    final sources = <SessionMention, ResourceSource>{};
+    for (final m in mentions.where((m) => m.remoteFrom(host.deviceId))) {
+      final owner = device(m.deviceId);
+      if (owner == null) throw ResourceIssue('offline', m.deviceName);
+      try {
+        final result = await owner.client.request<ResourceGranted>(
+          GrantResource(kind: ResourceKind.fromJson(m.kind), id: m.id, deviceId: host.deviceId),
+        );
+        if (result.source.deviceId != m.deviceId) throw const FormatException();
+        sources[m] = result.source;
+      } on Disconnected {
+        throw ResourceIssue('offline', owner.host.name);
+      } on RequestFailed catch (error) {
+        throw resourceFailure([m], error.error) ?? ResourceIssue('failed', owner.host.name);
+      } on FormatException {
+        throw ResourceIssue('failed', owner.host.name);
+      }
+    }
+    return sources;
+  }
 
   void Function()? onTodosReady;
 
@@ -400,10 +483,12 @@ class Computer extends ChangeNotifier {
       onTodosReady?.call();
     }
     _syncArtifacts();
-    // 列表可能先于插件开关返回，恢复等待工作台的队列。
-    if (_workbench) {
-      for (final chat in _conversations.values) {
-        if (chat.box.items.any((item) => item.mentions.any((m) => m.kind != null))) chat.pump();
+    // 对话和引用可能在不同电脑上，任一端就绪时检查等待中的队列。
+    for (final c in all()) {
+      for (final chat in c._conversations.values) {
+        if (chat.box.items.any((item) => item.mentions.any((m) => m.kind != null && c.device(m.deviceId) == this))) {
+          chat.pump();
+        }
       }
     }
   }
@@ -484,14 +569,16 @@ class Computer extends ChangeNotifier {
     if (todosEnabled) _put(_notes, id, null);
   }
 
-  Future<void> writeTodo(Command command) async {
+  Future<TodoSummary?> writeTodo(Command command) async {
     if (!todosEnabled) throw const Disconnected();
     if (command is DeleteTodo) {
       await client.request<Ok>(command);
       if (todosEnabled) _put(_todos, command.todoId, null);
+      return null;
     } else {
       final result = await client.request<TodoResult>(command);
       if (todosEnabled) _put(_todos, result.todo.id, result.todo);
+      return result.todo;
     }
   }
 
@@ -587,7 +674,9 @@ class Computer extends ChangeNotifier {
   static const _resourcePrefix = 'workbench:';
   final _resourceTasks = <String, NewTask>{};
   NewTask resourceTask(SessionMention ref) {
-    final key = '$_resourcePrefix${ref.kind}:${ref.id}';
+    final key = ref.remoteFrom(host.deviceId)
+        ? '$_resourcePrefix${jsonEncode([ref.deviceId, ref.kind, ref.id])}'
+        : '$_resourcePrefix${ref.kind}:${ref.id}';
     return _resourceTasks[key] ??= NewTask(this, _drafts, key);
   }
 

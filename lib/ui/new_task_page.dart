@@ -10,7 +10,6 @@ import '../state/computers.dart';
 import '../state/message_input.dart';
 import '../state/new_task.dart';
 import '../state/tasks.dart';
-import '../state/uploads.dart';
 import 'agent_picker.dart';
 import 'app_shell.dart';
 import 'card.dart';
@@ -23,6 +22,7 @@ import 'note_reader.dart';
 import 'place_icon.dart';
 import 'project_face.dart';
 import 'round_button.dart';
+import 'session_links.dart';
 import 'session_page.dart';
 import 'theme.dart';
 import 'wall.dart';
@@ -38,13 +38,11 @@ class NewTaskPage extends StatefulWidget {
     this.noProject = false,
     this.group,
     this.main,
-    this.source,
     this.card,
     this.prompt,
   });
 
   final Computers computers;
-  final Computer? source;
   final SessionMention? card;
   final String? prompt;
 
@@ -85,18 +83,13 @@ class _NewTaskPageState extends State<NewTaskPage> {
   /// 建好了，还没进入。
   Session? _created;
 
-  Computer? _bound;
-  Computer get _origin => _bound ?? _computer;
   NewTask _draftOn(Computer c) {
-    if (widget.card case final ref? when c == widget.source) return c.resourceTask(ref);
+    if (widget.card case final ref?) return c.resourceTask(ref);
     return widget.main == null ? c.newTask : c.newTopic(widget.main!);
   }
 
   NewTask get _task => _draftOn(_computer);
-  NewTask get _input => _draftOn(_origin);
-  bool get _blocked => !_input.canUseOn(_computer);
-
-  Listenable get _changes => Listenable.merge([widget.computers, _task, if (_bound != null) _input, _input.text]);
+  Listenable get _changes => Listenable.merge([widget.computers, _task, _task.text]);
 
   /// 选的项目和 [NewTaskPage.group] 的成员不在一起时不能加入。
   bool get _joins {
@@ -109,13 +102,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
     super.initState();
     _task.load();
     if (widget.card case final ref?) {
-      if (widget.source != _computer) {
-        _bound = widget.source;
-        _input.load();
-        _task.pickProject(widget.projectId);
-      }
-      _input.attach(ref, _bound == null ? widget.projectId : null, prompt: widget.prompt);
-      if (_input.starting case final starting?) _enter(starting);
+      _task.attach(ref, widget.projectId, prompt: widget.prompt);
+      if (_task.starting case final starting?) _enter(starting);
       return;
     }
     // 上次离开时还没建完，先等它，不换掉它的项目。
@@ -164,8 +152,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
   }
 
   void _start() {
-    if (_input.starting == null) {
-      _enter(_input.start(target: _computer, group: widget.group != null && _joins ? widget.group : null));
+    if (_task.starting == null) {
+      _enter(_task.start(group: widget.group != null && _joins ? widget.group : null));
     }
   }
 
@@ -174,29 +162,10 @@ class _NewTaskPageState extends State<NewTaskPage> {
     if (next == _computer) return;
     final from = _task;
     final to = _draftOn(next);
-    if (_input.text.hasResources || _bound != null) {
-      final origin = _origin;
-      setState(() {
-        _bound = next == origin ? null : origin;
-        _picked.value = next;
-      });
-      to.load();
-      return;
-    }
     if (!to.written && to.worktree != null) to.pickProject(to.projectId);
-    // 引用、文字附件和只剩 ID 的附件绑定原电脑，整份保留，避免换机后丢失或串用。
-    if (!to.written &&
-        !from.text.hasMentions &&
-        from.uploads.files.every((file) => !file.isText && file.bytes.isNotEmpty)) {
-      to.text.text = from.text.text;
-      for (final UploadFile(:name, :bytes) in from.uploads.files) {
-        to.uploads.add(UploadFile(name, bytes));
-      }
-      to.unattended = from.unattended;
-      if (from.scratch) to.pickProject(null);
-      from.unattended = false;
-      from.text.clear();
-      from.uploads.clear();
+    from.moveDraftTo(to);
+    if (widget.card case final ref? when to.text.card == null && from.text.card != null) {
+      to.attach(ref, null);
     }
     setState(() => _picked.value = next);
     to.load();
@@ -219,8 +188,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
           child: ListenableBuilder(
             listenable: _changes,
             builder: (context, _) {
-              final card = _input.text.card;
-              final note = split && card?.kind == 'note' ? _origin.notes[card!.id] : null;
+              final card = _task.text.card;
+              final owner = _computer.device(card?.deviceId);
+              final note = split && card?.kind == 'note' ? owner?.notes[card!.id] : null;
               return Row(
                 children: [
                   Expanded(
@@ -267,9 +237,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
                         padding: const EdgeInsets.all(8),
                         child: NoteReader(
                           widget.computers,
-                          _origin,
+                          owner,
                           note,
-                          key: ValueKey(note.id),
+                          key: ValueKey((owner, note.id)),
                           pending: null,
                           split: true,
                           preview: true,
@@ -305,9 +275,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
   Widget _bottom(BuildContext context, {required bool cramped, required bool tight}) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final NewTask(:text, :uploads) = _input;
+    final NewTask(:text, :uploads) = _task;
     final NewTask(:failure, :interrupted, :loadError, :runtime, :checking) = _task;
-    final starting = _task.starting != null || _input.starting != null;
+    final starting = _task.starting != null;
     final main = _task.main;
     final remote = main?.remote != null;
     final many = widget.computers.all.length > 1;
@@ -320,7 +290,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       spacing: 6,
       children: [
         if (_computer.outdated)
-          _Notice(strings.pagingUpgrade(_computer.host.name), colors.waitingSurface)
+          _Notice(strings.pagingUpgrade(workbenchName(strings, _computer)), colors.waitingSurface)
         else if (_computer.showOffline)
           CardBox(child: ConnectionNotice(_computer, page: 'new_chat'))
         else if (_computer.usable && main != null && !_task.supportsTopic)
@@ -350,22 +320,19 @@ class _NewTaskPageState extends State<NewTaskPage> {
           },
         if (widget.group case Group(:final name) when _computer.organizable)
           _Notice(_joins ? strings.groupJoins(name) : strings.groupJoinsNot(name), Colors.transparent),
-        if (_blocked)
-          _Notice(strings.resourceHost(_origin.host.name), colors.waitingSurface, onTap: () => _move(_origin)),
         Composer(
-          _origin,
+          _computer,
           choices,
           draft: text,
           uploads: uploads,
           hint: _computer.showOffline ? strings.inputHintOffline : strings.newTaskHint,
-          task: _input,
-          otherComputer: _blocked,
+          task: _task,
           sending: starting,
           cramped: cramped,
-          onSend: () => !_blocked && _input.ready ? _start : null,
-          onAgent: remote || _blocked ? null : _chooseAgent,
+          onSend: () => _task.ready ? _start : null,
+          onAgent: remote ? null : _chooseAgent,
           noAgent: checking ? strings.loadingAssistants : strings.notChosen,
-          locked: starting || _blocked,
+          locked: starting,
           rim: tight
               ? null
               : Container(
@@ -379,7 +346,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
                         if (runtime != null)
                           ConstrainedBox(
                             constraints: BoxConstraints(maxWidth: max(0, box.maxWidth - gap - minPlaceWidth)),
-                            child: PermissionButton(choices, enabled: !starting && !_blocked),
+                            child: PermissionButton(choices, enabled: !starting),
                           ),
                         Flexible(
                           child: main == null
@@ -399,7 +366,10 @@ class _NewTaskPageState extends State<NewTaskPage> {
                   ),
                 ),
         ),
-        if (text.card case final ref? when ref.startsTodo && _origin.todos[ref.id]?.projectId == null)
+        if (text.card case final ref?
+            when ref.startsTodo &&
+                !ref.remoteFrom(_computer.host.deviceId) &&
+                _computer.todos[ref.id]?.projectId == null)
           Text(strings.todoGlobalHint, textAlign: TextAlign.center, style: context.sizes.meta(colors.textSecondary)),
       ],
     );
@@ -451,9 +421,8 @@ class _NewTaskPageState extends State<NewTaskPage> {
     ],
     listenable: Listenable.merge([
       _picked,
-      _input,
       widget.computers,
-      for (final computer in widget.computers.shown) computer.newTask,
+      for (final computer in widget.computers.shown) _draftOn(computer),
     ]),
     header: many
         ? () => [

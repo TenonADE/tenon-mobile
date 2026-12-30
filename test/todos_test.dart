@@ -196,7 +196,7 @@ void main() {
       deviceId: id,
       name: 'same',
       path: '$root$sub',
-      repository: ProjectRepository(id: 'repo', root: root, worktree: false),
+      repository: ProjectRepository(id: root, repositoryKey: 'same-repo', root: root, worktree: false),
     );
     a.projects = [project('p', '/a'), project('sub', '/a', '/lib')];
     b.projects = [project('other', '/b')];

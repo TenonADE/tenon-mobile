@@ -19,6 +19,7 @@ class Queued {
     this.config,
     this.direct = false,
     this.sent,
+    this.retry,
   });
 
   final String id;
@@ -37,13 +38,23 @@ class Queued {
   /// 空闲时直接发送，确认前输入框仍显示原文。
   bool direct;
   Command? sent;
+  // 明确拒收的队列消息仍可编辑。同一轮次重试时复用整条命令。
+  Command? retry;
 
-  Command command(String sessionId, String? turnId, String? runtime, {String? peer, bool questionSkipping = false}) {
+  Command command(
+    String sessionId,
+    String? turnId,
+    String? runtime, {
+    String? peer,
+    bool questionSkipping = false,
+    Map<SessionMention, ResourceSource> sources = const {},
+  }) {
     assert(turnId == null || !startsTodo);
     final skipQuestions = questionSkipping && answers == null ? <String>[?skips] : null;
     final message = composeMessage(
       (text: text, partners: partners, mentions: mentions),
       [for (final file in files) file.id],
+      sources: sources,
     );
     return turnId == null
         ? SendTurn(
@@ -84,6 +95,7 @@ class Queued {
     'peerId': ?peerId,
     'config': ?config,
     'sent': ?sent,
+    'retry': ?retry,
     if (direct) 'direct': true,
   };
 
@@ -98,6 +110,12 @@ class Queued {
     runtimeId: json['runtimeId'],
     peerId: json['peerId'],
     config: json['config'] == null ? null : SessionConfig.fromJson(json['config']),
+    retry: switch (json['retry']) {
+      {'type': 'SendTurn', 'sessionId': final id} when id == sessionId => SendTurn.fromJson(json['retry']),
+      {'type': 'SteerTurn', 'sessionId': final id} when id == sessionId => SteerTurn.fromJson(json['retry']),
+      null => null,
+      _ => throw const FormatException('Invalid queued retry'),
+    },
     sent: switch (json['sent']) {
       {'type': 'Handoff', 'sessionId': final id} when id == sessionId => Handoff.fromJson(json['sent']),
       {'type': 'SendTurn', 'sessionId': final id} when id == sessionId => SendTurn.fromJson(json['sent']),

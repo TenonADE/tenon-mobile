@@ -13,6 +13,24 @@ import 'todo_sheet.dart';
 import 'tokens.gen.dart';
 import 'workbench_page.dart';
 
+String workbenchName(Strings s, Computer c) => c.all().length > 1 ? c.host.name : s.computer;
+
+String resourceMessage(Strings s, ResourceIssue issue) {
+  final name = issue.name ?? s.otherComputer;
+  return switch (issue.code) {
+    'offline' => s.resourceOffline(name),
+    'relay' => s.resourceRelay,
+    'PeerNotLinked' => s.resourceUnlinked,
+    'TargetOffline' => s.resourceUnreachable(name, issue.target!),
+    'PluginUnavailable' => issue.name == null ? s.artifactDisabled : s.resourceDisabled(name),
+    'PeerUnsupported' => issue.name == null ? s.mentionUpgrade : s.resourceUpgrade(name),
+    'NotFound' => s.resourceGone,
+    'partial' => s.todoMovePartial(name),
+    'conflict' => s.todoMoveConflict,
+    _ => s.resourceRetry,
+  };
+}
+
 String noteSource(Strings s, NoteSummary note) =>
     note.site ?? (note.url == null ? null : Uri.tryParse(note.url!)?.host) ?? s.noteSelf;
 
@@ -38,7 +56,10 @@ class SessionLinks extends StatelessWidget {
       children: [
         for (final a in item.resourceReferences ?? const <ResourceReference>[])
           if (a.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(a.kind))
-            SessionLink(computer, SessionMention.resource(a.kind, a.id, a.title)),
+            SessionLink(
+              computer,
+              SessionMention.resource(a.kind, a.id, a.title, deviceId: a.source?.deviceId, deviceName: a.source?.name),
+            ),
         for (final id in item.references ?? const <String>[]) SessionLink(computer, SessionMention(id, '')),
         for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])
           SessionLink(computer, SessionMention(m.sessionId, m.title ?? '', peerId: m.peerId)),
@@ -75,31 +96,38 @@ class SessionLink extends StatelessWidget {
   Widget _resource(BuildContext context, Strings s) {
     final colors = context.colors;
     final mine = draft == null;
-    final todo = computer.todos[ref.id];
-    final note = computer.notes[ref.id];
+    final owner = computer.device(ref.deviceId);
+    final remote = owner != computer;
+    final enabled = owner != null && owner.usable && (ref.artifact ? owner.artifactsEnabled : owner.todosEnabled);
+    final todo = enabled && ref.kind == 'todo' ? owner.todos[ref.id] : null;
+    final note = enabled && ref.kind == 'note' ? owner.notes[ref.id] : null;
+    final artifact = enabled && ref.artifact ? owner.artifacts.where((a) => a.id == ref.id).firstOrNull : null;
     final (icon, label) = switch (ref.kind) {
       'todo' => (LineIcons.listChecks, s.todos),
       'note' => (LineIcons.article, s.notes),
       _ => (LineIcons.cube, s.artifacts),
     };
     final separator = s.localeName.startsWith('zh') ? '，' : ', ';
-    final detail = switch (ref.kind) {
-      'todo' when ref.pinned && todo?.status == TodoStatus.completed => s.todoCompleted,
-      'todo' when ref.pinned && todo == null && computer.todosEnabled && !computer.loadingTodos => s.todoMissing,
-      'note' when ref.pinned && note == null && computer.todosEnabled && !computer.loadingNotes => s.noteMissing,
+    final status = switch (ref.kind) {
+      'todo' when todo?.status == TodoStatus.inProgress => s.todoDoing,
+      'todo' when todo?.status == TodoStatus.completed => s.todoCompleted,
+      'todo' when todo == null && enabled && !owner.loadingTodos && !owner.todosFailed => s.todoMissing,
+      'note' when note == null && enabled && !owner.loadingNotes && !owner.notesFailed => s.noteMissing,
       'todo' when ref.pinned && todo?.note != null => s.todoFromNote(todo!.note!.title),
       'todo' when ref.pinned && todo != null => [
         label,
-        computer.projects.where((p) => p.id == todo.projectId).firstOrNull?.name ?? s.workbenchGlobal,
+        owner!.projects.where((p) => p.id == todo.projectId).firstOrNull?.name ?? s.workbenchGlobal,
       ].join(separator),
       'note' when ref.pinned && note != null => [
         label,
         noteSource(s, note),
         s.noteImages(note.imageCount),
       ].join(separator),
+      'artifact' when artifact != null => '$label · v${artifact.latestVersion}',
+      'artifact' when enabled && !owner.loadingArtifacts && !owner.artifactsFailed => s.workbenchDeleted,
       _ => label,
     };
-    final enabled = ref.artifact ? computer.artifactsEnabled : computer.todosEnabled;
+    final detail = [if (remote) owner?.host.name ?? ref.deviceName ?? s.otherComputer, status].join(' · ');
     void show() {
       final computers = AppShell.of(context).widget.computers;
       switch (ref.kind) {
@@ -107,12 +135,12 @@ class SessionLink extends StatelessWidget {
           if (todo == null) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.todoMissing)));
           } else {
-            showTodoSheet(context, computers, computer: computer, todo: todo);
+            showTodoSheet(context, computers, computer: owner, todo: todo);
           }
         case 'note':
-          openNote(context, computers, computer, ref.id);
+          openNote(context, computers, owner, ref.id);
         case 'artifact':
-          openArtifact(context, computer, ref.id, ref.title);
+          openArtifact(context, owner!, ref.id, artifact?.title ?? ref.title);
       }
     }
 
@@ -140,7 +168,7 @@ class SessionLink extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            ref.title,
+                            todo?.title ?? note?.title ?? artifact?.title ?? ref.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: context.sizes.ui(

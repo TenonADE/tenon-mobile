@@ -27,15 +27,24 @@ String? pastedText(TextEditingValue before, TextEditingValue after) {
 
 /// 工作台卡片和正文里的 @ 共用引用。卡片独立于文字，只有从待办打开才标记开始。
 class SessionMention {
-  const SessionMention(this.id, this.title, {this.peerId}) : kind = null, pinned = false;
-  const SessionMention.resource(this.kind, this.id, this.title, {this.pinned = false}) : peerId = null;
+  const SessionMention(this.id, this.title, {this.peerId})
+    : kind = null,
+      deviceId = null,
+      deviceName = null,
+      pinned = false;
+  const SessionMention.resource(this.kind, this.id, this.title, {this.deviceId, this.deviceName, this.pinned = false})
+    : peerId = null;
   const SessionMention.artifact(String id, String title) : this.resource('artifact', id, title);
 
   final String? kind;
+  final String? deviceId;
+  final String? deviceName;
+  bool remoteFrom(String? target) => deviceId != null && deviceId != target;
   final bool pinned;
   bool get artifact => kind == 'artifact';
   bool get startsTodo => pinned && kind == 'todo';
-  bool matches(SessionMention other) => id == other.id && peerId == other.peerId && kind == other.kind;
+  bool matches(SessionMention other) =>
+      id == other.id && peerId == other.peerId && kind == other.kind && deviceId == other.deviceId;
 
   final String id;
   final String title;
@@ -46,6 +55,8 @@ class SessionMention {
     'title': title,
     'peerId': ?peerId,
     'kind': ?kind,
+    'deviceId': ?deviceId,
+    'deviceName': ?deviceName,
     if (pinned) 'pinned': true,
   };
 }
@@ -53,17 +64,29 @@ class SessionMention {
 List<SessionMention> readMentions(Map<String, dynamic> json) => [
   for (final ref in json['mentions'] ?? const [])
     if (ref['kind'] case final String kind)
-      SessionMention.resource(kind, ref['id'], ref['title'], pinned: ref['pinned'] == true)
+      SessionMention.resource(
+        kind,
+        ref['id'],
+        ref['title'],
+        deviceId: ref['deviceId'],
+        deviceName: ref['deviceName'],
+        pinned: ref['pinned'] == true,
+      )
     else
       SessionMention(ref['id'], ref['title'], peerId: ref['peerId']),
 ];
 
-bool supportsMentions(DaemonClient client, List<PartnerRef> partners, List<SessionMention> mentions) =>
+bool supportsMentions(
+  DaemonClient client,
+  List<PartnerRef> partners,
+  List<SessionMention> mentions, [
+  String? deviceId,
+]) =>
     (partners.isEmpty || client.supports((f) => f.partners)) &&
     mentions.where((m) => m.kind != null).length <= maxResourceReferences &&
     mentions.every(
       (m) => switch (m.kind) {
-        final kind? => client.supportsResource(kind),
+        final kind? => m.remoteFrom(deviceId) ? client.resourceAccess : client.supportsResource(kind),
         null =>
           m.peerId == null ? client.supports((f) => f.sessionCollaboration) : client.supports((f) => f.remoteProjects),
       },
@@ -72,7 +95,11 @@ bool supportsMentions(DaemonClient client, List<PartnerRef> partners, List<Sessi
 typedef Draft = ({String text, List<PartnerRef> partners, List<SessionMention> mentions});
 
 /// 首条话题消息与普通发送共用引用拆分，工作台资源不送进会话授权列表。
-TopicMessage composeMessage(Draft draft, List<String> attachments) {
+TopicMessage composeMessage(
+  Draft draft,
+  List<String> attachments, {
+  Map<SessionMention, ResourceSource> sources = const {},
+}) {
   final local = [
     for (final m in draft.mentions)
       if (m.kind == null && m.peerId == null) m.id,
@@ -89,6 +116,7 @@ TopicMessage composeMessage(Draft draft, List<String> attachments) {
           kind: kind,
           id: m.id,
           title: m.title,
+          source: sources[m],
           start: m.startsTodo ? true : null,
         ),
   ];
@@ -108,7 +136,7 @@ class MessageInput extends TextEditingController {
 
   List<SessionMention> mentions;
   Draft get draft => (text: text, partners: partners, mentions: mentions);
-  bool supported(DaemonClient client) => supportsMentions(client, partners, mentions);
+  bool supported(DaemonClient client, String? deviceId) => supportsMentions(client, partners, mentions, deviceId);
   SessionMention? get card => mentions.where((m) => m.pinned).firstOrNull;
   Iterable<SessionMention> get inline => mentions.where((m) => !m.pinned);
   bool canSubmit(bool hasFiles) => text.trim().isNotEmpty || card?.startsTodo == true || card == null && hasFiles;

@@ -6,7 +6,6 @@ import '../l10n/strings.dart';
 import '../state/artifact_files.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
-import '../state/message_input.dart';
 import '../state/notes.dart';
 import '../state/todos.dart';
 import 'action_sheet.dart';
@@ -19,7 +18,7 @@ import 'new_task_page.dart';
 import 'project_face.dart';
 import 'question_card.dart';
 import 'round_button.dart';
-import 'session_page.dart';
+import 'session_links.dart';
 import 'theme.dart';
 
 class NoteImage extends StatefulWidget {
@@ -229,8 +228,7 @@ class _NoteReaderState extends State<NoteReader> {
         computer: computer,
         projectId: project?.id,
         noProject: project == null,
-        source: source,
-        card: SessionMention.resource('note', note.id, note.title, pinned: true),
+        card: source.resource('note', note.id, note.title, pinned: true),
         prompt: prompt,
       ),
     );
@@ -269,15 +267,21 @@ class _NoteReaderState extends State<NoteReader> {
     Widget chat(WorkbenchSession ref) {
       final c = widget.computers.all.where((c) => c.host.deviceId == ref.deviceId).firstOrNull;
       final session = c?.sessions?.where((t) => t.id == ref.sessionId).firstOrNull;
-      final open = c != null && c.usable && session != null;
+      final open = c != null && c.usable;
+      final name = c == null ? s.otherComputer : workbenchName(s, c);
       return ListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(ref.title, style: context.sizes.ui(open ? colors.link : colors.textSecondary)),
+        subtitle: !open
+            ? Text(s.resourceOffline(name))
+            : c != widget.computer
+            ? Text(name)
+            : null,
         trailing: Text(
           DateFormat.MMMd(s.localeName).format(DateTime.fromMillisecondsSinceEpoch(ref.usedAt)),
           style: context.sizes.meta(colors.textTertiary),
         ),
-        onTap: open ? () => SessionPage.open(context, c, session) : null,
+        onTap: open ? () => SessionLink.open(context, c, ref.sessionId, session) : null,
       );
     }
 
@@ -302,7 +306,7 @@ class _NoteReaderState extends State<NoteReader> {
                     SheetItem(
                       p!.name,
                       leading: ProjectFace(p, size: 20, image: c.imageOf(p)),
-                      note: c.host.name,
+                      note: widget.computers.all.length > 1 ? c.host.name : null,
                       onTap: () => _projects([...widget.note.projects, noteProject(c, p)]),
                     ),
                 ]),
@@ -313,7 +317,13 @@ class _NoteReaderState extends State<NoteReader> {
         if (sessions.isEmpty) Text(s.noteNoSessions, style: context.sizes.meta(colors.textTertiary)),
         for (final ref in sessions) chat(ref),
         if (widget.pending == null)
-          Text([s.noteImages(note.imageCount), s.noteStored(widget.computer!.host.name)].join(' · '), style: style),
+          Text(
+            [
+              s.noteImages(note.imageCount),
+              if (widget.computers.all.length > 1) s.noteStored(widget.computer!.host.name),
+            ].join(' · '),
+            style: style,
+          ),
       ],
     );
   }
@@ -403,7 +413,7 @@ class _NoteReaderState extends State<NoteReader> {
             TextButton(onPressed: () => box.send(c!), child: Text(s.retry)),
         ],
         if (!_online && pending == null) ...[
-          Text(s.workbenchReadOnly(c!.host.name), style: meta),
+          Text(s.workbenchReadOnly(workbenchName(s, c!)), style: meta),
           if (_markdown == null && note.kind != NoteKind.url) ...[
             if (note.summary case final summary?) Text(summary, style: meta),
             Text(s.noteReadOffline, style: meta),
@@ -415,7 +425,7 @@ class _NoteReaderState extends State<NoteReader> {
             onPressed: () => setState(() {
               _read();
             }),
-            child: Text('${s.noteFailed(c!.host.name)} · ${s.retry}'),
+            child: Text('${s.noteFailed(workbenchName(s, c!))} · ${s.retry}'),
           ),
       ],
     );

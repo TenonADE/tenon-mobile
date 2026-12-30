@@ -82,7 +82,6 @@ class Composer extends StatelessWidget {
     this.onAgent,
     this.noAgent = '',
     this.locked = false,
-    this.otherComputer = false,
     this.background,
     this.contextHint,
     this.rim,
@@ -119,7 +118,6 @@ class Composer extends StatelessWidget {
 
   /// 模型现在不能改。
   final bool locked;
-  final bool otherComputer;
   final Widget? background;
   final Widget? contextHint;
   final Widget? rim;
@@ -128,20 +126,21 @@ class Composer extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final online = computer.usable && !otherComputer;
+    final online = computer.usable;
     final conversation = chat;
     final queued = conversation != null && conversation.box.items.any((item) => !item.direct);
     final view = View.of(context);
     final height = MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio;
     final compact = cramped || queued && height < 320;
     final long = isLongText(draft.text);
-    final resourceBlocked = online && !computer.resourcesEnabled(draft.mentions);
-    final mentionIssue = resourceBlocked && computer.client.ordinary
-        ? strings.resourceRelay
-        : online && !draft.supported(computer.client)
+    final pending = conversation?.box.items.where((item) => item.sent == null && !item.direct).firstOrNull;
+    final issue = online
+        ? computer.resourceIssue(draft.mentions) ?? (pending == null ? null : computer.resourceIssue(pending.mentions))
+        : null;
+    final mentionIssue = issue != null
+        ? resourceMessage(strings, issue)
+        : online && !draft.supported(computer.client, computer.host.deviceId)
         ? strings.mentionUpgrade
-        : resourceBlocked
-        ? strings.artifactDisabled
         : null;
     final blocked = !online
         ? (computer.showOffline ? strings.longOffline : null)
@@ -170,7 +169,7 @@ class Composer extends StatelessWidget {
           computer,
           draft,
           key: ObjectKey(conversation),
-          enabled: !sending && !otherComputer,
+          enabled: !sending,
           chat: conversation,
           task: task,
           onQueue: conversation?.running == true ? queue : null,
@@ -266,7 +265,7 @@ class Composer extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (draft.card?.kind == 'note' && !sending && !otherComputer && draft.text.trim().isEmpty)
+                      if (draft.card?.kind == 'note' && !sending && draft.text.trim().isEmpty)
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -314,9 +313,9 @@ class Composer extends StatelessWidget {
                           children: [
                             _AddButton(
                               uploads,
-                              mentionLabel: computer.todosEnabled
+                              mentionLabel: computer.all().any((c) => c.todosEnabled)
                                   ? strings.mentionWorkbench
-                                  : computer.artifactsEnabled
+                                  : computer.all().any((c) => c.artifactsEnabled)
                                   ? strings.mentionMenuArtifacts
                                   : hasSessionOrFileLookup(computer)
                                   ? strings.mentionMenu

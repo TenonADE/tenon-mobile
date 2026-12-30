@@ -163,8 +163,33 @@ class NewTask extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 工作台引用属于原电脑的草稿，换机时整份保留。
-  bool canUseOn(Computer target) => target == _computer;
+  /// 普通会话、搭档、文字附件和只剩 ID 的文件仍留在原电脑。
+  void moveDraftTo(NewTask to) {
+    if (to.written ||
+        starting != null ||
+        to.starting != null ||
+        text.partners.isNotEmpty ||
+        text.mentions.any((m) => m.kind == null) ||
+        uploads.files.any((f) => f.isText || f.bytes.isEmpty)) {
+      return;
+    }
+    to.text.setDraft((
+      text: text.text,
+      partners: const [],
+      mentions: [
+        for (final m in text.mentions)
+          m.deviceId != null ? m : _computer.resource(m.kind!, m.id, m.title, pinned: m.pinned),
+      ],
+    ));
+    for (final file in uploads.files) {
+      to.uploads.add(UploadFile(file.name, file.bytes));
+    }
+    to.unattended = unattended;
+    if (scratch || text.card != null) to.pickProject(null);
+    unattended = false;
+    text.clear();
+    uploads.clear();
+  }
 
   void attach(SessionMention ref, String? projectId, {String? prompt}) {
     if (starting != null) return;
@@ -187,8 +212,8 @@ class NewTask extends ChangeNotifier {
       (runtime != null || main?.remote != null) &&
       text.canSubmit(uploads.files.isNotEmpty) &&
       !isLongText(text.text) &&
-      text.supported(_computer.client) &&
-      _computer.resourcesEnabled(text.mentions) &&
+      text.supported(_computer.client, _computer.host.deviceId) &&
+      _computer.resourceIssue(text.mentions) == null &&
       _computer.canStartCard(text.card) &&
       uploads.ready;
 
@@ -281,8 +306,7 @@ class NewTask extends ChangeNotifier {
   /// 建好会话并发出第一条消息。没建成时内容留在这里，建成后就算没发出去也在会话的输入框里。
   ///
   /// [group] 是建好后加入的对话分组。
-  Future<Session?> start({Group? group, Computer? target}) {
-    if (target != null && !canUseOn(target)) return Future.value();
+  Future<Session?> start({Group? group}) {
     if (starting == null && !ready) return Future.value();
     starting ??= _start(group);
     notifyListeners();

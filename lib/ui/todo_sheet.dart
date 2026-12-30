@@ -7,7 +7,6 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
-import '../state/message_input.dart';
 import '../state/notes.dart';
 import '../state/todos.dart';
 import 'action_sheet.dart';
@@ -23,6 +22,7 @@ import 'project_face.dart';
 import 'question_card.dart';
 import 'round_button.dart';
 import 'session_page.dart';
+import 'session_links.dart';
 import 'theme.dart';
 import 'workbench_page.dart';
 
@@ -153,27 +153,28 @@ Future<void> showTodoSheet(
     ),
   );
   if (!context.mounted || computer == null) return;
-  if (start is String) {
-    openNote(context, computers, computer, start);
+  if (start case (final Computer owner, final String noteId)) {
+    openNote(context, computers, owner, noteId);
     return;
   }
-  if (!computer.todosEnabled || start == null) return;
+  if (start == null) return;
   final shell = AppShell.of(context);
-  if (start is Session) {
-    SessionPage.open(shell.split ? shell.context : context, computer, start);
+  if (start case (final Computer host, final Session session)) {
+    SessionPage.open(shell.split ? shell.context : context, host, session);
     return;
   }
-  if (start is! TodoSummary || start.status == TodoStatus.completed) return;
+  if (start is! (Computer, TodoSummary)) return;
+  final (owner, todoToStart) = start;
+  if (!owner.todosEnabled || todoToStart.status == TodoStatus.completed) return;
   if (shell.split && shell.part == ShellPart.workbench) shell.go(ShellPart.chats);
   shell.navigator.push(
     ShellRoute(
       NewTaskPage(
         computers,
-        computer: computer,
-        projectId: start.projectId,
-        noProject: start.projectId == null,
-        source: computer,
-        card: SessionMention.resource('todo', start.id, start.title, pinned: true),
+        computer: owner,
+        projectId: todoToStart.projectId,
+        noProject: todoToStart.projectId == null,
+        card: owner.resource('todo', todoToStart.id, todoToStart.title, pinned: true),
       ),
     ),
   );
@@ -324,6 +325,7 @@ class WorkbenchControls extends StatefulWidget {
     required this.target,
     this.quadrant,
     this.fixedHost = false,
+    this.editingOn,
     super.key,
     required this.onTarget,
     this.onQuadrant,
@@ -336,6 +338,7 @@ class WorkbenchControls extends StatefulWidget {
   final TodoQuadrant? quadrant;
   final ValueChanged<TodoTarget> onTarget;
   final bool fixedHost;
+  final Computer? editingOn;
   final ValueChanged<TodoQuadrant?>? onQuadrant;
   final Widget? action;
   final String? due;
@@ -363,8 +366,26 @@ class _WorkbenchControlsState extends State<WorkbenchControls> {
     final s = Strings.of(context);
     final colors = context.colors;
     final (c, p) = widget.target;
-    final hosts = widget.action == null || widget.fixedHost ? [c] : widget.computers.todoHosts;
+    final original = widget.editingOn;
+    final hosts = widget.fixedHost ? [c] : widget.computers.todoHosts;
     final projects = widget.computers.todoOutbox.projects(hosts, note: widget.onQuadrant == null);
+    SheetItem projectOption(TodoTarget target) {
+      final (host, project) = target;
+      final issue = original == null ? null : moveIssue(original, host);
+      return SheetItem(
+        project!.name,
+        leading: ProjectFace(project, size: 20, image: host.imageOf(project)),
+        checked: p != null && projectKey(c, p) == projectKey(host, project),
+        note: issue != null
+            ? resourceMessage(s, issue)
+            : hosts.length > 1
+            ? host.host.name
+            : null,
+        enabled: issue == null,
+        onTap: () => widget.onTarget(target),
+      );
+    }
+
     final q = widget.quadrant;
     Widget chip(String text, VoidCallback tap, {Widget? icon}) => TextButton(
       style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 6)),
@@ -403,7 +424,7 @@ class _WorkbenchControlsState extends State<WorkbenchControls> {
     final choices = Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (hosts.length > 1)
+        if (original == null && hosts.length > 1)
           chip(
             c.host.name,
             () => showActionSheet(context, s.computer, [
@@ -429,15 +450,8 @@ class _WorkbenchControlsState extends State<WorkbenchControls> {
               child: chip(
                 p?.name ?? s.project,
                 () => showActionSheet(context, s.project, [
-                  SheetItem(s.workbenchGlobal, checked: p == null, onTap: () => widget.onTarget((c, null))),
-                  for (final target in projects.values)
-                    SheetItem(
-                      target.$2!.name,
-                      leading: ProjectFace(target.$2, size: 20, image: target.$1.imageOf(target.$2)),
-                      checked: p != null && projectKey(c, p) == projectKey(target.$1, target.$2!),
-                      note: hosts.length > 1 ? target.$1.host.name : null,
-                      onTap: () => widget.onTarget(target),
-                    ),
+                  SheetItem(s.workbenchGlobal, checked: p == null, onTap: () => widget.onTarget((original ?? c, null))),
+                  for (final target in projects.values) projectOption(target),
                 ]),
                 icon: p == null
                     ? LineIcon(LineIcons.folder, size: 16, color: colors.textSecondary)
@@ -449,7 +463,7 @@ class _WorkbenchControlsState extends State<WorkbenchControls> {
                 LineIcons.xCircle,
                 plain: true,
                 label: widget.action == null ? s.noProject : s.todoGlobal,
-                onPressed: () => widget.onTarget((c, null)),
+                onPressed: () => widget.onTarget((original ?? c, null)),
               ),
           ],
         ),
@@ -525,6 +539,7 @@ class _Editor extends StatefulWidget {
 class _EditorState extends State<_Editor> {
   late final _title = TextEditingController(text: widget.todo.title);
   late final _description = TextEditingController(text: widget.todo.description);
+  late Computer? _target = widget.computer;
   late String? _project = widget.todo.projectId;
   late TodoQuadrant? _quadrant = widget.todo.quadrant;
   late String? _due = widget.todo.dueDate;
@@ -544,38 +559,50 @@ class _EditorState extends State<_Editor> {
     setState(() => _busy = true);
     try {
       await action();
-      if (mounted) Navigator.pop(context, start ? widget.computer!.todos[widget.todo.id] : null);
+      if (mounted) Navigator.pop(context, start ? (_target!, _target!.todos[widget.todo.id]) : null);
     } on Exception catch (error) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = Strings.of(context).changeFailed('$error');
+          final s = Strings.of(context);
+          _error = error is ResourceIssue ? resourceMessage(s, error) : s.changeFailed('$error');
         });
       }
     }
   }
 
   Future<ListSessionsResult>? _archived;
+  Computer? _archiveHost;
 
   Widget _startButton(Computer c, TodoSummary todo, Strings s) {
-    Widget start() => FilledButton(
+    Widget start() => !c.todosEnabled
+        ? const SizedBox.shrink()
+        : FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
+            onPressed: () => _save(start: true),
+            child: Text(s.todoStart),
+          );
+    Widget back(Computer host, Session session) => FilledButton(
       style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
-      onPressed: () => _save(start: true),
-      child: Text(s.todoStart),
-    );
-    Widget back(Session session) => FilledButton(
-      style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
-      onPressed: () => Navigator.pop(context, session),
-      child: Text(s.todoReturn),
+      onPressed: () => Navigator.pop(context, (host, session)),
+      child: Text(host == c ? s.todoReturn : '${s.todoReturn} · ${host.host.name}', overflow: TextOverflow.ellipsis),
     );
     if (todo.status != TodoStatus.inProgress || todo.sessions.isEmpty) return start();
     final last = todo.sessions.reduce((a, b) => a.usedAt > b.usedAt ? a : b);
-    if (last.deviceId != c.host.deviceId) return const SizedBox.shrink();
-    final session = c.find(last.sessionId, on: c)?.session;
-    if (session != null) return back(session);
+    final host = c.device(last.deviceId);
+    if (host == null || !host.usable) {
+      _archived = null;
+      return Text(s.resourceOffline(host == null ? s.otherComputer : workbenchName(s, host)));
+    }
+    final session = host.find(last.sessionId, on: host)?.session;
+    if (session != null) return back(host, session);
+    if (host != _archiveHost) {
+      _archiveHost = host;
+      _archived = null;
+    }
     // 不在侧栏也可能是已归档。确认删除前不能重新开始。
     return FutureBuilder(
-      future: _archived ??= c.client.request<ListSessionsResult>(const ListSessions(includeArchived: true)),
+      future: _archived ??= host.client.request<ListSessionsResult>(const ListSessions(includeArchived: true)),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return TextButton(onPressed: () => setState(() => _archived = null), child: Text(s.retry));
@@ -584,7 +611,7 @@ class _EditorState extends State<_Editor> {
           return const SizedBox.square(dimension: 44, child: Center(child: CircularProgressIndicator()));
         }
         final archived = snapshot.data!.sessions.where((t) => t.id == last.sessionId).firstOrNull;
-        return archived == null ? start() : back(archived);
+        return archived == null ? start() : back(host, archived);
       },
     );
   }
@@ -602,12 +629,14 @@ class _EditorState extends State<_Editor> {
       todoId: t.id,
       title: title == t.title ? null : title,
       description: description == t.description ? null : Nullable(description),
-      projectId: _project == t.projectId ? null : Nullable(_project),
+      projectId: _target == widget.computer && _project == t.projectId ? null : Nullable(_project),
       quadrant: _quadrant == t.quadrant ? null : Nullable(_quadrant),
       dueDate: _due == t.dueDate ? null : Nullable(_due),
     );
     _run(() async {
-      if (update.title != null ||
+      if (_target != widget.computer) {
+        await moveTodo(widget.computer!, _target!, update);
+      } else if (update.title != null ||
           update.description != null ||
           update.projectId != null ||
           update.quadrant != null ||
@@ -674,7 +703,8 @@ class _EditorState extends State<_Editor> {
       final pending = widget.pending;
       final local = pending != null && box.items.contains(pending) && !box.sending.contains(t.id);
       final edit = pending == null && c != null && c.todosEnabled && c.todos.containsKey(t.id);
-      final p = c == null ? null : projectOf(c, _project);
+      final p = _target == null ? null : projectOf(_target!, _project);
+      final noteHost = c?.device(t.note?.deviceId);
       Widget field(TextEditingController controller, String hint, TextStyle style) => TextField(
         controller: controller,
         style: context.sizes.input(style),
@@ -719,17 +749,26 @@ class _EditorState extends State<_Editor> {
               TodoText(_description.text, style: body, onSaveLink: saveLink),
             if (t.note case final note?)
               TextButton.icon(
-                onPressed: () => Navigator.pop(context, note.id),
+                onPressed: noteHost == null ? null : () => Navigator.pop(context, (noteHost, note.id)),
                 icon: const LineIcon(LineIcons.article),
-                label: Text(c?.notes[note.id]?.title ?? note.title),
+                label: Text(
+                  [
+                    noteHost?.notes[note.id]?.title ?? note.title,
+                    if (noteHost != c) noteHost?.host.name ?? s.otherComputer,
+                  ].join(' · '),
+                ),
               ),
             if (edit)
               WorkbenchControls(
                 computers: widget.computers,
-                target: (c, p),
+                editingOn: c,
+                target: (_target!, p),
                 quadrant: _quadrant,
                 due: _due,
-                onTarget: (v) => setState(() => _project = v.$2?.id),
+                onTarget: (v) => setState(() {
+                  _target = v.$1;
+                  _project = v.$2?.id;
+                }),
                 onQuadrant: (q) => setState(() => _quadrant = q),
                 onDue: (day) => setState(() => _due = day),
               )
@@ -738,7 +777,7 @@ class _EditorState extends State<_Editor> {
                 [
                   if (pending != null) s.todoQueued,
                   if (c == null && pending != null) s.todoRemoved(pending.name),
-                  if (c != null && !c.todosEnabled) s.workbenchReadOnly(c.host.name),
+                  if (c != null && !c.todosEnabled) s.workbenchReadOnly(workbenchName(s, c)),
                   ?p?.name,
                   quadrantLabel(s, _quadrant),
                   ?_due,
@@ -758,15 +797,20 @@ class _EditorState extends State<_Editor> {
                 },
                 child: Text(s.retry),
               ),
+            if (!edit && c != null && t.status == TodoStatus.inProgress && t.sessions.isNotEmpty) _startButton(c, t, s),
             if (edit)
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 spacing: 12,
                 children: [
-                  if (_editing || _project != t.projectId || _quadrant != t.quadrant || _due != t.dueDate)
+                  if (_editing ||
+                      _target != c ||
+                      _project != t.projectId ||
+                      _quadrant != t.quadrant ||
+                      _due != t.dueDate)
                     TextButton(onPressed: _save, child: Text(s.save)),
                   if (c.todos[t.id] case final current? when current.status != TodoStatus.completed && !_editing)
-                    _startButton(c, current, s),
+                    Flexible(child: _startButton(c, current, s)),
                 ],
               ),
           ],

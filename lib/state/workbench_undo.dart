@@ -4,27 +4,32 @@ import 'computer.dart';
 
 /// 卡片只持有生成时的摘要。只撤销仍与卡片一致的那次写入。
 class WorkbenchUndo {
-  WorkbenchUndo(this.computer, this.sessionId, this.item, {this.turnEnd});
-  final Computer computer;
+  WorkbenchUndo(this.chat, this.sessionId, this.item, {this.turnEnd});
+  final Computer chat;
+  Computer? get owner => chat.device(item is TodoCompletedItem ? (item as TodoCompletedItem).todo.deviceId : null);
   final String sessionId;
   final SessionItem item;
   final int? turnEnd;
 
-  bool undone(String id) => computer.undone.contains((sessionId, item.id, id));
-  bool get ready =>
-      computer.todosEnabled &&
-      (item is NoteSavedItem
-          ? !computer.loadingNotes && !computer.notesFailed
-          : !computer.loadingTodos && !computer.todosFailed);
+  bool undone(String id) => chat.undone.contains((sessionId, item.id, id));
+  bool get ready {
+    final computer = owner;
+    return computer != null &&
+        computer.todosEnabled &&
+        (item is NoteSavedItem
+            ? !computer.loadingNotes && !computer.notesFailed
+            : !computer.loadingTodos && !computer.todosFailed);
+  }
 
   bool _matches(TodoCard card, TodoSummary todo) =>
       card.title == todo.title &&
       card.quadrant == todo.quadrant &&
       card.project?.projectId == todo.projectId &&
-      (card.project == null || card.project!.deviceId == computer.host.deviceId);
+      (card.project == null || card.project!.deviceId == owner?.host.deviceId);
 
   Map<String, Command> get commands {
     if (!ready) return {};
+    final computer = owner!;
     final end = item.endedAt ?? turnEnd;
     bool current(int at) => end == null || at <= end;
     switch (item) {
@@ -70,6 +75,7 @@ class WorkbenchUndo {
   Future<void> run() async {
     final batch = commands;
     if (batch.isEmpty) return;
+    final computer = owner!;
     final versions = {
       for (final id in batch.keys)
         id: item is NoteSavedItem ? computer.notes[id]!.updatedAt : computer.todos[id]!.updatedAt,
@@ -90,7 +96,7 @@ class WorkbenchUndo {
         if (computer.todos[id]?.updatedAt != versions[id]) continue;
         await computer.writeTodo(command);
       }
-      computer.undone.add((sessionId, item.id, id));
+      chat.undone.add((sessionId, item.id, id));
     }
   }
 }

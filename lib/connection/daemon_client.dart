@@ -69,6 +69,7 @@ class DaemonClient {
     artifactFiles: true,
     artifacts: true,
     workbench: true,
+    resourceAccess: true,
     attachments: true, // UploadAttachment 和 ReadAttachment 共用。
     heartbeat: true,
     relayService: true,
@@ -336,6 +337,8 @@ class DaemonClient {
   bool supports(bool? Function(PeerFeatures features) feature) =>
       feature(features) == true && feature(_hostFeatures) == true;
 
+  bool get resourceAccess => !ordinary && supports((f) => f.resourceAccess);
+
   bool supportsResource(String kind) =>
       !ordinary &&
       switch (kind) {
@@ -362,8 +365,11 @@ class DaemonClient {
       OpenTopic(message: TopicMessage(:final resourceReferences)) => resourceReferences,
       _ => null,
     };
-    ResourceReference? unsupported() =>
-        resources?.where((ref) => ref.pluginId == 'workbench' && !supportsResource(ref.kind)).firstOrNull;
+    ResourceReference? unsupported() => resources
+        ?.where(
+          (ref) => ref.pluginId == 'workbench' && (ref.source == null ? !supportsResource(ref.kind) : !resourceAccess),
+        )
+        .firstOrNull;
     while (true) {
       final connection = _current;
       if (connection == null) throw const Disconnected();
@@ -383,7 +389,12 @@ class DaemonClient {
       if (command is ReadArtifactFile && (ordinary || !supports((f) => f.artifactFiles))) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifactFiles'));
       }
+      if ((command is GrantResource || command is GetTodo || command is ImportTodo) && !resourceAccess) {
+        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'resourceAccess'));
+      }
       final needsWorkbench = switch (command) {
+        GetTodo() ||
+        ImportTodo() ||
         ListTodos() ||
         CreateTodo() ||
         UpdateTodo() ||
@@ -412,7 +423,14 @@ class DaemonClient {
       }
       if (unsupported() case final ref?) {
         throw RequestFailed(
-          CommandError(code: 'PeerUnsupported', message: ref.kind == 'artifact' ? 'artifacts' : 'workbench'),
+          CommandError(
+            code: 'PeerUnsupported',
+            message: ref.source != null
+                ? 'resourceAccess'
+                : ref.kind == 'artifact'
+                ? 'artifacts'
+                : 'workbench',
+          ),
         );
       }
       if (remote && !remoteRun) {
