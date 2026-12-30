@@ -32,6 +32,7 @@ class QuestionCard extends StatelessWidget {
       itemId: item.id,
       content: item,
       title: strings.needsAnswer,
+      canSkip: item.canSkip == true && !item.secret && elicitation == null,
       notes: [
         if (elicitation case McpForm(:final serverName) || McpUrl(:final serverName)) strings.mcpServer(serverName),
       ],
@@ -207,6 +208,15 @@ class _Answered extends StatelessWidget {
         ],
       );
     }
+    if (item.skipped == true) {
+      return AnsweredRow(
+        item.id,
+        title: strings.questionSkipped,
+        answer: prompt,
+        skipped: true,
+        children: [Text(prompt, style: context.sizes.meta(context.colors.textSecondary))],
+      );
+    }
     if (expired) {
       return InfoLine(LineIcons.x, '${strings.requestExpired} · $prompt', detail: strings.requestExpiredReason);
     }
@@ -259,7 +269,16 @@ class _Answered extends StatelessWidget {
 
 /// 回答过的提问收成一行，点开看原问题。
 class AnsweredRow extends StatelessWidget {
-  const AnsweredRow(this.id, {super.key, required this.title, required this.answer, required this.children});
+  const AnsweredRow(
+    this.id, {
+    super.key,
+    required this.title,
+    required this.answer,
+    required this.children,
+    this.skipped = false,
+  });
+
+  final bool skipped;
 
   final String id;
   final String title;
@@ -280,9 +299,18 @@ class AnsweredRow extends StatelessWidget {
       children: [
         FoldRow(
           id: view == null ? null : foldId,
-          leading: SizedBox(width: 22, child: LineIcon(LineIcons.checkCircle, size: 18, color: colors.success)),
+          leading: SizedBox(
+            width: 22,
+            child: LineIcon(
+              skipped ? LineIcons.skipForward : LineIcons.checkCircle,
+              size: 18,
+              color: skipped ? colors.textTertiary : colors.success,
+            ),
+          ),
           title: Text(
-            answer.isEmpty ? title : Strings.of(context).questionAnswer(title, answer.replaceAll('\n', ' · ')),
+            answer.isEmpty || skipped && open
+                ? title
+                : Strings.of(context).questionAnswer(title, answer.replaceAll('\n', ' · ')),
             maxLines: open ? null : 1,
             overflow: open ? null : TextOverflow.ellipsis,
             style: context.sizes.meta(colors.textSecondary),

@@ -214,6 +214,10 @@ class Timeline {
   /// 等用户回答的提问卡，同时最多一张。
   QuestionBatchItem? get openBatch => _items.whereType<QuestionBatchItem>().where(isWaiting).lastOrNull;
 
+  /// 只关联这句话提交时已看到的本对话提问，排队期间出现的新问题留待处理。
+  String? get questionToSkip =>
+      openBatch?.id ?? _items.whereType<QuestionItem>().where((q) => q.canSkip == true && isWaiting(q)).firstOrNull?.id;
+
   /// 手里的全部条目，包括已加载的一段之前的。
   Iterable<SessionItem> get _items => _outside.values.followedBy(_entries.values).map((entry) => entry.value);
   Iterable<SessionItem> get allItems => _items;

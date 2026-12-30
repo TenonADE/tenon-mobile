@@ -120,6 +120,7 @@ void main() {
       'sessionOrganization': true,
       'sessionCollaboration': true,
       'questionBatches': true,
+      'questionSkipping': true,
       'backgroundTasks': true,
       'sessionActivity': true,
       'snapshotPaging': true,

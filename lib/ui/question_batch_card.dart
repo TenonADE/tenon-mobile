@@ -5,7 +5,6 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/batch_draft.dart';
 import '../state/conversation.dart';
-import 'line_icon.dart';
 import 'question_card.dart';
 import 'request_rows.dart';
 import 'theme.dart';
@@ -21,7 +20,7 @@ class QuestionBatchCard extends StatelessWidget {
     if (item.status != QuestionBatchItemStatus.pending) return _Settled(item);
     final RequestScope(:conversation, :online) = RequestScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([conversation, conversation.batch]),
+      listenable: Listenable.merge([conversation, conversation.batch, conversation.replyTo(item.id)]),
       builder: (context, _) => _waiting(context, conversation, online),
     );
   }
@@ -29,7 +28,9 @@ class QuestionBatchCard extends StatelessWidget {
   Widget _waiting(BuildContext context, Conversation conversation, bool online) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final Conversation(:supportsBatch, :batchLocked, :uploads) = conversation;
+    final Conversation(:supportsBatch, :uploads) = conversation;
+    final reply = conversation.replyTo(item.id);
+    final batchLocked = conversation.batchLocked || reply.busy;
     final questions = item.questions;
     final draft = switch (conversation.batch.value) {
       final draft? when draft.itemId == item.id => draft,
@@ -40,7 +41,11 @@ class QuestionBatchCard extends StatelessWidget {
     final switching = conversation.handoff.runtime != null;
     final otherChat = switching && !conversation.inPlace;
     final canSend = online && !batchLocked && uploads.ready && !otherChat && conversation.switchReady;
-    final note = !online
+    final note = reply.interrupted
+        ? strings.submitInterrupted
+        : reply.failure != null
+        ? strings.submitFailed('${reply.failure}')
+        : !online
         ? strings.submitOffline
         : !supportsBatch
         ? strings.batchUpgrade
@@ -58,6 +63,7 @@ class QuestionBatchCard extends StatelessWidget {
     return WaitingCard(
       content: item,
       title: strings.batchWaiting(questions.length),
+      skipId: supportsBatch && !conversation.batchLocked ? item.id : null,
       children: [
         for (final (index, question) in questions.indexed)
           _Question(
@@ -180,28 +186,12 @@ class _Settled extends StatelessWidget {
     final QuestionBatchItem(:questions, :results) = item;
     final label = context.sizes.meta(colors.textSecondary);
     if (results == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          Row(
-            spacing: 8,
-            children: [
-              LineIcon(LineIcons.skipForward, size: 17, color: colors.textTertiary),
-              Expanded(
-                child: Text(
-                  strings.batchSkipped(questions.length),
-                  style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w500),
-                ),
-              ),
-            ],
-          ),
-          for (final BatchQuestion(:question) in questions)
-            Padding(
-              padding: const EdgeInsets.only(left: 23),
-              child: Text(question, style: label),
-            ),
-        ],
+      return AnsweredRow(
+        item.id,
+        title: strings.batchSkipped(questions.length),
+        answer: questions.map((q) => q.title).join(' · '),
+        skipped: true,
+        children: [for (final BatchQuestion(:question) in questions) Text(question, style: label)],
       );
     }
     final answers = [

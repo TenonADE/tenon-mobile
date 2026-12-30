@@ -742,7 +742,8 @@ class TimelineViewState extends State<TimelineView> with SingleTickerProviderSta
         ToolItem() ||
         ReasoningItem() ||
         QuestionItem(status: RequestStatus.answered) ||
-        QuestionBatchItem(status: QuestionBatchItemStatus.answered) => 0.0,
+        QuestionItem(skipped: true) ||
+        QuestionBatchItem(status: QuestionBatchItemStatus.answered || QuestionBatchItemStatus.skipped) => 0.0,
         _ => 6.0,
       };
       var top = first ? gap + 5 : gap;
