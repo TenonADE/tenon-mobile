@@ -47,8 +47,7 @@ void main() {
     final third = MessageInput(text: '@ @同名 ', mentions: const [there])..mention(here, 0);
     edit(third, '@同名 @同名 ', 4);
     expect(third.mentions, [here, there]);
-    third.forget(there);
-    expect(third.text, '@同名  ');
+    edit(third, '@同名  ', 4);
     expect(third.mentions, [here]);
     third.text = '';
     expect(third.mentions, isEmpty);

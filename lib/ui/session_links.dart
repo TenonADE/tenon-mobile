@@ -4,7 +4,6 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/message_input.dart';
-import 'line_icon.dart';
 import 'session_page.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -38,11 +37,9 @@ class SessionLinks extends StatelessWidget {
 }
 
 class SessionLink extends StatelessWidget {
-  const SessionLink(this.computer, this.ref, {super.key, this.draft, this.locked = false});
+  const SessionLink(this.computer, this.ref, {super.key});
   final Computer computer;
   final SessionMention ref;
-  final MessageInput? draft;
-  final bool locked;
 
   static Future<void> open(BuildContext context, Computer? host, String id, Session? session, {String? title}) async {
     if (session == null && host != null && host.usable) {
@@ -68,39 +65,24 @@ class SessionLink extends StatelessWidget {
     final peer = ref.peerId;
     final host = peer == null ? computer : computer.peer(peer);
     final session = host?.find(ref.id, on: host)?.session;
-    final title = (draft != null || session == null) && ref.title.isNotEmpty ? ref.title : mentionTitle(s, session);
-    final color = draft == null ? context.colors.mineLink : context.colors.link;
+    final title = session == null && ref.title.isNotEmpty ? ref.title : mentionTitle(s, session);
     return DecoratedBox(
       decoration: BoxDecoration(color: context.colors.hover, borderRadius: TenonRadius.md),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: InkWell(
-              onTap: () => open(context, host, ref.id, session),
-              child: Container(
-                // 输入框里和移除按钮同高，消息里不撑高气泡。
-                constraints: BoxConstraints(minHeight: draft == null ? context.sizes.stepRow : 44),
-                padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space8),
-                child: Align(
-                  widthFactor: 1,
-                  child: Text(
-                    peer == null ? '@$title' : '@$title · ${host?.host.name ?? s.computer}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.sizes.meta(color, weight: FontWeight.w600),
-                  ),
-                ),
-              ),
+      child: InkWell(
+        onTap: () => open(context, host, ref.id, session),
+        child: Container(
+          constraints: BoxConstraints(minHeight: context.sizes.stepRow),
+          padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space8),
+          child: Align(
+            widthFactor: 1,
+            child: Text(
+              peer == null ? '@$title' : '@$title · ${host?.host.name ?? s.computer}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.sizes.meta(context.colors.mineLink, weight: FontWeight.w600),
             ),
           ),
-          if (draft != null && !locked)
-            IconButton(
-              tooltip: s.remove,
-              onPressed: () => draft!.forget(ref),
-              icon: LineIcon(LineIcons.x, color: color, size: context.sizes.icon),
-            ),
-        ],
+        ),
       ),
     );
   }

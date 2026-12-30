@@ -34,7 +34,6 @@ import 'queue_tray.dart';
 import 'quota_bar.dart';
 import 'round_button.dart';
 import 'runtime_info.dart';
-import 'session_links.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 import 'usage_sheet.dart';
@@ -177,20 +176,6 @@ class Composer extends StatelessWidget {
                   lift: false,
                   child: Column(
                     children: [
-                      if (draft.mentions.isNotEmpty && !compact)
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            spacing: SpaceTokens.space4,
-                            children: [
-                              for (final ref in draft.mentions)
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.7),
-                                  child: SessionLink(computer, ref, draft: draft, locked: sending),
-                                ),
-                            ],
-                          ),
-                        ),
                       if (uploads.files.isNotEmpty) ...[
                         if (!cramped) _Files(uploads, enabled: !sending),
                         if (online && !uploads.supported)

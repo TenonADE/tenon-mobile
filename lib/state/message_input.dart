@@ -66,13 +66,6 @@ class MessageInput extends TextEditingController {
     mentions = [...mentions]..insert(before < same.length ? mentions.indexOf(same[before]) : mentions.length, ref);
   }
 
-  void forget(SessionMention ref) {
-    final same = mentions.where((m) => m.title == ref.title).toList();
-    final match = _marks(text, ref.title).elementAtOrNull(same.indexOf(ref));
-    mentions = mentions.where((m) => m != ref).toList();
-    if (match != null) text = text.replaceRange(match.start, match.end, '');
-  }
-
   /// 正文里还留着的对话。同名的只去掉被改到的那一个。
   List<SessionMention> _kept(TextEditingValue next) {
     final after = next.text;

@@ -213,7 +213,7 @@ class _MentionFieldState extends State<MentionField> {
 
   @override
   Widget build(BuildContext context) {
-    _input.mentionStyle = mentionStyle(context.colors.link);
+    _input.mentionStyle = TextStyle(color: context.colors.link);
     return ListenableBuilder(
       listenable: Listenable.merge([_input, _focus]),
       builder: (context, _) {
