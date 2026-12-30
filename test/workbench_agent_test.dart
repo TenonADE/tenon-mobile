@@ -428,6 +428,31 @@ void main() {
     expect(other.commands.whereType<ImportTodo>(), hasLength(2));
   });
 
+  test('待办搬回笔记所在电脑，导入返回最新笔记标题时仍删除原件', () async {
+    todos['b'] = TodoSummary.fromJson({
+      ...todo('b').toJson(),
+      'note': const TodoNote(id: 'n', deviceId: 'B', title: '旧标题').toJson(),
+    });
+    await pair(workbench: true);
+    final receive = other.answer!;
+    other.answer = (r) {
+      if (r.command case ImportTodo(:final todo)) {
+        final imported = TodoSummary.fromJson({
+          ...todo.toJson(),
+          'note': {...todo.note!.toJson(), 'title': '新标题'},
+        });
+        return Response(
+          requestId: r.requestId,
+          result: TodoResult(todo: imported),
+        );
+      }
+      return receive(r);
+    };
+    await moveTodo(c, b, const UpdateTodo(todoId: 'b', projectId: Nullable('p')));
+    expect(desk.commands.whereType<DeleteTodo>().single.todoId, 'b');
+    expect(b.todos['b']!.note!.title, '新标题');
+  });
+
   test('目标已有不同内容，保留原待办', () async {
     await pair(workbench: true);
     final receive = other.answer!;

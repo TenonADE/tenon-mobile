@@ -94,11 +94,19 @@ Future<void> moveTodo(Computer from, Computer to, UpdateTodo change) async {
     updatedAt: original.updatedAt,
     completedAt: original.completedAt,
   );
+  // 搬回笔记所在电脑时，导入结果会带上笔记的最新标题。
+  String content(TodoSummary? todo) {
+    final json = todo?.toJson();
+    (json?['note'] as Map<String, Object?>?)?.remove('title');
+    return jsonEncode(json);
+  }
+
   final imported = await to.writeTodo(ImportTodo(todo: next));
-  if (jsonEncode(imported) != jsonEncode(next)) throw const ResourceIssue('conflict', null);
+  final expected = content(next);
+  if (content(imported) != expected) throw const ResourceIssue('conflict', null);
   try {
     final current = (await from.client.request<TodoResult>(get)).todo;
-    if (jsonEncode(original) != jsonEncode(current) || jsonEncode(to.todos[next.id]) != jsonEncode(next)) {
+    if (content(original) != content(current) || content(to.todos[next.id]) != expected) {
       throw const ResourceIssue('conflict', null);
     }
     if (!to.todosEnabled) throw const Disconnected();
