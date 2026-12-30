@@ -63,6 +63,7 @@ class DaemonClient {
     sessionActivity: true,
     snapshotPaging: true,
     sessionImages: true,
+    artifactFiles: true,
     attachments: true, // UploadAttachment 和 ReadAttachment 共用。
     heartbeat: true,
     relayService: true,
@@ -355,6 +356,9 @@ class DaemonClient {
                       command.imageBackground != null)) &&
           !supports((f) => f.projectSetup)) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'projectSetup'));
+      }
+      if (command is ReadArtifactFile && (ordinary || !supports((f) => f.artifactFiles))) {
+        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifactFiles'));
       }
       if (remote && !remoteRun) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'remoteRun'));

@@ -1,0 +1,16 @@
+# 将 deploy/sandbox/ 内容放到独立站点根目录，主站和沙盒不共用存储。
+sandbox.tenon.fans {
+	root * /srv/tenon-sandbox/current
+	header {
+		Cache-Control "no-store"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src https://sandbox.tenon.fans/sw.js; frame-src https://sandbox.tenon.fans/__a/; frame-ancestors 'self' https://app.tenon.fans; base-uri 'none'; form-action 'none'"
+	}
+	@loader path / /sw.js
+	route {
+		file_server @loader
+		respond 404
+	}
+}

@@ -5,8 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/artifact_files.dart';
 import '../state/computer.dart';
 import '../state/session_panel.dart';
+import 'app_shell.dart';
+import 'html_run_page.dart';
 import 'panel_surface_native.dart' if (dart.library.js_interop) 'panel_surface_web.dart';
 import 'panel_theme.dart';
 import 'question_card.dart';
@@ -188,6 +191,26 @@ class _SessionPanelPageState extends State<SessionPanelPage> {
           _state = state;
           widget.onState?.call(state);
         }
+      case {'type': 'open', 'link': {'type': 'artifactFile', 'path': String raw}}
+          when _ready &&
+              widget.pluginId == 'files' &&
+              ModalRoute.isCurrentOf(context) == true &&
+              !AppShell.coveredOf(context):
+        final link = message['link'] as Map;
+        final project = link['projectId'];
+        if (link.length != (project == null ? 2 : 3) || project != null && (project is! String || project.isEmpty)) {
+          return;
+        }
+        final path = artifactPath(raw);
+        if (path == null || !isHtmlFile(path)) return;
+        unawaited(
+          openHtmlRun(
+            context,
+            widget.computer,
+            widget.session,
+            PluginArtifactFileLink(path: path, projectId: project as String?),
+          ),
+        );
       case {'type': 'open', 'link': {'type': 'url', 'url': String raw}}
           when _ready &&
               widget.pluginId == 'git' &&
