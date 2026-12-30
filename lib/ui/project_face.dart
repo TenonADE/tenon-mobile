@@ -44,18 +44,18 @@ String faceLetters(String name) {
   return ascii == null ? part.characters.first : ascii[0].toUpperCase() + ascii.substring(1).toLowerCase();
 }
 
-/// 正六边形上下为顶点，描边居中画在路径上，顶点的外扩量为线宽除以 √3。
-List<Offset> hexagonPoints(double size, double strokeWidth) {
-  final c = size / 2;
-  final r = c - strokeWidth / math.sqrt(3);
-  final dx = r * math.sqrt(3) / 2;
+/// 从正方形四角各切去边长的 1 / (2 + √2)，使斜边和水平边等长。
+List<Offset> octagonPoints(Rect rect) {
+  final cut = rect.width / (2 + math.sqrt2);
   return [
-    Offset(c, c - r),
-    Offset(c + dx, c - r / 2),
-    Offset(c + dx, c + r / 2),
-    Offset(c, c + r),
-    Offset(c - dx, c + r / 2),
-    Offset(c - dx, c - r / 2),
+    Offset(rect.left + cut, rect.top),
+    Offset(rect.right - cut, rect.top),
+    Offset(rect.right, rect.top + cut),
+    Offset(rect.right, rect.bottom - cut),
+    Offset(rect.right - cut, rect.bottom),
+    Offset(rect.left + cut, rect.bottom),
+    Offset(rect.left, rect.bottom - cut),
+    Offset(rect.left, rect.top + cut),
   ];
 }
 
@@ -75,7 +75,7 @@ class _FaceBackground extends CustomPainter {
       ProjectAvatarShape.circle => Path()..addOval(rect),
       ProjectAvatarShape.roundedSquare =>
         Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(rect.width * 0.205))),
-      ProjectAvatarShape.hexagon => Path()..addPolygon(hexagonPoints(size.width, outline.width), true),
+      ProjectAvatarShape.octagon => Path()..addPolygon(octagonPoints(rect), true),
     };
     final fill = Paint();
     if (gradient != null) {

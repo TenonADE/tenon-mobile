@@ -156,7 +156,7 @@
   "folderNoMatch": "没有匹配的文件夹",
   "avatarFollow": "跟随推荐",
   "projectShape": "形状",
-  "projectShapeName": "{shape, select, circle{圆形} roundedSquare{圆角方形} hexagon{正六边形} other{圆形}}",
+  "projectShapeName": "{shape, select, circle{圆形} roundedSquare{圆角方形} octagon{正八边形} other{圆形}}",
   "@projectShapeName": {
     "placeholders": {
       "shape": {

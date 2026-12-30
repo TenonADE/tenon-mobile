@@ -115,21 +115,21 @@ void main() {
       name: 'App',
       path: '/app',
       avatarSource: 'initials',
-      avatarShape: ProjectAvatarShape.hexagon,
+      avatarShape: ProjectAvatarShape.octagon,
     );
     desk.answer = (r) => r.command is AddProject ? Response(requestId: r.requestId, result: project) : null;
     final computer = computers.all.single;
     const settings = ProjectSettings(
       name: Nullable('App'),
       avatarSource: 'initials',
-      avatarShape: ProjectAvatarShape.hexagon,
+      avatarShape: ProjectAvatarShape.octagon,
     );
     expect((await computer.addProject('/app', settings: settings)).name, 'App');
     expect(sent<AddProject>().single.settings?.toJson(), settings.toJson());
     await computer.addProject('/app');
     final saved = computer.projects.where((p) => p.path == '/app').single;
     expect(saved.avatarSource, 'initials');
-    expect(saved.avatarShape, ProjectAvatarShape.hexagon);
+    expect(saved.avatarShape, ProjectAvatarShape.octagon);
     expect(sent<UpdateProject>(), isEmpty);
   });
 
@@ -138,7 +138,7 @@ void main() {
       id: '$root$sub',
       name: sub,
       path: '/$root$sub',
-      avatarShape: root == 'main' ? ProjectAvatarShape.circle : ProjectAvatarShape.hexagon,
+      avatarShape: root == 'main' ? ProjectAvatarShape.circle : ProjectAvatarShape.octagon,
       deviceId: 'host',
       repository: ProjectRepository(id: 'repo', root: '/$root', worktree: root != 'main'),
     );
@@ -151,7 +151,7 @@ void main() {
     final task = all.find('web')!;
     expect(task.folder.project!.id, 'main/apps/web');
     expect(task.folder.project!.avatarShape, ProjectAvatarShape.circle);
-    expect(task.project!.avatarShape, ProjectAvatarShape.hexagon);
+    expect(task.project!.avatarShape, ProjectAvatarShape.octagon);
     expect(all.folderOf(computer, 'main/apps/admin').projects.single.id, 'main/apps/admin');
     expect(all.folderOf(computer, 'main').projects.single.id, 'main');
   });
