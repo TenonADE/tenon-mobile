@@ -149,6 +149,7 @@ class SettingRow extends StatelessWidget {
     this.label, {
     super.key,
     this.icon,
+    this.leading,
     this.value,
     this.description,
     this.trailing,
@@ -159,6 +160,7 @@ class SettingRow extends StatelessWidget {
 
   final String label;
   final LineIconData? icon;
+  final Widget? leading;
   final String? value;
   final String? description;
   final Widget? trailing;
@@ -187,6 +189,7 @@ class SettingRow extends StatelessWidget {
               Row(
                 spacing: SpaceTokens.space12,
                 children: [
+                  ?leading,
                   if (icon case final icon?)
                     LineIcon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
                   if (description != null && value != null)

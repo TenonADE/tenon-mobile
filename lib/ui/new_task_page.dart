@@ -351,8 +351,11 @@ class _NewTaskPageState extends State<NewTaskPage> {
   void _choosePlace(Strings strings, {required bool many}) => choose(
     context,
     strings.project,
-    () => _projectOptions(strings),
-    extraRows: (sheet) => [for (final project in _task.projects) _projectRow(sheet, strings, project)],
+    () => const [],
+    extraRows: (sheet) => [
+      OptionRow(_noProject(strings), icon: LineIcons.chatCircle),
+      for (final project in _task.projects) _projectRow(sheet, strings, project),
+    ],
     listenable: Listenable.merge([
       _picked,
       widget.computers,
@@ -398,15 +401,13 @@ class _NewTaskPageState extends State<NewTaskPage> {
     onTap: computer.usable ? () => _move(computer) : null,
   );
 
-  List<Option> _projectOptions(Strings strings) => [
-    (
-      title: strings.noProject,
-      detail: strings.noProjectHint,
-      selected: _task.scratch,
-      danger: false,
-      onTap: () => _task.pickProject(null),
-    ),
-  ];
+  Option _noProject(Strings strings) => (
+    title: strings.noProject,
+    detail: strings.noProjectHint,
+    selected: _task.scratch,
+    danger: false,
+    onTap: () => _task.pickProject(null),
+  );
 
   Widget _projectRow(BuildContext sheet, Strings strings, Project project) {
     final task = _task;
@@ -419,7 +420,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
       selected: selected,
       danger: false,
       onTap: () => task.pickProject(project.id, worktree: active),
-    ));
+    ), leading: ProjectIcon(project, image: computer.imageOf(project), open: false));
     if (active == null &&
         (project.repository?.root != project.path || !computer.client.supports((f) => f.sessionWorktree))) {
       return row;
@@ -540,12 +541,11 @@ class _PlaceButton extends StatelessWidget {
           height: 44,
           child: LayoutBuilder(
             builder: (context, box) {
-              // 空间不足时依次收起箭头、把项目图标换成分隔线，优先显示两个名字。
+              // 空间不足时先收起箭头，再缩短名称，保留两个图标。
               final available = box.maxWidth - size - gap - (computer == null ? 0 : size + 2 * gap);
               const arrowWidth = arrow + gap + 6;
               final showArrow = available >= (computer == null ? 3 : 5) * em + arrowWidth;
-              final divider = computer != null && available < 4 * em;
-              final names = max(0.0, available - (showArrow ? arrowWidth : 0) + (divider ? size - 1 : 0));
+              final names = max(0.0, available - (showArrow ? arrowWidth : 0));
               return Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: gap,
@@ -554,10 +554,7 @@ class _PlaceButton extends StatelessWidget {
                     PlaceIcon.computer(computer, size: size),
                     Flexible(child: ExcludeSemantics(child: name(computer.host.name))),
                   ],
-                  if (divider)
-                    VerticalDivider(width: 1, indent: 13, endIndent: 13, color: colors.borderSubtle)
-                  else
-                    icon,
+                  icon,
                   if (computer == null)
                     Flexible(child: name(value))
                   else

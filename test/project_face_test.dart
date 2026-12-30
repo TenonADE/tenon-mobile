@@ -51,6 +51,16 @@ void main() {
     }
   });
 
+  test('固定来源消失用首字母，推荐未命中用文件夹，能用的固定图标仍优先', () {
+    Project pinned(String source, {DisplayIcon? icon}) =>
+        Project(id: 'p', deviceId: 'host', name: 'tenon', path: '/tenon', avatarSource: source, icon: icon);
+    expect(showProjectInitials(pinned('desktop/icon.png')), isTrue);
+    expect(showProjectInitials(pinned('stack-python')), isTrue);
+    expect(showProjectInitials(pinned('stack-python', icon: const BuiltinIcon(name: 'stack-python'))), isFalse);
+    expect(showProjectInitials(pinned('auto')), isFalse);
+    expect(showProjectInitials(project('/tenon')), isFalse);
+  });
+
   test('以前选过的颜色不用', () {
     expect(faceColor(project('/relay', color: 'pink')), 'blue');
   });

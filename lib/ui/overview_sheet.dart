@@ -18,7 +18,9 @@ import 'fold.dart';
 import 'git_page.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
+import 'place_icon.dart';
 import 'plan_steps.dart';
+import 'project_face.dart';
 import 'quota_bar.dart';
 import 'runtime_info.dart';
 import 'section.dart';
@@ -253,9 +255,12 @@ class _OverviewState extends State<OverviewSheet> {
         if (managed.isNotEmpty)
           _row(LineIcons.folder, managed.join(s.listSeparator))
         else if (project != null)
-          _row(LineIcons.folder, project.kind == ProjectKind.scratch ? s.noProject : project.name),
+          _entryRow(
+            ProjectIcon(project, image: computer.imageOf(project), open: false),
+            project.kind == ProjectKind.scratch ? s.noProject : project.name,
+          ),
         if (branch != null && branch.isNotEmpty) _row(LineIcons.gitBranch, branch),
-        _row(LineIcons.desktopTower, computer.host.name),
+        _entryRow(PlaceIcon.computer(computer, size: context.sizes.icon), computer.host.name),
         _row(
           LineIcons.robot,
           harness == null ? s.assistant : capitalize(harness),
@@ -380,7 +385,15 @@ class _OverviewState extends State<OverviewSheet> {
   Widget _value(String text, [Color? color]) =>
       Text(text, style: context.sizes.meta(color ?? context.colors.textSecondary));
 
-  Widget _row(LineIconData icon, String label, {Widget? value, _Open? open, bool code = false}) {
+  Widget _row(LineIconData icon, String label, {Widget? value, _Open? open, bool code = false}) => _entryRow(
+    LineIcon(icon, size: context.sizes.icon, color: context.colors.textSecondary),
+    label,
+    value: value,
+    open: open,
+    code: code,
+  );
+
+  Widget _entryRow(Widget icon, String label, {Widget? value, _Open? open, bool code = false}) {
     final colors = context.colors;
     final sizes = context.sizes;
     return InkWell(
@@ -391,7 +404,7 @@ class _OverviewState extends State<OverviewSheet> {
         child: Row(
           spacing: SpaceTokens.space8,
           children: [
-            LineIcon(icon, size: sizes.icon, color: colors.textSecondary),
+            icon,
             Expanded(
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,

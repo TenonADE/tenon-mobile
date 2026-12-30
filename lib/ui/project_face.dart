@@ -227,6 +227,10 @@ class CornerCut extends CustomClipper<Path> {
   bool shouldReclip(CornerCut old) => old.center != center || old.radius != radius;
 }
 
+/// 固定来源找不到时暂用首字母，跟随推荐没有候选时仍用文件夹。
+bool showProjectInitials(Project project) =>
+    project.avatarSource != null && project.avatarSource != 'auto' && project.avatar == null && project.icon == null;
+
 /// 单行列表中，图片、文字和固定首字母共用头像，其他图标直接显示。
 class ProjectIcon extends StatelessWidget {
   const ProjectIcon(this.project, {required this.image, required this.open, super.key});
@@ -238,7 +242,8 @@ class ProjectIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = context.sizes.icon;
-    if (project?.avatarSource == 'initials' ||
+    final project = this.project;
+    if (project != null && showProjectInitials(project) ||
         project?.avatar is TextAvatar ||
         image != null && project?.avatar is AvatarImage) {
       final glyph = context.sizes.glyph;
