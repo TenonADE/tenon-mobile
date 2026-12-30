@@ -62,6 +62,9 @@ class NewTask extends ChangeNotifier {
   Completer<void>? _recheck;
 
   String? _projectId;
+  SessionWorktreeOptions? _worktree;
+
+  SessionWorktreeOptions? get worktree => _worktree;
 
   /// 选了“无项目”，在电脑上单独的空文件夹里聊。
   bool scratch = false;
@@ -101,8 +104,12 @@ class NewTask extends ChangeNotifier {
   ];
 
   /// 选了“无项目”，或电脑上没有项目时为 null。
-  Project? get project =>
-      scratch ? null : projects.where((item) => item.id == _projectId).firstOrNull ?? projects.firstOrNull;
+  Project? get project {
+    if (scratch) return null;
+    final selected = projects.where((item) => item.id == _projectId).firstOrNull;
+    // 工作树选项属于原项目，项目消失时不能改在另一仓库创建。
+    return selected ?? (_worktree == null ? projects.firstOrNull : null);
+  }
 
   static bool usable(Runtime runtime) => (runtime.discoveryStatus ?? .ready) == .ready;
 
@@ -172,7 +179,8 @@ class NewTask extends ChangeNotifier {
       uploads.ready;
 
   /// [id] 为 null 时是“无项目”。
-  void pickProject(String? id) {
+  void pickProject(String? id, {SessionWorktreeOptions? worktree}) {
+    _worktree = id != null && parent == null ? worktree : null;
     _projectId = id;
     scratch = id == null;
     notifyListeners();
@@ -267,6 +275,7 @@ class NewTask extends ChangeNotifier {
   }
 
   Future<Session?> _start(Group? group) async {
+    final branch = worktree?.branchName?.trim();
     final message = (text: text.text.trim(), partners: text.partners, mentions: text.mentions);
     final files = [...uploads.files];
     final config = this.config;
@@ -278,6 +287,12 @@ class NewTask extends ChangeNotifier {
       ),
       null => CreateSession(
         projectId: project?.id,
+        worktree: worktree == null
+            ? null
+            : SessionWorktreeOptions(
+                baseBranch: worktree!.baseBranch,
+                branchName: branch == null || branch.isEmpty ? null : branch,
+              ),
         runtimeId: runtime!.id,
         remote: remote,
         config: config.toJson().isEmpty ? null : config,
@@ -323,6 +338,7 @@ class NewTask extends ChangeNotifier {
     }
     starting = null;
     _unattended = false;
+    _worktree = null;
     _pick(null, null, null);
     return session;
   }

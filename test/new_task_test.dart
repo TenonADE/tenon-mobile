@@ -215,11 +215,12 @@ void main() {
     expect(sent<SendTurn>(), isEmpty);
   });
 
-  test('新建途中断线，换到基础中继连上后也用同一个请求核对，连点只建一次', () async {
+  test('新建工作树途中断线，换到基础中继连上后也用同一个请求核对，连点只建一次', () async {
     final ids = <String>[];
     final answer = desk.answer!;
     desk.answer = (request) {
       if (request.command is! CreateSession) return answer(request);
+      expect((request.command as CreateSession).worktree?.branchName, 'feat/retry');
       ids.add(request.requestId);
       // 第一次建好了，但回复没送到。
       if (ids.length > 1) return answer(request);
@@ -229,6 +230,7 @@ void main() {
     };
     final task = await open();
     task
+      ..pickProject('p', worktree: const SessionWorktreeOptions(branchName: 'feat/retry'))
       ..unattended = true
       ..text.text = '写周报';
     final results = await Future.wait([task.start(), task.start()]);
@@ -238,6 +240,41 @@ void main() {
     expect(ids.toSet(), hasLength(1));
     expect(sent<SendTurn>(), hasLength(1));
     expect(task.starting, isNull);
+  });
+
+  test('工作树只给本次创建，分支名去掉两端空格，改项目后取消', () async {
+    final task = await open();
+    const options = SessionWorktreeOptions(baseBranch: 'main', branchName: ' feature/login ');
+    task.pickProject('p', worktree: options);
+    task.pickProject(null);
+    expect(task.worktree, isNull);
+    task.pickProject('p', worktree: options);
+    task.text.text = '登录';
+    await task.start();
+    expect(sent<CreateSession>().single.worktree?.toJson(), {'baseBranch': 'main', 'branchName': 'feature/login'});
+    expect(task.worktree, isNull);
+  });
+
+  test('留空会创建游离工作树，失败保留草稿', () async {
+    desk.answer = (request) => request.command is CreateSession ? refuse(request, 'WorktreeEmpty') : null;
+    final task = await open();
+    task.pickProject('p', worktree: const SessionWorktreeOptions(branchName: '  '));
+    task.text.text = '测试';
+    expect(await task.start(), isNull);
+    expect(sent<CreateSession>().single.worktree?.toJson(), isEmpty);
+    expect(task.worktree, isNotNull);
+    expect(task.text.text, '测试');
+    expect(sent<SendTurn>(), isEmpty);
+  });
+
+  test('工作树选项不会发给旧后台', () async {
+    desk.sessionWorktree = false;
+    final task = await open();
+    task.pickProject('p', worktree: const SessionWorktreeOptions());
+    task.text.text = '需要隔离';
+    expect(await task.start(), isNull);
+    expect(sent<CreateSession>(), isEmpty);
+    expect(task.text.text, '需要隔离');
   });
 
   test('没有项目时要先选“无项目”才能建', () async {

@@ -182,6 +182,7 @@ class FakeDesk {
 
   /// 为 false 时模拟不支持永久删除 Domo 的旧版电脑。
   bool sessionDeletion = true;
+  bool sessionWorktree = true;
 
   /// 这台电脑上的搭档，为 null 时模拟没有搭档的旧版电脑。
   List<Partner>? partners = [];
@@ -359,6 +360,7 @@ class FakeDesk {
             heartbeat: heartbeat,
             topics: true,
             sessionDeletion: sessionDeletion,
+            sessionWorktree: sessionWorktree,
             partners: partners != null,
             inputCommands: true,
             steerReferences: steerReferences,
