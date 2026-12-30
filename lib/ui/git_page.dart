@@ -21,6 +21,23 @@ bool hasGitPanel(Computer computer) {
       plugin.manifest.contributes.panels?.any((p) => p.id == 'git' && p.kind == PluginPanelKind.web) == true;
 }
 
+/// 只允许回到这台电脑已知的本次委派，不用网页传入的 ID 去查询其他对话。
+Session? gitRelatedSession(String root, String target, List<Session> sessions) {
+  final visible = {
+    for (final session in sessions)
+      if (session.archived != true) session.id: session,
+  };
+  final seen = <String>{};
+  var id = target;
+  while (seen.add(id)) {
+    final from = visible[id]?.delegatedFrom;
+    if (from == null || from.peerId != null || from.deviceId != null) return null;
+    if (from.sessionId == root) return visible[target];
+    id = from.sessionId;
+  }
+  return null;
+}
+
 void openGit(BuildContext context, Computer computer, Session session, [PluginDiffLink? target]) {
   AppShell.open(
     context,
@@ -32,6 +49,10 @@ void openGit(BuildContext context, Computer computer, Session session, [PluginDi
       target: target,
       accepts: (payload) => gitAllowed(payload, target),
       acceptsState: gitStateAllowed,
+      onSession: (context, id) {
+        final child = gitRelatedSession(session.id, id, computer.sessions ?? []);
+        if (child != null) SessionPage.open(context, computer, child);
+      },
       initialState: computer.gitDrafts(session.id),
       onState: (state) {
         if (state case {'repo': String repo, 'drafts': Map<String, Object?> drafts}) {
@@ -145,8 +166,12 @@ bool gitAllowed(Map<String, Object?> payload, PluginDiffLink? target) {
   final message = params['message'];
   final stamp = params['stamp'];
   final skip = params['skip'];
+  final tree = params['tree'];
   return switch (method) {
-    'select' || 'fetch' || 'branches' => n == 1,
+    'select' || 'fetch' || 'branches' || 'worktrees' => n == 1,
+    'worktreeChanges' => n == 2 && tree is String && tree.length == 64 && _hash(tree),
+    'worktreeDiff' =>
+      n == 4 && tree is String && tree.length == 64 && _hash(tree) && _groups.contains(group) && _path(params['path']),
     'log' => n == 2 && skip is int && skip >= 0 && skip <= 9007199254740991,
     'graph' =>
       _historyFilters(params['filters']) &&
@@ -189,7 +214,7 @@ bool gitStateAllowed(Object? state) {
   if (state is! Map<String, Object?> ||
       state.length != 4 ||
       !_repo(state['repo']) ||
-      !const {'changes', 'history'}.contains(state['tab']) ||
+      !const {'changes', 'history', 'worktrees'}.contains(state['tab']) ||
       !_drafts(state['drafts']) ||
       utf8.encode(jsonEncode(state)).length > 15000) {
     return false;

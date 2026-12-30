@@ -311,6 +311,7 @@ void main() {
 
     test('网页保存的状态里不能夹带操作和越界路径', () {
       expect(gitStateAllowed(state), isTrue);
+      expect(gitStateAllowed({...state, 'tab': 'worktrees'}), isTrue);
       for (final bad in [
         null,
         {...state, 'repo': '..'},
