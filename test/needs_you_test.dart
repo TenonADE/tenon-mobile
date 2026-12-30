@@ -45,7 +45,7 @@ void main() {
       await tester.runAsync(desk.host.close);
     });
     await tester.waitFor(() => computers.all.single.sessions != null);
-    await tester.tapOn(find.text('按状态'));
+    await tester.tapOn(find.bySemanticsLabel('按状态'));
 
     final row = find.descendant(of: find.byType(NeedsYouRow), matching: find.text('发布新版'));
     final allow = find.descendant(of: find.byType(RequestCard), matching: find.text('本次允许'));

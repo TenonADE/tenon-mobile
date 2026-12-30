@@ -38,6 +38,50 @@ class TaskMenus {
       (task.behind == null || task.pin != null) &&
       task.computer.organizable;
 
+  static bool canMarkRead(Task task) =>
+      !task.isAgent &&
+      task.computer.live &&
+      task.status != TaskStatus.waiting &&
+      (task.due ||
+          task.failureUnseen ||
+          task.computer.activityOf(task.session.id)?.status == ExecutionStatus.completed &&
+              task.computer.unseen(task.session.id));
+
+  SheetItem _readItem(Task task) => SheetItem(_strings.markRead, icon: LineIcons.check, onTap: () => markRead([task]));
+
+  /// “需要你”里的失败行和不支持管理对话的旧电脑只提供已读操作。
+  void readMenu(Task task) => showActionSheet(context, titleOf(_strings, task), [_readItem(task)]);
+
+  Future<void> markRead(List<Task> tasks, {VoidCallback? refresh}) async {
+    final shell = AppShell.of(context);
+    final done = <Task, Future<void> Function()>{};
+    Future<void> mark(Task task) async {
+      final id = task.session.id;
+      if (!task.computer.live) return;
+      final undo = await task.computer.markRead(id);
+      final reviewing = shell.reviewing == id;
+      if (undo == null && !reviewing) return;
+      // 分栏时，自动已读后留在“待查看”的那一条也要移走。
+      if (reviewing) {
+        shell.reviewing = null;
+        refresh?.call();
+      }
+      done[task] = () async {
+        await undo?.call();
+        if (reviewing && shell.mounted) {
+          shell.reviewed(id);
+          refresh?.call();
+        }
+      };
+    }
+
+    await _apply([for (final task in tasks) mark(task)]);
+    if (done.isEmpty || !context.mounted) return;
+    _undo(_strings.markedRead(done.length), done.keys.toList(), () {
+      _apply([for (final undo in done.values) undo()]);
+    });
+  }
+
   void task(Task task, {required bool nested}) {
     final Task(:computer, :session, :pin) = task;
     final title = titleOf(_strings, task);
@@ -66,6 +110,7 @@ class TaskMenus {
       title,
       detail: session.delegatedFrom == null || nested ? null : dispatchedBy(_strings, task),
       [
+        if (canMarkRead(task)) _readItem(task),
         SheetItem(
           _strings.rename,
           icon: LineIcons.pencilSimple,
@@ -303,12 +348,13 @@ class TaskMenus {
   Future<Map<Task, String?>> _archive(List<Task> tasks, {bool stop = false}) async {
     final running = <Task, String?>{};
     final done = <Task>[];
-    // 归档后不再记得看过哪些，草稿也会删掉，撤销时要补上。
+    // 归档会清理本机记录和草稿。共享已读位置随会话保留。
     final family = {...tasks.expand(_family)};
     final drafts = {for (final task in family) task: task.computer.draftOf(task.session.id)};
     final seen = {
       for (final task in family)
-        if (!task.computer.unseen(task.session.id)) task: task.computer.activityOf(task.session.id),
+        if (task.session.readSeq == null && !task.computer.unseen(task.session.id))
+          task: task.computer.activityOf(task.session.id),
     };
     Future<void> send(Task task) async {
       try {
@@ -334,7 +380,7 @@ class TaskMenus {
       Future<void> restore(Task task) async {
         await _update(task, UpdateSession(sessionId: task.session.id, archived: false));
         for (final member in _family(task)) {
-          member.computer.markSeen(seen[member]);
+          if (seen[member] case final activity?) member.computer.restoreSeen(activity);
           if (drafts[member] case final draft?) member.computer.restoreDraft(member.session.id, draft);
         }
       }

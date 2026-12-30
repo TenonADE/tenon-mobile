@@ -100,7 +100,9 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
     _lifecycle = AppLifecycleListener(onShow: _refresh);
   }
 
-  void _refresh() => setState(() {});
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
@@ -168,20 +170,46 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          padding: const EdgeInsets.fromLTRB(16, 0, 4, 4),
+          child: Row(
             children: [
-              PageTitle(strings.tasks),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: PageTitle(strings.tasks),
+                ),
+              ),
+              Stack(
+                alignment: Alignment.center,
                 children: [
-                  _chip(strings.byFolder, on: !activity, () => show(activity: false)),
-                  _chip(strings.byActivity, on: activity, () => show(activity: true)),
+                  Positioned.fill(
+                    top: 5,
+                    bottom: 5,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: context.colors['wall.field'], borderRadius: TenonRadius.full),
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _segment(LineIcons.folder, strings.byFolder, !activity, () => show(activity: false)),
+                      _segment(LineIcons.pulse, strings.byActivity, activity, () => show(activity: true)),
+                    ],
+                  ),
                 ],
               ),
+              if (_tasks.shown.any((computer) => computer.client.supports((features) => features.sessionManagement)))
+                IconButton(
+                  tooltip: strings.archivedTasks,
+                  onPressed: () => AppShell.open(context, SessionListPage(widget.computers, archived: true)),
+                  icon: LineIcon(LineIcons.archive, size: context.sizes.iconToolbar),
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size.square(44),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: context.colors.textSecondary,
+                  ),
+                ),
             ],
           ),
         ),
@@ -240,39 +268,30 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
     );
   }
 
-  /// 切换视图的胶囊，看上去高 34，点击范围 44。
-  Widget _chip(String label, VoidCallback onTap, {required bool on}) {
+  /// 胶囊看上去高 34，每段的点击范围是 44 × 44。
+  Widget _segment(LineIconData icon, String label, bool on, VoidCallback onTap) {
     final colors = context.colors;
-    return Flexible(
-      child: Semantics(
-        button: true,
-        selected: on,
+    return Semantics(
+      button: true,
+      label: label,
+      selected: on,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
+          child: SizedBox.square(
+            dimension: 44,
             child: AnimatedContainer(
               duration: foldTime(context),
-              constraints: const BoxConstraints(minHeight: 34),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
               decoration: BoxDecoration(
                 borderRadius: TenonRadius.full,
                 color: on ? colors['wall.selected'] : Colors.transparent,
               ),
-              child: Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.sizes.ui(
-                    on ? colors.textPrimary : colors.textSecondary,
-                    weight: on ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ),
+              alignment: Alignment.center,
+              child: LineIcon(icon, size: context.sizes.icon, color: on ? colors.link : colors.textSecondary),
             ),
           ),
         ),
@@ -296,7 +315,7 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
           open: open,
           onTap: () => _toggle('needs'),
         ),
-        ..._fold('needs', open, () => [for (final entry in needs) NeedsYouRow(entry)]),
+        ..._fold('needs', open, () => [for (final entry in needs) _need(entry)]),
       ],
       for (final task in _tasks.pinned) ..._task(strings, task, _start, note: folderName(strings, task), pinned: true),
       if (_tasks.spread case final groups when groups.isNotEmpty) ...[
@@ -304,6 +323,44 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
         for (final group in groups) ..._projectGroup(strings, group),
       ],
       for (final computer in _tasks.shown) ..._computer(strings, computer),
+    ];
+  }
+
+  Widget _need(NeedsYou entry) {
+    final row = NeedsYouRow(entry);
+    if (!entry.failed || !TaskMenus.canMarkRead(entry.task)) return row;
+    return RowInk(side: AppShell.sideOf(context), onLongPress: () => _menus.readMenu(entry.task), child: row);
+  }
+
+  /// 按钮的透明点击区延伸到首行上缘，标题仍沿用其他分区的间距。
+  List<Widget> _review(Strings strings, List<Task> tasks, List<Widget> rows) {
+    if (rows.isEmpty) return [];
+    final section = _section(strings.toReview, rows);
+    return [
+      Stack(
+        children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: section.take(2).toList()),
+          Positioned(
+            right: _start,
+            top: 0,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.only(top: 8),
+                alignment: Alignment.topRight,
+                minimumSize: const Size(44, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () => _menus.markRead(tasks, refresh: _refresh),
+              child: Text(
+                strings.readAll,
+                semanticsLabel: strings.markAllRead,
+                style: context.sizes.meta(context.colors.link),
+              ),
+            ),
+          ),
+        ],
+      ),
+      ...section.skip(2),
     ];
   }
 
@@ -323,16 +380,17 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
   List<Widget> _byActivity(Strings strings) {
     final needs = needsYou(_tasks);
     final places = _places;
+    final review = places[TaskPlace.review] ?? const <Task>[];
     final running = places[TaskPlace.running] ?? const <Task>[];
     List<Widget> rows(Iterable<Task> tasks, {bool pinned = false}) => [
       for (final task in tasks) ..._task(strings, task, _start, pinned: pinned),
     ];
     return [
       ..._section('${strings.needsYou} ${needs.length}', [
-        for (final entry in needs) NeedsYouRow(entry),
+        for (final entry in needs) _need(entry),
       ], color: context.colors.waiting),
       ..._section(strings.pinned, rows(_tasks.pinned.where((task) => !task.needsUser), pinned: true)),
-      ..._section(strings.toReview, rows(places[TaskPlace.review] ?? const [])),
+      ..._review(strings, review, rows(review)),
       ..._section(
         strings.runningCount(running.length),
         _limited(strings, running, 'running', _start + context.sizes.avatar + tallGap, (task) => rows([task])),
@@ -341,7 +399,7 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
     ];
   }
 
-  /// “稍后提醒”和“更早”在原处展开，“已归档”单列时进单独一页，分栏时盖住列表。
+  /// “稍后提醒”和“更早”在原处展开。
   List<Widget> _footer(Strings strings) {
     final colors = context.colors;
     final earlier = _view.activity ? _places[TaskPlace.earlier] ?? const <Task>[] : const <Task>[];
@@ -372,15 +430,6 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
         return _task(strings, task, _start, tall: true, time: snoozeText(strings, at, _tasks.now));
       }),
       ...item(_Foot.earlier, LineIcons.clock, strings.earlier, earlier, (task) => _task(strings, task, _start)),
-      // 旧版电脑不能归档。
-      if (_tasks.shown.any((computer) => computer.client.supports((features) => features.sessionManagement)))
-        ListRow(
-          x: _start,
-          icon: icon(LineIcons.archive),
-          title: strings.archivedTasks,
-          style: style,
-          onTap: () => AppShell.open(context, SessionListPage(widget.computers, archived: true)),
-        ),
     ];
     return [
       if (rows.isNotEmpty) ...[const SizedBox(height: 8), _line, ...rows],
@@ -673,7 +722,11 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
     final toggle = children.isEmpty ? null : () => _toggle(session.id);
     final dim = !_view.activity && computer.showOffline;
     void enter() => SessionPage.open(context, computer, session);
-    final menu = task.isAgent || TaskMenus.editable(task) ? () => _menus.task(task, nested: nested) : null;
+    final menu = task.isAgent || TaskMenus.editable(task)
+        ? () => _menus.task(task, nested: nested)
+        : TaskMenus.canMarkRead(task)
+        ? () => _menus.readMenu(task)
+        : null;
     final mark = status == TaskStatus.idle ? null : StatusMark(status);
     final pin = pinned ? RowMark(LineIcons.pushPin, label: strings.pinned, filled: true) : null;
     final selected = AppShell.viewing(context, computer, session.id);

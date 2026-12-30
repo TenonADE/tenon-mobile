@@ -130,7 +130,6 @@ class Computer extends ChangeNotifier {
       _cachedProjects = true;
       projects = saved.projects;
       sessions = saved.chats.sessions;
-      _indexSessions(saved.chats.sessions);
       _cachedActivities = {
         for (final activity in saved.chats.activities ?? const <ActivitySummary>[]) activity.sessionId: activity,
       };
@@ -140,9 +139,17 @@ class Computer extends ChangeNotifier {
     client.start();
   }
 
-  void _indexSessions(List<Session> sessions) {
+  List<Session>? _listed;
+  final _byId = <String, Session>{};
+
+  /// 还没读到过列表时为 null。缓存和实时列表共用索引，逐行判断已读时不用反复遍历。
+  List<Session>? get sessions => _listed;
+  set sessions(List<Session>? value) {
+    _listed = value;
+    _byId.clear();
     _subagents = {};
-    for (final session in sessions) {
+    for (final session in value ?? const <Session>[]) {
+      _byId[session.id] = session;
       if (session.parentSessionId case final parent?) (_subagents[parent] ??= []).add(session.id);
     }
   }
@@ -319,9 +326,6 @@ class Computer extends ChangeNotifier {
       .where((p) => p.manifest.contributes.coordinator == true && p.enabled && p.status == PluginInfoStatus.running)
       .firstOrNull;
 
-  /// 为 null 表示还没读到过列表。
-  List<Session>? sessions;
-
   /// 读取列表失败的原因。
   String? error;
 
@@ -373,7 +377,6 @@ class Computer extends ChangeNotifier {
           if (!dropped.contains(session.id)) session,
       ];
       sessions = remaining;
-      _indexSessions(remaining);
     }
     for (final id in dropped) {
       _activities.remove(id);
@@ -429,7 +432,6 @@ class Computer extends ChangeNotifier {
     live = status == ConnectionStatus.open;
     _stale = !live;
     _cachedActivities = null;
-    _indexSessions(result.sessions);
     for (final session in result.sessions) {
       final id = session.id;
       if (_drafts.queued(host.id, id)) conversation(id);
@@ -528,9 +530,8 @@ class Computer extends ChangeNotifier {
   /// 按 ID 找列表里的对话和它所在的电脑，先找这一台。给了 [on] 时只在那一台上找。
   ({Computer computer, Session session})? find(String sessionId, {Computer? on}) {
     for (final computer in on == null ? {this, ...all()} : {on}) {
-      for (final session in computer.sessions ?? const <Session>[]) {
-        if (session.id == sessionId) return (computer: computer, session: session);
-      }
+      final session = computer._byId[sessionId];
+      if (session != null) return (computer: computer, session: session);
     }
     return null;
   }
@@ -569,27 +570,125 @@ class Computer extends ChangeNotifier {
   bool waitingIn(String sessionId) =>
       (activityOf(sessionId)?.waitingCount ?? 0) > 0 || (_subagents[sessionId] ?? const []).any(waitingIn);
 
-  /// 最近一轮的状态和用户上次看到的不同。
-  bool unseen(String sessionId) => switch (activityOf(sessionId)) {
-    null => false,
-    final activity => !_seen.contains(host.id, activity),
-  };
+  /// 有共享位置就只看序号。没有时沿用本机记录，包括断线时显示的列表。
+  bool unseen(String sessionId) {
+    final activity = activityOf(sessionId);
+    if (activity == null || activity.status == ExecutionStatus.running) return false;
+    final read = _byId[sessionId]?.readSeq;
+    return read == null ? !_seen.contains(host.id, activity) : (activity.endedSeq ?? 0) > read;
+  }
 
   /// 用户看过会话并离开，到期的提醒不再需要。
   void leave(String sessionId) {
     if (_cachedSessions) return;
-    final until = sessions?.where((session) => session.id == sessionId).firstOrNull?.snoozedUntil;
+    final until = _byId[sessionId]?.snoozedUntil;
     if (until != null && until <= DateTime.now().millisecondsSinceEpoch && organizable) {
       // 没清掉时仍算到期，下次看过再清。
       client.request<Session>(UpdateSession(sessionId: sessionId, snoozedUntil: const Nullable(null))).ignore();
     }
   }
 
-  /// 用户看到了这个结果。
-  void markSeen(ActivitySummary? activity) {
-    if (activity == null || _seen.contains(host.id, activity)) return;
+  bool get readSync => client.supports((f) => f.sessionManagement) && client.supports((f) => f.readSync);
+  final _reading = <(String, int)>{};
+
+  /// 只在向前推进时带上序号。电脑允许撤销，不能让迟到的摘要覆盖较新的已读位置。
+  Nullable<int>? _advance(Session session, ActivitySummary? activity) {
+    final seq = activity?.endedSeq;
+    return readSync && seq != null && seq > (session.readSeq ?? 0) ? Nullable(seq) : null;
+  }
+
+  /// 用户看到了这个结果。失败时不改本机状态，下次看到再试。
+  Future<bool> markSeen(ActivitySummary? activity) async {
+    if (activity == null || _cachedSessions) return false;
+    if (!readSync) {
+      if (!_seen.contains(host.id, activity)) restoreSeen(activity);
+      return true;
+    }
+    final id = activity.sessionId;
+    final session = _byId[id];
+    if (!live || session == null) return false;
+    final read = _advance(session, activity);
+    if (read == null) return true;
+    final key = (id, activity.endedSeq!);
+    if (!_reading.add(key)) return false;
+    try {
+      await _writeRead(session, UpdateSession(sessionId: id, readSeq: read));
+      return true;
+    } on Exception {
+      return false;
+    } finally {
+      _reading.remove(key);
+    }
+  }
+
+  /// 撤销归档时补回被列表清理的本机记录，不改共享位置。
+  void restoreSeen(ActivitySummary activity) {
     _seen.add(host.id, activity);
     notifyListeners();
+  }
+
+  /// 手动标为已读，同时取消到期提醒。只为成功处理的对话返回撤销操作。
+  Future<AsyncCallback?> markRead(String id) async {
+    final session = _byId[id];
+    if (!live || session == null || waitingIn(id)) return null;
+    final activity = activityOf(id);
+    final until = session.snoozedUntil;
+    final due = until != null && until <= DateTime.now().millisecondsSinceEpoch;
+    final read = _advance(session, activity);
+    final local = !readSync && activity != null && unseen(id);
+    if (read == null && !local && !due) return null;
+    final key = (id, activity?.endedSeq ?? 0);
+    if (!_reading.add(key)) return null;
+    try {
+      if (read != null || due) {
+        await _writeRead(
+          session,
+          UpdateSession(sessionId: id, readSeq: read, snoozedUntil: due ? const Nullable(null) : null),
+        );
+      }
+      final restore = local ? _seen.add(host.id, activity) : null;
+      if (restore != null) notifyListeners();
+      return () async {
+        final current = _byId[id];
+        if (current == null) return;
+        // 撤销期间又有新的已读位置或提醒，不覆盖它。
+        final reset = read != null && current.readSeq == read.value;
+        final remind = due && current.snoozedUntil == null;
+        if (reset || remind) {
+          await _writeRead(
+            current,
+            UpdateSession(
+              sessionId: id,
+              readSeq: reset ? Nullable(session.readSeq) : null,
+              snoozedUntil: remind ? Nullable(until) : null,
+            ),
+          );
+        }
+        if (restore != null) {
+          restore();
+          notifyListeners();
+        }
+      };
+    } finally {
+      _reading.remove(key);
+    }
+  }
+
+  Future<void> _writeRead(Session before, UpdateSession command) async {
+    final next = await client.request<Session>(command);
+    // 列表推送可能比回复先到。只替换发命令时的旧行，不改变排序。
+    if (_byId[before.id] != before) return;
+    sessions = [for (final session in sessions!) session == before ? next : session];
+    cache.changed();
+    notifyListeners();
+  }
+
+  /// 从归档列表恢复时，归档前的结果不算新的。
+  Future<void> restoreArchived(Session session, ActivitySummary? activity) async {
+    await client.request<Session>(
+      UpdateSession(sessionId: session.id, archived: false, readSeq: _advance(session, activity)),
+    );
+    if (!readSync) await markSeen(activity);
   }
 
   /// 轮次起止不触发列表更新，要从摘要里取。
@@ -619,7 +718,7 @@ class Computer extends ChangeNotifier {
 
   /// 普通对话里改了模型或权限，新对话也跟着用。话题、派出的任务和 Domo 不算。
   void _remember(String sessionId, SessionConfig config) {
-    final session = sessions?.where((item) => item.id == sessionId).firstOrNull;
+    final session = _byId[sessionId];
     if (session == null || session.kind == SessionKind.subagent || coordinates(session)) return;
     if (session.topicOf != null || session.delegatedFrom != null) return;
     choices.remember(host.id, session.runtimeId, config, remote: session.remote);
