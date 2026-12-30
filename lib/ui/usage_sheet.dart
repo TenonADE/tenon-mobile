@@ -632,7 +632,7 @@ String _timingText(Strings strings, num ms) {
   return (
     [
       formatQuotaTime(strings, request.at),
-      if (request.speed case final speed?) strings.usageTokenSpeed(formatSpeed(speed)),
+      if (request.speed case final speed?) strings.usageTokenSpeed(formatSpeed(speed)) else strings.usageNotMeasured,
       if (request.firstTokenMs case final ms?) strings.usageFirstToken(seconds(ms)),
       if (request.subagent == true) strings.usageSubagent,
       if (request.calls case final calls? when calls > 0) strings.usageCalls(calls),
@@ -694,7 +694,10 @@ class _RequestsState extends State<_Requests> {
         Expanded(child: Text(label, style: _meta(context, colors.textSecondary))),
         if (measured != null && measured != n)
           Text(strings.usageMeasured(measured), style: _meta(context, colors.textTertiary)),
-        if (value != null) Text(value, style: _meta(context, colors.textPrimary, weight: FontWeight.w600)),
+        if (value != null)
+          Text(value, style: _meta(context, colors.textPrimary, weight: FontWeight.w600))
+        else
+          Text("–", style: _meta(context, colors.textTertiary)),
       ],
     );
     Widget bar(double? ratio, bool up, Color color) => Container(

@@ -2732,6 +2732,7 @@
   "usageRecentMain": "图中为最近 {n} 次有计时的主线请求",
   "@usageRecentMain": {"placeholders":{"n":{"type":"int"}}},
   "usagePerformance": "模型表现",
+  "usageNotMeasured": "仅首字可测",
   "usageNoTiming": "暂无可用的主线计时",
   "requestAnalysis": "请求分析",
   "usageTurnCalls": "本轮 {count} 次请求",

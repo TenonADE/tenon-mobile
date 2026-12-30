@@ -1133,6 +1133,7 @@
   "usageMeasured": "{n} timed",
   "usageRecentMain": "Chart shows the last {n} timed main requests",
   "usagePerformance": "Model performance",
+  "usageNotMeasured": "First token only",
   "usageNoTiming": "No main request timings yet",
   "requestAnalysis": "Requests",
   "usageTurnCalls": "{count} requests this turn",
