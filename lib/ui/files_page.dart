@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/artifact_files.dart';
 import '../state/computer.dart';
 import 'action_sheet.dart';
 import 'app_shell.dart';
 import 'file_paths.dart';
 import 'git_page.dart';
+import 'html_run_page.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
 import 'overview_sheet.dart';
@@ -98,13 +100,45 @@ class SessionPanelMenu extends StatelessWidget {
   }
 }
 
+/// 正文可能同时包含中文和 %20。Uri.decodeComponent 要求含转义的输入为 ASCII。
+PluginFileLink? linkedReplyFile(String href, String root) {
+  final encoded = href.replaceAllMapped(RegExp(r'[^\x00-\x7f]+'), (m) => Uri.encodeComponent(m[0]!));
+  try {
+    return linkedFile(encoded, root);
+  } on ArgumentError {
+    return null;
+  }
+}
+
+PluginArtifactFileLink? htmlRunTarget(PluginFileLink target, ArtifactProblem? problem) {
+  if (problem != null || target.line != null || !isHtmlFile(target.path)) return null;
+  final path = artifactPath(target.path);
+  return path == null ? null : PluginArtifactFileLink(path: path);
+}
+
 bool openFileLink(BuildContext context, String href) {
   final scope = SessionScope.maybeOf(context);
   if (scope == null) return false;
   final root = fileRoots(scope.computer, scope.session).firstOrNull;
-  final target = root == null ? null : linkedFile(href, root);
+  final target = root == null ? null : linkedReplyFile(href, root);
   if (target == null) return false;
-  _open(context, scope.computer, scope.session, target);
+  final computer = scope.computer;
+  if (isHtmlFile(target.path)) {
+    final problem = artifactProblem(computer.status, computer.client);
+    final run = htmlRunTarget(target, problem);
+    if (run != null) {
+      openHtmlRun(context, computer, scope.session, run).then((source) {
+        if (source == true && context.mounted) _open(context, computer, scope.session, target);
+      });
+      return true;
+    }
+    final strings = Strings.of(context);
+    final reason = target.line != null
+        ? strings.artifactLine
+        : artifactMessage(strings, problem ?? ArtifactProblem.failed);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(reason)));
+  }
+  _open(context, computer, scope.session, target);
   return true;
 }
 
