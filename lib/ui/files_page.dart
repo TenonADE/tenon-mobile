@@ -137,6 +137,9 @@ bool openFileLink(BuildContext context, String href) {
         ? strings.artifactLine
         : artifactMessage(strings, problem ?? ArtifactProblem.failed);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(reason)));
+    if (target.line == null && !computer.client.supports((features) => features.pluginPanels)) {
+      return true;
+    }
   }
   _open(context, computer, scope.session, target);
   return true;
