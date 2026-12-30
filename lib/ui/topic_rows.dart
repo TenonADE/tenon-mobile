@@ -28,7 +28,7 @@ class TopicResult extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final SessionScope(:computer, :session) = SessionScope.of(context);
-    final TopicResultItem(:id, :topicSessionId, :mainSessionId, :revision, :conclusion, :openIssues) = item;
+    final TopicResultItem(:id, :topicSessionId, :mainSessionId, :revision, :conclusion, :tasks, :openIssues) = item;
     final inTopic = session.id == topicSessionId;
     final latest = timeline.latestRevision(topicSessionId);
     final outdated = revision < latest;
@@ -64,7 +64,11 @@ class TopicResult extends StatelessWidget {
             ],
             onTap: other == null ? null : () => SessionPage.open(context, other.computer, other.session),
           ),
-          if (open) ...[LongText('$id/text', conclusion), if (openIssues?.isNotEmpty ?? false) OpenIssues(openIssues!)],
+          if (open) ...[
+            LongText('$id/text', conclusion),
+            if (tasks?.isNotEmpty ?? false) NextTasks(tasks!),
+            if (openIssues?.isNotEmpty ?? false) OpenIssues(openIssues!),
+          ],
           if (outdated)
             Align(
               alignment: Alignment.centerLeft,

@@ -333,6 +333,9 @@
   },
   "pairScan": "扫码添加",
   "pairScanNote": "请对准电脑上 Tenon 显示的邀请二维码",
+  "pairBrowserInvite": "在浏览器中继续配对",
+  "pairReceived": "已收到电脑邀请",
+  "pairReplace": "更换",
   "pairPaste": "粘贴邀请链接",
   "pairCameraDenied": "相机权限未开启。你可以在系统设置中允许 Tenon 使用相机，也可以直接粘贴邀请链接。",
   "pairNoCamera": "这台设备没有可用相机，请复制电脑上的邀请链接并粘贴到这里。",
@@ -378,8 +381,8 @@
   "awayViaAssist": "官方协助直连",
   "awayRelayHost": "请在被连接的电脑上设置中继。",
   "pairTitle": "添加电脑",
-  "pasteOnlyHelp": "请在要连接的电脑上打开 Tenon，进入“设置 → 电脑与连接”生成邀请，然后把链接粘贴到这里。",
-  "pairSteps": "必须在被连接的那台电脑上打开 Tenon，进入“设置 → 电脑与连接”生成邀请，再在这里扫码或粘贴链接。其他通过 Tenon 连接它的电脑不能代发邀请。只要被连接的电脑开启了中继，首次配对也能跨网。",
+  "pasteOnlyHelp": "在要连接的电脑上点远程连接图标，选择“邀请连接本机”，再把邀请链接粘贴到这里。",
+  "pairSteps": "在电脑上点远程连接图标，选择“邀请连接本机”。扫码或粘贴链接即可配对。",
   "pairLinkLabel": "邀请链接",
   "pairLimits": "邀请 5 分钟内有效，只能用一次。",
   "pairGrants": "配对后，这台设备可以",
@@ -389,8 +392,8 @@
   "pairDenies": "连接权限为单向，通过 Tenon 远程界面无法代为发邀请、管理连接设置，也不会让电脑反过来操作这台设备。你可随时在被连接的电脑里撤销访问。",
   "pairSubmit": "确认配对",
   "pairBusy": "正在配对…",
-  "pairWebHelp": "请在要连接的电脑上打开 Tenon，进入“设置 → 电脑与连接”，开启中继并生成邀请，然后把链接粘贴到这里。",
-  "pairWebScanHelp": "请在要连接的电脑上打开 Tenon，进入“设置 → 电脑与连接”，开启中继并生成邀请，再在这里扫码或粘贴链接。",
+  "pairWebHelp": "在电脑的远程连接菜单里选择“邀请连接本机”，生成跨网邀请并将链接粘贴到这里。",
+  "pairWebScanHelp": "在电脑的远程连接菜单里选择“邀请连接本机”，生成跨网邀请，再扫码或粘贴链接。",
   "pairKeep": "在这个浏览器里保存连接",
   "pairKeepRisk": "下次打开不用重新配对。公用或别人的设备请取消勾选。",
   "pairKeepAsk": "保存到这个浏览器？",
@@ -444,7 +447,7 @@
       }
     }
   },
-  "tenonTool": "{name, select, delegate{委派任务} list_runtimes{查看可用的 Agent} list_sessions{查看对话列表} read_session{查看对话内容} send_message{给对话发消息} cancel{取消任务} get_delegation_tree{查看委派的任务} approve{批准任务的请求} escalate{把请求转给你} list_projects{查看项目} session_reference{查看引用的对话} read_history{查看较早的对话} submit_result{提交结果} propose_topics{提议话题} ask_questions{向你提问} submit_topic{交回结论} task{查看任务} task__upsert{记录任务} task__close{结束任务} memory_list{查看记忆} memory_search{搜索记忆} memory_item{查看记忆} memory_item__create{写入记忆} memory_item__update{更新记忆} memory_item__delete{删除记忆} other{}}",
+  "tenonTool": "{name, select, delegate{委派任务} list_runtimes{查看可用的 Agent} list_sessions{查看对话列表} read_session{查看对话内容} send_message{给对话发消息} cancel{取消任务} get_delegation_tree{查看委派的任务} approve{批准任务的请求} escalate{把请求转给你} list_projects{查看项目} session_reference{查看引用的对话} read_history{查看较早的对话} submit_result{提交结果} propose_topics{提议话题} ask_questions{向你提问} submit_topic{交回结论} task{查看任务} task__add{记下任务} task__update{更新任务} task__cancel{取消任务} task__upsert{记录任务} task__close{结束任务} memory_list{查看记忆} memory_search{搜索记忆} memory_item{查看记忆} memory_item__create{写入记忆} memory_item__update{更新记忆} memory_item__delete{删除记忆} other{}}",
   "@tenonTool": {
     "placeholders": {
       "name": {
@@ -810,6 +813,7 @@
   "briefMore": "展开全部",
   "openIssues": "遗留问题",
   "resultDecision": "需要你决定",
+  "resultTasks": "后续任务",
   "delegationExpand": "展开",
   "resultOutcome": "{outcome, select, partial{只做完一部分} other{遇到阻碍，没法继续}}",
   "@resultOutcome": {
@@ -1707,6 +1711,7 @@
   "domoDoing": "{count} 个在做",
   "domoFailed": "{count} 个出错",
   "domoWaiting": "{count} 个等你",
+  "domoUnstarted": "{count} 件未开始",
   "domoSep": "，",
   "domoQuiet": "没有进行中的任务",
   "domoRoleOver": "超出 {count} 个字，删减后才能保存",
@@ -1718,11 +1723,19 @@
   "domoNewUnsupported": "更新电脑上的 Tenon 后才能新建 Domo。",
   "domoRemoteProjectsOld": "更新这台电脑上的 Tenon 后才能选择其他电脑上的项目。",
   "domoUnpaired": "请先添加任务所在的电脑，连上后再打开。",
-  "domoTasks": "委派的任务",
-  "domoTasksEmpty": "还没有委派任务",
-  "domoTasksHint": "把一件事交给它，它会委派给合适的 Agent。进展和结果都列在这里。",
+  "domoTasks": "任务面板",
+  "domoTasksEmpty": "还没有任务",
+  "domoTasksHint": "你交代的事都会记在这里，它会委派给合适的 Agent。进展和结果也在这里看。",
   "domoTasksNeeds": "等你决定 {count}",
   "@domoTasksNeeds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "domoTasksTodo": "未开始 {count}",
+  "@domoTasksTodo": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -2582,7 +2595,7 @@
   "feedbackInfoConnection": "连接方式",
   "feedbackInfoErrorCode": "错误码",
   "feedbackInfoAgent": "Agent",
-  "feedbackPageName": "{page, select, settings{设置} chats{对话列表} chat{对话} new_chat{新对话} domo_tasks{委派的任务} needs_you{需要你} other{{page}}}",
+  "feedbackPageName": "{page, select, settings{设置} chats{对话列表} chat{对话} new_chat{新对话} domo_tasks{任务面板} needs_you{需要你} other{{page}}}",
   "@feedbackPageName": {
     "placeholders": {
       "page": {

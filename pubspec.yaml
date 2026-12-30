@@ -36,6 +36,7 @@ dependencies:
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
   web_socket_channel: ^3.0.3
+  app_links: ^7.2.2
 
 dev_dependencies:
   # 只用于测试里模拟电脑一侧的握手，版本跟随 tenon_protocol。

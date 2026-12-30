@@ -229,7 +229,7 @@ class Computers extends ChangeNotifier {
     return paired;
   }
 
-  /// 先用邀请尝试已知地址，再试中继的信令，最后试中继的业务通道。握手成功就算配对完成，不等打洞。
+  /// 并行准备直连和中继的信令，逐条握手，都失败再试业务通道。握手成功就算配对完成，不等打洞。
   ///
   /// 电脑收到首包就算用掉邀请。答复丢失后换到另一条路，会得到“已用过”，但电脑已经记住这台手机，
   /// 所以再用手机的身份连一次，能连上就是配对成功。
@@ -249,18 +249,13 @@ class Computers extends ChangeNotifier {
     ClientHandshake invitation() => ClientHandshake.pair(link, hello: _identity.hello, secretKey: _identity.secretKey);
     Future<PairedHost> attempt({required bool known}) async {
       final authenticate = known ? reconnect : invitation;
-      if (canDialLan && link.addresses.isNotEmpty) {
-        try {
-          final (hello, socket) = await dial(link.addresses, authenticate);
-          socket.close();
-          return saved(hello);
-        } on DialFailure {
-          if (relay == null) rethrow;
-        }
+      if (relay == null) {
+        final (hello, socket) = await dial(link.addresses, authenticate);
+        socket.close();
+        return saved(hello);
       }
-      if (relay == null) throw DialFailure.unreachable;
       try {
-        return saved(await pairOverSignal(authenticate, relay));
+        return saved(await pairOverSignal(authenticate, relay, addresses: canDialLan ? link.addresses : const []));
       } on ConnectionRejected {
         rethrow;
       } on Exception catch (error) {

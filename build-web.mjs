@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync,
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync } from "node:zlib";
+import { writeAppLinks } from "./deploy/app-links.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const out = join(root, "build/web");
@@ -13,6 +14,7 @@ const flutter = realpathSync(execFileSync("which", ["flutter"], { encoding: "utf
 // 上次构建留下的文件不会自动清掉。
 rmSync(out, { recursive: true, force: true });
 execFileSync(flutter, ["build", "web", "--release", "--no-web-resources-cdn", "--no-wasm-dry-run", "--csp"], { cwd: root, stdio: "inherit" });
+writeAppLinks(out, process.env);
 
 // 引擎缺字时按这份清单取字体片段，清单跟着 Flutter 版本走。
 const engine = join(dirname(flutter), "cache/flutter_web_sdk/lib/ui/src/engine");

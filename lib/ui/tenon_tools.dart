@@ -57,6 +57,14 @@ Object? _decode(String raw) {
   }
 }
 
+/// 记账和话题交回时写的任务。格式不对的不显示。
+List<TopicTask> _tasks(Object? value) => [
+  if (value is List)
+    for (final task in value)
+      if (task case {'title': final String title, 'request': final String request})
+        TopicTask(title: title, request: request, decision: _string(task['decision'])),
+];
+
 typedef _Chat = ({Computer computer, Session session});
 
 /// 委派编号只在发起它的对话里有效。标题和入口按当前对话列表查，不随工具结果缓存。
@@ -171,11 +179,13 @@ _ToolView? _tenonView(BuildContext context, SessionItem item, Timeline timeline)
       final evidence = _lines(input['evidence']);
       final basis = evidence != null && evidence.isNotEmpty ? evidence.join('\n') : _string(input['noEvidenceReason']);
       final issues = _lines(input['openIssues']);
+      final tasks = _tasks(input['tasks']);
       final files = _lines(input['files']);
       return body(status, [
         if (summary.isNotEmpty) text(summary),
         if (topic && basis != null) ...[heading(strings.toolEvidence), text(basis)],
         if (issues != null && issues.isNotEmpty) OpenIssues(issues),
+        if (tasks.isNotEmpty) NextTasks(tasks),
         if (_string(input['decision']) case final decision?) ...[
           heading(strings.resultDecision),
           NeedsDecision(decision),
@@ -183,7 +193,13 @@ _ToolView? _tenonView(BuildContext context, SessionItem item, Timeline timeline)
         if (topic && files != null && files.isNotEmpty) ...[heading(strings.composerFile), text(files.join('\n'))],
       ]);
     case 'task' when op != 'list':
-      if (op != 'upsert' && op != 'close') return null;
+      if (op == 'add') {
+        final tasks = _tasks(input['tasks']);
+        final titles = [for (final task in tasks) ?_name(task.title)].join(strings.domoSep);
+        return _ToolView(titles, done ? [if (tasks.isNotEmpty) NextTasks(tasks)] : null);
+      }
+      // upsert 是旧版本的操作，历史记录里还有。
+      if (!const {'update', 'close', 'cancel', 'upsert'}.contains(op)) return null;
       final title = _name(data['title']) ?? _name(input['title']) ?? _name(input['request']);
       if (!done || (raw != null && data['title'] is! String)) return _ToolView(title, null);
       final request = _string(data['request'] ?? input['request']);
