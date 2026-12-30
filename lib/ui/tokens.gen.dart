@@ -201,6 +201,12 @@ abstract final class ToolTokens {
   static const fail = Color(0xffe5534b);
 }
 
+abstract final class AvatarImageTokens {
+  static const light = Color(0xffffffff);
+  static const dark = Color(0xff1e2736);
+  static const tile = Color(0xffc7cfd9);
+}
+
 /// 头像的渐变，从上到下。放表情时的淡底随深浅变，在各套颜色的 avatar*Tint。
 const avatarGradients = <String, List<Color>>{
   'blue': [Color(0xff52a4e3), Color(0xff2c7cc8)],

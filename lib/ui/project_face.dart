@@ -11,24 +11,39 @@ import 'theme.dart';
 import 'tokens.gen.dart';
 
 /// 头像的背景色名，按项目文件夹名分配，各端的算法相同，见 `../design/SPEC.md` 的“项目头像”。
-String faceColor(Project project) {
-  final folder = project.path.split(RegExp(r'[/\\]')).lastWhere((part) => part.isNotEmpty, orElse: () => '');
+String faceColor(Project project) => (project.letterColor ?? folderColor(project.path)).value;
+
+ProjectLetterColor folderColor(String path) {
+  final folder = path.split(RegExp(r'[/\\]')).lastWhere((part) => part.isNotEmpty, orElse: () => '');
   // 32 位 FNV-1a，取最高 3 位。
   var hash = 0x811c9dc5;
   for (final byte in utf8.encode(folder)) {
     hash = ((hash ^ byte) * 0x01000193) & 0xffffffff;
   }
-  return const ['blue', 'indigo', 'pink', 'violet', 'teal', 'green', 'olive', 'slate'][hash >> 29];
+  return ProjectLetterColor.values[hash >> 29];
 }
 
-/// 没改过头像时显示的字：名称最后一段的前两个字母，中文名取第一个字。
+Color imageFill(ProjectImageBackground? background) => switch (background) {
+  ProjectImageBackground.light => AvatarImageTokens.light,
+  ProjectImageBackground.dark => AvatarImageTokens.dark,
+  null => Colors.transparent,
+};
+
+LinearGradient letterGradient(String color) =>
+    LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: avatarGradients[color]!);
+
+/// 系统识别的项目图标保留自己的方形轮廓。
+BorderRadius productRadius(double size) => BorderRadius.circular(size * 0.28);
+
+/// 名称最后一段的前两个英文字母或数字，中文名取第一个字。
 String faceLetters(String name) {
-  final part = name.split(RegExp('[-_ .]')).lastWhere((part) => part.isNotEmpty, orElse: () => name);
-  final letters = part.characters.take(part.startsWith(RegExp(r'[\u0000-\u02ff]')) ? 2 : 1).toString();
-  return letters.isEmpty ? letters : letters[0].toUpperCase() + letters.substring(1);
+  final part = name.split(RegExp(r'[-_.\s]+')).where((part) => part.isNotEmpty).lastOrNull;
+  if (part == null) return name.characters.take(2).toString();
+  final ascii = RegExp(r'^[a-zA-Z0-9]{1,2}').firstMatch(part)?[0];
+  return ascii == null ? part.characters.first : ascii[0].toUpperCase() + ascii.substring(1).toLowerCase();
 }
 
-/// 项目的圆形头像，用在两行的列表和任务页顶栏，旁边一定另有项目名。[project] 为 null 是“无项目”。
+/// 项目的头像，用在两行的列表和任务页顶栏。[project] 为 null 是“无项目”。
 class ProjectFace extends StatelessWidget {
   const ProjectFace(this.project, {required this.size, super.key, this.image, this.harness, this.tagged = false});
 
@@ -46,7 +61,6 @@ class ProjectFace extends StatelessWidget {
   Widget build(BuildContext context) {
     final project = this.project;
     final color = project == null ? 'slate' : faceColor(project);
-    final [top, bottom] = avatarGradients[color]!;
     Widget letters(String text) => Text(
       text,
       textScaler: TextScaler.noScaling,
@@ -62,10 +76,7 @@ class ProjectFace extends StatelessWidget {
       child: Center(child: child),
     );
     Widget gradient(Widget child) => DecoratedBox(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [top, bottom]),
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, gradient: letterGradient(color)),
       child: Center(child: child),
     );
     final fallback = gradient(letters(faceLetters(project?.name ?? '')));
@@ -76,16 +87,33 @@ class ProjectFace extends StatelessWidget {
       (TextAvatar(:final text), _) => gradient(letters(text)),
       (AvatarImage(), _) => switch (image) {
         null => fallback,
-        final image => _Picture(image, size: size, fallback: fallback),
+        final image => ClipRRect(
+          borderRadius: project.avatarSource != null ? productRadius(size) : TenonRadius.full,
+          child: ColoredBox(
+            color: imageFill(project.avatarSource != null ? null : project.imageBackground),
+            child: Image.memory(
+              image,
+              fit: BoxFit.cover,
+              cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => fallback,
+            ),
+          ),
+        ),
       },
       (null, final EmojiIcon icon) => plain(
-        context.colors['avatar.$color.tint'],
+        context.colors['avatar.${folderColor(project.path).value}.tint'],
         PlaceIcon(icon, fallback: 'folder', size: size * 0.5, glyph: size * 0.5),
       ),
       (null, BuiltinIcon(:final name)) => ObjectImage(
         name,
-        size: size * 0.62,
-        frame: (image) => plain(context.colors.field, image),
+        size: size * (tagged && name == 'stack-typescript' ? 0.595 : 0.62),
+        frame: (image) => plain(
+          context.colors.field,
+          tagged && name == 'stack-typescript'
+              ? Transform.translate(offset: Offset(-size * 0.03, -size * 0.03), child: image)
+              : image,
+        ),
         orElse: fallback,
       ),
       (null, null) => fallback,
@@ -134,7 +162,7 @@ class CornerCut extends CustomClipper<Path> {
   bool shouldReclip(CornerCut old) => old.center != center || old.radius != radius;
 }
 
-/// 单行列表里的项目图标：表情、彩色图标和图片直接显示，其他的是文件夹，[open] 时是打开的。
+/// 单行列表中，图片、文字和固定首字母共用头像，其他图标直接显示。
 class ProjectIcon extends StatelessWidget {
   const ProjectIcon(this.project, {required this.image, required this.open, super.key});
 
@@ -145,41 +173,21 @@ class ProjectIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = context.sizes.icon;
-    if (project?.avatarSource == 'initials') {
+    if (project?.avatarSource == 'initials' ||
+        project?.avatar is TextAvatar ||
+        image != null && project?.avatar is AvatarImage) {
+      final glyph = context.sizes.glyph;
       return SizedBox.square(
         dimension: size,
-        child: Center(child: ProjectFace(project, size: context.sizes.glyph)),
+        child: OverflowBox(
+          minWidth: glyph,
+          maxWidth: glyph,
+          minHeight: glyph,
+          maxHeight: glyph,
+          child: ProjectFace(project, size: glyph, image: image),
+        ),
       );
     }
-    PlaceIcon icon(DisplayIcon? icon) => PlaceIcon(icon, fallback: open ? 'folder-open' : 'folder', size: size);
-    return switch (project?.avatar) {
-      AvatarImage() => switch (image) {
-        null => icon(null),
-        final image => _Picture(image, size: context.sizes.glyph, fallback: icon(null)),
-      },
-      TextAvatar() => icon(null),
-      null => icon(project?.icon),
-    };
+    return PlaceIcon(project?.icon, fallback: open ? 'folder-open' : 'folder', size: size);
   }
-}
-
-class _Picture extends StatelessWidget {
-  const _Picture(this.image, {required this.size, required this.fallback});
-
-  final Uint8List image;
-  final double size;
-  final Widget fallback;
-
-  @override
-  Widget build(BuildContext context) => ClipOval(
-    child: Image.memory(
-      image,
-      width: size,
-      height: size,
-      fit: BoxFit.cover,
-      cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
-      gaplessPlayback: true,
-      errorBuilder: (_, _, _) => fallback,
-    ),
-  );
 }

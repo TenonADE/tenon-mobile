@@ -185,41 +185,67 @@ const maxZoom = 4.0;
 
 Crop centerOf(ui.Image image) => (center: Offset(image.width / 2, image.height / 2), zoom: 1);
 
+/// 只看像素是否透明。PNG 可能是普通照片，完全透明的图不能用作头像。
+Future<bool> imageTransparency(ui.Image image) async {
+  final data = (await image.toByteData())!;
+  var visible = false, transparent = false;
+  for (var i = 3; i < data.lengthInBytes; i += 4) {
+    final alpha = data.getUint8(i);
+    if (alpha > 0) visible = true;
+    if (alpha < 255) transparent = true;
+    if (visible && transparent) return true;
+  }
+  if (!visible) throw const FormatException('Empty avatar image');
+  return false;
+}
+
+double _aspect(ui.Image image) => min(image.width, image.height) / max(image.width, image.height);
+double minCropZoom(ui.Image image, {required bool transparent}) => transparent ? 0.5 * _aspect(image) : 1;
+
+/// 新选的透明标志按长边留白。重开已保存的方图时沿用原构图。
+Crop projectCrop(ui.Image image, {required bool transparent, bool saved = false}) =>
+    transparent && !saved ? (center: centerOf(image).center, zoom: 0.74 * _aspect(image)) : centerOf(image);
+
 double cropSide(ui.Image image, Crop crop) => min(image.width, image.height) / crop.zoom;
 
-/// 选的范围，越出图片时移回来。
-Crop clampCrop(ui.Image image, Crop crop) {
-  final zoomed = (center: crop.center, zoom: clampDouble(crop.zoom, 1, maxZoom));
-  final half = cropSide(image, zoomed) / 2;
-  return (
-    center: Offset(
-      clampDouble(crop.center.dx, half, image.width - half),
-      clampDouble(crop.center.dy, half, image.height - half),
-    ),
-    zoom: zoomed.zoom,
+/// 允许在透明留白内平移，普通照片仍需铺满裁剪框。
+Crop clampCrop(ui.Image image, Crop crop, {bool transparent = false}) {
+  final zoomed = (
+    center: crop.center,
+    zoom: clampDouble(crop.zoom, minCropZoom(image, transparent: transparent), maxZoom),
   );
+  final half = cropSide(image, zoomed) / 2;
+  double fit(double x, int length) => clampDouble(x, min(half, length - half), max(half, length - half));
+  return (center: Offset(fit(crop.center.dx, image.width), fit(crop.center.dy, image.height)), zoom: zoomed.zoom);
 }
 
 Rect cropRect(ui.Image image, Crop crop) =>
     Rect.fromCenter(center: crop.center, width: cropSide(image, crop), height: cropSide(image, crop));
 
+/// 用整图作源矩形，让透明图片周围的留白也进入输出。
+void drawAvatarCrop(Canvas canvas, ui.Image image, Crop crop, Size size) {
+  final scale = size.height / cropSide(image, crop);
+  final whole = Size(image.width.toDouble(), image.height.toDouble());
+  canvas.drawImageRect(
+    image,
+    Offset.zero & whole,
+    (size.center(Offset.zero) - crop.center * scale) & whole * scale,
+    Paint()..filterQuality = FilterQuality.medium,
+  );
+}
+
 /// 头像图片不超过这么大。
 const avatarLimit = 64 * 1024;
 
 /// 裁成正方形，边长不超过 256，不超过 [avatarLimit]。放得下时用 PNG，照片用 JPEG。
-Future<({Uint8List bytes, int size})> encodeAvatar(ui.Image image, Crop crop) async {
+Future<({Uint8List bytes, int size})> encodeAvatar(ui.Image image, Crop crop, {bool preserveAlpha = false}) async {
   final rect = cropRect(image, crop);
   Future<ui.Image> draw(int size, {bool opaque = false}) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     // JPEG 没有透明，透明的地方填白。
     if (opaque) canvas.drawColor(const Color(0xffffffff), BlendMode.src);
-    canvas.drawImageRect(
-      image,
-      rect,
-      Offset.zero & Size.square(size.toDouble()),
-      Paint()..filterQuality = FilterQuality.medium,
-    );
+    drawAvatarCrop(canvas, image, crop, Size.square(size.toDouble()));
     final picture = recorder.endRecording();
     try {
       return await picture.toImage(size, size);
@@ -229,10 +255,17 @@ Future<({Uint8List bytes, int size})> encodeAvatar(ui.Image image, Crop crop) as
   }
 
   var size = clampDouble(rect.width, 1, 256).round();
-  final plain = await draw(size);
-  final png = (await plain.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
-  plain.dispose();
-  if (png.length <= avatarLimit) return (bytes: png, size: size);
+  // PNG 超限时缩小透明标志，不能转成带白底的 JPEG。
+  do {
+    final plain = await draw(size);
+    try {
+      final png = (await plain.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+      if (png.length <= avatarLimit) return (bytes: png, size: size);
+    } finally {
+      plain.dispose();
+    }
+    if (preserveAlpha) size = (size * 0.8).floor();
+  } while (preserveAlpha);
   while (true) {
     final opaque = await draw(size, opaque: true);
     try {

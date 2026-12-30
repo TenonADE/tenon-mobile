@@ -74,6 +74,16 @@
   "folderFilter": "Filter folders",
   "folderNoMatch": "No matching folders",
   "avatarFollow": "Follow recommendations",
+  "projectBackground": "Background",
+  "letterColor": "{name, select, blue{Blue} indigo{Indigo} pink{Rose} violet{Violet} teal{Teal} green{Green} olive{Olive} slate{Slate} other{Auto}}",
+  "@letterColor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transparent": "Transparent",
   "avatarLetters": "Initials",
   "avatarPinned": "Pinned",
   "avatarMissing": "The original icon is unavailable. Showing initials for now.",

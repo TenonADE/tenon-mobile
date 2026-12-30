@@ -15,6 +15,14 @@ void main() {
     expect(faceColor(project(r'C:\work\relay')), 'blue');
   });
 
+  test('手选的渐变覆盖目录配色，清除时恢复自动分配', () {
+    const p = Project(id: 'p', deviceId: 'host', name: '项目', path: '/relay', letterColor: ProjectLetterColor.violet);
+    expect(faceColor(p), 'violet');
+    expect(folderColor(p.path), ProjectLetterColor.blue);
+    expect(imageFill(null).a, 0);
+    expect(imageFill(ProjectImageBackground.light), isNot(imageFill(ProjectImageBackground.dark)));
+  });
+
   test('以前选过的颜色不用', () {
     expect(faceColor(project('/relay', color: 'pink')), 'blue');
   });
@@ -24,6 +32,8 @@ void main() {
       'tenon-desktop': 'De',
       'tenon': 'Te',
       'my_app.web': 'We',
+      'NEW-APP': 'Ap',
+      'web-𠮷野': '𠮷',
       'x': 'X',
       '周报': '周',
       'tenon-天气': '天',

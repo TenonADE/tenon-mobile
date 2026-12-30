@@ -15,6 +15,7 @@ import '../state/picture.dart';
 import 'line_icon.dart';
 import 'place_icon.dart';
 import 'plugin_toggle.dart';
+import 'project_background.dart';
 import 'project_face.dart';
 import 'section.dart';
 import 'segments.dart';
@@ -89,8 +90,10 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   String? _icon;
   String? _emojiPicked;
 
-  /// 新选的图片，和从里面裁出来的结果。
-  ({ui.Image image, Crop crop})? _photo;
+  late ProjectLetterColor? _letterColor = widget.project?.letterColor;
+  late ProjectImageBackground? _background = widget.project?.imageBackground;
+  // 读回的方图只有重新裁剪过才需要上传。
+  ({ui.Image image, Crop crop, bool transparent, bool changed})? _photo;
   ({Uint8List bytes, int size})? _encoded;
   int _encoding = 0;
 
@@ -202,6 +205,10 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     _options = widget.preview?.candidates;
     if (!_adding && !_device && _computer.projectSetup) unawaited(_inspect());
     if (_device) _computer.addListener(_syncDevice);
+    if (_kind == _Kind.image) {
+      _computer.addListener(_readSavedPhoto);
+      _readSavedPhoto();
+    }
   }
 
   // 别处改名或换图标时，只更新用户还没改的那一项。
@@ -242,6 +249,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   @override
   void dispose() {
     if (_device) _computer.removeListener(_syncDevice);
+    _computer.removeListener(_readSavedPhoto);
     _name.dispose();
     _text.dispose();
     _otherEmoji.dispose();
@@ -254,7 +262,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     if (kind == _Kind.emoji) _emojiPicked ??= _emoji.characters.first;
   });
 
-  void _reset() => setState(() {
+  void _reset({bool initials = false}) => setState(() {
     if (_device) {
       _name.clear();
       _kind = _Kind.icon;
@@ -264,53 +272,95 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     }
     _kind = _Kind.automatic;
     _tab = _Kind.automatic;
-    _source = 'auto';
+    _source = initials ? 'initials' : 'auto';
     _text.clear();
     _dropPhoto();
   });
 
   void _dropPhoto() {
+    _imageFailure = null;
     _photo?.image.dispose();
     _photo = null;
     _encoded = null;
     _encoding++;
   }
 
+  // 图片可能晚于列表到达。重开时只读一次，改底色不用再传整张图片。
+  void _readSavedPhoto() {
+    final bytes = _computer.imageOf(_project);
+    if (bytes == null) return;
+    _computer.removeListener(_readSavedPhoto);
+    if (_kind == _Kind.image && _photo == null) unawaited(_loadPhoto(bytes, saved: true));
+  }
+
   Future<void> _pickImage() async {
-    final strings = Strings.of(context);
     try {
       final file = await FilePicker.pickFile(type: FileType.image);
       if (file == null) return;
-      final image = await openPicture(await file.readAsBytes(), longest: 2048);
-      if (!mounted) return image.dispose();
+      final bytes = await file.readAsBytes();
+      if (mounted) await _loadPhoto(bytes, saved: false);
+    } on Exception {
+      if (mounted) setState(() => _imageFailure = Strings.of(context).imageUnreadable);
+    }
+  }
+
+  Future<void> _loadPhoto(Uint8List bytes, {required bool saved}) async {
+    final turn = ++_encoding;
+    ui.Image? pending;
+    try {
+      final image = pending = await openPicture(bytes, longest: 2048);
+      final transparent = await imageTransparency(image);
+      if (!mounted || turn != _encoding || saved && _kind != _Kind.image) return;
+      final crop = projectCrop(image, transparent: transparent, saved: saved);
       setState(() {
         _dropPhoto();
-        _imageFailure = null;
         _kind = _Kind.image;
         _text.clear();
-        _photo = (image: image, crop: centerOf(image));
+        if (!saved) _background = null;
+        _photo = (image: image, crop: crop, transparent: transparent, changed: !saved);
       });
-      await _encode();
+      pending = null;
+      if (!saved) await _encode();
     } on Exception {
-      if (mounted) setState(() => _imageFailure = strings.imageUnreadable);
+      if (mounted && turn == _encoding) setState(() => _imageFailure = Strings.of(context).imageUnreadable);
+    } finally {
+      pending?.dispose();
     }
   }
 
   void _crop(Crop crop) {
-    final (:image, crop: _) = _photo!;
-    setState(() => _photo = (image: image, crop: clampCrop(image, crop)));
+    final (:image, :transparent, crop: _, changed: _) = _photo!;
+    setState(() {
+      _photo = (
+        image: image,
+        crop: clampCrop(image, crop, transparent: transparent),
+        transparent: transparent,
+        changed: true,
+      );
+      _encoding++;
+      _encoded = null;
+    });
   }
 
   /// 拖动停下后重新压缩，之前没压完的作废。
   Future<void> _encode() async {
-    final (:image, :crop) = _photo!;
+    final photo = _photo!;
+    if (!photo.changed) return;
     final turn = ++_encoding;
-    setState(() => _encoded = null);
-    // 压缩途中可能换了图片或关掉弹层，用自己的一份。
-    final own = image.clone();
-    final result = await encodeAvatar(own, crop);
-    own.dispose();
-    if (mounted && turn == _encoding) setState(() => _encoded = result);
+    final own = photo.image.clone();
+    try {
+      final result = await encodeAvatar(own, photo.crop, preserveAlpha: photo.transparent);
+      if (mounted && turn == _encoding) {
+        setState(() {
+          _imageFailure = null;
+          _encoded = result;
+        });
+      }
+    } on Exception {
+      if (mounted && turn == _encoding) setState(() => _imageFailure = Strings.of(context).imageUnreadable);
+    } finally {
+      own.dispose();
+    }
   }
 
   /// 有没有可以保存的。换了图片要等压缩完。
@@ -319,14 +369,23 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       _name.text.trim().isNotEmpty &&
           (_initialName == _name.text.trim() || _name.text.trim().runes.length <= 200) &&
           (_kind != _Kind.text || _text.text.trim().isNotEmpty && _text.text.trim().runes.length <= 32) &&
-          (_kind != _Kind.image || (_photo == null ? _project.avatar is AvatarImage : _encoded != null));
+          (_kind != _Kind.image || (_photo?.changed == true ? _encoded != null : _project.avatar is AvatarImage));
 
   /// 只发改过的，没有要改的为 null。
   Command? _update() {
     final name = _name.text.trim();
-    final changed = _look != _before || _photo != null && _kind == _Kind.image;
+    final uploaded = _kind == _Kind.image && _photo?.changed == true;
+    final changed = _look != _before || uploaded;
+    final colorChanged = _letterColor != widget.project?.letterColor;
+    final backgroundChanged =
+        _kind == _Kind.image &&
+        _computer.projectSetup &&
+        _photo?.transparent == true &&
+        (uploaded || _background != _project.imageBackground);
     final reset = _kind == _Kind.automatic && !_computer.projectSetup;
-    if (!_adding && name == _initialName && !changed && _pluginChanges.isEmpty) return null;
+    if (!_adding && name == _initialName && !changed && !colorChanged && !backgroundChanged && _pluginChanges.isEmpty) {
+      return null;
+    }
     if (_device) {
       return UpdateDevice(
         name: name == _initialName ? null : Nullable(name.isEmpty ? null : name),
@@ -338,6 +397,8 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       projectId: _project.id,
       name: name == _project.name ? null : Nullable(name),
       avatarSource: changed && _kind == _Kind.automatic && !reset ? _source : null,
+      letterColor: colorChanged ? Nullable(_letterColor) : null,
+      imageBackground: backgroundChanged ? Nullable(_background) : null,
       icon: !changed
           ? null
           : switch (_kind) {
@@ -388,6 +449,8 @@ class _DisplaySheetState extends State<_DisplaySheet> {
               icon: change.icon,
               avatar: change.avatar,
               avatarSource: change.avatarSource,
+              letterColor: change.letterColor,
+              imageBackground: change.imageBackground,
               pluginIds: ids,
             ),
           );
@@ -402,6 +465,8 @@ class _DisplaySheetState extends State<_DisplaySheet> {
             icon: change.icon,
             avatar: change.avatar,
             avatarSource: change.avatarSource,
+            letterColor: change.letterColor,
+            imageBackground: change.imageBackground,
             pluginIds: ids,
           ),
         );
@@ -523,7 +588,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                             _nameCard(context),
                             _faceCard(context),
                             if (!_device) _plugins(strings),
-                            if (_device || _shownKind != _Kind.automatic)
+                            if (_device || _kind != _Kind.automatic || _source != 'auto')
                               _Card(
                                 child: TextButton(
                                   onPressed: _reset,
@@ -560,10 +625,15 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       return PlaceIcon(_deviceIcon, fallback: 'server', size: size, glyph: size);
     }
     const size = 92.0;
-    if (_photo case (:final image, :final crop) when _kind == _Kind.image) {
+    if (_photo case final photo? when _kind == _Kind.image) {
       return SizedBox.square(
         dimension: size,
-        child: ClipOval(child: CustomPaint(painter: _FacePainter(image, crop))),
+        child: ClipOval(
+          child: ColoredBox(
+            color: imageFill(_background),
+            child: CustomPaint(painter: _FacePainter(photo.image, photo.crop)),
+          ),
+        ),
       );
     }
     final text = _text.text.trim();
@@ -574,6 +644,9 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       deviceId: _project.deviceId,
       name: _name.text.trim().isEmpty ? _project.name : _name.text.trim(),
       path: _project.path,
+      letterColor: _letterColor,
+      imageBackground: _kind == _Kind.image ? _background : null,
+      avatarSource: _kind == _Kind.automatic ? _source : null,
       icon: switch (_kind) {
         _Kind.automatic => option?.icon ?? (keep ? _project.icon : null),
         _Kind.icon => BuiltinIcon(name: _icon!),
@@ -663,6 +736,19 @@ class _DisplaySheetState extends State<_DisplaySheet> {
               child: Column(spacing: 12, children: [_textPanel(context), _imagePanel(context)]),
             ),
           },
+          if (!_device && _computer.projectSetup) ...[
+            if (shown == _Kind.automatic &&
+                    _kind == _Kind.automatic &&
+                    (_source == 'initials' || _options != null && _candidate == null) ||
+                shown == _Kind.text && _kind == _Kind.text && _text.text.trim().isNotEmpty)
+              LetterBackground(
+                automatic: folderColor(_project.path),
+                value: _letterColor,
+                onChanged: (value) => setState(() => _letterColor = value),
+              ),
+            if (shown == _Kind.text && _kind == _Kind.image && _photo?.transparent == true)
+              ImageBackground(value: _background, onChanged: (value) => setState(() => _background = value)),
+          ],
           if (!_device && !_rich)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
@@ -676,9 +762,17 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   Widget _autoPanel(BuildContext context) {
     final strings = Strings.of(context);
     final name = _name.text.trim().isEmpty ? _project.name : _name.text.trim();
-    final initials = Project(id: _project.id, path: _project.path, name: name, deviceId: _project.deviceId);
+    final initials = Project(
+      id: _project.id,
+      path: _project.path,
+      name: name,
+      deviceId: _project.deviceId,
+      letterColor: _letterColor,
+    );
     final current = _kind == _Kind.automatic ? _candidate : null;
     void choose(String source) => setState(() {
+      _text.clear();
+      _dropPhoto();
       _kind = _Kind.automatic;
       _source = source;
     });
@@ -713,11 +807,16 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                       onTap: () => choose(option.source),
                       child: option.image == null
                           ? ObjectImage(option.icon!.name, size: 30)
-                          : ClipOval(child: Image.memory(base64Decode(option.image!.data), width: 30, height: 30)),
+                          : ClipRRect(
+                              borderRadius: productRadius(30),
+                              child: Image.memory(base64Decode(option.image!.data), width: 30, height: 30),
+                            ),
                     ),
                 _Choice(
                   label: strings.avatarLetters,
-                  selected: _kind == _Kind.automatic && (_source == 'initials' || _options?.isEmpty == true),
+                  selected:
+                      _kind == _Kind.automatic &&
+                      (_source == 'initials' || _options != null && current == null || !_computer.projectSetup),
                   onTap: () => choose('initials'),
                   child: ProjectFace(initials, size: 30),
                 ),
@@ -794,6 +893,8 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                 label: label,
                 selected: _kind == _Kind.icon && _icon == name,
                 onTap: () => setState(() {
+                  _text.clear();
+                  _dropPhoto();
                   _kind = _Kind.icon;
                   _icon = name;
                 }),
@@ -927,7 +1028,13 @@ class _DisplaySheetState extends State<_DisplaySheet> {
             Row(
               spacing: 14,
               children: [
-                AvatarCropArea(photo.image, photo.crop, onChanged: _crop, onDone: _encode),
+                AvatarCropArea(
+                  photo.image,
+                  photo.crop,
+                  background: photo.transparent ? imageFill(_background) : null,
+                  onChanged: _crop,
+                  onDone: _encode,
+                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -942,7 +1049,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
                         ),
                         child: Slider(
-                          min: 1,
+                          min: minCropZoom(photo.image, transparent: photo.transparent),
                           max: maxZoom,
                           value: photo.crop.zoom,
                           onChanged: (zoom) => _crop((center: photo.crop.center, zoom: zoom)),
@@ -951,14 +1058,21 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                         ),
                       ),
                       Text(strings.cropHint, style: note),
-                      Text(switch (_encoded) {
-                        null => strings.compressing,
-                        (:final bytes, :final size) => strings.compressed(size, (bytes.length / 1024).ceil()),
-                      }, style: note),
-                      TextButton(
-                        onPressed: _pickImage,
-                        style: TextButton.styleFrom(backgroundColor: colors.field, foregroundColor: colors.textPrimary),
-                        child: Text(strings.changePhoto),
+                      if (photo.changed && _encoded == null && _imageFailure == null)
+                        Text(strings.compressing, style: note),
+                      Wrap(
+                        spacing: 4,
+                        children: [
+                          TextButton(
+                            onPressed: _pickImage,
+                            style: TextButton.styleFrom(
+                              backgroundColor: colors.field,
+                              foregroundColor: colors.textPrimary,
+                            ),
+                            child: Text(strings.changePhoto),
+                          ),
+                          TextButton(onPressed: () => _reset(initials: true), child: Text(strings.remove)),
+                        ],
                       ),
                     ],
                   ),
@@ -1072,10 +1186,18 @@ class _Choice extends StatelessWidget {
 
 /// 拖动选取范围，双指缩放。圆里是成品，圆外压暗，能看到会裁掉什么。
 class AvatarCropArea extends StatefulWidget {
-  const AvatarCropArea(this.image, this.crop, {super.key, required this.onChanged, required this.onDone});
+  const AvatarCropArea(
+    this.image,
+    this.crop, {
+    super.key,
+    this.background,
+    required this.onChanged,
+    required this.onDone,
+  });
 
   final ui.Image image;
   final Crop crop;
+  final Color? background;
   final ValueChanged<Crop> onChanged;
   final VoidCallback onDone;
 
@@ -1102,7 +1224,7 @@ class AvatarCropAreaState extends State<AvatarCropArea> {
             ..onEnd = ((_) => widget.onDone()),
         ),
       },
-      child: CustomPaint(size: _size, painter: _CropPainter(widget.image, widget.crop)),
+      child: CustomPaint(size: _size, painter: _CropPainter(widget.image, widget.crop, widget.background)),
     ),
   );
 
@@ -1121,25 +1243,22 @@ class _Grab extends ScaleGestureRecognizer {
 }
 
 class _CropPainter extends CustomPainter {
-  const _CropPainter(this.image, this.crop);
+  const _CropPainter(this.image, this.crop, this.background);
 
   final ui.Image image;
   final Crop crop;
+  final Color? background;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = size.height / cropSide(image, crop);
     final middle = size.center(Offset.zero);
-    final whole = Size(image.width.toDouble(), image.height.toDouble());
-    canvas
-      ..clipRect(Offset.zero & size)
-      ..drawColor(Colors.black, BlendMode.src)
-      ..drawImageRect(
-        image,
-        Offset.zero & whole,
-        (middle - crop.center * scale) & whole * scale,
-        Paint()..filterQuality = FilterQuality.medium,
-      );
+    canvas.clipRect(Offset.zero & size);
+    if (background == Colors.transparent) {
+      const Checkerboard().paint(canvas, size);
+    } else {
+      canvas.drawColor(background ?? Colors.black, BlendMode.src);
+    }
+    drawAvatarCrop(canvas, image, crop, size);
     final circle = Rect.fromCircle(center: middle, radius: size.height / 2 - 1);
     canvas
       ..drawPath(
@@ -1159,7 +1278,7 @@ class _CropPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CropPainter old) => old.image != image || old.crop != crop;
+  bool shouldRepaint(_CropPainter old) => old.image != image || old.crop != crop || old.background != background;
 }
 
 class _FacePainter extends CustomPainter {
@@ -1169,12 +1288,7 @@ class _FacePainter extends CustomPainter {
   final Crop crop;
 
   @override
-  void paint(Canvas canvas, Size size) => canvas.drawImageRect(
-    image,
-    cropRect(image, crop),
-    Offset.zero & size,
-    Paint()..filterQuality = FilterQuality.medium,
-  );
+  void paint(Canvas canvas, Size size) => drawAvatarCrop(canvas, image, crop, size);
 
   @override
   bool shouldRepaint(_FacePainter old) => old.image != image || old.crop != crop;
