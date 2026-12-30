@@ -10,6 +10,7 @@ import '../state/computers.dart';
 import '../state/message_input.dart';
 import '../state/new_task.dart';
 import '../state/tasks.dart';
+import '../state/todos.dart';
 import 'agent_picker.dart';
 import 'app_shell.dart';
 import 'card.dart';
@@ -162,10 +163,11 @@ class _NewTaskPageState extends State<NewTaskPage> {
     if (next == _computer) return;
     final from = _task;
     final to = _draftOn(next);
+    final project = sameProject(_computer, from.projectId, next);
     if (!to.written && to.worktree != null) to.pickProject(to.projectId);
     from.moveDraftTo(to);
     if (widget.card case final ref? when to.text.card == null && from.text.card != null) {
-      to.attach(ref, null);
+      to.attach(ref, project);
     }
     setState(() => _picked.value = next);
     to.load();

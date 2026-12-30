@@ -207,6 +207,10 @@ void main() {
     final box = computers.todoOutbox;
     expect(box.initial(hosts), (hosts.first, null));
     expect(box.projects(hosts), hasLength(2));
+    // 带着待办换电脑只认同一个仓库里的同一个目录，没有就是无项目。
+    expect(sameProject(hosts.first, 'p', c), 'other');
+    expect(sameProject(hosts.first, 'sub', c), isNull);
+    expect(sameProject(hosts.first, null, c), isNull);
     expect(box.initial(hosts), (hosts.first, null));
     await box.record(c, const CreateTodo(todoId: '1', title: '项目', projectId: 'other'));
     await until(() => box.items.isEmpty);

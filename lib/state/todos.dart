@@ -48,6 +48,14 @@ Map<String, TodoTarget> workbenchProjects(Iterable<Computer> hosts, {Map<String,
   return result;
 }
 
+/// 另一台电脑上的同一个项目。没有就返回 null，不拿别的项目顶替。
+String? sameProject(Computer from, String? projectId, Computer to) {
+  final project = from.projects.where((p) => p.id == projectId).firstOrNull;
+  if (project == null) return null;
+  final key = projectKey(from, project);
+  return to.projects.where((p) => p.kind != ProjectKind.scratch && projectKey(to, p) == key).firstOrNull?.id;
+}
+
 ResourceIssue? moveIssue(Computer from, Computer to) {
   if (from == to) return null;
   for (final c in [from, to]) {

@@ -8,6 +8,7 @@ import 'computer.dart';
 import 'drafts.dart';
 import 'message_input.dart';
 import 'model_config.dart';
+import 'todos.dart';
 import 'uploads.dart';
 
 /// 在一台电脑上新建任务：第一条消息、各项选择，以及创建途中断线后的核对。
@@ -185,7 +186,11 @@ class NewTask extends ChangeNotifier {
       to.uploads.add(UploadFile(file.name, file.bytes));
     }
     to.unattended = unattended;
-    if (scratch || text.card != null) to.pickProject(null);
+    if (text.card != null) {
+      to.pickProject(sameProject(_computer, projectId, to._computer));
+    } else if (scratch) {
+      to.pickProject(null);
+    }
     unattended = false;
     text.clear();
     uploads.clear();
