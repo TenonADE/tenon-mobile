@@ -34,7 +34,7 @@ class PageTitle extends StatelessWidget {
 
 /// 从别的页面进来的页面的顶栏：返回、居中的标题和右上角的操作。
 class PageBar extends StatelessWidget {
-  const PageBar(this.title, {super.key, this.onBack, this.trailing});
+  const PageBar(this.title, {super.key, this.onBack, this.trailing, this.flat = false});
 
   final String title;
 
@@ -43,10 +43,11 @@ class PageBar extends StatelessWidget {
 
   /// 右上角的操作。
   final Widget? trailing;
+  final bool flat;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+    padding: flat ? const EdgeInsets.all(4) : const EdgeInsets.fromLTRB(12, 4, 12, 8),
     child: Row(
       spacing: 8,
       children: [
@@ -54,7 +55,8 @@ class PageBar extends StatelessWidget {
           RoundButton(
             LineIcons.caretLeft,
             label: Strings.of(context).back,
-            raised: true,
+            raised: !flat,
+            plain: flat,
             onPressed: onBack ?? () => Navigator.maybePop(context),
           )
         else

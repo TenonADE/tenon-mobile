@@ -165,6 +165,34 @@ void main() {
       expect(link.sent, hasLength(requests));
     });
 
+    test('回复里的临时图片带上回复编号，原图每一段都沿用同一来源', () async {
+      const path = '/private/tmp/shot.png';
+      Future<List<int>> load([String? version]) async =>
+          (await images.read(path: path, replyId: 'reply', version: version, active: () => true)).bytes;
+      void send(List<int> data, {int? offset}) {
+        final command = link.request<ReadSessionImage>().command as ReadSessionImage;
+        expect((command.path, command.replyId, command.itemId, command.offset), (path, 'reply', null, offset));
+        link.reply<ReadSessionImage>(
+          SessionImageData(
+            version: 'v',
+            mimeType: SessionImageDataMimeType.imagePng,
+            size: offset == null ? data.length : 4,
+            offset: offset ?? 0,
+            data: base64Encode(data),
+          ),
+        );
+      }
+
+      final thumb = load();
+      send([8]);
+      expect(await thumb, [8]);
+      final original = load('v');
+      send([1, 2], offset: 0);
+      await settle();
+      send([3, 4], offset: 2);
+      expect(await original, [1, 2, 3, 4]);
+    });
+
     test('图片版本变了不拼接', () async {
       SessionImageData image(String version, int offset, List<int> bytes) => SessionImageData(
         version: version,

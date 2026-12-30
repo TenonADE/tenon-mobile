@@ -44,6 +44,7 @@
     }
   },
   "imageFailed": "图片加载失败",
+  "imageDenied": "此对话无权读取这张图片",
   "imageChanged": "图片已更改",
   "imagePrevious": "上一张",
   "imageNext": "下一张",

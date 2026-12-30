@@ -14,6 +14,12 @@ import 'request_rows.dart';
 import 'session_page.dart';
 import 'theme.dart';
 
+/// 在句中保留原来的可点文字和格式，单独展示时直接显示图片。
+class ImageLink extends md.Element {
+  ImageLink(this.link) : super.empty('img', {'src': link.attributes['href']!, 'alt': link.textContent});
+  final md.Element link;
+}
+
 /// 回复里指向其他对话的链接，写作 `tenon://delegation/<ID>` 或 `tenon://session/<ID>`，ID 可能编码过。
 class ChatLinkSyntax extends md.LinkSyntax {
   ChatLinkSyntax({this.imageLink});
@@ -29,8 +35,8 @@ class ChatLinkSyntax extends md.LinkSyntax {
     final href = link.attributes['href']!;
     if (imageLink != null && imageLink!(Uri.tryParse(href) ?? Uri())) {
       final nested = link.children?.whereType<md.Element>().where((e) => e.tag == 'img').firstOrNull;
-      return md.Element.empty('img')
-        ..attributes.addAll({'src': href, 'alt': nested?.attributes['alt'] ?? link.textContent});
+      if (nested == null) return ImageLink(link);
+      return md.Element.empty('img', {'src': href, 'alt': nested.attributes['alt'] ?? link.textContent});
     }
     final match = _link.firstMatch(href);
     if (match == null) return link;
