@@ -1475,6 +1475,17 @@
   "linkWebRtc": "点对点直连",
   "linkRelay": "经中继",
   "toReview": "待查看",
+  "markRead": "标为已读",
+  "readAll": "全部已读",
+  "markAllRead": "全部标为已读",
+  "markedRead": "已将 {count} 个对话标为已读",
+  "@markedRead": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "runningCount": "运行中 {count}",
   "@runningCount": {
     "placeholders": {

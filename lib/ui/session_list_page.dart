@@ -113,10 +113,9 @@ class _SessionListPageState extends State<SessionListPage> {
 
   Future<void> _restore(Computer computer, Session session) async {
     final strings = Strings.of(context);
-    // 归档前的结果不算新的，恢复后不进“待查看”。
-    computer.markSeen(_lists[computer]!.activities?.where((activity) => activity.sessionId == session.id).firstOrNull);
+    final activity = _lists[computer]!.activities?.where((item) => item.sessionId == session.id).firstOrNull;
     try {
-      await computer.client.request<Session>(UpdateSession(sessionId: session.id, archived: false));
+      await computer.restoreArchived(session, activity);
     } on Disconnected {
       _tell(strings.changeInterrupted);
     } on RequestFailed catch (error) {

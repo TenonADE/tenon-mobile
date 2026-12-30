@@ -171,18 +171,23 @@ class _SessionPageState extends State<SessionPage> {
     ..addPostFrameCallback((_) => _markSeen())
     ..ensureVisualUpdate();
 
+  // 同一页已经看过的结果，撤销已读或别的设备回退时不再自动写回。
+  (ExecutionStatus?, int?, int?)? _seen;
+
   /// App 在前台、这一页在最上面、内容正好到摘要说的这一步，而且停在末尾，才算看过这个结果。
-  void _markSeen() {
+  Future<void> _markSeen() async {
     if (!mounted || !_onTop || widget.computer.cached(UpdateGroupList.sessions)) return;
     final appState = WidgetsBinding.instance.lifecycleState;
     if (appState != null && appState != AppLifecycleState.resumed) return;
     final activity = widget.computer.activityOf(widget.session.id);
     if (activity == null || !(_conversation.timeline?.matches(activity) ?? false)) return;
     if (!(_timeline.currentState?.atEnd ?? false)) return;
-    if (activity.status == ExecutionStatus.completed && widget.computer.unseen(activity.sessionId)) {
-      AppShell.of(context).reviewed(activity.sessionId);
-    }
-    widget.computer.markSeen(activity);
+    final result = (activity.status, activity.updatedAt, activity.endedSeq);
+    if (result == _seen) return;
+    final review = activity.status == ExecutionStatus.completed && widget.computer.unseen(activity.sessionId);
+    if (!await widget.computer.markSeen(activity) || !mounted) return;
+    _seen = result;
+    if (review) AppShell.of(context).reviewed(activity.sessionId);
   }
 
   @override

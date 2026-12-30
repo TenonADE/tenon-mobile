@@ -17,9 +17,22 @@ class Seen {
 
   bool contains(String hostId, ActivitySummary activity) => _all[hostId]?[activity.sessionId] == _mark(activity);
 
-  void add(String hostId, ActivitySummary activity) {
-    (_all[hostId] ??= {})[activity.sessionId] = _mark(activity);
+  /// 返回撤销操作。用户在撤销前又看过新一轮时，保留新的记录。
+  void Function() add(String hostId, ActivitySummary activity) {
+    final known = _all[hostId] ??= {};
+    final id = activity.sessionId;
+    final before = known[id];
+    known[id] = _mark(activity);
     _save();
+    return () {
+      if (!contains(hostId, activity)) return;
+      if (before == null) {
+        known.remove(id);
+      } else {
+        known[id] = before;
+      }
+      _save();
+    };
   }
 
   /// 读到一台电脑的列表后调用。第一次读到时，已有的结果都算看过；之后只清理不再列出的。
