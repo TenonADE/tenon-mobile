@@ -76,6 +76,17 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get accentText => this['accent.text'];
   Color get link => this['accent.link'];
 
+  /// 只用于项目内置图标和技术栈图标的中性底。
+  BorderSide get avatarOutline => _mode == Brightness.dark
+      ? BorderSide(
+          color: DarkTokens.avatarOutline.withValues(alpha: DarkTokens.avatarOutlineOpacity),
+          width: DarkTokens.avatarOutlineWidth,
+        )
+      : BorderSide(
+          color: LightTokens.avatarOutline.withValues(alpha: LightTokens.avatarOutlineOpacity),
+          width: LightTokens.avatarOutlineWidth,
+        );
+
   /// 图标圆底的淡底，不表示选中。
   Color get tint => this['accent.tint'];
 

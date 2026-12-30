@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -43,12 +44,71 @@ String faceLetters(String name) {
   return ascii == null ? part.characters.first : ascii[0].toUpperCase() + ascii.substring(1).toLowerCase();
 }
 
+/// 正六边形上下为顶点，描边居中画在路径上，顶点的外扩量为线宽除以 √3。
+List<Offset> hexagonPoints(double size, double strokeWidth) {
+  final c = size / 2;
+  final r = c - strokeWidth / math.sqrt(3);
+  final dx = r * math.sqrt(3) / 2;
+  return [
+    Offset(c, c - r),
+    Offset(c + dx, c - r / 2),
+    Offset(c + dx, c + r / 2),
+    Offset(c, c + r),
+    Offset(c - dx, c + r / 2),
+    Offset(c - dx, c - r / 2),
+  ];
+}
+
+class _FaceBackground extends CustomPainter {
+  const _FaceBackground(this.shape, {this.gradient, this.color, this.outline = BorderSide.none});
+
+  final ProjectAvatarShape shape;
+  final Gradient? gradient;
+  final Color? color;
+  final BorderSide outline;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = Offset.zero & size;
+    final rect = box.deflate(outline.width / 2);
+    final path = switch (shape) {
+      ProjectAvatarShape.circle => Path()..addOval(rect),
+      ProjectAvatarShape.roundedSquare =>
+        Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(rect.width * 0.205))),
+      ProjectAvatarShape.hexagon => Path()..addPolygon(hexagonPoints(size.width, outline.width), true),
+    };
+    final fill = Paint();
+    if (gradient != null) {
+      fill.shader = gradient!.createShader(box);
+    } else {
+      fill.color = color!;
+    }
+    canvas.drawPath(path, fill);
+    if (outline.style != BorderStyle.none) canvas.drawPath(path, outline.toPaint());
+  }
+
+  @override
+  bool shouldRepaint(_FaceBackground old) =>
+      shape != old.shape || gradient != old.gradient || color != old.color || outline != old.outline;
+}
+
 /// 项目的头像，用在两行的列表和任务页顶栏。[project] 为 null 是“无项目”。
 class ProjectFace extends StatelessWidget {
-  const ProjectFace(this.project, {required this.size, super.key, this.image, this.harness, this.tagged = false});
+  const ProjectFace(
+    this.project, {
+    required this.size,
+    super.key,
+    this.image,
+    this.harness,
+    this.tagged = false,
+    this.shape,
+  });
 
   final Project? project;
   final double size;
+
+  /// 形状选择器预览指定的形状，单行项目图标固定为圆形。
+  final ProjectAvatarShape? shape;
 
   /// 上传的图片。没读到时为 null，显示字母。
   final Uint8List? image;
@@ -75,8 +135,11 @@ class ProjectFace extends StatelessWidget {
       decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       child: Center(child: child),
     );
-    Widget gradient(Widget child) => DecoratedBox(
-      decoration: BoxDecoration(shape: BoxShape.circle, gradient: letterGradient(color)),
+    final backgroundShape = project == null || project.avatar is AvatarImage
+        ? ProjectAvatarShape.circle
+        : shape ?? project.avatarShape ?? ProjectAvatarShape.circle;
+    Widget gradient(Widget child) => CustomPaint(
+      painter: _FaceBackground(backgroundShape, gradient: letterGradient(color)),
       child: Center(child: child),
     );
     final fallback = gradient(letters(faceLetters(project?.name ?? '')));
@@ -108,11 +171,13 @@ class ProjectFace extends StatelessWidget {
       (null, BuiltinIcon(:final name)) => ObjectImage(
         name,
         size: size * (tagged && name == 'stack-typescript' ? 0.595 : 0.62),
-        frame: (image) => plain(
-          context.colors.field,
-          tagged && name == 'stack-typescript'
-              ? Transform.translate(offset: Offset(-size * 0.03, -size * 0.03), child: image)
-              : image,
+        frame: (image) => CustomPaint(
+          painter: _FaceBackground(backgroundShape, color: context.colors.field, outline: context.colors.avatarOutline),
+          child: Center(
+            child: tagged && name == 'stack-typescript'
+                ? Transform.translate(offset: Offset(-size * 0.03, -size * 0.03), child: image)
+                : image,
+          ),
         ),
         orElse: fallback,
       ),
@@ -184,7 +249,7 @@ class ProjectIcon extends StatelessWidget {
           maxWidth: glyph,
           minHeight: glyph,
           maxHeight: glyph,
-          child: ProjectFace(project, size: glyph, image: image),
+          child: ProjectFace(project, size: glyph, image: image, shape: ProjectAvatarShape.circle),
         ),
       );
     }

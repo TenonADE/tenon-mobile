@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/ui/project_face.dart';
+import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 void main() {
@@ -21,6 +22,27 @@ void main() {
     expect(folderColor(p.path), ProjectLetterColor.blue);
     expect(imageFill(null).a, 0);
     expect(imageFill(ProjectImageBackground.light), isNot(imageFill(ProjectImageBackground.dark)));
+  });
+
+  test('亮暗描边使用独立参数，正六边形在各档尺寸下保持六边相等', () {
+    final light = TenonColors.light.avatarOutline;
+    final dark = TenonColors.dark.avatarOutline;
+    expect(light.width, 0.25);
+    expect(light.color.a, closeTo(0.05, 1e-6));
+    expect(dark.width, 0.5);
+    expect(dark.color.a, closeTo(0.10, 1e-6));
+    for (final size in [30.0, 34.0, 36.0, 40.0, 92.0]) {
+      for (final width in [0.0, light.width, dark.width]) {
+        final points = hexagonPoints(size, width);
+        expect(points, hasLength(6));
+        final center = (points.first + points[3]) / 2;
+        final radius = (points.first - center).distance;
+        for (var i = 0; i < 6; i++) {
+          expect((points[i] - center).distance, closeTo(radius, 1e-6));
+          expect((points[i] - points[(i + 1) % 6]).distance, closeTo(radius, 1e-6));
+        }
+      }
+    }
   });
 
   test('以前选过的颜色不用', () {

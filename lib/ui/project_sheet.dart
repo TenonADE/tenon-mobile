@@ -90,6 +90,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   String? _icon;
   String? _emojiPicked;
 
+  late ProjectAvatarShape _shape = widget.project?.avatarShape ?? ProjectAvatarShape.circle;
   late ProjectLetterColor? _letterColor = widget.project?.letterColor;
   late ProjectImageBackground? _background = widget.project?.imageBackground;
   // 读回的方图只有重新裁剪过才需要上传。
@@ -382,6 +383,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     final name = _name.text.trim();
     final uploaded = _kind == _Kind.image && _photo?.changed == true;
     final changed = _look != _before || uploaded;
+    final shapeChanged = _shape != (widget.project?.avatarShape ?? ProjectAvatarShape.circle);
     final colorChanged = _letterColor != widget.project?.letterColor;
     final backgroundChanged =
         _kind == _Kind.image &&
@@ -389,7 +391,13 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         _photo?.transparent == true &&
         (uploaded || _background != _project.imageBackground);
     final reset = _kind == _Kind.automatic && !_computer.projectSetup;
-    if (!_adding && name == _initialName && !changed && !colorChanged && !backgroundChanged && _pluginChanges.isEmpty) {
+    if (!_adding &&
+        name == _initialName &&
+        !changed &&
+        !shapeChanged &&
+        !colorChanged &&
+        !backgroundChanged &&
+        _pluginChanges.isEmpty) {
       return null;
     }
     if (_device) {
@@ -404,6 +412,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       name: name == _project.name ? null : Nullable(name),
       avatarSource: changed && _kind == _Kind.automatic && !reset ? _source : null,
       expectedAvatarId: _computer.projectSetup && (uploaded || backgroundChanged) ? _originalImageId : null,
+      avatarShape: shapeChanged ? _shape : null,
       letterColor: colorChanged ? Nullable(_letterColor) : null,
       imageBackground: backgroundChanged ? Nullable(_background) : null,
       icon: !changed
@@ -456,6 +465,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
               icon: change.icon,
               avatar: change.avatar,
               avatarSource: change.avatarSource,
+              avatarShape: change.avatarShape,
               letterColor: change.letterColor,
               imageBackground: change.imageBackground,
               pluginIds: ids,
@@ -473,6 +483,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
             icon: change.icon,
             avatar: change.avatar,
             avatarSource: change.avatarSource,
+            avatarShape: change.avatarShape,
             letterColor: change.letterColor,
             imageBackground: change.imageBackground,
             pluginIds: ids,
@@ -648,14 +659,22 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         ),
       );
     }
+    final image = _kind == _Kind.automatic ? _candidate?.image : null;
+    final draft = _draft;
+    return ProjectFace(draft, size: size, image: image == null ? _computer.imageOf(draft) : base64Decode(image.data));
+  }
+
+  // 形状选项和大头像使用同一份编辑中的内容。
+  Project get _draft {
     final text = _text.text.trim();
     final option = _kind == _Kind.automatic ? _candidate : null;
     final keep = _options == null && _look == _before;
-    final draft = Project(
+    return Project(
       id: _project.id,
       deviceId: _project.deviceId,
       name: _name.text.trim().isEmpty ? _project.name : _name.text.trim(),
       path: _project.path,
+      avatarShape: _shape,
       letterColor: _letterColor,
       imageBackground: _kind == _Kind.image ? _background : null,
       avatarSource: _kind == _Kind.automatic ? _source : null,
@@ -674,11 +693,6 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         },
         _ => null,
       },
-    );
-    return ProjectFace(
-      draft,
-      size: size,
-      image: option?.image == null ? _computer.imageOf(draft) : base64Decode(option!.image!.data),
     );
   }
 
@@ -718,6 +732,18 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final shown = _shownKind;
+    final editing = !_device && _computer.projectSetup && shown == _kind;
+    final letters =
+        editing &&
+        switch (_kind) {
+          _Kind.automatic => _source == 'initials' || _options != null && _candidate == null,
+          _Kind.text => _text.text.trim().isNotEmpty,
+          _ => false,
+        };
+    final draft = editing ? _draft : null;
+    final shapePicker = draft != null && (letters || draft.icon is BuiltinIcon)
+        ? ShapePicker(project: draft, onChanged: (shape) => setState(() => _shape = shape))
+        : null;
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -739,6 +765,8 @@ class _DisplaySheetState extends State<_DisplaySheet> {
               onChanged: _device ? _pick : (kind) => setState(() => _tab = kind),
             ),
           ),
+          // 图标库很长，选项放在它前面。其他来源紧跟在候选或文字下面。
+          if (shown == _Kind.icon) ?shapePicker,
           switch (shown) {
             _Kind.automatic => _autoPanel(context),
             _Kind.icon => _iconPanel(context),
@@ -748,19 +776,19 @@ class _DisplaySheetState extends State<_DisplaySheet> {
               child: Column(spacing: 12, children: [_textPanel(context), _imagePanel(context)]),
             ),
           },
-          if (!_device && _computer.projectSetup) ...[
-            if (shown == _Kind.automatic &&
-                    _kind == _Kind.automatic &&
-                    (_source == 'initials' || _options != null && _candidate == null) ||
-                shown == _Kind.text && _kind == _Kind.text && _text.text.trim().isNotEmpty)
-              LetterBackground(
-                automatic: folderColor(_project.path),
-                value: _letterColor,
-                onChanged: (value) => setState(() => _letterColor = value),
-              ),
-            if (shown == _Kind.text && _kind == _Kind.image && _photo?.transparent == true)
-              ImageBackground(value: _background, onChanged: (value) => setState(() => _background = value)),
-          ],
+          if (shown != _Kind.icon) ?shapePicker,
+          if (letters)
+            LetterBackground(
+              automatic: folderColor(_project.path),
+              value: _letterColor,
+              onChanged: (value) => setState(() => _letterColor = value),
+            ),
+          if (!_device &&
+              _computer.projectSetup &&
+              shown == _Kind.text &&
+              _kind == _Kind.image &&
+              _photo?.transparent == true)
+            ImageBackground(value: _background, onChanged: (value) => setState(() => _background = value)),
           if (!_device && !_rich)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
@@ -779,6 +807,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       path: _project.path,
       name: name,
       deviceId: _project.deviceId,
+      avatarShape: _shape,
       letterColor: _letterColor,
     );
     final current = _kind == _Kind.automatic ? _candidate : null;

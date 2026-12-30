@@ -109,14 +109,27 @@ void main() {
 
   test('首次添加时用一个请求保存头像和名称，重复添加不改已有项目', () async {
     await connect();
-    const project = Project(id: 'new', deviceId: 'host', name: 'App', path: '/app', avatarSource: 'initials');
+    const project = Project(
+      id: 'new',
+      deviceId: 'host',
+      name: 'App',
+      path: '/app',
+      avatarSource: 'initials',
+      avatarShape: ProjectAvatarShape.hexagon,
+    );
     desk.answer = (r) => r.command is AddProject ? Response(requestId: r.requestId, result: project) : null;
     final computer = computers.all.single;
-    const settings = ProjectSettings(name: Nullable('App'), avatarSource: 'initials');
+    const settings = ProjectSettings(
+      name: Nullable('App'),
+      avatarSource: 'initials',
+      avatarShape: ProjectAvatarShape.hexagon,
+    );
     expect((await computer.addProject('/app', settings: settings)).name, 'App');
     expect(sent<AddProject>().single.settings?.toJson(), settings.toJson());
     await computer.addProject('/app');
-    expect(computer.projects.where((p) => p.path == '/app').single.avatarSource, 'initials');
+    final saved = computer.projects.where((p) => p.path == '/app').single;
+    expect(saved.avatarSource, 'initials');
+    expect(saved.avatarShape, ProjectAvatarShape.hexagon);
     expect(sent<UpdateProject>(), isEmpty);
   });
 

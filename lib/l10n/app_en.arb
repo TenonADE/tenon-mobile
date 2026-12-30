@@ -75,6 +75,15 @@
   "folderFilter": "Filter folders",
   "folderNoMatch": "No matching folders",
   "avatarFollow": "Follow recommendations",
+  "projectShape": "Shape",
+  "projectShapeName": "{shape, select, circle{Circle} roundedSquare{Rounded square} hexagon{Hexagon} other{Circle}}",
+  "@projectShapeName": {
+    "placeholders": {
+      "shape": {
+        "type": "String"
+      }
+    }
+  },
   "projectBackground": "Background",
   "projectImageChanged": "Another device changed this avatar. Choose an avatar again or reopen project settings.",
   "letterColor": "{name, select, blue{Blue} indigo{Indigo} pink{Rose} violet{Violet} teal{Teal} green{Green} olive{Olive} slate{Slate} other{Auto}}",

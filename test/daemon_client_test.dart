@@ -91,6 +91,15 @@ void main() {
     expect(link.sent.whereType<Request>(), isEmpty);
   });
 
+  test('未协商项目设置时不发送形状修改', () async {
+    final link = await open();
+    await expectLater(
+      client.request(const UpdateProject(projectId: 'p', avatarShape: ProjectAvatarShape.roundedSquare)),
+      throwsA(isA<RequestFailed>().having((error) => error.isCode('PeerUnsupported'), 'unsupported', isTrue)),
+    );
+    expect(link.sent.whereType<Request>(), isEmpty);
+  });
+
   test('先握手，之后才能发命令', () async {
     client.start();
     await settle();

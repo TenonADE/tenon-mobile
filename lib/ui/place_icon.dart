@@ -51,7 +51,7 @@ class ObjectImage extends StatelessWidget {
   final Widget Function(Widget image)? frame;
   final Widget? orElse;
 
-  // 浅色细线在白底压暗，深色主题里的单色黑图标反相。只调整图案，保留透明度和圆底。
+  // 浅色细线在白底压暗，深色主题里的单色黑图标反相。只调整图案，保留透明度和背景。
   Widget _contrast(Widget image, double k, {double offset = 0}) => ColorFiltered(
     colorFilter: ColorFilter.matrix(<double>[
       k, 0, 0, 0, offset, // R

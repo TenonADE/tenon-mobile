@@ -56,6 +56,9 @@ abstract final class LightTokens {
   static const avatarGreenTint = Color(0xffe0f2e4);
   static const avatarOliveTint = Color(0xffeff0d8);
   static const avatarSlateTint = Color(0xffe8ebef);
+  static const avatarOutline = Color(0xff142335);
+  static const avatarOutlineWidth = 0.25;
+  static const avatarOutlineOpacity = 0.05;
   static const textPrimary = Color(0xff111214);
   static const textBody = Color(0xff1f2124);
   static const textSecondary = Color(0xff51575e);
@@ -142,6 +145,9 @@ abstract final class DarkTokens {
   static const avatarGreenTint = Color(0xff1e3f29);
   static const avatarOliveTint = Color(0xff3b3c19);
   static const avatarSlateTint = Color(0xff333b44);
+  static const avatarOutline = Color(0xffffffff);
+  static const avatarOutlineWidth = 0.5;
+  static const avatarOutlineOpacity = 0.1;
   static const textPrimary = Color(0xfff1f2f3);
   static const textBody = Color(0xffe3e5e7);
   static const textSecondary = Color(0xffb9bec4);

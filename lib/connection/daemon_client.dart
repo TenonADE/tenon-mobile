@@ -349,6 +349,7 @@ class DaemonClient {
               command is UpdateProject &&
                   (command.avatarSource != null ||
                       command.expectedAvatarId != null ||
+                      command.avatarShape != null ||
                       command.letterColor != null ||
                       command.imageBackground != null)) &&
           !supports((f) => f.projectSetup)) {

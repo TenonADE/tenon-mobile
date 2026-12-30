@@ -7,6 +7,69 @@ import 'project_face.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
+class ShapePicker extends StatelessWidget {
+  const ShapePicker({required this.project, required this.onChanged, super.key});
+
+  final Project project;
+  final ValueChanged<ProjectAvatarShape> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = Strings.of(context);
+    final colors = context.colors;
+    final current = project.avatarShape ?? ProjectAvatarShape.circle;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Text(strings.projectShape, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
+          Row(
+            spacing: 6,
+            children: [
+              for (final shape in ProjectAvatarShape.values)
+                Expanded(
+                  child: Semantics(
+                    selected: current == shape,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        // 头像本身用 field，按钮底色要能衬出轮廓。
+                        backgroundColor: colors['surface.block'],
+                        shape: RoundedRectangleBorder(borderRadius: TenonRadius.md),
+                        side: current == shape ? BorderSide(color: colors.link, width: 1.5) : BorderSide.none,
+                        minimumSize: const Size(44, 66),
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      ),
+                      onPressed: () => onChanged(shape),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 4,
+                        children: [
+                          ProjectFace(project, size: 30, shape: shape),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              strings.projectShapeName(shape.value),
+                              style: context.sizes.meta(
+                                current == shape ? colors.link : colors.textPrimary,
+                                weight: current == shape ? FontWeight.w600 : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 颜色圆点占 32，整个触摸区至少 44。窄屏把八个颜色排成两行。
 class LetterBackground extends StatelessWidget {
   const LetterBackground({required this.automatic, required this.value, required this.onChanged, super.key});
