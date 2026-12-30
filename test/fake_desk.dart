@@ -335,6 +335,7 @@ class FakeDesk {
             sessionOrganization: true,
             projectRemoval: true,
             projectDirectories: relayTier != RelayTier.ordinary,
+            projectSetup: relayTier != RelayTier.ordinary,
             displaySettings: true,
             projectAvatars: true,
             plugins: relayTier != RelayTier.ordinary,

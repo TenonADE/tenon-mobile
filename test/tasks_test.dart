@@ -100,6 +100,38 @@ void main() {
     expect(ids(folders.last.tasks), ['loose']);
   });
 
+  test('首次添加时用一个请求保存头像和名称，重复添加不改已有项目', () async {
+    await connect();
+    const project = Project(id: 'new', deviceId: 'host', name: 'App', path: '/app', avatarSource: 'initials');
+    desk.answer = (r) => r.command is AddProject ? Response(requestId: r.requestId, result: project) : null;
+    final computer = computers.all.single;
+    const settings = ProjectSettings(name: Nullable('App'), avatarSource: 'initials');
+    expect((await computer.addProject('/app', settings: settings)).name, 'App');
+    expect(sent<AddProject>().single.settings?.toJson(), settings.toJson());
+    await computer.addProject('/app');
+    expect(computer.projects.where((p) => p.path == '/app').single.avatarSource, 'initials');
+    expect(sent<UpdateProject>(), isEmpty);
+  });
+
+  test('同一仓库的子目录独立展示，其他工作树对应的相对目录仍然合并', () async {
+    Project app(String root, String sub) => Project(
+      id: '$root$sub',
+      name: sub,
+      path: '/$root$sub',
+      deviceId: 'host',
+      repository: ProjectRepository(id: 'repo', root: '/$root', worktree: root != 'main'),
+    );
+    desk
+      ..projects = [app('feat', '/apps/web'), app('main', '/apps/web'), app('main', '/apps/admin'), app('main', '')]
+      ..sessions = [];
+    await connect();
+    final all = tasks();
+    final computer = computers.all.single;
+    expect(all.folderOf(computer, 'feat/apps/web').project!.id, 'main/apps/web');
+    expect(all.folderOf(computer, 'main/apps/admin').projects.single.id, 'main/apps/admin');
+    expect(all.folderOf(computer, 'main').projects.single.id, 'main');
+  });
+
   test('同一仓库的 worktree 归到主工作树，只有同一文件夹里派出的挂在上级下面', () async {
     Project project(String id, {String? repository, bool worktree = false, SavedGroup? group}) => Project(
       id: id,

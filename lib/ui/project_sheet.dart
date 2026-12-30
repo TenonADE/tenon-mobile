@@ -34,8 +34,11 @@ Future<void> _showDisplaySheet(BuildContext context, Computer computer, Project?
   builder: (_) => _DisplaySheet(computer, project),
 );
 
-/// 头像样式。没改过头像时是空的文字。
-enum _Kind { text, icon, emoji, image }
+/// 添加和编辑共用表单，只有添加流程可以返回目录页。
+Widget projectSetupForm(Computer computer, ProjectPreview preview, VoidCallback onBack, String? parent) =>
+    _DisplaySheet(computer, preview.project, preview: preview, onBack: onBack, parent: parent);
+
+enum _Kind { automatic, text, icon, emoji, image }
 
 const _emoji = '📊📝📚💰🛒📷🎨🎮🎵🌐📱🤖🧪🔧🚀🏠🔒🌱💡⭐🐳🍀🔥🎯';
 
@@ -44,7 +47,11 @@ const _emoji = '📊📝📚💰🛒📷🎨🎮🎵🌐📱🤖🧪🔧🚀🏠
 final _emojiPattern = RegExp(r'[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]', unicode: true);
 
 class _DisplaySheet extends StatefulWidget {
-  const _DisplaySheet(this.computer, this.project);
+  const _DisplaySheet(this.computer, this.project, {this.preview, this.onBack, this.parent});
+
+  final ProjectPreview? preview;
+  final VoidCallback? onBack;
+  final String? parent;
 
   final Computer computer;
   final Project? project;
@@ -61,6 +68,24 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   final _text = TextEditingController();
   final _otherEmoji = TextEditingController();
   late _Kind _kind;
+  _Kind? _tab;
+  String _source = 'auto';
+  List<ProjectAvatarCandidate>? _options;
+  bool _previewFailed = false;
+
+  bool get _adding => widget.preview != null;
+  ProjectAvatarCandidate? get _candidate =>
+      _source == 'auto' ? _options?.firstOrNull : _options?.where((item) => item.source == _source).firstOrNull;
+
+  Future<void> _inspect() async {
+    try {
+      final preview = await _computer.client.request<ProjectPreview>(PreviewProject(path: _project.path));
+      if (mounted) setState(() => _options = preview.candidates);
+    } on Exception {
+      if (mounted) setState(() => _previewFailed = true);
+    }
+  }
+
   String? _icon;
   String? _emojiPicked;
 
@@ -124,8 +149,9 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         : _Card(child: Column(children: [for (final p in plugins) toggle(p)]));
   }
 
-  /// 头像、名称已在按保存时取好。这里即使弹层关掉，也要继续完成插件启用和项目修改。
-  Future<void> _savePlugins(Computer computer, UpdateProject update, Strings s) async {
+  /// 项目尚未登记时，用预览的初始设置。编辑时合并其他端刚刚保存的插件。
+  Future<List<String>> _savePlugins(Computer computer, Project before, Strings s) async {
+    final fresh = !_adding;
     final client = computer.client;
     final changes = Map.of(_pluginChanges);
     for (final entry in changes.entries) {
@@ -137,11 +163,10 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       if (plugin.builtin != true || !client.supports((f) => f.builtinPlugins)) throw Exception(s.domoPluginOff);
       await client.request<PluginInfo>(SetPluginEnabled(pluginId: entry.key, enabled: true));
     }
-    final fresh = await client.request<ListProjectsResult>(const ListProjects());
-    final project = fresh.projects.firstWhere(
-      (p) => p.id == update.projectId,
-      orElse: () => throw Exception(s.toolProjectRemoved),
-    );
+    final project = fresh
+        ? (await client.request<ListProjectsResult>(const ListProjects())).projects
+              .firstWhere((p) => p.id == before.id, orElse: () => throw Exception(s.toolProjectRemoved))
+        : before;
     final ids = {...?project.pluginIds};
     for (final entry in changes.entries) {
       if (entry.value) {
@@ -150,15 +175,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         ids.remove(entry.key);
       }
     }
-    await client.request<Project>(
-      UpdateProject(
-        projectId: update.projectId,
-        name: update.name,
-        icon: update.icon,
-        avatar: update.avatar,
-        pluginIds: ids.toList(),
-      ),
-    );
+    return ids.toList();
   }
 
   Computer get _computer => widget.computer;
@@ -170,6 +187,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   (_Kind, String?) get _look => (
     _kind,
     switch (_kind) {
+      _Kind.automatic => _source,
       _Kind.text => _text.text.trim(),
       _Kind.icon => _icon,
       _Kind.emoji => _emojiPicked,
@@ -181,6 +199,8 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   void initState() {
     super.initState();
     _loadIcon();
+    _options = widget.preview?.candidates;
+    if (!_adding && !_device && _computer.projectSetup) unawaited(_inspect());
     if (_device) _computer.addListener(_syncDevice);
   }
 
@@ -194,6 +214,12 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   }
 
   void _loadIcon() {
+    if (widget.project?.avatarSource case final source?) {
+      _kind = _Kind.automatic;
+      _source = source;
+      _before = _look;
+      return;
+    }
     switch ((widget.project?.avatar, _device ? _computer.icon : _project.icon)) {
       case (TextAvatar(:final text), _):
         _kind = _Kind.text;
@@ -207,7 +233,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         _kind = _Kind.icon;
         _icon = name;
       case (null, null):
-        _kind = _device ? _Kind.icon : _Kind.text;
+        _kind = _device ? _Kind.icon : _Kind.automatic;
         _icon = null;
     }
     _before = _look;
@@ -225,7 +251,6 @@ class _DisplaySheetState extends State<_DisplaySheet> {
 
   void _pick(_Kind kind) => setState(() {
     _kind = kind;
-    if (!_device && kind == _Kind.icon) _icon ??= 'code';
     if (kind == _Kind.emoji) _emojiPicked ??= _emoji.characters.first;
   });
 
@@ -237,7 +262,9 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       _otherEmoji.clear();
       return;
     }
-    _kind = _Kind.text;
+    _kind = _Kind.automatic;
+    _tab = _Kind.automatic;
+    _source = 'auto';
     _text.clear();
     _dropPhoto();
   });
@@ -259,6 +286,8 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       setState(() {
         _dropPhoto();
         _imageFailure = null;
+        _kind = _Kind.image;
+        _text.clear();
         _photo = (image: image, crop: centerOf(image));
       });
       await _encode();
@@ -288,14 +317,15 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   bool get _ready =>
       _device ||
       _name.text.trim().isNotEmpty &&
+          (_kind != _Kind.text || _text.text.trim().isNotEmpty) &&
           (_kind != _Kind.image || (_photo == null ? _project.avatar is AvatarImage : _encoded != null));
 
   /// 只发改过的，没有要改的为 null。
   Command? _update() {
     final name = _name.text.trim();
     final changed = _look != _before || _photo != null && _kind == _Kind.image;
-    final reset = _kind == _Kind.text && _text.text.trim().isEmpty && changed;
-    if (name == _initialName && !changed && _pluginChanges.isEmpty) return null;
+    final reset = _kind == _Kind.automatic && !_computer.projectSetup;
+    if (!_adding && name == _initialName && !changed && _pluginChanges.isEmpty) return null;
     if (_device) {
       return UpdateDevice(
         name: name == _initialName ? null : Nullable(name.isEmpty ? null : name),
@@ -306,18 +336,19 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     return UpdateProject(
       projectId: _project.id,
       name: name == _project.name ? null : Nullable(name),
+      avatarSource: changed && _kind == _Kind.automatic && !reset ? _source : null,
       icon: !changed
           ? null
           : switch (_kind) {
               _Kind.icon => Nullable(BuiltinIcon(name: _icon!)),
               _Kind.emoji => Nullable(EmojiIcon(emoji: _emojiPicked!)),
-              _Kind.text when reset => none,
+              _Kind.automatic when reset => none,
               _ => null,
             },
       avatar: !changed || !_rich
           ? null
           : switch (_kind) {
-              _Kind.text when reset => none,
+              _Kind.automatic when reset => none,
               _Kind.text => Nullable(TextAvatar(text: _text.text.trim())),
               _Kind.image => Nullable(AvatarUpload(data: base64Encode(_encoded!.bytes))),
               _ => null,
@@ -336,13 +367,43 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       _failure = null;
     });
     try {
+      final computer = _computer;
       if (_device) {
-        await _computer.client.request<Device>(update);
-      } else if (_pluginChanges.isNotEmpty) {
-        if (!_pluginsSupported || _computer.client.ordinary) throw Exception(strings.domoOutdated);
-        await _savePlugins(_computer, update as UpdateProject, strings);
+        await computer.client.request<Device>(update);
       } else {
-        await _computer.client.request<Project>(update);
+        final before = _project;
+        final adding = _adding;
+        final parent = widget.parent;
+        final change = update as UpdateProject;
+        if (_pluginChanges.isNotEmpty && (!_pluginsSupported || computer.client.ordinary)) {
+          throw Exception(strings.domoOutdated);
+        }
+        final ids = _pluginChanges.isEmpty ? null : await _savePlugins(computer, before, strings);
+        if (adding) {
+          final project = await computer.addProject(
+            before.path,
+            settings: ProjectSettings(
+              name: change.name,
+              icon: change.icon,
+              avatar: change.avatar,
+              avatarSource: change.avatarSource,
+              pluginIds: ids,
+            ),
+          );
+          if (parent != null) computer.choices.rememberParent(computer.host.id, parent);
+          if (mounted) navigator.pop(project);
+          return;
+        }
+        await computer.client.request<Project>(
+          UpdateProject(
+            projectId: before.id,
+            name: change.name,
+            icon: change.icon,
+            avatar: change.avatar,
+            avatarSource: change.avatarSource,
+            pluginIds: ids,
+          ),
+        );
       }
       if (mounted) navigator.pop();
     } on Exception catch (error) {
@@ -371,7 +432,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       final name = _computer.host.name;
       final locked = _computer.status != ConnectionStatus.open
           ? (_device ? strings.computerEditOffline : strings.editOffline(name))
-          : !_computer.client.supports((features) => features.displaySettings)
+          : !_computer.client.supports((features) => features.displaySettings) || _adding && !_computer.projectSetup
           ? strings.editUnsupported(name)
           : null;
       final enabled = locked == null && !_busy;
@@ -398,21 +459,26 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                 children: [
                   Flexible(
                     child: TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          MaterialLocalizations.of(context).cancelButtonLabel,
-                          style: const TextStyle(fontWeight: FontWeight.w400),
-                        ),
-                      ),
+                      onPressed: _busy ? null : widget.onBack ?? () => Navigator.pop(context),
+                      child: _adding
+                          ? Semantics(
+                              label: MaterialLocalizations.of(context).backButtonTooltip,
+                              child: LineIcon(LineIcons.arrowLeft, size: context.sizes.iconToolbar),
+                            )
+                          : FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                MaterialLocalizations.of(context).cancelButtonLabel,
+                                style: const TextStyle(fontWeight: FontWeight.w400),
+                              ),
+                            ),
                     ),
                   ),
                   if (!stacked) Expanded(flex: 3, child: title),
                   Flexible(
                     child: TextButton(
                       onPressed: enabled && _ready ? _save : null,
-                      child: FittedBox(fit: BoxFit.scaleDown, child: Text(strings.save)),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: Text(_adding ? strings.addProject : strings.save)),
                     ),
                   ),
                 ],
@@ -456,15 +522,16 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                             _nameCard(context),
                             _faceCard(context),
                             if (!_device) _plugins(strings),
-                            _Card(
-                              child: TextButton(
-                                onPressed: _reset,
-                                child: Text(
-                                  _device ? strings.computerReset : strings.resetAvatar,
-                                  style: const TextStyle(fontWeight: FontWeight.w400),
+                            if (_device || _shownKind != _Kind.automatic)
+                              _Card(
+                                child: TextButton(
+                                  onPressed: _reset,
+                                  child: Text(
+                                    _device ? strings.computerReset : strings.resetAvatar,
+                                    style: const TextStyle(fontWeight: FontWeight.w400),
+                                  ),
                                 ),
                               ),
-                            ),
                           ],
                         ),
                       ),
@@ -499,17 +566,21 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       );
     }
     final text = _text.text.trim();
+    final option = _kind == _Kind.automatic ? _candidate : null;
+    final keep = _options == null && _look == _before;
     final draft = Project(
       id: _project.id,
       deviceId: _project.deviceId,
       name: _name.text.trim().isEmpty ? _project.name : _name.text.trim(),
       path: _project.path,
       icon: switch (_kind) {
+        _Kind.automatic => option?.icon ?? (keep ? _project.icon : null),
         _Kind.icon => BuiltinIcon(name: _icon!),
         _Kind.emoji => EmojiIcon(emoji: _emojiPicked!),
         _ => null,
       },
       avatar: switch (_kind) {
+        _Kind.automatic => option?.image == null ? (keep ? _project.avatar : null) : AvatarImage(id: option!.image!.id),
         _Kind.text when text.isNotEmpty => TextAvatar(text: text),
         _Kind.image => switch (_project.avatar) {
           final AvatarImage image => image,
@@ -518,7 +589,11 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         _ => null,
       },
     );
-    return ProjectFace(draft, size: size, image: _computer.imageOf(draft));
+    return ProjectFace(
+      draft,
+      size: size,
+      image: option?.image == null ? _computer.imageOf(draft) : base64Decode(option!.image!.data),
+    );
   }
 
   Widget _nameCard(BuildContext context) {
@@ -544,36 +619,49 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     );
   }
 
+  _Kind get _shownKind => _device
+      ? _kind
+      : _tab ??
+            switch (_kind) {
+              _Kind.emoji => _Kind.automatic,
+              _Kind.image => _Kind.text,
+              _ => _kind,
+            };
+
   Widget _faceCard(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    // 不能改文字时，没选图标就是默认头像，仍列出图标。
-    final shown = _rich || _kind == _Kind.emoji ? _kind : _Kind.icon;
+    final shown = _shownKind;
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-            child: Segments(
+            child: Segments<_Kind>(
               {
-                for (final kind in _rich ? _Kind.values : const [_Kind.icon, _Kind.emoji])
-                  kind: strings.avatarKind(kind.name),
+                if (_device) ...{
+                  _Kind.icon: strings.avatarKind('icon'),
+                  _Kind.emoji: strings.avatarKind('emoji'),
+                } else ...{
+                  _Kind.automatic: strings.avatarKind('automatic'),
+                  _Kind.icon: strings.avatarKind('icon'),
+                  if (_rich) _Kind.text: strings.avatarKind('custom'),
+                },
               },
               selected: shown,
-              onChanged: _pick,
+              onChanged: _device ? _pick : (kind) => setState(() => _tab = kind),
             ),
           ),
-          // 切换样式时下面的内容不移位。
-          ConstrainedBox(
-            constraints: _device ? const BoxConstraints() : const BoxConstraints(minHeight: 208),
-            child: switch (shown) {
-              _Kind.text => _textPanel(context),
-              _Kind.icon => _iconPanel(context),
-              _Kind.emoji => _emojiPanel(context),
-              _Kind.image => _imagePanel(context),
-            },
-          ),
+          switch (shown) {
+            _Kind.automatic => _autoPanel(context),
+            _Kind.icon => _iconPanel(context),
+            _Kind.emoji => _emojiPanel(context),
+            _Kind.text || _Kind.image => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(spacing: 12, children: [_textPanel(context), _imagePanel(context)]),
+            ),
+          },
           if (!_device && !_rich)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
@@ -581,6 +669,79 @@ class _DisplaySheetState extends State<_DisplaySheet> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _autoPanel(BuildContext context) {
+    final strings = Strings.of(context);
+    final name = _name.text.trim().isEmpty ? _project.name : _name.text.trim();
+    final initials = Project(id: _project.id, path: _project.path, name: name, deviceId: _project.deviceId);
+    final current = _kind == _Kind.automatic ? _candidate : null;
+    void choose(String source) => setState(() {
+      _kind = _Kind.automatic;
+      _source = source;
+    });
+    return FutureBuilder(
+      future: ObjectIcons.groups(context, computer: false),
+      builder: (context, groups) {
+        final labels = {
+          for (final group in groups.data ?? const <ObjectGroup>[])
+            for (final item in group.items) item.name: item.label,
+        };
+        String label(ProjectAvatarCandidate option) => labels[option.icon?.name] ?? option.source;
+        final note = switch (_kind) {
+          _Kind.emoji => strings.avatarLegacy,
+          _ when _previewFailed => strings.avatarNoPreview,
+          _ when _options == null && _computer.projectSetup => strings.avatarLoading,
+          _Kind.automatic when _source == 'initials' => strings.avatarLetters,
+          _Kind.automatic when _source != 'auto' && current == null => strings.avatarMissing,
+          _ when current != null =>
+            '${_source == 'auto' ? strings.avatarFollow : strings.avatarPinned} · ${label(current)}',
+          _ => strings.avatarAutoHint,
+        };
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Column(
+            children: [
+              _grid([
+                for (final option in _options ?? const <ProjectAvatarCandidate>[])
+                  if (option.image != null || option.icon != null)
+                    _Choice(
+                      label: label(option),
+                      selected: current == option,
+                      onTap: () => choose(option.source),
+                      child: option.image == null
+                          ? ObjectImage(option.icon!.name, size: 30)
+                          : ClipOval(child: Image.memory(base64Decode(option.image!.data), width: 30, height: 30)),
+                    ),
+                _Choice(
+                  label: strings.avatarLetters,
+                  selected: _kind == _Kind.automatic && (_source == 'initials' || _options?.isEmpty == true),
+                  onTap: () => choose('initials'),
+                  child: ProjectFace(initials, size: 30),
+                ),
+              ]),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        note,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.sizes.meta(context.colors.textSecondary),
+                      ),
+                    ),
+                    if (_kind != _Kind.automatic || _source != 'auto')
+                      TextButton(onPressed: () => choose('auto'), child: Text(strings.avatarFollow)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -659,6 +820,12 @@ class _DisplaySheetState extends State<_DisplaySheet> {
             hint: auto,
             filled: true,
             onChanged: (text) {
+              if (_kind != _Kind.text) {
+                setState(() {
+                  _kind = _Kind.text;
+                  _dropPhoto();
+                });
+              }
               // 输入法还在拼的先不截短。
               if (_text.value.composing.isValid) return;
               final short = text.trimLeft().characters.take(2).toString();
@@ -724,7 +891,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     final strings = Strings.of(context);
     final colors = context.colors;
     final note = context.sizes.meta(colors.textSecondary);
-    final photo = _photo;
+    final photo = _kind == _Kind.image ? _photo : null;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(

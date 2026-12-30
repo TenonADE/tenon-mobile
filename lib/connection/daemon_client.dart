@@ -85,6 +85,7 @@ class DaemonClient {
     projectAvatars: true,
     projectRemoval: true,
     projectDirectories: true,
+    projectSetup: true,
     sessionOrganization: true,
     topics: true,
     partners: true,
@@ -341,6 +342,13 @@ class DaemonClient {
       final connection = _current;
       if (connection == null) throw const Disconnected();
       // 途径变了也要重新检查。旧版可能忽略 remote，把任务交给本机同名 Agent。
+      if ((command is PreviewProject ||
+              command is CreateDirectory ||
+              command is AddProject && command.settings != null ||
+              command is UpdateProject && command.avatarSource != null) &&
+          !supports((f) => f.projectSetup)) {
+        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'projectSetup'));
+      }
       if (remote && !remoteRun) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'remoteRun'));
       }

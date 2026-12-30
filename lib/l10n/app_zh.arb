@@ -139,6 +139,28 @@
   "folderGit": "Git 仓库",
   "folderEmpty": "里面没有文件夹",
   "folderAdd": "添加这个文件夹",
+  "folderNext": "下一步",
+  "folderRoot": "根目录",
+  "folderOpen": "打开项目",
+  "folderEdit": "编辑路径",
+  "folderGo": "前往",
+  "folderNew": "新建文件夹",
+  "folderCreate": "创建",
+  "folderNameHint": "文件夹名称",
+  "folderPlaces": "快捷位置",
+  "folderAlready": "已添加",
+  "folderExists": "同名的文件或文件夹已存在。",
+  "folderBadName": "请输入一个文件夹名称，不含路径分隔符。",
+  "folderFilter": "筛选文件夹",
+  "folderNoMatch": "没有匹配的文件夹",
+  "avatarFollow": "跟随推荐",
+  "avatarLetters": "名称首字母",
+  "avatarPinned": "固定使用",
+  "avatarMissing": "找不到原图标，暂用首字母。",
+  "avatarLoading": "正在识别头像…",
+  "avatarNoPreview": "无法读取项目图标，仍可手动选择头像。",
+  "avatarLegacy": "保留当前表情，选择新头像后替换。",
+  "avatarAutoHint": "自动使用项目图标、技术栈图标或名称首字母。",
   "folderHome": "主文件夹",
   "folderDenied": "那台电脑不允许 Tenon 读取“{name}”。在电脑上放开权限后再试，或选别的文件夹。",
   "@folderDenied": {
@@ -2098,7 +2120,7 @@
   "importOrdinary": "基础中继不能导入对话，请换到直连或完整中继。",
   "importOutdated": "电脑上的 Tenon 版本太旧，更新后才能导入对话。",
   "importProjectGone": "这个项目已移除或换了目录，请重新选择。",
-  "editProject": "编辑项目",
+  "editProject": "项目设置",
   "editOne": "编辑 {name}",
   "@editOne": {
     "placeholders": {
@@ -2124,8 +2146,8 @@
       }
     }
   },
-  "avatarOutdated": "这台电脑的 Tenon 版本较旧，只能改名称、图标和表情。更新后可以用文字和图片。",
-  "avatarKind": "{kind, select, text{文字} icon{图标} emoji{表情} other{图片}}",
+  "avatarOutdated": "这台电脑的 Tenon 版本较旧，只能改名称和图标。更新后可以自动识别头像或使用文字和图片。",
+  "avatarKind": "{kind, select, automatic{自动} custom{自定义} icon{图标} emoji{表情} other{图片}}",
   "@avatarKind": {
     "placeholders": {
       "kind": {
@@ -2134,7 +2156,7 @@
     }
   },
   "avatarText": "头像文字",
-  "avatarTextHint": "最多两个字。留空时用项目名自动取的“{text}”。",
+  "avatarTextHint": "最多两个字，例如“{text}”。",
   "@avatarTextHint": {
     "placeholders": {
       "text": {

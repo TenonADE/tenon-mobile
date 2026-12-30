@@ -145,6 +145,12 @@ class ProjectIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = context.sizes.icon;
+    if (project?.avatarSource == 'initials') {
+      return SizedBox.square(
+        dimension: size,
+        child: Center(child: ProjectFace(project, size: context.sizes.glyph)),
+      );
+    }
     PlaceIcon icon(DisplayIcon? icon) => PlaceIcon(icon, fallback: open ? 'folder-open' : 'folder', size: size);
     return switch (project?.avatar) {
       AvatarImage() => switch (image) {

@@ -113,6 +113,7 @@ void main() {
       'projectAvatars': true,
       'projectRemoval': true,
       'projectDirectories': true,
+      'projectSetup': true,
       'sessionManagement': true,
       'readSync': true,
       'sessionDeletion': true,

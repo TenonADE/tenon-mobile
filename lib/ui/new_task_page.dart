@@ -19,6 +19,7 @@ import 'connection_notice.dart';
 import 'directory_sheet.dart';
 import 'line_icon.dart';
 import 'place_icon.dart';
+import 'project_face.dart';
 import 'round_button.dart';
 import 'session_page.dart';
 import 'theme.dart';
@@ -326,7 +327,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
         if (many) PlaceIcon.computer(_computer, size: size),
         _task.scratch
             ? LineIcon(LineIcons.chatCircle, size: size, color: context.colors.textSecondary)
-            : PlaceIcon(_task.project?.icon, fallback: 'folder', size: size),
+            : ProjectIcon(_task.project, image: _computer.imageOf(_task.project), open: false),
       ],
       onTap: enabled ? () => _choosePlace(strings, many: many) : null,
     );
