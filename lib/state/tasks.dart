@@ -148,8 +148,8 @@ class Task {
   /// 所在的项目，找不到时算“无项目”。
   late final Folder folder = _tasks.folderOf(computer, session.projectId);
 
-  /// 代表所在项目的那一个，“无项目”时为 null。
-  Project? get project => folder.project;
+  /// 对话实际所在的项目。多个工作树共用一行时，各自保留自己的头像。
+  late final Project? project = folder.projects.where((item) => item.id == session.projectId).firstOrNull;
 
   String? get branch => computer.branchOf(session);
 

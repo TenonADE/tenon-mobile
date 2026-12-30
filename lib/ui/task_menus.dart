@@ -189,7 +189,7 @@ class TaskMenus {
               NewTaskPage(
                 computers,
                 computer: first.computer,
-                projectId: first.project?.id,
+                projectId: first.folder.project?.id,
                 group: Group(id: id, name: name),
               ),
             ),
@@ -410,7 +410,7 @@ class TaskMenus {
       // 只有一台电脑时不提机器置顶，已经选了的仍列出，才能取消。
       if (tasks.computers.length > 1 || scope == PinScope.device)
         item(_strings.pinOnDevice(task.computer.host.name), PinScope.device),
-      if (task.project case Project(:final name)) item(_strings.pinInProject(name), PinScope.project),
+      if (task.folder.project case Project(:final name)) item(_strings.pinInProject(name), PinScope.project),
     ];
   }
 
@@ -564,7 +564,7 @@ String titleOf(Strings strings, Task task) => switch (task.session.title) {
   final title => title,
 };
 
-String folderName(Strings strings, Task task) => task.project?.name ?? strings.noProject;
+String folderName(Strings strings, Task task) => task.folder.project?.name ?? strings.noProject;
 
 String dispatchedBy(Strings strings, Task task) => switch (task.behind ?? task.dispatcher) {
   null => strings.dispatchedElsewhere,

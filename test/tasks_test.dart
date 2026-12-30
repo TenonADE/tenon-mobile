@@ -138,16 +138,20 @@ void main() {
       id: '$root$sub',
       name: sub,
       path: '/$root$sub',
+      avatarShape: root == 'main' ? ProjectAvatarShape.circle : ProjectAvatarShape.hexagon,
       deviceId: 'host',
       repository: ProjectRepository(id: 'repo', root: '/$root', worktree: root != 'main'),
     );
     desk
       ..projects = [app('feat', '/apps/web'), app('main', '/apps/web'), app('main', '/apps/admin'), app('main', '')]
-      ..sessions = [];
+      ..sessions = [session('web', projectId: 'feat/apps/web')];
     await connect();
     final all = tasks();
     final computer = computers.all.single;
-    expect(all.folderOf(computer, 'feat/apps/web').project!.id, 'main/apps/web');
+    final task = all.find('web')!;
+    expect(task.folder.project!.id, 'main/apps/web');
+    expect(task.folder.project!.avatarShape, ProjectAvatarShape.circle);
+    expect(task.project!.avatarShape, ProjectAvatarShape.hexagon);
     expect(all.folderOf(computer, 'main/apps/admin').projects.single.id, 'main/apps/admin');
     expect(all.folderOf(computer, 'main').projects.single.id, 'main');
   });
