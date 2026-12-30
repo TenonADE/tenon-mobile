@@ -46,28 +46,27 @@ void main() {
     }
   });
 
-  const target = PluginRequestLink(sessionId: 's', runId: 'r', at: 100);
-  final locate = {'type': 'locate', 'id': 1, 'target': target.toJson()};
-  test('只接受请求插件的读操作和指定的定位目标', () {
+  test('只接收轮次列表和展开操作；桌面的内容查询一律拒绝', () {
     for (final payload in <Map<String, Object?>>[
-      locate,
-      {'type': 'list', 'limit': 100},
-      {'type': 'detail', 'id': 2, 'key': 'a', 'brief': true},
+      {'type': 'list', 'limit': 20},
+      {'type': 'expand', 'key': 't', 'open': true},
+      {'type': 'expand', 'key': 't', 'open': false},
+    ]) {
+      expect(requestAllowed(payload), isTrue);
+      expect(requestAllowed({...payload, 'sessionId': 'other'}), isFalse);
+    }
+    for (final payload in <Map<String, Object?>>[
+      {'type': 'list', 'limit': 99999},
+      {'type': 'expand', 'key': '', 'open': true},
+      {'type': 'detail', 'id': 1, 'key': 'a', 'brief': true},
       {'type': 'items', 'id': 4, 'key': 'a', 'section': 'output', 'from': 0},
       {'type': 'text', 'id': 5, 'key': 'a', 'section': 'history', 'from': 0, 'index': 0},
+      {'type': 'line', 'id': 6, 'source': 0, 'file': 0, 'line': 1, 'from': 0},
+      {'type': 'search', 'id': 7, 'key': 'a', 'query': 'x'},
+      {'type': 'diff', 'id': 8, 'key': 'a'},
+      {'type': 'reveal', 'id': 9, 'key': 'a'},
     ]) {
-      expect(requestAllowed(payload, target), isTrue, reason: '$payload');
-      expect(requestAllowed({...payload, 'sessionId': 'other'}, target), isFalse);
-    }
-    expect(requestAllowed(locate, null), isFalse);
-    for (final field in ['runId', 'at', 'sessionId', 'type']) {
-      expect(
-        requestAllowed({
-          ...locate,
-          'target': {...target.toJson(), field: 'other'},
-        }, target),
-        isFalse,
-      );
+      expect(requestAllowed(payload), isFalse);
     }
   });
 }

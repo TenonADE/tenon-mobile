@@ -98,18 +98,23 @@ class _UsageSheetState extends State<UsageSheet> {
               final runtime = usageRuntime(widget.computer, widget.conversation.session ?? widget.session);
               final windows = runtime?.quota?.windows ?? const [];
               final records = _supported ? _history.records : const <UsageRecord>[];
+              final overview = _supported ? _history.overview : null;
+              final turnId = timeline?.activeTurnId ?? timeline?.lastEnd?.turnId;
+              final turn = turnId == null || overview?.turnId == turnId ? overview?.turn : null;
               final cost = _supported ? timeline?.usage?.costUsd : null;
-              final showContext = _supported || timeline?.context != null;
+              final showContext = timeline?.context != null;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (showContext) _Context(widget.computer, widget.session.id, timeline, details: _supported),
+                  if (showContext) _Context(timeline, details: _supported),
                   if (windows.isNotEmpty)
                     _Quota(capitalize(runtime!.harness), windows, first: !showContext, roomy: roomy),
-                  if (records.isNotEmpty || cost != null)
-                    _Tokens(records, timeline, cost: cost, harness: runtime?.harness, roomy: roomy),
-                  if (records.isNotEmpty)
-                    _Requests(records, (record) => openRequests(context, widget.computer, widget.session, record)),
+                  if (records.isNotEmpty || overview?.total != null || _history.incomplete)
+                    _Requests(records, turn, () => openRequests(context, widget.computer, widget.session)),
+                  if (overview?.total != null || cost != null)
+                    _Tokens(overview, turn, timeline, cost: cost, harness: runtime?.harness, roomy: roomy),
+                  if (_history.incomplete)
+                    Text(Strings.of(context).usageOld, style: _meta(context, context.colors.textTertiary)),
                 ],
               );
             },
@@ -231,10 +236,8 @@ class _DisclosureState extends State<_Disclosure> {
 }
 
 class _Context extends StatelessWidget {
-  const _Context(this.computer, this.sessionId, this.timeline, {required this.details});
+  const _Context(this.timeline, {required this.details});
 
-  final Computer computer;
-  final String sessionId;
   final Timeline? timeline;
   final bool details;
 
@@ -268,7 +271,11 @@ class _Context extends StatelessWidget {
           const SizedBox(height: SpaceTokens.space4),
           QuotaBar(ratio: occupied.ratio),
         ],
-        if (details)
+        if (details &&
+            ((usage?.context?.isNotEmpty ?? false) ||
+                usage?.contextAutoCompactTokens != null ||
+                usage?.contextReserveTokens != null ||
+                usage?.cacheTtlSeconds != null && usage?.lastRequestAt != null))
           _Disclosure(
             strings.usageDetails,
             builder: (_) => Column(
@@ -279,7 +286,9 @@ class _Context extends StatelessWidget {
                   _Line(strings.usagePart(name.replaceAll(' ', ''), name), compactTokens(tokens)),
                 if (usage case UsageUpdated(:final cacheTtlSeconds?, :final lastRequestAt?))
                   _CacheExpiry(DateTime.fromMillisecondsSinceEpoch(lastRequestAt + cacheTtlSeconds * 1000)),
-                _Disclosure(strings.injectedTitle, builder: (_) => Injected(computer, sessionId)),
+                if (usage?.contextReserveTokens case final reserved?)
+                  _Line(strings.usageReserve, compactTokens(reserved)),
+                if (usage?.contextAutoCompactTokens case final at?) _Line(strings.usageCompactAt, compactTokens(at)),
               ],
             ),
           ),
@@ -503,9 +512,17 @@ class _Quota extends StatelessWidget {
 }
 
 class _Tokens extends StatelessWidget {
-  const _Tokens(this.records, this.timeline, {required this.cost, required this.harness, required this.roomy});
+  const _Tokens(
+    this.overview,
+    this.turn,
+    this.timeline, {
+    required this.cost,
+    required this.harness,
+    required this.roomy,
+  });
 
-  final List<UsageRecord> records;
+  final SessionUsageOverview? overview;
+  final UsageMetrics? turn;
   final Timeline? timeline;
   final num? cost;
   final String? harness;
@@ -515,24 +532,23 @@ class _Tokens extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final total = UsageTotal(records);
-    final turnId = timeline?.activeTurnId ?? timeline?.lastEnd?.turnId;
-    final latest = records.where((record) => record.turnId == turnId).toList();
-    final turn = latest.isEmpty ? null : UsageTotal(latest);
-    final metrics = <(String, String? Function(UsageTotal))>[
+    final total = overview?.total;
+    final metrics = <(String, String? Function(UsageMetrics))>[
       (strings.usageInput, (sum) => compactTokens(sum.input)),
-      if (total.output != null) (strings.usageOutput, (sum) => sum.output == null ? null : compactTokens(sum.output!)),
-      if (total.hitRate != null)
+      if (total?.output != null) (strings.usageOutput, (sum) => sum.output == null ? null : compactTokens(sum.output!)),
+      if (total?.hitRate != null)
         (strings.usageCached, (sum) => sum.hitRate == null ? null : formatPercent(sum.hitRate!)),
-      if (total.speed != null) (strings.usageSpeedUnit, (sum) => sum.speed == null ? null : formatSpeed(sum.speed!)),
     ];
-    final sums = [(strings.usageTurn, turn), (strings.usageTask, total)];
+    final sums = [
+      if (turn != null) (strings.usageTurn, turn),
+      if (turn?.requests != total?.requests) (strings.usageTask, total),
+    ];
     Widget head(String text, {bool top = false}) => Text(
       text,
       textAlign: top ? TextAlign.end : TextAlign.start,
       style: _meta(context, top ? colors.textTertiary : colors.textSecondary),
     );
-    Widget value((String, UsageTotal?) sum, (String, String? Function(UsageTotal)) metric) {
+    Widget value((String, UsageMetrics?) sum, (String, String? Function(UsageMetrics)) metric) {
       final text = (sum.$2 == null ? null : metric.$2(sum.$2!)) ?? '–';
       return Text(
         text,
@@ -554,7 +570,7 @@ class _Tokens extends StatelessWidget {
     return _Section(
       strings.usageTokens,
       children: [
-        if (records.isNotEmpty)
+        if (total != null)
           Table(
             columnWidths: const {0: FlexColumnWidth(1.3)},
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
@@ -582,8 +598,13 @@ class _Tokens extends StatelessWidget {
             formatCost(cost),
           ),
         for (final note in [
-          if (total.partialOutput && total.output != null) strings.usagePartialOutput,
-          if (records.length >= keptRequests) strings.usageKept(keptRequests),
+          if (turn case final current?)
+            [
+              strings.usageTurnCalls(current.requests),
+              if ((current.subagentRequests ?? 0) > 0) strings.usageChildCalls(current.subagentRequests!),
+            ].join(' · '),
+          if (total != null && total.partialOutput && total.output != null) strings.usagePartialOutput,
+          if (overview?.limited == true) strings.usageKept(keptRequests),
         ])
           Padding(
             padding: const EdgeInsets.only(top: SpaceTokens.space4),
@@ -594,18 +615,24 @@ class _Tokens extends StatelessWidget {
   }
 }
 
+String _timingText(Strings strings, num ms) {
+  if (ms < 100) return '${ms.round()} ms';
+  if (ms < 60000) return strings.usageSeconds((ms / 1000).toStringAsFixed(1));
+  return elapsedText(strings, Duration(milliseconds: ms.round()));
+}
+
 /// 一次请求的两行说明，缺的项不写。
 (List<String> timing, List<String> tokens) _describe(Strings strings, UsageRecord record) {
   final request = record.request;
-  final hitRate = UsageTotal([record]).hitRate;
+  final hitRate = request.cacheReadTokens != null && request.totalInput > 0
+      ? request.cacheReadTokens! / request.totalInput
+      : null;
   final input = compactTokens(request.totalInput);
-  String seconds(int ms) => ms < 60000
-      ? strings.usageSeconds((ms / 1000).toStringAsFixed(1))
-      : elapsedText(strings, Duration(milliseconds: ms));
+  String seconds(int ms) => _timingText(strings, ms);
   return (
     [
       formatQuotaTime(strings, request.at),
-      if (request.speed case final speed?) strings.usageTokenSpeed(formatSpeed(speed)),
+      if (request.speed case final speed?) strings.usageTokenSpeed(formatSpeed(speed)) else strings.usageNotMeasured,
       if (request.firstTokenMs case final ms?) strings.usageFirstToken(seconds(ms)),
       if (request.subagent == true) strings.usageSubagent,
       if (request.calls case final calls? when calls > 0) strings.usageCalls(calls),
@@ -614,61 +641,42 @@ class _Tokens extends StatelessWidget {
     [
       hitRate == null ? strings.usageInputOnly(input) : strings.usageInputHit(input, formatPercent(hitRate)),
       if (request.outputTokens case final output?) strings.usageOutputOnly(output),
-      if (request.durationMs case final ms?) strings.usageTook(seconds(ms)),
+      if (request.durationMs case final ms? when ms >= 50) strings.usageTook(seconds(ms)),
     ],
   );
 }
 
-/// 最近的请求，从旧到新，每列上面是速度，下面是输入。点选或左右滑动逐次看，默认是最新一次。
+/// 同一列对应同一次请求，生成速度向上、首字等待向下。点选或滑动只改变读数。
 class _Requests extends StatefulWidget {
-  const _Requests(this.records, this.open);
+  const _Requests(this.records, this.turn, this.open);
 
-  final ValueChanged<UsageRecord?> open;
-
-  /// 从新到旧，至少一条。
   final List<UsageRecord> records;
+  final UsageMetrics? turn;
+  final VoidCallback open;
 
   @override
   State<_Requests> createState() => _RequestsState();
 }
 
 class _RequestsState extends State<_Requests> {
-  /// 图里最多画这么多次请求。
-  static const _most = 24;
-  static const _speedHeight = 32.0;
-  static const _inputHeight = 40.0;
-
-  /// 用户正在看的那次，没选过时跟着最新一次。
   UsageRecord? _picked;
-
-  /// 图里没画的较新请求数。新请求多到要把 [_picked] 挤出去时，图停在它那里。
-  int _skip = 0;
-
-  /// 滑动时图不动，松手后再尽量回到最新。
-  void _pick(UsageRecord record, {bool sliding = false}) => setState(() {
-    _picked = record;
-    if (!sliding) _skip = 0;
-  });
+  static const _height = 36.0;
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final records = widget.records;
-    final pickedAt = switch (_picked) {
-      null => 0,
-      final picked => max(0, records.indexWhere((record) => sameRecord(record, picked))),
-    };
-    _skip = pickedAt == 0 ? 0 : max(_skip, pickedAt - _most + 1);
-    final shown = records.skip(_skip).take(_most).toList().reversed.toList();
-    // 选中的那次请求，下面的说明和打开完整内容都用它。
-    final current = records[pickedAt];
-    final at = shown.indexOf(current);
-    final highest = shown.map((record) => record.request.totalInput).reduce(max);
-    final fastest = shown.map((record) => record.request.speed ?? 0).reduce(max);
+    final shown = widget.records.reversed.toList();
+    final turn = widget.turn;
+    final n = (turn?.requests ?? 0) - (turn?.subagentRequests ?? 0);
+    final selected = _picked == null ? -1 : shown.indexWhere((r) => sameRecord(r, _picked!));
+    // 新记录挤出已选请求时，保留该列直到用户重新点选。
+    if (_picked != null && selected < 0 && shown.isNotEmpty) shown[0] = _picked!;
+    final at = _picked == null ? shown.length - 1 : max(0, selected);
+    final fastest = shown.fold(0.0, (v, r) => max(v, r.request.speed ?? 0));
+    final longest = shown.fold(1, (v, r) => max(v, r.request.waitMs ?? 0));
     final texts = [for (final record in shown) _describe(strings, record)];
 
-    // 放不下时在各项之间换行。
     Widget line(List<String> parts, Color color) => Wrap(
       spacing: SpaceTokens.space4,
       children: [
@@ -676,137 +684,123 @@ class _RequestsState extends State<_Requests> {
           Text(index == parts.length - 1 ? part : '$part ·', style: _meta(context, color)),
       ],
     );
-
-    Widget label(String text, double height) => SizedBox(
-      height: height,
-      child: Align(
-        alignment: Alignment.bottomLeft,
-        widthFactor: 1,
-        child: Text(text, style: _meta(context, colors.textTertiary)),
+    Widget stat(String label, Color color, int? measured, String? value) => Row(
+      spacing: SpaceTokens.space8,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          child: const SizedBox.square(dimension: SpaceTokens.space8),
+        ),
+        Expanded(child: Text(label, style: _meta(context, colors.textSecondary))),
+        if (measured != null && measured != n)
+          Text(strings.usageMeasured(measured), style: _meta(context, colors.textTertiary)),
+        if (value != null)
+          Text(value, style: _meta(context, colors.textPrimary, weight: FontWeight.w600))
+        else
+          Text("–", style: _meta(context, colors.textTertiary)),
+      ],
+    );
+    Widget bar(double? ratio, bool up, Color color) => Container(
+      height: _height,
+      alignment: up ? Alignment.bottomCenter : Alignment.topCenter,
+      child: Container(
+        height: ratio == null ? SpaceTokens.space4 : max(2.0, ratio * _height),
+        width: ratio == null ? SpaceTokens.space4 : double.infinity,
+        decoration: BoxDecoration(
+          color: ratio == null ? colors.textTertiary : color,
+          borderRadius: BorderRadius.vertical(
+            top: up ? TenonRadius.sm.topLeft : Radius.zero,
+            bottom: up ? Radius.zero : TenonRadius.sm.bottomLeft,
+          ),
+        ),
       ),
     );
-
+    void pick(int index) => setState(() => _picked = shown[index]);
     Widget column(int index) {
       final request = shown[index].request;
-      final speed = fastest == 0 ? 0.0 : (request.speed ?? 0) / fastest * _speedHeight;
-      final input = highest == 0 ? 0.0 : request.totalInput / highest * _inputHeight;
-      final fresh = request.totalInput == 0 ? 0.0 : input * request.freshInput / request.totalInput;
       final (timing, tokens) = texts[index];
       return Semantics(
         button: true,
         selected: index == at,
         label: [...timing, ...tokens].join(' · '),
-        onTap: () => _pick(shown[index]),
+        onTap: () => pick(index),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(2, SpaceTokens.space4, 2, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: SpaceTokens.space4),
           decoration: BoxDecoration(color: index == at ? colors.selected : null, borderRadius: TenonRadius.sm),
           child: Column(
-            spacing: SpaceTokens.space4,
+            spacing: 2,
             children: [
-              if (fastest > 0) _Bar(_speedHeight, [(speed, colors.textTertiary)]),
-              // 新输入很少时也留一条看得见的边。
-              _Bar(_inputHeight, [
-                (max(2, fresh), colors.running),
-                (max(0, input - max(2, fresh)), colors['text.disabled']),
-              ]),
+              bar(request.speed == null || fastest == 0 ? null : request.speed! / fastest, true, colors.running),
+              bar(request.waitMs == null ? null : request.waitMs! / longest, false, colors.textTertiary),
             ],
           ),
         ),
       );
     }
 
-    Widget action(String label, UsageRecord? record) => TextButton(
-      style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-      onPressed: () => widget.open(record),
-      child: Text(label, style: context.sizes.ui(colors.link)),
-    );
-
     return _Section(
-      strings.usageRequests,
-      aside: action(strings.requestsAll, null),
+      strings.usagePerformance,
+      aside: TextButton(
+        style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+        onPressed: widget.open,
+        child: Text(strings.requestAnalysis, style: context.sizes.ui(colors.link)),
+      ),
       children: [
-        Text(strings.usageInputHint, style: _meta(context, colors.textTertiary)),
-        const SizedBox(height: SpaceTokens.space8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: SpaceTokens.space8,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: SpaceTokens.space4,
+        if (shown.isEmpty)
+          Text(strings.usageNoTiming, style: _meta(context, colors.textTertiary))
+        else ...[
+          stat(
+            strings.usageSpeed,
+            colors.running,
+            turn?.timedRequests,
+            turn?.speed == null ? null : strings.usageTokenSpeed(formatSpeed(turn!.speed!)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: SpaceTokens.space4),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = min(40.0, constraints.maxWidth / shown.length);
+                void touch(Offset point) => pick((point.dx / width).floor().clamp(0, shown.length - 1));
+                return Align(
+                  alignment: Alignment.centerLeft,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    dragStartBehavior: DragStartBehavior.down,
+                    onTapUp: (details) => touch(details.localPosition),
+                    onHorizontalDragStart: (details) => touch(details.localPosition),
+                    onHorizontalDragUpdate: (details) => touch(details.localPosition),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [for (var i = 0; i < shown.length; i++) SizedBox(width: width, child: column(i))],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          stat(
+            strings.usageLatency,
+            colors.textTertiary,
+            turn?.waitRequests,
+            turn?.firstTokenMs == null ? null : _timingText(strings, turn!.firstTokenMs!),
+          ),
+          Text(strings.usageRecentMain(shown.length), style: _meta(context, colors.textTertiary)),
+          const SizedBox(height: SpaceTokens.space8),
+          ExcludeSemantics(
+            child: IndexedStack(
+              index: at,
               children: [
-                if (fastest > 0) label(strings.usageSpeed, _speedHeight),
-                label(strings.usageInput, _inputHeight),
+                for (final (timing, tokens) in texts)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [line(timing, colors.textSecondary), line(tokens, colors.textPrimary)],
+                  ),
               ],
             ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = min(44.0, constraints.maxWidth / shown.length);
-                  UsageRecord hit(Offset point) => shown[(point.dx / width).floor().clamp(0, shown.length - 1)];
-                  // 柱子很窄，整块图都能点，按最近的一列算，点偏了可以接着滑。
-                  return Align(
-                    alignment: Alignment.centerLeft,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      excludeFromSemantics: true,
-                      dragStartBehavior: DragStartBehavior.down,
-                      onTapUp: (details) => _pick(hit(details.localPosition)),
-                      onHorizontalDragStart: (details) => _pick(hit(details.localPosition), sliding: true),
-                      onHorizontalDragUpdate: (details) => _pick(hit(details.localPosition), sliding: true),
-                      onHorizontalDragEnd: (_) => setState(() => _skip = 0),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var index = 0; index < shown.length; index++)
-                            SizedBox(width: width, child: column(index)),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: SpaceTokens.space8),
-        // 按最长的一条留高度，换着看时抽屉不跳动。读屏从上面各列读到同样的内容。
-        ExcludeSemantics(
-          child: IndexedStack(
-            index: at,
-            children: [
-              for (final (timing, tokens) in texts)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [line(timing, colors.textSecondary), line(tokens, colors.textPrimary)],
-                ),
-            ],
           ),
-        ),
-        Align(alignment: Alignment.centerRight, child: action(strings.requestContent, current)),
+        ],
       ],
     );
   }
-}
-
-/// 高 [height] 的一格里靠下的一根柱子，[parts] 从上到下是各段的高度和颜色。
-class _Bar extends StatelessWidget {
-  const _Bar(this.height, this.parts);
-
-  final double height;
-  final List<(double, Color)> parts;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: height,
-    constraints: const BoxConstraints(maxWidth: SpaceTokens.space16),
-    alignment: Alignment.bottomCenter,
-    child: ClipRRect(
-      borderRadius: BorderRadius.vertical(top: TenonRadius.sm.topLeft),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [for (final (height, color) in parts) Container(height: height, color: color)],
-      ),
-    ),
-  );
 }

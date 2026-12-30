@@ -5,10 +5,7 @@ import '../state/computer.dart';
 import 'app_shell.dart';
 import 'session_panel_page.dart';
 
-void openRequests(BuildContext context, Computer computer, Session session, UsageRecord? record) {
-  final target = record == null
-      ? null
-      : PluginRequestLink(sessionId: session.id, runId: record.runId, at: record.request.at);
+void openRequests(BuildContext context, Computer computer, Session session) {
   Navigator.pop(context);
   AppShell.open(
     context,
@@ -17,38 +14,16 @@ void openRequests(BuildContext context, Computer computer, Session session, Usag
       session: session,
       pluginId: 'requests',
       title: (s) => s.requestsTitle,
-      target: target,
-      closeOnBack: target != null,
-      accepts: (payload) => requestAllowed(payload, target),
+      accepts: requestAllowed,
     ),
   );
 }
 
-/// 仅接受 requests/src/messages.ts 中的只读操作，内容只到回复和历史消息。定位只允许打开页面时选中的那次。
-bool requestAllowed(Map<String, Object?> payload, PluginRequestLink? target) {
-  final length = payload.length;
-  if (payload case {'type': 'list', 'limit': int limit}) return length == 2 && limit > 0;
-  if (payload['id'] is! int) return false;
-  if (payload case {'type': 'locate', 'target': final Map link}) {
-    return length == 3 &&
-        target != null &&
-        link.length == 4 &&
-        link['type'] == 'request' &&
-        link['sessionId'] == target.sessionId &&
-        link['runId'] == target.runId &&
-        link['at'] == target.at;
+/// 手机只订阅轮次摘要；点开某轮后才取动作和数字。没有读取正文、历史或原始记录的通道。
+bool requestAllowed(Map<String, Object?> payload) {
+  if (payload case {'type': 'list', 'limit': int limit}) return payload.length == 2 && limit > 0 && limit <= 2000;
+  if (payload case {'type': 'expand', 'key': String key, 'open': bool _}) {
+    return payload.length == 3 && key.isNotEmpty && key.length <= 1024;
   }
-  bool index(String key) => switch (payload[key]) {
-    int n => n >= 0,
-    _ => false,
-  };
-  if (payload['key'] is! String) return false;
-  return switch (payload['type']) {
-    'detail' => length == 4 && payload['brief'] == true,
-    'items' || 'text' =>
-      const {'history', 'output'}.contains(payload['section']) &&
-          index('from') &&
-          (payload['type'] == 'items' ? length == 5 : length == 6 && index('index')),
-    _ => false,
-  };
+  return false;
 }
