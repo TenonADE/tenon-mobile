@@ -8,6 +8,7 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/computers.dart';
 import '../state/todos.dart';
+import '../state/notes.dart';
 import 'action_sheet.dart';
 import 'app_shell.dart';
 import 'card.dart';
@@ -15,6 +16,8 @@ import 'confirm.dart';
 import 'fold.dart';
 import 'line_icon.dart';
 import 'new_task_page.dart';
+import 'note_sheet.dart';
+import 'workbench_page.dart';
 import 'place_icon.dart';
 import 'project_face.dart';
 import 'question_card.dart';
@@ -59,7 +62,8 @@ class QuadrantMark extends StatelessWidget {
 
 /// 这里只认网址，不解析 Markdown 或加载远程资源。
 class TodoText extends StatefulWidget {
-  const TodoText(this.text, {required this.style, super.key});
+  const TodoText(this.text, {required this.style, this.onSaveLink, super.key});
+  final ValueChanged<String>? onSaveLink;
   final String text;
   final TextStyle style;
 
@@ -68,7 +72,6 @@ class TodoText extends StatefulWidget {
 }
 
 class _TodoTextState extends State<TodoText> {
-  static final _url = RegExp(r'https?://[^\s<>，。！？、；“”）]+', caseSensitive: false);
   final _taps = <String, TapGestureRecognizer>{};
 
   @override
@@ -83,8 +86,8 @@ class _TodoTextState extends State<TodoText> {
   Widget build(BuildContext context) {
     final spans = <InlineSpan>[];
     int start = 0;
-    for (final match in _url.allMatches(widget.text)) {
-      final raw = match[0]!.replaceFirst(RegExp(r'[.,;:!?\)\]]+$'), '');
+    for (final match in todoLinks(widget.text)) {
+      final raw = match.url;
       final uri = safeUrl(raw);
       if (uri == null) continue;
       spans.add(TextSpan(text: widget.text.substring(start, match.start)));
@@ -99,6 +102,14 @@ class _TodoTextState extends State<TodoText> {
           recognizer: tap,
         ),
       );
+      if (widget.onSaveLink case final save?) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: TextButton(onPressed: () => save(raw), child: Text(Strings.of(context).noteFromLink)),
+          ),
+        );
+      }
       start = match.start + raw.length;
     }
     spans.add(TextSpan(text: widget.text.substring(start)));
@@ -113,7 +124,7 @@ Future<void> showTodoSheet(
   TodoSummary? todo,
   PendingTodo? pending,
 }) async {
-  final start = await showModalBottomSheet<TodoSummary>(
+  final start = await showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -139,7 +150,12 @@ Future<void> showTodoSheet(
       ),
     ),
   );
-  if (start == null || !context.mounted || computer == null || !computer.todosEnabled) return;
+  if (!context.mounted || computer == null) return;
+  if (start is String) {
+    openNote(context, computers, computer, start);
+    return;
+  }
+  if (start is! TodoSummary || !computer.todosEnabled) return;
   final project = projectOf(computer, start.projectId);
   AppShell.open(
     context,
@@ -263,7 +279,7 @@ class _TodoCaptureState extends State<TodoCapture> with AutomaticKeepAliveClient
           decoration: InputDecoration.collapsed(hintText: s.todoHint, hintStyle: context.sizes.ui(colors.textTertiary)),
         ),
         if (_error != null) Text(_error!, style: context.sizes.meta(colors.error)),
-        _Controls(
+        WorkbenchControls(
           computers: widget.computers,
           target: target,
           quadrant: _quadrant,
@@ -286,13 +302,15 @@ class _TodoCaptureState extends State<TodoCapture> with AutomaticKeepAliveClient
   }
 }
 
-class _Controls extends StatefulWidget {
-  const _Controls({
+class WorkbenchControls extends StatefulWidget {
+  const WorkbenchControls({
     required this.computers,
     required this.target,
-    required this.quadrant,
+    this.quadrant,
+    this.fixedHost = false,
+    super.key,
     required this.onTarget,
-    required this.onQuadrant,
+    this.onQuadrant,
     this.action,
     this.due,
     this.onDue,
@@ -301,16 +319,17 @@ class _Controls extends StatefulWidget {
   final TodoTarget target;
   final TodoQuadrant? quadrant;
   final ValueChanged<TodoTarget> onTarget;
-  final ValueChanged<TodoQuadrant?> onQuadrant;
+  final bool fixedHost;
+  final ValueChanged<TodoQuadrant?>? onQuadrant;
   final Widget? action;
   final String? due;
   final ValueChanged<String?>? onDue;
 
   @override
-  State<_Controls> createState() => _ControlsState();
+  State<WorkbenchControls> createState() => _WorkbenchControlsState();
 }
 
-class _ControlsState extends State<_Controls> {
+class _WorkbenchControlsState extends State<WorkbenchControls> {
   bool _pick = false;
 
   Future<void> _date() async {
@@ -328,8 +347,8 @@ class _ControlsState extends State<_Controls> {
     final s = Strings.of(context);
     final colors = context.colors;
     final (c, p) = widget.target;
-    final hosts = widget.action == null ? [c] : widget.computers.todoHosts;
-    final projects = widget.computers.todoOutbox.projects(hosts);
+    final hosts = widget.action == null || widget.fixedHost ? [c] : widget.computers.todoHosts;
+    final projects = widget.computers.todoOutbox.projects(hosts, note: widget.onQuadrant == null);
     final q = widget.quadrant;
     Widget chip(String text, VoidCallback tap, {Widget? icon}) => TextButton(
       style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 6)),
@@ -353,7 +372,7 @@ class _ControlsState extends State<_Controls> {
         foregroundColor: value == q ? colors.link : colors.textPrimary,
       ),
       onPressed: () {
-        widget.onQuadrant(value);
+        widget.onQuadrant!(value);
         setState(() => _pick = false);
       },
       child: Row(
@@ -418,11 +437,12 @@ class _ControlsState extends State<_Controls> {
               ),
           ],
         ),
-        chip(
-          q == null ? s.todoQuadrant : quadrantLabel(s, q),
-          () => setState(() => _pick = !_pick),
-          icon: q == null ? LineIcon(LineIcons.table, size: 16, color: colors.textSecondary) : QuadrantMark(q),
-        ),
+        if (widget.onQuadrant != null)
+          chip(
+            q == null ? s.todoQuadrant : quadrantLabel(s, q),
+            () => setState(() => _pick = !_pick),
+            icon: q == null ? LineIcon(LineIcons.table, size: 16, color: colors.textSecondary) : QuadrantMark(q),
+          ),
         if (widget.onDue != null) ...[
           chip(
             widget.due ?? s.todoDue,
@@ -611,6 +631,12 @@ class _EditorState extends State<_Editor> {
         maxLines: null,
         decoration: colors.inputDecoration(hint: hint, fill: colors.popoverInput),
       );
+      final saveLink = _editing || c == null || pending != null
+          ? null
+          : (String url) async {
+              final saved = await showNoteSheet(context, widget.computers, source: (c, t), link: url);
+              if (saved && context.mounted) Navigator.pop(context);
+            };
       final title = context.sizes.title(colors.textPrimary);
       final body = context.sizes.body(colors.textBody);
       return AbsorbPointer(
@@ -623,7 +649,9 @@ class _EditorState extends State<_Editor> {
             Row(
               children: [
                 Expanded(
-                  child: edit && _editing ? field(_title, s.todoTitle, title) : TodoText(_title.text, style: title),
+                  child: edit && _editing
+                      ? field(_title, s.todoTitle, title)
+                      : TodoText(_title.text, style: title, onSaveLink: saveLink),
                 ),
                 if (edit && !_editing)
                   RoundButton(
@@ -638,10 +666,15 @@ class _EditorState extends State<_Editor> {
             if (_editing && edit)
               field(_description, s.todoDescription, body)
             else if (_description.text.isNotEmpty)
-              TodoText(_description.text, style: body),
-            if (t.note != null) Text(t.note!.title, style: context.sizes.meta(colors.textSecondary)),
+              TodoText(_description.text, style: body, onSaveLink: saveLink),
+            if (t.note case final note?)
+              TextButton.icon(
+                onPressed: () => Navigator.pop(context, note.id),
+                icon: const LineIcon(LineIcons.article),
+                label: Text(c?.notes[note.id]?.title ?? note.title),
+              ),
             if (edit)
-              _Controls(
+              WorkbenchControls(
                 computers: widget.computers,
                 target: (c, p),
                 quadrant: _quadrant,

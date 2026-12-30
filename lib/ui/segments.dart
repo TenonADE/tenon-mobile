@@ -18,7 +18,7 @@ class Segments<T> extends StatelessWidget {
       opacity: onChanged == null ? 0.5 : 1,
       child: Container(
         height: 44,
-        padding: const EdgeInsets.all(3),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
         decoration: BoxDecoration(color: colors.field, borderRadius: TenonRadius.full),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -31,23 +31,26 @@ class Segments<T> extends StatelessWidget {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: onChanged == null ? null : () => onChanged!(value),
-                    child: DecoratedBox(
-                      decoration: value == selected
-                          ? BoxDecoration(
-                              color: light ? colors.raised : Color.alphaBlend(colors.selected, colors.field),
-                              borderRadius: TenonRadius.full,
-                              boxShadow: colors.shadow1,
-                            )
-                          : const BoxDecoration(),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            label,
-                            style: value == selected
-                                ? context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)
-                                : context.sizes.ui(colors.textSecondary, weight: FontWeight.w500),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: DecoratedBox(
+                        decoration: value == selected
+                            ? BoxDecoration(
+                                color: light ? colors.raised : Color.alphaBlend(colors.selected, colors.field),
+                                borderRadius: TenonRadius.full,
+                                boxShadow: colors.shadow1,
+                              )
+                            : const BoxDecoration(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              label,
+                              style: value == selected
+                                  ? context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)
+                                  : context.sizes.ui(colors.textSecondary, weight: FontWeight.w500),
+                            ),
                           ),
                         ),
                       ),

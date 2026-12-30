@@ -38,6 +38,7 @@ import 'theme.dart';
 import 'timeline_view.dart';
 import 'tokens.gen.dart';
 import 'topic_rows.dart';
+import 'workbench_page.dart';
 
 /// 消息流里的一行，条目内容变化时只重建自己。
 class ItemRow extends StatelessWidget {
@@ -91,7 +92,14 @@ class ItemRow extends StatelessWidget {
         detail: item.todos.map((t) => t.title).join(strings.listSeparator),
       ),
       TodoCompletedItem() => InfoLine(LineIcons.checkCircle, strings.todoCompleted, detail: item.todo.title),
-      NoteSavedItem() => InfoLine(LineIcons.article, strings.noteSaved, detail: item.title),
+      NoteSavedItem() => InkWell(
+        onTap: () =>
+            openNote(context, AppShell.of(context).widget.computers, SessionScope.of(context).computer, item.noteId),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: InfoLine(LineIcons.article, strings.noteSaved, detail: item.title, color: colors.link),
+        ),
+      ),
       PlanItem() => FoundMark.wrap(context, item, _Plan(item, timeline)),
       ErrorItem(:final message) => _ErrorCard(message, errorCode: 'session_error'),
       NoticeItem(:final text) => InfoLine(LineIcons.info, text, maxLines: null),

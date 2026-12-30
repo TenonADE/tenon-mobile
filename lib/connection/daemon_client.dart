@@ -43,6 +43,7 @@ class DaemonClient {
     this.onPlugin,
     this.onArtifact,
     this.onTodo,
+    this.onNote,
     this.onSessionsDeleted,
     this.retryDelays = const [
       Duration(milliseconds: 250),
@@ -170,6 +171,7 @@ class DaemonClient {
   final void Function(PluginUpdated update)? onPlugin;
   final void Function(ArtifactUpdated update)? onArtifact;
   final void Function(TodoUpdated update)? onTodo;
+  final void Function(NoteUpdated update)? onNote;
   final void Function(List<String> sessionIds)? onSessionsDeleted;
   final viewChanged = ValueNotifier<PluginViewChanged?>(null);
 
@@ -365,8 +367,21 @@ class DaemonClient {
       if (command is ReadArtifactFile && (ordinary || !supports((f) => f.artifactFiles))) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifactFiles'));
       }
-      if ((command is ListTodos || command is CreateTodo || command is UpdateTodo || command is DeleteTodo) &&
-          (ordinary || !supports((f) => f.workbench))) {
+      final needsWorkbench = switch (command) {
+        ListTodos() ||
+        CreateTodo() ||
+        UpdateTodo() ||
+        DeleteTodo() ||
+        ListNotes() ||
+        GetNote() ||
+        FetchNote() ||
+        SaveNote() ||
+        UpdateNote() ||
+        DeleteNote() ||
+        ReadArtifactFile(source: ReadArtifactFileSource.note) => true,
+        _ => false,
+      };
+      if (needsWorkbench && (ordinary || !supports((f) => f.workbench))) {
         throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'workbench'));
       }
       final needsArtifacts = switch (command) {
@@ -607,6 +622,8 @@ class DaemonClient {
         onPartners?.call(partners);
       case PluginViewChanged():
         viewChanged.value = message;
+      case NoteUpdated():
+        if (!ordinary && supports((f) => f.workbench)) onNote?.call(message);
       case TodoUpdated():
         if (!ordinary && supports((f) => f.workbench)) onTodo?.call(message);
       case ArtifactUpdated():

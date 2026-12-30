@@ -42,7 +42,15 @@ String? artifactRequestPath(String activeOpenId, Object? openId, Object? path) =
     activeOpenId.isNotEmpty && openId == activeOpenId && path is String ? artifactPath(path) : null;
 
 typedef ArtifactFile = ({Uint8List bytes, String mimeType});
-typedef _Key = ({String? sessionId, String? projectId, String? artifactId, int? artifactVersion, String path});
+typedef _Key = ({
+  String? noteId,
+  String? draftId,
+  String? sessionId,
+  String? projectId,
+  String? artifactId,
+  int? artifactVersion,
+  String path,
+});
 
 Future<List<ArtifactSummary>> listArtifacts(DaemonClient client) async =>
     (await client.request<ArtifactList>(const ListArtifacts())).artifacts;
@@ -104,7 +112,9 @@ Future<ArtifactFile> readArtifactFile(
       : sessionId == null || artifactVersion != null) {
     throw ArtifactProblem.failed;
   }
-  final key = (
+  final _Key key = (
+    noteId: null,
+    draftId: null,
     sessionId: sessionId,
     projectId: projectId,
     artifactId: artifactId,
@@ -153,6 +163,27 @@ Future<ArtifactFile> readArtifactFile(
   return request;
 }
 
+/// 笔记图片可随编辑改变，不进入不可变产物的缓存。
+Future<ArtifactFile> readNoteImage(DaemonClient client, String path, {String? noteId, String? draftId}) async {
+  final relative = artifactPath(path);
+  if (relative == null || (noteId == null) == (draftId == null)) throw ArtifactProblem.failed;
+  final _Key key = (
+    sessionId: null,
+    projectId: null,
+    artifactId: null,
+    artifactVersion: null,
+    noteId: noteId,
+    draftId: draftId,
+    path: relative,
+  );
+  try {
+    return await _read(client, key, () {});
+  } on RequestFailed catch (error) {
+    if (!error.isCode('FileChanged')) rethrow;
+    return _read(client, key, () {});
+  }
+}
+
 Future<ArtifactFile> _read(DaemonClient client, _Key key, void Function() check) async {
   ArtifactFileData? first;
   Uint8List? buffer;
@@ -162,7 +193,13 @@ Future<ArtifactFile> _read(DaemonClient client, _Key key, void Function() check)
     final part = await client.request<ArtifactFileData>(
       ReadArtifactFile(
         sessionId: key.sessionId,
-        source: key.artifactId == null ? ReadArtifactFileSource.file : ReadArtifactFileSource.artifact,
+        source: key.noteId != null || key.draftId != null
+            ? ReadArtifactFileSource.note
+            : key.artifactId == null
+            ? ReadArtifactFileSource.file
+            : ReadArtifactFileSource.artifact,
+        noteId: key.noteId,
+        draftId: key.draftId,
         artifactId: key.artifactId,
         artifactVersion: key.artifactVersion,
         projectId: key.projectId,

@@ -29,6 +29,7 @@ class MarkdownText extends StatelessWidget {
     this.small = false,
     this.foreign = false,
     this.images = false,
+    this.noteImage,
     this.selectable = true,
   });
 
@@ -38,6 +39,7 @@ class MarkdownText extends StatelessWidget {
   final bool small;
   final bool foreign;
   final bool images;
+  final Widget Function(String path)? noteImage;
   final bool selectable;
 
   @override
@@ -93,9 +95,7 @@ class MarkdownText extends StatelessWidget {
       ),
     );
     final replyId = images && RequestScope.of(context).conversation.images.supported ? id : null;
-    final blocks = splitMarkdownBlocks(text);
-    // `[文字][1]` 的地址常写在文末，每块都带上才认得出来。
-    final targets = _linkTarget.allMatches(text).map((match) => match[0]).join('\n');
+    final blocks = noteImage == null ? markdownSections(text) : [text];
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,13 +103,14 @@ class MarkdownText extends StatelessWidget {
       children: [
         for (final (index, block) in blocks.indexed)
           _Block(
-            targets.isEmpty || !block.contains('[') ? block : '$targets\n\n$block',
+            block,
             key: ValueKey((index, images, replyId)),
             id: id == null ? null : '$id/$index',
             live: live,
             style: style,
             foreign: foreign,
             images: images,
+            noteImage: noteImage,
             replyId: replyId,
           ),
       ],
@@ -121,6 +122,14 @@ class MarkdownText extends StatelessWidget {
 
   static const _spacing = 8.0;
   static final _linkTarget = RegExp(r'^ {0,3}\[[^\]\n]+\]:[ \t]*\S+.*$', multiLine: true);
+}
+
+/// 分段展示时保留文末的引用式链接。
+List<String> markdownSections(String text) {
+  final targets = MarkdownText._linkTarget.allMatches(text).map((match) => match[0]).join('\n');
+  final blocks = splitMarkdownBlocks(text);
+  if (targets.isEmpty) return blocks;
+  return [for (final block in blocks) block.contains('[') ? '$targets\n\n$block' : block];
 }
 
 /// 在代码围栏之外的空行处断开，规则和桌面端一致。流式输出时只有最后一块重新解析，前面的不动。
@@ -213,6 +222,7 @@ class _Block extends StatefulWidget {
     required this.style,
     required this.foreign,
     required this.images,
+    required this.noteImage,
     required this.replyId,
   });
 
@@ -222,6 +232,7 @@ class _Block extends StatefulWidget {
   final MarkdownStyleSheet style;
   final bool foreign;
   final bool images;
+  final Widget Function(String path)? noteImage;
 
   /// 只给支持取图的电脑发送回复编号，不包含代码块序号。
   final String? replyId;
@@ -264,7 +275,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
     final _Block(:text, :id, :live, :style, :foreign, :images) = widget;
     final document = md.Document(
       inlineSyntaxes: [
-        ChatLinkSyntax(imageLink: images ? _preview : null),
+        if (widget.noteImage == null) ChatLinkSyntax(imageLink: images ? _preview : null),
         if (images && !kIsWeb) _WebImageSyntax(),
       ],
       extensionSet: md.ExtensionSet.gitHubFlavored,
@@ -299,6 +310,12 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
   Widget _image(Uri uri, String? _, String? alt) {
     final body = widget.style.p!;
     final label = alt == null || alt.isEmpty ? '$uri' : alt;
+    if (widget.noteImage case final build?) {
+      if (uri.hasScheme || uri.hasAuthority || uri.hasAbsolutePath || uri.hasQuery || uri.hasFragment) {
+        return Text(label, style: body);
+      }
+      return build(uri.path);
+    }
     if (widget.images && kIsWeb && isExternalImageUrl(uri)) {
       return GestureDetector(
         onTap: () => _copy('$uri'),
@@ -346,7 +363,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
   @override
   GestureRecognizer createLink(String text, String? href, String title) {
     final link = _LinkRecognizer();
-    if (href != null) {
+    if (href != null && (widget.noteImage == null || safeUrl(href) != null)) {
       link
         ..onTap = (() => _open(href))
         ..press.onLongPress = () => _copy(href);

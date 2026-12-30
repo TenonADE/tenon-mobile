@@ -170,7 +170,7 @@ class _PairPageState extends State<PairPage> {
                     ),
                   ],
                 ),
-                if (widget.computers.all.isEmpty && widget.computers.pendingTodos.isNotEmpty)
+                if (widget.computers.all.isEmpty && widget.computers.showWorkbench)
                   TextButton(
                     onPressed: () => Navigator.push(
                       context,

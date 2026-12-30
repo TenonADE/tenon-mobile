@@ -108,7 +108,10 @@ class Computer extends ChangeNotifier {
       onPartners: _setPartners,
       onArtifact: applyArtifact,
       onTodo: (update) {
-        if (todosEnabled) _putTodo(update.todoId, update.todo);
+        if (todosEnabled) _put(_todos, update.todoId, update.todo);
+      },
+      onNote: (update) {
+        if (todosEnabled) _put(_notes, update.noteId, update.note);
       },
       onPlugin: (update) {
         final wasEnabled = plugin('workbench')?.enabled;
@@ -140,6 +143,9 @@ class Computer extends ChangeNotifier {
       if (saved.todos case final list?) {
         canRecordTodo = true;
         todos.addEntries(list.map((t) => MapEntry(t.id, t)));
+      }
+      if (saved.notes case final list?) {
+        notes.addEntries(list.map((n) => MapEntry(n.id, n)));
       }
       if (saved.artifacts case final list?) {
         hasArtifactList = true;
@@ -184,6 +190,7 @@ class Computer extends ChangeNotifier {
     return {
       'projects': projects,
       if (canRecordTodo) 'todos': todos.values.toList(),
+      if (canRecordTodo) 'notes': notes.values.toList(),
       if (hasArtifactList) 'artifacts': artifacts.toList(),
       'chats': ListSessionsResult(sessions: chats, activities: [for (final session in chats) ?activityOf(session.id)]),
       'harnesses': harnesses,
@@ -373,69 +380,99 @@ class Computer extends ChangeNotifier {
     canRecordTodo = todosEnabled;
     hasArtifactList = artifactsEnabled;
     if (!todosEnabled) {
-      _todoChanges = null;
+      _todos.reset();
+      _notes.reset();
       todos.clear();
-      todosFailed = false;
+      notes.clear();
     } else {
       unawaited(refreshTodos());
+      unawaited(refreshNotes());
       onTodosReady?.call();
     }
     _syncArtifacts();
   }
 
-  final todos = <String, TodoSummary>{};
-  bool todosFailed = false;
-  Set<String>? _todoChanges;
-  bool get loadingTodos => _todoChanges != null;
+  final _todos = _WorkbenchList<TodoSummary>();
+  final _notes = _WorkbenchList<NoteSummary>();
+  Map<String, TodoSummary> get todos => _todos.items;
+  Map<String, NoteSummary> get notes => _notes.items;
+  bool get todosFailed => _todos.failed;
+  bool get notesFailed => _notes.failed;
+  bool get loadingTodos => _todos.changes != null;
+  bool get loadingNotes => _notes.changes != null;
 
-  void _putTodo(String id, TodoSummary? todo) {
-    _todoChanges?.add(id);
-    if (todo == null) {
-      todos.remove(id);
+  void _put<T>(_WorkbenchList<T> list, String id, T? value) {
+    list.changes?.add(id);
+    if (value == null) {
+      list.items.remove(id);
     } else {
-      todos[id] = todo;
+      list.items[id] = value;
     }
     cache.changed();
     notifyListeners();
   }
 
   Future<void> refreshTodos() async {
-    if (!todosEnabled || loadingTodos) return;
-    final changes = _todoChanges = <String>{};
-    todosFailed = false;
+    await _refresh(_todos, (cursor) async {
+      final page = await client.request<TodoList>(ListTodos(cursor: cursor));
+      return ({for (final t in page.todos) t.id: t}, page.nextCursor);
+    });
+    if (todosEnabled && !loadingTodos && !todosFailed) onTodosReady?.call();
+  }
+
+  Future<void> refreshNotes() => _refresh(_notes, (cursor) async {
+    final page = await client.request<NoteList>(ListNotes(cursor: cursor));
+    return ({for (final n in page.notes) n.id: n}, page.nextCursor);
+  });
+
+  Future<void> _refresh<T>(_WorkbenchList<T> list, Future<(Map<String, T>, String?)> Function(String?) load) async {
+    if (!todosEnabled || list.changes != null) return;
+    final changes = list.changes = <String>{};
+    list.failed = false;
     notifyListeners();
     try {
-      final listed = <String, TodoSummary>{};
+      final listed = <String, T>{};
       String? cursor;
       do {
-        final page = await client.request<TodoList>(ListTodos(cursor: cursor));
-        if (_todoChanges != changes) return;
-        for (final todo in page.todos) {
-          listed[todo.id] = todo;
-        }
-        cursor = page.nextCursor;
+        final page = await load(cursor);
+        if (list.changes != changes) return;
+        listed.addAll(page.$1);
+        cursor = page.$2;
       } while (cursor != null);
       // 保留翻页期间已应用的更新和删除，其他条目一次替换。
-      todos.removeWhere((id, _) => !changes.contains(id));
+      list.items.removeWhere((id, _) => !changes.contains(id));
       listed.removeWhere((id, _) => changes.contains(id));
-      todos.addAll(listed);
+      list.items.addAll(listed);
       cache.changed();
     } on Exception {
-      if (_todoChanges != changes) return;
-      todosFailed = true;
+      if (list.changes != changes) return;
+      list.failed = true;
     }
-    _todoChanges = null;
+    list.changes = null;
     notifyListeners();
+  }
+
+  Future<NoteSummary> writeNote(Command command) async {
+    if (!todosEnabled) throw const Disconnected();
+    final result = await client.request<NoteResult>(command);
+    if (todosEnabled) _put(_notes, result.note.id, result.note);
+    return result.note;
+  }
+
+  Future<void> deleteNote(String id) async {
+    if (!todosEnabled) throw const Disconnected();
+    await client.request<Ok>(DeleteNote(noteId: id));
+    if (todosEnabled) _put(_notes, id, null);
   }
 
   Future<void> writeTodo(Command command) async {
     if (!todosEnabled) throw const Disconnected();
     if (command is DeleteTodo) {
       await client.request<Ok>(command);
-      if (todosEnabled) _putTodo(command.todoId, null);
+      if (todosEnabled) _put(_todos, command.todoId, null);
     } else {
       final result = await client.request<TodoResult>(command);
-      if (todosEnabled) _putTodo(result.todo.id, result.todo);
+      if (todosEnabled) _put(_todos, result.todo.id, result.todo);
     }
   }
 
@@ -956,7 +993,8 @@ class Computer extends ChangeNotifier {
   void dispose() {
     _grace?.cancel();
     _duringLoad = null;
-    _todoChanges = null;
+    _todos.reset();
+    _notes.reset();
     _pluginsReady = false;
     cache.close();
     live = false;
@@ -1006,8 +1044,9 @@ class Computer extends ChangeNotifier {
     status = next;
     _duringLoad = null;
     _pluginsReady = false;
-    _todoChanges = null;
-    todosFailed = artifactsFailed = false;
+    _todos.reset();
+    _notes.reset();
+    artifactsFailed = false;
     _remoteRead++;
     if (next != ConnectionStatus.open) live = false;
     _updateGrace();
@@ -1255,5 +1294,16 @@ class _Refresh {
     } finally {
       _running = false;
     }
+  }
+}
+
+class _WorkbenchList<T> {
+  final items = <String, T>{};
+  Set<String>? changes;
+  bool failed = false;
+
+  void reset() {
+    changes = null;
+    failed = false;
   }
 }

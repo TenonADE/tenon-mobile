@@ -6,6 +6,7 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import 'computer.dart';
+import 'notes.dart';
 import 'tasks.dart';
 import 'vault.dart';
 
@@ -44,17 +45,28 @@ Map<String, TodoTarget> workbenchProjects(Iterable<Computer> hosts, {Map<String,
   return result;
 }
 
-class PendingTodo {
-  PendingTodo(this.host, this.name, this.command, this.createdAt);
+sealed class _Pending {
+  _Pending(this.host, this.name, this.createdAt);
   final String host;
   final String name;
-  final CreateTodo command;
   final int createdAt;
+  String get id;
+  String? get projectId;
+  Command get command;
+  Map<String, Object> toJson() => {'host': host, 'name': name, 'command': command, 'createdAt': createdAt};
+}
+
+class PendingTodo extends _Pending {
+  PendingTodo(super.host, super.name, this.command, super.createdAt);
+  @override
+  final CreateTodo command;
+  @override
+  String get id => command.todoId;
+  @override
+  String? get projectId => command.projectId;
 
   factory PendingTodo.fromJson(Map<String, dynamic> json) =>
       PendingTodo(json['host'], json['name'], CreateTodo.fromJson(json['command']), json['createdAt']);
-
-  Map<String, Object> toJson() => {'host': host, 'name': name, 'command': command, 'createdAt': createdAt};
 
   TodoSummary get summary => TodoSummary(
     id: command.todoId,
@@ -70,7 +82,52 @@ class PendingTodo {
   );
 }
 
-/// 只排队新建。先落盘再发送，回执丢失时用同一条 CreateTodo 重试。
+class PendingNote extends _Pending {
+  PendingNote(super.host, super.name, this.command, super.createdAt, this.todoId, this.link);
+  @override
+  final SaveNote command;
+  final String? todoId;
+  final String? link;
+  @override
+  String get id => command.noteId;
+  @override
+  String? get projectId => command.projects?.firstOrNull?.projectId;
+
+  factory PendingNote.fromJson(Map<String, dynamic> json) => PendingNote(
+    json['host'],
+    json['name'],
+    SaveNote.fromJson(json['command']),
+    json['createdAt'],
+    json['todoId'],
+    json['link'],
+  );
+
+  @override
+  Map<String, Object> toJson() => {...super.toJson(), 'todoId': ?todoId, 'link': ?link};
+
+  NoteSummary get summary {
+    final text = todoText(command.markdown ?? command.url ?? '');
+    return NoteSummary(
+      id: id,
+      title: command.title ?? text.title,
+      summary: text.description,
+      kind: command.draftId != null
+          ? NoteKind.article
+          : command.markdown != null
+          ? NoteKind.markdown
+          : NoteKind.url,
+      url: command.url ?? link,
+      projects: command.projects ?? const [],
+      imageCount: 0,
+      totalBytes: 0,
+      sessions: const [],
+      createdAt: createdAt,
+      updatedAt: createdAt,
+    );
+  }
+}
+
+/// 待办、笔记只排队新建。先落盘再发送，回执丢失时沿用原 ID 重试。
 class TodoOutbox extends ChangeNotifier {
   TodoOutbox._(this._vault);
 
@@ -79,10 +136,13 @@ class TodoOutbox extends ChangeNotifier {
     final box = TodoOutbox._(vault)
       .._host = data['host'] as String?
       .._project = data['project'] as String?
+      .._noteHost = data['noteHost'] as String?
+      .._noteProject = data['noteProject'] as String?
+      .._notePreferred = Map.from(data['notePreferred'] as Map? ?? {})
       .._preferred = Map.from(data['preferred'] as Map? ?? {});
     for (final raw in data['items'] as List? ?? []) {
-      final item = PendingTodo.fromJson(raw);
-      box._items[item.command.todoId] = item;
+      final item = raw['command']['type'] == 'SaveNote' ? PendingNote.fromJson(raw) : PendingTodo.fromJson(raw);
+      box._items[item.id] = item;
     }
     return box;
   }
@@ -91,20 +151,32 @@ class TodoOutbox extends ChangeNotifier {
   String? _host;
   String? _project;
   Map<String, String> _preferred = {};
-  Map<String, PendingTodo> _items = {};
-  Iterable<PendingTodo> get items => _items.values;
+  String? _noteHost;
+  String? _noteProject;
+  Map<String, String> _notePreferred = {};
+  Map<String, _Pending> _items = {};
+  Iterable<PendingTodo> get items => _items.values.whereType<PendingTodo>();
+  Iterable<PendingNote> get notes => _items.values.whereType<PendingNote>();
   final sending = <String>{};
   final errors = <String, String>{};
   Future<void> _writes = Future.value();
 
-  TodoTarget? initial(List<Computer> hosts) {
+  TodoTarget? initial(List<Computer> hosts, {bool note = false}) {
     if (hosts.isEmpty) return null;
-    final last = hosts.where((c) => c.host.id == _host).firstOrNull;
-    if (last != null) return (last, projectOf(last, _project));
+    final last = hosts.where((c) => c.host.id == (note ? _noteHost : _host)).firstOrNull;
+    if (last != null) return (last, projectOf(last, note ? _noteProject : _project));
     return (hosts.where((c) => c.todosEnabled).firstOrNull ?? hosts.first, null);
   }
 
-  Map<String, TodoTarget> projects(List<Computer> hosts) => workbenchProjects(hosts, preferred: _preferred);
+  Map<String, TodoTarget> projects(List<Computer> hosts, {bool note = false}) =>
+      workbenchProjects(hosts, preferred: note ? _notePreferred : _preferred);
+
+  Future<void> recordNote(Computer c, SaveNote command, {String? todoId, String? link}) async {
+    final item = PendingNote(c.host.id, c.host.name, command, DateTime.now().millisecondsSinceEpoch, todoId, link);
+    final p = projectOf(c, item.projectId);
+    await _save(item.id, item, p == null ? null : projectKey(c, p));
+    send(c);
+  }
 
   Future<void> record(Computer c, CreateTodo command) async {
     final item = PendingTodo(c.host.id, c.host.name, command, DateTime.now().millisecondsSinceEpoch);
@@ -115,23 +187,32 @@ class TodoOutbox extends ChangeNotifier {
 
   Future<void> discard(String id) => _save(id, null, null);
 
-  Future<void> _save(String id, PendingTodo? item, String? key) {
+  Future<void> _save(String id, _Pending? item, String? key) {
     final write = _writes.then((_) async {
       final next = {..._items}..remove(id);
       if (item != null) next[id] = item;
-      final host = item?.host ?? _host;
-      final project = item == null ? _project : item.command.projectId;
+      final host = item is PendingTodo ? item.host : _host;
+      final project = item is PendingTodo ? item.projectId : _project;
+      final noteHost = item is PendingNote ? item.host : _noteHost;
+      final noteProject = item is PendingNote ? item.projectId : _noteProject;
       final preferred = {..._preferred};
-      if (key != null) preferred[key] = item!.host;
+      final notePreferred = {..._notePreferred};
+      if (key != null) (item is PendingNote ? notePreferred : preferred)[key] = item!.host;
       await _vault.saveTodoOutbox({
         'items': next.values.toList(),
         'host': ?host,
         'project': ?project,
         'preferred': preferred,
+        'noteHost': ?noteHost,
+        'noteProject': ?noteProject,
+        'notePreferred': notePreferred,
       });
       _host = host;
       _project = project;
       _preferred = preferred;
+      _noteHost = noteHost;
+      _noteProject = noteProject;
+      _notePreferred = notePreferred;
       _items = next;
       errors.remove(id);
       notifyListeners();
@@ -143,18 +224,30 @@ class TodoOutbox extends ChangeNotifier {
 
   void send(Computer c) {
     if (!c.todosEnabled) return;
-    for (final item in items.where((i) => i.host == c.host.id)) {
-      final id = item.command.todoId;
+    for (final item in _items.values.where((i) => i.host == c.host.id)) {
+      if (item is PendingNote && item.todoId != null && (c.loadingTodos || c.todosFailed)) continue;
+      final id = item.id;
       if (!sending.add(id)) continue;
       errors.remove(id);
       unawaited(_send(c, item));
     }
   }
 
-  Future<void> _send(Computer c, PendingTodo item) async {
-    final id = item.command.todoId;
+  Future<void> _send(Computer c, _Pending item) async {
+    final id = item.id;
     try {
-      await c.writeTodo(item.command);
+      switch (item) {
+        case PendingTodo():
+          await c.writeTodo(item.command);
+        case PendingNote():
+          final note = await c.writeNote(item.command);
+          // 两步共用同一条待发，第二步断线也可重试。用最新待办，已删除或已替换的网址不再改。
+          final todo = c.todos[item.todoId];
+          if (todo != null && item.link != null && todo.note?.id != note.id) {
+            final update = linkTodo(todo, item.link!, note);
+            if (update != null) await c.writeTodo(update);
+          }
+      }
       if (_items[id] == item) await discard(id);
     } on Disconnected {
       // 下次连上由 onTodosReady 再送。

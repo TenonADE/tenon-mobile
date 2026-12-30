@@ -105,7 +105,12 @@ class Computers extends ChangeNotifier {
     (item) => picked == null || picked!.host.id == item.host || !all.any((c) => c.host.id == item.host),
   );
 
-  bool get showWorkbench => shown.any((c) => c.canRecordTodo || c.hasArtifactList) || pendingTodos.isNotEmpty;
+  Iterable<PendingNote> get pendingNotes => todoOutbox.notes.where(
+    (item) => picked == null || picked!.host.id == item.host || !all.any((c) => c.host.id == item.host),
+  );
+
+  bool get showWorkbench =>
+      pendingNotes.isNotEmpty || shown.any((c) => c.canRecordTodo || c.hasArtifactList) || pendingTodos.isNotEmpty;
   final Seen _seen;
   final LastChoices _choices;
 
