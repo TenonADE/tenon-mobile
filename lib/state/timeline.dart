@@ -167,6 +167,15 @@ class Timeline {
     return start != null && _opensTurn(item) ? start : null;
   }
 
+  /// 旧版电脑的摘要没有发言时间，只看已经读到的消息。
+  int? get lastUserMessageAt {
+    final last = _items
+        .whereType<UserMessageItem>()
+        .where((item) => item.parentItemId == null && !isIncoming(item))
+        .lastOrNull;
+    return last == null ? null : sentAt(last);
+  }
+
   /// 电脑重启等情况下可能没有结束时间，不拿当前时间补算。
   Duration? elapsed(String id) => switch (_times[id]) {
     (start: final start?, end: final end?) when end >= start => Duration(milliseconds: end - start),

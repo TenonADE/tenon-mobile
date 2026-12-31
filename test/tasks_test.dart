@@ -553,6 +553,26 @@ void main() {
     }
   });
 
+  test('Domo 跨电脑按主对话最近的用户发言排列，话题和回复不改变顺序', () async {
+    desk
+      ..coordinator = 'lead'
+      ..sessions = [
+        domo('busy'),
+        session('topic', updatedAt: 90, more: {'topicOf': 'busy'}),
+        domo('empty'),
+      ]
+      ..activities = [const ActivitySummary(sessionId: 'busy', waitingCount: 0, updatedAt: 80, lastUserMessageAt: 20)];
+    other
+      ..coordinator = 'lead'
+      ..sessions = [domo('recent')]
+      ..activities = [const ActivitySummary(sessionId: 'recent', waitingCount: 0, lastUserMessageAt: 30)];
+    await connect([desk, other]);
+    expect(ids(tasks().agents), ['recent', 'busy', 'empty']);
+    desk.push(const ActivitySummary(sessionId: 'busy', waitingCount: 0, updatedAt: 80, lastUserMessageAt: 40));
+    await until(() => computers.all.first.activityOf('busy')?.lastUserMessageAt == 40);
+    expect(ids(tasks().agents), ['busy', 'recent', 'empty']);
+  });
+
   test('Domo 和它的话题不进项目，也不能分组；派出的不在两种视图里，只列在 Domo 自己那里，置顶后才出现', () async {
     desk
       ..projects = [...desk.projects, _project('q')]

@@ -145,6 +145,11 @@ class Task {
   /// 最近活动的时间，子对话的也算。
   late final int latest = children.map((task) => task.latest).fold(computer.activeAt(session), max);
 
+  late final int lastUserMessageAt =
+      computer.activityOf(session.id)?.lastUserMessageAt ??
+      computer.openConversation(session.id)?.recentPage?.lastUserMessageAt ??
+      -1;
+
   /// 所在的项目，找不到时算“无项目”。
   late final Folder folder = _tasks.folderOf(computer, session.projectId);
 
@@ -277,6 +282,7 @@ class Tasks {
               : others)
           .add(task);
     }
+    agents.sort(_byUserMessage);
     snoozed.sort((a, b) => a.session.snoozedUntil!.compareTo(b.session.snoozedUntil!));
     pinned.sort(_byPin);
     _arrange();
@@ -474,6 +480,12 @@ class Tasks {
   });
 
   static int _byLatest(Task a, Task b) => b.latest.compareTo(a.latest);
+
+  // 只看 Domo 主对话里用户发出的消息，话题和后台工作不影响位置。
+  static int _byUserMessage(Task a, Task b) {
+    final order = b.lastUserMessageAt.compareTo(a.lastUserMessageAt);
+    return order != 0 ? order : (b.session.createdAt ?? 0).compareTo(a.session.createdAt ?? 0);
+  }
 
   static int _byPin(Task a, Task b) => b.pin!.at.compareTo(a.pin!.at);
 

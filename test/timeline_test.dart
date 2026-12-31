@@ -317,6 +317,12 @@ void main() {
     });
     final wake = user('wake', '有任务做完了', turnId: 'w');
     final steer = user('steer', '先别急', turnId: 'w');
+    test('旧电脑上按实际发言时间排，首条唤醒消息不计入，同轮的用户插话计入', () {
+      final first = UserMessageItem.fromJson({...wake.toJson(), 'startedAt': 100});
+      final next = UserMessageItem.fromJson({...steer.toJson(), 'startedAt': 200});
+      expect(Timeline(page([first])).lastUserMessageAt, isNull);
+      expect(Timeline(page([first, next])).lastUserMessageAt, 200);
+    });
     List<String?> wakes(Timeline timeline) => [
       for (final row in timeline.rows)
         if (row.entries.single.value case final UserMessageItem item) timeline.wakeOf(item),

@@ -978,6 +978,7 @@
   "commandNew": "开始一个新对话",
   "commandStop": "停止这一轮",
   "commandBuiltinCompact": "压缩前面的对话，腾出上下文",
+  "commandBuiltinReview": "审查未提交的改动，或按要求审查",
   "commandBuiltinContext": "看上下文用了多少、被什么占着",
   "commandBuiltinUsage": "看花费和套餐额度",
   "commandBuiltinInit": "读一遍项目，生成给 Agent 看的说明文件",
