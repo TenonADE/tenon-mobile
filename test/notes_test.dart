@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tenon_mobile/state/artifact_files.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/notes.dart';
 import 'package:tenon_mobile/state/todos.dart';
@@ -12,17 +11,21 @@ import 'artifacts_test.dart' show plugin;
 import 'fake_desk.dart';
 import 'fake_host.dart';
 
-NoteSummary note(String id, [String title = '文章']) => NoteSummary(
+ArtifactSummary note(String id, [String title = '文章']) => ArtifactSummary(
   id: id,
   title: title,
-  kind: NoteKind.markdown,
-  imageCount: 0,
+  kind: ArtifactKind.note,
+  entry: 'note.md',
+  fileCount: 1,
+  latestVersion: 1,
   totalBytes: 0,
-  projects: const [],
   sessions: const [],
   createdAt: 1,
   updatedAt: 2,
 );
+
+ArtifactDetail detail(int version) =>
+    ArtifactDetail.fromJson({...note('old').toJson(), 'latestVersion': version, 'versions': []});
 
 const url = 'https://example.com/a';
 
@@ -38,14 +41,14 @@ TodoSummary todo(String title, [String? description]) => TodoSummary(
 
 Future<FakeDesk> start({Message? Function(Request)? answer}) async {
   final desk = await FakeDesk.start();
-  desk.settings = const PeerFeatures(workbench: true, artifactFiles: true);
+  desk.settings = const PeerFeatures(unifiedWorkbench: true, artifactFiles: true);
   desk.answer = (request) {
     if (answer?.call(request) case final result?) return result;
     final result = switch (request.command) {
       ListPlugins() => PluginList(plugins: [plugin('workbench', enabled: true)]),
-      ListNotes() => NoteList(notes: [note('old')]),
+      ListArtifacts() => ArtifactList(artifacts: [note('old')]),
       ListTodos() => TodoList(todos: [todo(url)]),
-      SaveNote cmd => NoteResult(note: note(cmd.noteId)),
+      SaveNote cmd => ArtifactPublished(artifact: note(cmd.artifactId)),
       UpdateTodo cmd => TodoResult(todo: todo(cmd.title!)),
       _ => null,
     };
@@ -58,17 +61,43 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(useRealNetwork);
 
+  test('网址按码点计数，超过 4096 字时自动抓取和手动重试都不发命令', () async {
+    final desk = await start(
+      answer: (request) => request.command is FetchNote
+          ? Response(
+              requestId: request.requestId,
+              result: const NotePreview(title: '文章', markdown: '正文', method: NoteFetchMethod.local),
+            )
+          : null,
+    );
+    final c = (await pairAll([desk])).all.single;
+    await until(() => c.workbenchEnabled);
+    final fetch = NoteFetch();
+    final limit = url + '🍵' * (4096 - url.length);
+    expect(noteUrlTooLong(limit), isFalse);
+    await fetch.fetch(c, limit);
+    expect(fetch.preview?.title, '文章');
+    final long = '${limit}a';
+    c.saveNoteDraft('new', {'text': long});
+    expect(noteUrlTooLong(long), isTrue);
+    await fetch.fetch(c, c.noteDraft('new')!['text']);
+    await fetch.fetch(c, long, use: NoteFetchMethod.firecrawl);
+    expect(fetch.preview, isNull);
+    expect(fetch.busy, isFalse);
+    expect(desk.commands.whereType<FetchNote>().map((cmd) => cmd.url), [limit]);
+  });
+
   test('换网址、取消之后，旧抓取迟到不能改掉当前预览', () async {
     final ids = <String>[];
     final desk = await start(
       answer: (request) {
         if (request.command is! FetchNote) return null;
         ids.add(request.requestId);
-        return const NoteUpdated(noteId: 'unused');
+        return const ArtifactUpdated(artifactId: 'unused');
       },
     );
     final c = (await pairAll([desk])).all.single;
-    await until(() => c.todosEnabled);
+    await until(() => c.workbenchEnabled);
     final fetch = NoteFetch();
     final first = fetch.fetch(c, url);
     await until(() => ids.length == 1);
@@ -77,14 +106,14 @@ void main() {
     void finish(int i) => desk.send(
       Response(
         requestId: ids[i],
-        result: NotePreview(draftId: 'draft$i', title: '抓取$i', imageCount: 0, method: NoteFetchMethod.local),
+        result: NotePreview(markdown: '正文$i', title: '抓取$i', method: NoteFetchMethod.local),
       ),
     );
     finish(1);
     await second;
     finish(0);
     await first;
-    expect(fetch.preview?.draftId, 'draft1');
+    expect(fetch.preview?.markdown, '正文1');
     final third = fetch.fetch(c, url, use: NoteFetchMethod.firecrawl);
     await until(() => ids.length == 3);
     fetch.cancel();
@@ -100,16 +129,16 @@ void main() {
     late FakeDesk desk;
     desk = await start(
       answer: (request) {
-        if (request.command case ListNotes(:final cursor)) {
+        if (request.command case ListArtifacts(:final cursor)) {
           if (cursor != null) {
-            desk.send(NoteUpdated(noteId: 'a', note: note('a', '最新')));
-            desk.send(const NoteUpdated(noteId: 'b'));
-            desk.send(NoteUpdated(noteId: 'c', note: note('c')));
+            desk.send(ArtifactUpdated(artifactId: 'a', artifact: note('a', '最新')));
+            desk.send(const ArtifactUpdated(artifactId: 'b'));
+            desk.send(ArtifactUpdated(artifactId: 'c', artifact: note('c')));
           }
           return Response(
             requestId: request.requestId,
-            result: NoteList(
-              notes: [note('a'), note('b'), if (cursor != null) note('d')],
+            result: ArtifactList(
+              artifacts: [note('a'), note('b'), if (cursor != null) note('d')],
               nextCursor: cursor == null ? 'page:2' : null,
             ),
           );
@@ -118,14 +147,14 @@ void main() {
       },
     );
     final c = (await pairAll([desk])).all.single;
-    await until(() => c.todosEnabled && !c.loadingNotes);
-    expect(desk.commands.whereType<ListNotes>().map((cmd) => cmd.cursor), [null, 'page:2']);
-    expect(c.notes.keys, unorderedEquals(['a', 'c', 'd']));
-    expect(c.notes['a']!.title, '最新');
+    await until(() => c.workbenchEnabled && !c.loadingArtifacts);
+    expect(desk.commands.whereType<ListArtifacts>().map((cmd) => cmd.cursor), [null, 'page:2']);
+    expect(c.artifacts.keys, unorderedEquals(['a', 'c', 'd']));
+    expect(c.artifacts['a']!.title, '最新');
     desk.cut();
-    await until(() => !c.todosEnabled);
-    expect(c.notes, hasLength(3));
-    expect(desk.commands.whereType<GetNote>(), isEmpty);
+    await until(() => !c.workbenchEnabled);
+    expect(c.artifacts, hasLength(3));
+    expect(desk.commands.whereType<GetArtifact>(), isEmpty);
   });
 
   test('自写和网址离线入同一队列，重启后同一 ID 只发一次，选择与待办独立', () async {
@@ -138,13 +167,15 @@ void main() {
     final desk = await start();
     final before = await Computers.load();
     final c = await before.pair(desk.host.link());
-    await until(() => c.live && c.notes.isNotEmpty && c.projects.isNotEmpty);
+    await until(() => c.live && c.artifacts.isNotEmpty && c.projects.isNotEmpty);
     await c.cache.flush();
     final reconnect = desk.cut();
-    await until(() => !c.todosEnabled);
-    await before.todoOutbox.recordNote(c, const SaveNote(noteId: 'link', url: url));
-    final cmd = SaveNote(noteId: 'write', markdown: '标题\n正文', projects: [noteProject(c, c.projects.first)]);
+    await until(() => !c.workbenchEnabled);
+    await before.todoOutbox.recordNote(c, const SaveNote(artifactId: 'link', url: url, markdown: url));
+    final cmd = SaveNote(artifactId: 'write', markdown: '标题\n正文', projectId: c.projects.first.id);
     await before.todoOutbox.recordNote(c, cmd);
+    c.saveNoteDraft('edit:old', {'version': 1, 'markdown': '还没写完'});
+    before.pause();
     expect(desk.commands.whereType<SaveNote>(), isEmpty);
     before.dispose();
     final after = await Computers.load();
@@ -154,15 +185,64 @@ void main() {
     });
     expect(after.pendingNotes.last.command.toJson(), cmd.toJson());
     final host = after.todoHosts.single;
-    expect(host.notes.keys, ['old']);
+    expect(host.artifacts.keys, ['old']);
+    expect(host.noteDraft('edit:old'), {'version': 1, 'markdown': '还没写完'});
     expect(after.todoOutbox.initial([host])?.$2, isNull);
     expect(after.todoOutbox.initial([host], note: true)?.$2?.id, c.projects.first.id);
     reconnect();
-    await until(() => host.todosEnabled);
+    await until(() => host.workbenchEnabled);
     after.todoOutbox.send(host);
     await until(() => after.pendingNotes.isEmpty);
-    expect(desk.commands.whereType<SaveNote>().map((cmd) => cmd.noteId), unorderedEquals(['link', 'write']));
+    expect(desk.commands.whereType<SaveNote>().map((cmd) => cmd.artifactId), unorderedEquals(['link', 'write']));
     expect((await TodoOutbox.load(after.vault)).notes, isEmpty);
+  });
+
+  test('旧待发笔记沿用原 ID、项目和待办关联，仅预览编号跳过，不影响同队列待办', () async {
+    final computers = await pairAll([await start()]);
+    final vault = computers.vault;
+    const base = {'host': 'host', 'name': '电脑', 'createdAt': 1};
+    await vault.saveTodoOutbox({
+      'items': [
+        {
+          ...base,
+          'command': {'type': 'SaveNote', 'noteId': 'draft', 'draftId': 'preview'},
+        },
+        {
+          ...base,
+          'command': {'type': 'CreateTodo', 'todoId': 't', 'title': '待办'},
+        },
+        {
+          ...base,
+          'command': {
+            'type': 'SaveNote',
+            'noteId': 'written',
+            'markdown': '正文',
+            'title': '标题',
+            'projects': [
+              {'deviceId': 'd', 'projectId': 'p', 'name': '项目'},
+            ],
+          },
+        },
+        {
+          ...base,
+          'command': {'type': 'SaveNote', 'noteId': 'link', 'url': url},
+          'todoId': 't',
+          'link': url,
+        },
+      ],
+    });
+    final box = await TodoOutbox.load(vault);
+    expect(box.items.single.id, 't');
+    expect(box.notes.map((n) => n.command.toJson()), [
+      const SaveNote(artifactId: 'written', markdown: '正文', title: '标题', projectId: 'p').toJson(),
+      const SaveNote(artifactId: 'link', markdown: url, url: url).toJson(),
+    ]);
+    expect((box.notes.last.todoId, box.notes.last.link), ('t', url));
+    await box.discard('written');
+    final restored = await TodoOutbox.load(vault);
+    expect(restored.notes.single.id, 'link');
+    expect(restored.items.single.id, 't');
+    expect((await vault.todoOutbox())['items'], hasLength(2));
   });
 
   test('只移除完整链接，保留同前缀网址、说明和其他属性，空标题取笔记标题', () {
@@ -170,14 +250,14 @@ void main() {
       'type': 'UpdateTodo',
       'todoId': 't',
       'title': '按 改',
-      'noteId': 'n',
+      'artifactId': 'n',
     });
     expect(linkTodo(todo(url, url), url, note('n'))!.toJson(), {
       'type': 'UpdateTodo',
       'todoId': 't',
       'title': '文章',
       'description': null,
-      'noteId': 'n',
+      'artifactId': 'n',
     });
     expect(linkTodo(todo('已修改', '$url/b'), url, note('n')), isNull);
   });
@@ -188,7 +268,7 @@ void main() {
       answer: (req) {
         if (req.command is UpdateTodo && first) {
           first = false;
-          return const NoteUpdated(noteId: 'unused');
+          return const ArtifactUpdated(artifactId: 'unused');
         }
         return null;
       },
@@ -198,53 +278,122 @@ void main() {
     await until(() => c.todos.isNotEmpty);
     await computers.todoOutbox.recordNote(
       c,
-      const SaveNote(noteId: 'same', url: url),
+      const SaveNote(artifactId: 'same', url: url, markdown: url),
       todoId: 't',
       link: url,
     );
     await until(() => !first);
     final reconnect = desk.cut();
-    await until(() => !c.todosEnabled && computers.todoOutbox.sending.isEmpty);
+    await until(() => !c.workbenchEnabled && computers.todoOutbox.sending.isEmpty);
     reconnect();
     await until(() => computers.pendingNotes.isEmpty);
-    expect(desk.commands.whereType<SaveNote>().map((cmd) => cmd.noteId), ['same', 'same']);
+    expect(desk.commands.whereType<SaveNote>().map((cmd) => cmd.artifactId), ['same', 'same']);
     final update = desk.commands.whereType<UpdateTodo>().last;
-    expect(update.noteId?.value, 'same');
+    expect(update.artifactId?.value, 'same');
     expect(update.title, '文章');
     expect(desk.commands.whereType<DeleteTodo>(), isEmpty);
   });
 
-  test('笔记和草稿图片走各自的相对路径，拒绝外网、越界路径和混合来源', () async {
+  test('改回打开时的标题和正文清除草稿，不提交新版本', () async {
+    final desk = await start();
+    final c = (await pairAll([desk])).all.single;
+    final edit = NoteEdit(c, detail(1), 1, '原文');
+    expect(edit.changed, isFalse);
+    edit.update('新标题', '原文');
+    expect(edit.changed, isTrue);
+    edit.update('文章', '新正文');
+    expect(c.noteDraft('edit:old')!['markdown'], '新正文');
+    edit.update('文章', '原文');
+    expect(c.noteDraft('edit:old'), isNull);
+    expect(edit.changed, isFalse);
+    expect(await edit.save((_) async => true), isFalse);
+    expect(desk.commands.whereType<UpdateArtifact>(), isEmpty);
+  });
+
+  test('恢复旧版草稿提示新版，放弃后重开显示最新正文，保留其他草稿', () async {
+    final desk = await start();
+    final c = (await pairAll([desk])).all.single;
+    await until(() => c.artifacts.isNotEmpty);
+    c.saveNoteDraft('new', {'text': '另一篇'});
+    NoteEdit(c, detail(1), 1, '原文').update('草稿标题', '草稿正文');
+    final edit = NoteEdit(c, detail(2), 2, '新版正文');
+    expect(edit.restored, isTrue);
+    expect(edit.version, 1);
+    expect(edit.newer, isTrue);
+    expect((edit.title, edit.markdown), ('草稿标题', '草稿正文'));
+    edit.discard();
+    expect(c.noteDraft('edit:old'), isNull);
+    expect(c.noteDraft('new'), {'text': '另一篇'});
+    final next = NoteEdit(c, detail(2), 2, '新版正文');
+    expect(next.restored || next.newer || next.changed, isFalse);
+    expect((next.version, next.title, next.markdown), (2, '文章', '新版正文'));
+    expect(desk.commands.whereType<UpdateArtifact>(), isEmpty);
+  });
+
+  test('恢复时和当前内容一致就清掉草稿，编辑期间收到更新仍能识别新版', () async {
+    final desk = await start();
+    final c = (await pairAll([desk])).all.single;
+    await until(() => c.artifacts.isNotEmpty);
+    NoteEdit(c, detail(1), 1, '原文').update('文章', '已发布');
+    final edit = NoteEdit(c, detail(2), 2, '已发布');
+    expect(edit.restored || edit.changed, isFalse);
+    expect(c.noteDraft('edit:old'), isNull);
+    edit.update('文章', '继续写');
+    desk.send(ArtifactUpdated(artifactId: 'old', artifact: ArtifactSummary.fromJson(detail(3).toJson())));
+    await until(() => edit.newer);
+    expect(edit.markdown, '继续写');
+    expect(edit.version, 2);
+  });
+
+  test('编辑提交基准版本，冲突保留草稿，确认后用新版本重发', () async {
     final desk = await start(
       answer: (req) {
-        if (req.command case ReadArtifactFile(:final offset)) {
+        if (req.command is GetArtifact) {
           return Response(
             requestId: req.requestId,
-            result: ArtifactFileData(
-              version: 'v',
-              mimeType: 'image/png',
-              size: 2,
-              offset: offset ?? 0,
-              data: offset == null ? 'AQ==' : 'Ag==',
+            result: ArtifactDetailResult(artifact: detail(2)),
+          );
+        }
+        if (req.command case UpdateArtifact(:final expectedVersion)) {
+          if (expectedVersion != 2) {
+            return Error(
+              requestId: req.requestId,
+              error: const CommandError(code: 'ArtifactChanged', message: ''),
+            );
+          }
+          return Response(
+            requestId: req.requestId,
+            result: ArtifactPublished(
+              artifact: ArtifactSummary.fromJson({...note('old').toJson(), 'latestVersion': 3}),
             ),
           );
         }
         return null;
       },
     );
-    final c = (await pairAll([desk])).all.single;
-    await until(() => c.todosEnabled);
-    for (final path in [url, '../a', '//example.org/x', 'data:image/png,x']) {
-      await expectLater(readNoteImage(c.client, path, noteId: 'n'), throwsA(ArtifactProblem.failed));
-    }
-    await expectLater(readNoteImage(c.client, 'a', noteId: 'n', draftId: 'd'), throwsA(ArtifactProblem.failed));
-    expect((await readNoteImage(c.client, 'img/a', noteId: 'n')).bytes, [1, 2]);
-    await readNoteImage(c.client, 'img/a', draftId: 'd');
-    final reads = desk.commands.whereType<ReadArtifactFile>().toList();
-    expect(reads, hasLength(4));
-    expect(reads.every((r) => r.source == ReadArtifactFileSource.note), isTrue);
-    expect(reads.first.noteId, 'n');
-    expect(reads.last.draftId, 'd');
-    expect(reads.last.version, 'v');
+    final computers = await pairAll([desk]);
+    final c = computers.all.single;
+    await until(() => c.artifacts.isNotEmpty);
+    final edit = NoteEdit(c, detail(1), 1, '原文')..update('文章', '我的正文');
+    Future<bool> save(bool overwrite) => edit.save((latest) async {
+      expect(latest.latestVersion, 2);
+      return overwrite;
+    });
+    expect(await save(false), isFalse);
+    expect(edit.newer, isTrue);
+    expect(c.noteDraft('edit:old')!['markdown'], '我的正文');
+    expect(desk.commands.whereType<UpdateArtifact>().map((cmd) => cmd.expectedVersion), [1]);
+    expect(await save(true), isTrue);
+    expect(c.noteDraft('edit:old'), isNull);
+    expect(desk.commands.whereType<UpdateArtifact>().map((cmd) => cmd.expectedVersion), [1, 1, 2]);
+    expect(desk.commands.whereType<UpdateArtifact>().last.markdown, '我的正文');
+    expect(c.artifacts['old']!.latestVersion, 3);
+  });
+
+  test('阅读时省去与标题相同的首行，正文和原始 Markdown 可区分', () {
+    expect(noteContent('# 标题\n\n正文', '标题'), '正文');
+    expect(noteContent('标题\n正文', '标题'), '正文');
+    expect(noteContent('## 小标题\n正文', '标题'), '## 小标题\n正文');
+    expect(noteContent('单行', '单行'), '单行');
   });
 }

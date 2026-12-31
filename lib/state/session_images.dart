@@ -132,7 +132,9 @@ class SessionImages {
     } while (offset < file.size);
     return result;
   }
+}
 
+class ExternalImages {
   /// 原生端加载外部图片，超时包括跳转和读取响应。
   Future<Uint8List> loadExternalImage(Uri url) async {
     if (!isExternalImageUrl(url)) throw const FormatException('Invalid image URL');

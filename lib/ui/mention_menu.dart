@@ -13,6 +13,7 @@ import 'app_shell.dart';
 import 'command_menu.dart';
 import 'partner_row.dart';
 import 'session_links.dart';
+import 'html_run_page.dart';
 import 'tall_row.dart';
 import 'theme.dart';
 
@@ -193,25 +194,19 @@ class _MentionMenuState extends State<MentionMenu> {
         }
 
         String? projectName(String? id) => host.projects.where((p) => p.id == id).firstOrNull?.name;
-        if (host.todosEnabled) {
+        if (host.workbenchEnabled) {
           final todos = host.todos.values.where((t) => t.status != TodoStatus.completed).toList()
             ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
           for (final t in todos) {
             add('todo', t.id, t.title, s.todos, projectName(t.projectId) ?? s.workbenchGlobal);
           }
-          final notes = host.notes.values.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-          for (final n in notes) {
-            add('note', n.id, n.title, s.notes, noteSource(s, n));
-          }
-        }
-        if (host.artifactsEnabled) {
-          final artifacts = host.artifacts.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+          final artifacts = host.artifacts.values.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
           for (final a in artifacts) {
             add(
               'artifact',
               a.id,
               a.title,
-              s.artifacts,
+              artifactKind(s, a.kind),
               '${projectName(a.projectId) ?? s.noProject} · v${a.latestVersion}',
             );
           }
@@ -285,7 +280,7 @@ class _MentionMenuState extends State<MentionMenu> {
       );
     }
     final loading =
-        hosts.any((c) => c.loadingTodos || c.loadingNotes || c.loadingArtifacts) ||
+        hosts.any((c) => c.loadingTodos || c.loadingArtifacts) ||
         _typing != null ||
         _request != null ||
         remote && _peers == null;
@@ -309,11 +304,7 @@ class _MentionMenuState extends State<MentionMenu> {
                   : null);
     return LookupList(
       key: widget.menu,
-      label: hosts.any((c) => c.todosEnabled)
-          ? s.mentionWorkbench
-          : hosts.any((c) => c.artifactsEnabled)
-          ? s.mentionMenuArtifacts
-          : s.mentionMenu,
+      label: hosts.any((c) => c.workbenchEnabled) ? s.mentionWorkbench : s.mentionMenu,
       query: needle,
       rows: rows,
       loading: waiting,

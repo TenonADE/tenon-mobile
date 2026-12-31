@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tenon_mobile/ui/artifact_theme.dart';
+import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/l10n/strings_en.dart';
 import 'package:tenon_mobile/l10n/strings_zh.dart';
@@ -25,6 +28,8 @@ class _Client extends Fake implements DaemonClient {
   bool ordinary = false;
   bool supported = true;
   bool snapshots = true;
+  @override
+  bool get unifiedWorkbench => supports((f) => f.unifiedWorkbench);
   ConnectionStatus status = ConnectionStatus.open;
   final requests = <ReadArtifactFile>[];
   FutureOr<ArtifactFileData> Function(ReadArtifactFile) reply = (_) => part([1]);
@@ -32,7 +37,7 @@ class _Client extends Fake implements DaemonClient {
   @override
   bool supports(bool? Function(PeerFeatures) feature) =>
       feature(DaemonClient.features) == true &&
-      feature(PeerFeatures(artifactFiles: supported, artifacts: snapshots)) == true;
+      feature(PeerFeatures(artifactFiles: supported, unifiedWorkbench: snapshots)) == true;
 
   @override
   Future<T> request<T extends CommandResult>(Command command, {String? requestId}) async {
@@ -53,6 +58,28 @@ class _Computer extends Fake implements Computer {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('发布的 HTML 保留文档类型和页面样式，主题只写入返回副本', () async {
+    const original = '<!DOCTYPE html><html lang="zh"><head><style>body{color:red}</style></head><body>中文</body>';
+    final file = (bytes: utf8.encode(original), mimeType: 'text/html; charset=utf-8');
+    for (final mode in Brightness.values) {
+      final variables = artifactVariables(mode == Brightness.dark ? TenonColors.dark : TenonColors.light, mode);
+      final themed = await themedArtifact(file, variables);
+      final html = utf8.decode(themed.bytes);
+      expect(html, startsWith('<!DOCTYPE html><html lang="zh"><head><style>@layer tenon'));
+      expect(html, contains('color-scheme: ${mode.name}'));
+      expect(html, contains('--tenon-chart-5'));
+      expect(html, contains('.tenon-card'));
+      expect(html, endsWith('</style><style>body{color:red}</style></head><body>中文</body>'));
+      expect(html, isNot(contains('<script')));
+      expect(utf8.decode(file.bytes), original);
+      final asset = (bytes: file.bytes, mimeType: 'text/plain');
+      expect((await themedArtifact(asset, variables)).bytes, same(file.bytes));
+    }
+    expect((await themedArtifact(file, null)).bytes, same(file.bytes));
+  });
+
   late _Client client;
   setUp(() => client = _Client());
 

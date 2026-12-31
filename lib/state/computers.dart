@@ -110,7 +110,7 @@ class Computers extends ChangeNotifier {
   );
 
   bool get showWorkbench =>
-      pendingNotes.isNotEmpty || shown.any((c) => c.canRecordTodo || c.hasArtifactList) || pendingTodos.isNotEmpty;
+      pendingNotes.isNotEmpty || shown.any((c) => c.canRecordTodo || c.workbenchOutdated) || pendingTodos.isNotEmpty;
   final Seen _seen;
   final LastChoices _choices;
 

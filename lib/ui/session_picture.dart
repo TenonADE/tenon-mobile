@@ -14,7 +14,7 @@ import 'request_rows.dart';
 import 'round_button.dart';
 import 'theme.dart';
 
-/// 回复和工具详情共用。外部图片进入视口时请求，路径始终交给对话所在的电脑。
+/// 回复、笔记和工具详情共用。外部图片进入视口时请求，路径始终交给对话所在的电脑。
 class SessionPicture extends StatelessWidget {
   const SessionPicture({
     super.key,
@@ -35,7 +35,7 @@ class SessionPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final images = RequestScope.of(context).conversation.images;
+    final images = url == null ? RequestScope.of(context).conversation.images : null;
     return _Thumbnail(this, images, key: ValueKey((images, path, url, replyId, itemId, contentIndex)));
   }
 }
@@ -44,7 +44,7 @@ class _Thumbnail extends StatefulWidget {
   const _Thumbnail(this.picture, this.images, {required super.key});
 
   final SessionPicture picture;
-  final SessionImages images;
+  final SessionImages? images;
 
   @override
   State<_Thumbnail> createState() => _ThumbnailState();
@@ -69,7 +69,7 @@ class _ThumbnailState extends State<_Thumbnail> with LoadWhenVisible {
     if (widget.picture.url != null && _webImage == null && _bytes == null && !_busy && _error == null) {
       loadWhenVisible(_load);
     }
-    if (RequestScope.of(context).online && _error is Disconnected) _load();
+    if (widget.images != null && RequestScope.of(context).online && _error is Disconnected) _load();
   }
 
   Future<void> _load({bool original = false}) async {
@@ -85,10 +85,10 @@ class _ThumbnailState extends State<_Thumbnail> with LoadWhenVisible {
     try {
       final picture = widget.picture;
       if (picture.url case final url?) {
-        final bytes = await widget.images.loadExternalImage(url);
+        final bytes = await ExternalImages().loadExternalImage(url);
         if (mounted) _bytes = bytes;
       } else {
-        final image = await widget.images.read(
+        final image = await widget.images!.read(
           path: picture.path,
           replyId: picture.replyId,
           itemId: picture.itemId,
@@ -126,7 +126,7 @@ class _ThumbnailState extends State<_Thumbnail> with LoadWhenVisible {
     final picture = widget.picture;
     final bytes = _bytes;
     final note = context.sizes.meta(colors.textSecondary);
-    final busy = _busy || _error is Disconnected && RequestScope.of(context).buffering;
+    final busy = _busy || widget.images != null && _error is Disconnected && RequestScope.of(context).buffering;
     final failed = !busy && _error != null;
     final reason = _error;
     final denied = reason is RequestFailed && reason.isCode('PermissionDenied');

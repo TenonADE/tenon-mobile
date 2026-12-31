@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -7,8 +8,14 @@ import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/artifact_files.dart';
 import '../state/computer.dart';
+import '../state/notes.dart';
 import 'action_sheet.dart';
+import 'app_shell.dart';
+import 'new_task_page.dart';
+import 'note_reader.dart';
+import 'question_card.dart';
 import 'artifact_surface.dart';
+import 'artifact_theme.dart';
 import 'confirm.dart';
 import 'line_icon.dart';
 import 'round_button.dart';
@@ -47,18 +54,55 @@ Future<void> openArtifact(
   String title, {
   int? version,
   String? entry,
+  String? filter,
 }) async {
-  final source = await Navigator.of(context, rootNavigator: true).push<String>(
+  // 编辑会改变列表排序，原卡片可能已滚出视口或被当前筛选隐藏。
+  final shell = AppShell.of(context);
+  final action = await Navigator.of(context, rootNavigator: true).push<Object>(
     MaterialPageRoute(
       builder: (_) => HtmlRunPage.artifact(computer: computer, id: id, title: title, version: version, entry: entry),
     ),
   );
-  if (source != null && context.mounted) {
-    await SessionLink.open(context, computer, source, computer.find(source, on: computer)?.session);
+  if (!shell.mounted || action == null) return;
+  final computers = shell.widget.computers;
+  if (shell.split && shell.part == ShellPart.workbench) shell.go(ShellPart.chats);
+  if (action case (final Computer host, final String sessionId)) {
+    await SessionLink.open(shell.context, host, sessionId, host.find(sessionId, on: host)?.session);
+  } else if (action case (final ArtifactDetail detail, final String? prompt)) {
+    final current = computer.artifacts[id];
+    final (host, project) = artifactTarget(
+      computer,
+      current == null ? detail.projectId : current.projectId,
+      computers.shown,
+      filter,
+    );
+    shell.navigator.push(
+      ShellRoute(
+        NewTaskPage(
+          computers,
+          computer: host,
+          projectId: project?.id,
+          noProject: project == null,
+          card: computer.resource('artifact', id, current?.title ?? detail.title, pinned: true),
+          prompt: prompt,
+        ),
+      ),
+    );
   }
 }
 
-String artifactKind(Strings s, ArtifactKind kind) => kind == ArtifactKind.canvas ? s.artifactCanvas : s.artifactPage;
+String artifactKind(Strings s, ArtifactKind kind) => switch (kind) {
+  .note => s.notes,
+  .canvas => s.artifactCanvas,
+  .html => s.artifactPage,
+};
+
+LineIconData artifactIcon(ArtifactKind? kind) => switch (kind) {
+  .note => LineIcons.article,
+  .canvas => LineIcons.stack,
+  .html => LineIcons.fileCode,
+  null => LineIcons.cube,
+};
 
 class HtmlRunPage extends StatefulWidget {
   const HtmlRunPage({
@@ -96,17 +140,26 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
   late int? _version = widget.snapshot?.version;
   late String? _entry = widget.snapshot?.entry ?? widget.target?.path;
   bool _readingDetails = false;
+  String? _markdown;
+  ArtifactDetail? _detail;
+  String get _title => _detail?.title ?? widget.snapshot?.title ?? widget.target!.path.split('/').last;
+
+  String? _variables;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_open());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final variables = widget.snapshot == null ? null : artifactVariables(context.colors, Theme.of(context).brightness);
+    final changed = variables != _variables;
+    _variables = variables;
+    if (_generation == 0 || changed && _surface != null) unawaited(_open());
   }
 
   void _close() {
     _surface?.dispose();
     _surface = null;
     _view = null;
+    _markdown = null;
   }
 
   Future<void> _open() async {
@@ -117,14 +170,53 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     final snapshot = widget.snapshot;
     setState(() => _problem = snapshot == null ? artifactProblem(computer.status, client) : computer.snapshotProblem);
     if (_problem != null) return;
-    if (snapshot != null && _version == null) {
+    if (snapshot != null) {
       try {
         final detail = await getArtifact(client, snapshot.id);
         if (!mounted || generation != _generation) return;
-        _version = detail.latestVersion;
-        _entry = detail.entry;
-      } on Exception {
-        if (mounted && generation == _generation) setState(() => _problem = ArtifactProblem.failed);
+        _detail = detail;
+        _version ??= detail.latestVersion;
+        _entry ??= detail.entry;
+        if (_entry == 'canvas.json') {
+          setState(() => _view = Center(child: Text(Strings.of(context).artifactCanvasUnsupported)));
+          return;
+        }
+        if (_entry!.toLowerCase().endsWith('.md')) {
+          final file = await readArtifactFile(
+            client,
+            status: () => computer.status,
+            artifactId: snapshot.id,
+            artifactVersion: _version,
+            path: _entry!,
+          );
+          if (!mounted || generation != _generation) return;
+          final markdown = utf8.decode(file.bytes);
+          final url = safeUrl(detail.url ?? '');
+          setState(() {
+            _markdown = markdown;
+            _view = NoteBody(
+              noteContent(markdown, _title),
+              key: ValueKey(_version),
+              header: url == null
+                  ? null
+                  : Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        icon: const LineIcon(LineIcons.linkSimple),
+                        label: Text(url.host),
+                        onPressed: () => openUrl(url, Strings.of(context), ScaffoldMessenger.of(context)),
+                      ),
+                    ),
+            );
+          });
+          return;
+        }
+      } on Exception catch (error) {
+        if (mounted && generation == _generation) {
+          setState(
+            () => _problem = computer.snapshotProblem ?? (error is ArtifactProblem ? error : ArtifactProblem.failed),
+          );
+        }
         return;
       }
     }
@@ -147,7 +239,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
       if (_surface != surface) throw ArtifactProblem.failed;
       try {
         if (snapshot != null && computer.snapshotProblem != null) throw computer.snapshotProblem!;
-        return await readArtifactFile(
+        final file = await readArtifactFile(
           client,
           status: () => computer.status,
           sessionId: widget.session?.id,
@@ -156,6 +248,8 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
           artifactVersion: version,
           path: path,
         );
+        // 原生 WebView 与网页版沙箱共用此回调，文件目录没有主题变量。
+        return await themedArtifact(file, _variables);
       } on Exception catch (error) {
         if (path == entry) fail(error is ArtifactProblem ? error : ArtifactProblem.failed);
         rethrow;
@@ -168,6 +262,26 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
       if (_surface == surface) setState(() => _view = KeyedSubtree(key: ObjectKey(surface), child: view));
     } on Exception catch (error) {
       fail(error is ArtifactProblem ? error : ArtifactProblem.sandbox);
+    }
+  }
+
+  Future<void> _edit() async {
+    final edit = NoteEdit(widget.computer, _detail!, _version!, _markdown!);
+    final reload = await Navigator.push(context, MaterialPageRoute<bool>(builder: (_) => EditNotePage(edit)));
+    if (reload != true || !mounted) return;
+    // 保存或放弃修改后都重新取最新版，不再沿用打开卡片时的快照。
+    _version = null;
+    _entry = null;
+    await _open();
+  }
+
+  Future<void> _project(ArtifactDetail detail, String? id) async {
+    try {
+      await widget.computer.writeArtifact(UpdateArtifact(artifactId: detail.id, projectId: Nullable(id)));
+    } on Exception catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Strings.of(context).changeFailed('$error'))));
+      }
     }
   }
 
@@ -213,7 +327,35 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
             ],
           ),
           if (detail.sourceSessionId case final source?)
-            SheetItem(s.artifactOrigin, icon: LineIcons.chatCircle, onTap: () => Navigator.pop(context, source)),
+            SheetItem(
+              s.artifactOrigin,
+              icon: LineIcons.chatCircle,
+              onTap: () => Navigator.pop(context, (computer, source)),
+            ),
+          SheetItem(
+            s.project,
+            icon: LineIcons.caretRight,
+            note: project?.name ?? s.workbenchGlobal,
+            items: [
+              SheetItem(s.workbenchGlobal, checked: detail.projectId == null, onTap: () => _project(detail, null)),
+              for (final p in computer.projects.where((p) => p.kind != ProjectKind.scratch))
+                SheetItem(p.name, checked: p.id == detail.projectId, onTap: () => _project(detail, p.id)),
+            ],
+          ),
+          if (detail.sessions.isNotEmpty)
+            SheetItem(
+              s.noteSessions,
+              icon: LineIcons.chatCircle,
+              items: [
+                for (final ref in detail.sessions)
+                  SheetItem(
+                    ref.title,
+                    note: computer.device(ref.deviceId)?.host.name ?? s.otherComputer,
+                    enabled: computer.device(ref.deviceId)?.usable == true,
+                    onTap: () => Navigator.pop(context, (computer.device(ref.deviceId)!, ref.sessionId)),
+                  ),
+              ],
+            ),
           SheetItem(s.artifactDelete, icon: LineIcons.trash, divided: true, onTap: () => _delete(detail)),
         ],
         detail: [
@@ -270,13 +412,16 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
         child: Column(
           children: [
             PageBar(
-              widget.snapshot?.title ?? widget.target!.path.split('/').last,
+              _title,
               flat: true,
               onBack: () => Navigator.pop(context),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  RoundButton(LineIcons.arrowClockwise, label: strings.refresh, plain: true, onPressed: _open),
+                  if (_markdown != null)
+                    RoundButton(LineIcons.pencilSimple, label: strings.noteEdit, plain: true, onPressed: _edit)
+                  else
+                    RoundButton(LineIcons.arrowClockwise, label: strings.refresh, plain: true, onPressed: _open),
                   if (widget.snapshot != null)
                     TextButton.icon(
                       onPressed: _details,
@@ -313,6 +458,26 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
                       ),
                     ),
             ),
+            if (_detail case final detail? when _problem == null && _view != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      icon: const LineIcon(LineIcons.chatCircle),
+                      label: Text(strings.noteTalk),
+                      onPressed: () => Navigator.pop(context, (detail, null)),
+                    ),
+                    if (_markdown != null)
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, (detail, strings.noteTodosPrompt)),
+                        child: Text(strings.noteToTodos),
+                      ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

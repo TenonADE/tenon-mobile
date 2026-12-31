@@ -228,7 +228,7 @@ class Composer extends StatelessWidget {
                           decoration: InputDecoration(
                             hintText: switch (draft.card?.kind) {
                               'todo' => strings.todoStartHint,
-                              'note' => strings.noteTalkHint,
+                              'artifact' => strings.noteTalkHint,
                               _ => suggestion?.text ?? hint,
                             },
                             hintStyle: TextStyle(color: colors.textTertiary),
@@ -251,7 +251,10 @@ class Composer extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (draft.card?.kind == 'note' && !sending && draft.text.trim().isEmpty)
+                      if (draft.card?.artifact == true &&
+                          computer.device(draft.card?.deviceId)?.artifacts[draft.card!.id]?.kind == ArtifactKind.note &&
+                          !sending &&
+                          draft.text.trim().isEmpty)
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -299,10 +302,8 @@ class Composer extends StatelessWidget {
                           children: [
                             _AddButton(
                               uploads,
-                              mentionLabel: computer.all().any((c) => c.todosEnabled)
+                              mentionLabel: computer.all().any((c) => c.workbenchEnabled)
                                   ? strings.mentionWorkbench
-                                  : computer.all().any((c) => c.artifactsEnabled)
-                                  ? strings.mentionMenuArtifacts
                                   : hasSessionOrFileLookup(computer)
                                   ? strings.mentionMenu
                                   : strings.mentionPartner,

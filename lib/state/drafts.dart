@@ -110,6 +110,22 @@ class Drafts {
     changed();
   }
 
+  // 工作台草稿也在切到后台时一起落盘。编辑中的版本号和正文必须一起恢复。
+  Map<String, dynamic>? note(String hostId, String key) {
+    final saved = _all[(hostId, 'workbench:draft:$key')];
+    return saved == null ? null : jsonDecode(saved.text) as Map<String, dynamic>;
+  }
+
+  void saveNote(String hostId, String key, Map<String, Object?>? value) {
+    final id = (hostId, 'workbench:draft:$key');
+    if (value == null) {
+      _all.remove(id);
+    } else {
+      _all[id] = (text: jsonEncode(value), partners: const [], mentions: const []);
+    }
+    changed();
+  }
+
   Draft? of(String hostId, String id) => _all[(hostId, id)];
 
   void restore(String hostId, String id, Draft draft) {

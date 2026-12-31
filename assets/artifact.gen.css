@@ -1,0 +1,68 @@
+/* Tenon HTML artifacts */
+@layer tenon {
+  body {
+    box-sizing: border-box;
+    max-width: 64rem;
+    margin: auto;
+    padding: clamp(1rem, 5vw, 3rem);
+    background: var(--tenon-bg);
+    color: var(--tenon-text);
+    font: 1rem/1.65 var(--tenon-font);
+    overflow-wrap: anywhere;
+    accent-color: var(--tenon-accent);
+  }
+  h1, h2, h3, h4, h5, h6 { margin: 1.4em 0 .5em; line-height: 1.25; text-wrap: balance; }
+  h1:first-child, h2:first-child, h3:first-child { margin-top: 0; }
+  h1 { font-size: clamp(1.65em, 5vw, 2.25em); }
+  h2 { font-size: 1.35em; }
+  h3 { font-size: 1.125em; }
+  a { color: var(--tenon-link); text-underline-offset: .2em; }
+  small, figcaption { color: var(--tenon-muted); }
+  ul, ol { padding-inline-start: 1.5em; }
+  li + li { margin-top: .3em; }
+  table {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+    margin-block: 1em;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+    background:
+      linear-gradient(to left, var(--tenon-card) 50%, transparent) right / 3rem 100% no-repeat local,
+      linear-gradient(to left, var(--tenon-border), transparent) right / 1.5rem 100% no-repeat scroll,
+      var(--tenon-card);
+    border-radius: var(--tenon-radius);
+  }
+  th, td { text-align: start; padding: .6em 1em; white-space: nowrap; border-bottom: 1px solid var(--tenon-border); }
+  th { color: var(--tenon-muted); }
+  pre, code { font: .92em/1.55 var(--tenon-mono); background: var(--tenon-card); }
+  code { padding: .12em .35em; border-radius: .3em; }
+  pre { padding: 1em; overflow-x: auto; border-radius: var(--tenon-radius); }
+  pre code { padding: 0; font-size: inherit; }
+  blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: .2em solid var(--tenon-border); color: var(--tenon-muted); }
+  button, input, select, textarea {
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: .5em .8em;
+    font: inherit;
+    color: inherit;
+    background: var(--tenon-card);
+    border: 1px solid var(--tenon-border);
+    border-radius: var(--tenon-radius);
+  }
+  button, input[type=submit], input[type=button] {
+    background: var(--tenon-accent);
+    color: var(--tenon-on-accent);
+    border-color: transparent;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  :disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 2px solid var(--tenon-link); outline-offset: 2px; }
+  img { max-width: 100%; height: auto; }
+  .tenon-card { background: var(--tenon-card); border-radius: var(--tenon-radius); padding: 1.25em; }
+  .tenon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1em; }
+  .tenon-tag { display: inline-block; padding: .15em .7em; border: 1px solid var(--tenon-border); border-radius: 100em; font-size: .85em; }
+  .tenon-number { font-size: 2em; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+}

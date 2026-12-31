@@ -16,7 +16,7 @@ import 'theme.dart';
 import 'tokens.gen.dart';
 
 bool hasSessionOrFileLookup(Computer computer) =>
-    computer.all().any((c) => c.todosEnabled || c.artifactsEnabled) ||
+    computer.all().any((c) => c.workbenchEnabled) ||
     computer.client.supports((f) => f.sessionCollaboration) ||
     computer.client.supports((f) => f.fileSearch) ||
     computer.client.supports((f) => f.remoteProjects);

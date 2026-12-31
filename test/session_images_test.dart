@@ -10,12 +10,10 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import 'fake_desk.dart';
 import 'fake_link.dart';
 
-class _UnusedDaemon extends Fake implements DaemonClient {}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('外部图片', () {
-    final images = SessionImages(_UnusedDaemon(), 's');
+    final images = ExternalImages();
     late HttpServer server;
     late Uri base;
 

@@ -115,10 +115,7 @@ class Computer extends ChangeNotifier {
       onPartners: _setPartners,
       onArtifact: applyArtifact,
       onTodo: (update) {
-        if (todosEnabled) _put(_todos, update.todoId, update.todo);
-      },
-      onNote: (update) {
-        if (todosEnabled) _put(_notes, update.noteId, update.note);
+        if (workbenchEnabled) _put(_todos, update.todoId, update.todo);
       },
       onPlugin: (update) {
         final wasEnabled = plugin('workbench')?.enabled;
@@ -151,12 +148,9 @@ class Computer extends ChangeNotifier {
         canRecordTodo = true;
         todos.addEntries(list.map((t) => MapEntry(t.id, t)));
       }
-      if (saved.notes case final list?) {
-        notes.addEntries(list.map((n) => MapEntry(n.id, n)));
-      }
       if (saved.artifacts case final list?) {
-        hasArtifactList = true;
-        _artifacts.addEntries(list.map((a) => MapEntry(a.id, a)));
+        canRecordTodo = true;
+        artifacts.addEntries(list.map((a) => MapEntry(a.id, a)));
       }
       sessions = saved.chats.sessions;
       _cachedActivities = {
@@ -197,8 +191,7 @@ class Computer extends ChangeNotifier {
     return {
       'projects': projects,
       if (canRecordTodo) 'todos': todos.values.toList(),
-      if (canRecordTodo) 'notes': notes.values.toList(),
-      if (hasArtifactList) 'artifacts': artifacts.toList(),
+      if (canRecordTodo) 'artifacts': artifacts.values.toList(),
       'chats': ListSessionsResult(sessions: chats, activities: [for (final session in chats) ?activityOf(session.id)]),
       'harnesses': harnesses,
       'coordinators': [
@@ -375,11 +368,10 @@ class Computer extends ChangeNotifier {
 
   // 断线时保留上次开放的入口和列表。只有本次连接已核对开关后才能写入。
   bool canRecordTodo = false;
-  bool hasArtifactList = false;
   bool _pluginsReady = false;
   bool get _workbench => _pluginsReady && !client.ordinary && plugin('workbench')?.enabled == true;
-  bool get artifactsEnabled => _workbench && client.supports((f) => f.artifacts);
-  bool get todosEnabled => _workbench && client.supports((f) => f.workbench);
+  bool get workbenchOutdated => _workbench && !client.unifiedWorkbench;
+  bool get workbenchEnabled => _workbench && client.unifiedWorkbench;
   Computer? device(String? id) =>
       id == null || id == host.deviceId ? this : all().where((c) => c.host.deviceId == id).firstOrNull;
 
@@ -390,17 +382,16 @@ class Computer extends ChangeNotifier {
     for (final m in mentions) {
       if (m.kind == null) continue;
       if (client.ordinary) return const ResourceIssue('relay', null);
+      if (!client.supportsResource(m.kind!)) return ResourceIssue('PeerUnsupported', host.name);
       // 跨机引用由对话电脑核对，手机不必连着来源电脑。
       if (m.remoteFrom(host.deviceId)) {
         if (!client.resourceAccess) return ResourceIssue('PeerUnsupported', host.name);
         continue;
       }
-      if (!client.supportsResource(m.kind!)) return const ResourceIssue('PeerUnsupported', null);
-      if (!(m.artifact ? artifactsEnabled : todosEnabled)) return const ResourceIssue('PluginUnavailable', null);
+      if (!workbenchEnabled) return const ResourceIssue('PluginUnavailable', null);
       final missing = switch (m.kind) {
         'todo' => !loadingTodos && !todosFailed && !todos.containsKey(m.id),
-        'note' => !loadingNotes && !notesFailed && !notes.containsKey(m.id),
-        'artifact' => !loadingArtifacts && !artifactsFailed && !_artifacts.containsKey(m.id),
+        'artifact' => !loadingArtifacts && !artifactsFailed && !artifacts.containsKey(m.id),
         _ => false,
       };
       if (missing) return const ResourceIssue('NotFound', null);
@@ -412,7 +403,7 @@ class Computer extends ChangeNotifier {
     if (card == null || card.remoteFrom(host.deviceId)) return true;
     return switch (card.kind) {
       'todo' => const {TodoStatus.pending, TodoStatus.inProgress}.contains(todos[card.id]?.status),
-      'note' => notes.containsKey(card.id),
+      'artifact' => artifacts.containsKey(card.id),
       _ => true,
     };
   }
@@ -440,19 +431,17 @@ class Computer extends ChangeNotifier {
 
   void _syncWorkbench() {
     if (!_pluginsReady) return;
-    canRecordTodo = todosEnabled;
-    hasArtifactList = artifactsEnabled;
-    if (!todosEnabled) {
+    canRecordTodo = workbenchEnabled;
+    if (!workbenchEnabled) {
       _todos.reset();
-      _notes.reset();
+      _artifacts.reset();
       todos.clear();
-      notes.clear();
+      artifacts.clear();
     } else {
       unawaited(refreshTodos());
-      unawaited(refreshNotes());
+      unawaited(refreshArtifacts());
       onTodosReady?.call();
     }
-    _syncArtifacts();
     for (final chat in _conversations.values) {
       if (chat.box.items.any((item) => item.mentions.any((m) => m.kind != null && !m.remoteFrom(host.deviceId)))) {
         chat.pump();
@@ -464,13 +453,13 @@ class Computer extends ChangeNotifier {
   final undone = <(String, String, String)>{};
 
   final _todos = _WorkbenchList<TodoSummary>();
-  final _notes = _WorkbenchList<NoteSummary>();
+  final _artifacts = _WorkbenchList<ArtifactSummary>();
   Map<String, TodoSummary> get todos => _todos.items;
-  Map<String, NoteSummary> get notes => _notes.items;
+  Map<String, ArtifactSummary> get artifacts => _artifacts.items;
   bool get todosFailed => _todos.failed;
-  bool get notesFailed => _notes.failed;
+  bool get artifactsFailed => _artifacts.failed;
   bool get loadingTodos => _todos.changes != null;
-  bool get loadingNotes => _notes.changes != null;
+  bool get loadingArtifacts => _artifacts.changes != null;
 
   void _put<T>(_WorkbenchList<T> list, String id, T? value) {
     list.changes?.add(id);
@@ -488,16 +477,16 @@ class Computer extends ChangeNotifier {
       final page = await client.request<TodoList>(ListTodos(cursor: cursor));
       return ({for (final t in page.todos) t.id: t}, page.nextCursor);
     });
-    if (todosEnabled && !loadingTodos && !todosFailed) onTodosReady?.call();
+    if (workbenchEnabled && !loadingTodos && !todosFailed) onTodosReady?.call();
   }
 
-  Future<void> refreshNotes() => _refresh(_notes, (cursor) async {
-    final page = await client.request<NoteList>(ListNotes(cursor: cursor));
-    return ({for (final n in page.notes) n.id: n}, page.nextCursor);
+  Future<void> refreshArtifacts() => _refresh(_artifacts, (cursor) async {
+    final page = await client.request<ArtifactList>(ListArtifacts(cursor: cursor));
+    return ({for (final n in page.artifacts) n.id: n}, page.nextCursor);
   });
 
   Future<void> _refresh<T>(_WorkbenchList<T> list, Future<(Map<String, T>, String?)> Function(String?) load) async {
-    if (!todosEnabled || list.changes != null) return;
+    if (!workbenchEnabled || list.changes != null) return;
     final changes = list.changes = <String>{};
     list.failed = false;
     notifyListeners();
@@ -523,88 +512,34 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<NoteSummary> writeNote(Command command) async {
-    if (!todosEnabled) throw const Disconnected();
-    final result = await client.request<NoteResult>(command);
-    if (todosEnabled) _put(_notes, result.note.id, result.note);
-    return result.note;
-  }
-
-  Future<void> deleteNote(String id) async {
-    if (!todosEnabled) throw const Disconnected();
-    await client.request<Ok>(DeleteNote(noteId: id));
-    if (todosEnabled) _put(_notes, id, null);
+  Future<ArtifactSummary> writeArtifact(Command command) async {
+    if (!workbenchEnabled) throw const Disconnected();
+    final result = (await client.request<ArtifactPublished>(command)).artifact;
+    if (workbenchEnabled && (artifacts[result.id]?.latestVersion ?? 0) <= result.latestVersion) {
+      _put(_artifacts, result.id, result);
+    }
+    return result;
   }
 
   Future<TodoSummary?> writeTodo(Command command) async {
-    if (!todosEnabled) throw const Disconnected();
+    if (!workbenchEnabled) throw const Disconnected();
     if (command is DeleteTodo) {
       await client.request<Ok>(command);
-      if (todosEnabled) _put(_todos, command.todoId, null);
+      if (workbenchEnabled) _put(_todos, command.todoId, null);
       return null;
     } else {
       final result = await client.request<TodoResult>(command);
-      if (todosEnabled) _put(_todos, result.todo.id, result.todo);
+      if (workbenchEnabled) _put(_todos, result.todo.id, result.todo);
       return result.todo;
     }
   }
 
   ArtifactProblem? get snapshotProblem =>
-      artifactProblem(status, client, snapshot: true) ?? (artifactsEnabled ? null : ArtifactProblem.disabled);
-
-  final _artifacts = <String, ArtifactSummary>{};
-  Iterable<ArtifactSummary> get artifacts => _artifacts.values;
-  bool artifactsFailed = false;
-  Map<String, ArtifactSummary?>? _duringLoad;
-  bool get loadingArtifacts => _duringLoad != null;
-
-  void _syncArtifacts() {
-    if (!artifactsEnabled) {
-      _duringLoad = null;
-      _artifacts.clear();
-      artifactsFailed = false;
-    } else if (!loadingArtifacts) {
-      unawaited(refreshArtifacts());
-    }
-  }
+      artifactProblem(status, client, snapshot: true) ?? (workbenchEnabled ? null : ArtifactProblem.disabled);
 
   void applyArtifact(ArtifactUpdated update) {
     if (update.artifact == null) clearArtifactSnapshots(client, update.artifactId);
-    if (!artifactsEnabled) return;
-    _duringLoad?[update.artifactId] = update.artifact;
-    _putArtifact(update.artifactId, update.artifact);
-    cache.changed();
-    notifyListeners();
-  }
-
-  void _putArtifact(String id, ArtifactSummary? artifact) {
-    if (artifact == null) {
-      _artifacts.remove(id);
-    } else {
-      _artifacts[id] = artifact;
-    }
-  }
-
-  Future<void> refreshArtifacts() async {
-    if (!artifactsEnabled || loadingArtifacts) return;
-    // 列表请求期间收到的推送优先，删除也不能被旧列表覆盖。
-    final changes = _duringLoad = <String, ArtifactSummary?>{};
-    artifactsFailed = false;
-    notifyListeners();
-    try {
-      final list = await listArtifacts(client);
-      if (_duringLoad != changes) return;
-      _artifacts
-        ..clear()
-        ..addEntries(list.map((a) => MapEntry(a.id, a)));
-      changes.forEach(_putArtifact);
-      cache.changed();
-    } on Exception {
-      if (_duringLoad != changes) return;
-      artifactsFailed = true;
-    }
-    _duringLoad = null;
-    notifyListeners();
+    if (workbenchEnabled) _put(_artifacts, update.artifactId, update.artifact);
   }
 
   PluginInfo? get coordinator => plugins
@@ -1063,6 +998,9 @@ class Computer extends ChangeNotifier {
     notifyListeners();
   }
 
+  Map<String, dynamic>? noteDraft(String key) => _drafts.note(host.id, key);
+  void saveNoteDraft(String key, Map<String, Object?>? value) => _drafts.saveNote(host.id, key, value);
+
   GitDrafts? gitDrafts(String id) => _drafts.gitDrafts(host.id, id);
 
   void saveGitDrafts(String id, String repo, Map<String, String> drafts) =>
@@ -1094,9 +1032,8 @@ class Computer extends ChangeNotifier {
   @override
   void dispose() {
     _grace?.cancel();
-    _duringLoad = null;
     _todos.reset();
-    _notes.reset();
+    _artifacts.reset();
     _pluginsReady = false;
     cache.close();
     live = false;
@@ -1144,11 +1081,9 @@ class Computer extends ChangeNotifier {
     // 换了途径，请求没有中断，只有按连接订阅的列表要重读。
     final switched = status == ConnectionStatus.open && next == ConnectionStatus.open;
     status = next;
-    _duringLoad = null;
     _pluginsReady = false;
     _todos.reset();
-    _notes.reset();
-    artifactsFailed = false;
+    _artifacts.reset();
     _remoteRead++;
     if (next != ConnectionStatus.open) live = false;
     _updateGrace();

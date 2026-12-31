@@ -136,8 +136,7 @@ void main() {
       'snapshotPaging': true,
       'sessionImages': true,
       'artifactFiles': true,
-      'artifacts': true,
-      'workbench': true,
+      'unifiedWorkbench': true,
       'resourceAccess': true,
       'attachments': true, // 上传和读取附件。
       'heartbeat': true,
