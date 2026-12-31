@@ -141,8 +141,9 @@ class CardPainter extends CustomPainter {
     }
     final fill = Paint()..color = color ?? colors.card;
     if (mine) {
+      // 渐变已带透明度，画笔不能再乘一次 alpha。
       fill
-        ..color = colors.mine
+        ..color = const Color(0xffffffff)
         ..shader = ui.Gradient.linear(Offset.zero, Offset(0, height), [colors['surface.mine-top'], colors.mine]);
     }
     canvas.drawRRect(shape, fill);

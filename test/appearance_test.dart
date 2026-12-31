@@ -1,14 +1,35 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_mobile/state/appearance.dart';
 import 'package:tenon_mobile/state/vault.dart';
+import 'package:tenon_mobile/ui/card.dart';
 import 'package:tenon_mobile/ui/theme.dart';
 import 'package:tenon_mobile/ui/tokens.gen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test('我的消息中央只保留渐变的透明度，不叠加画笔透明度或外阴影', () async {
+    const side = 97;
+    const size = Size.square(97);
+    for (final colors in [TenonColors.light, TenonColors.dark]) {
+      final recorder = ui.PictureRecorder();
+      CardPainter(colors, radius: TenonRadius.lg, mine: true).paint(Canvas(recorder), size);
+      final picture = recorder.endRecording();
+      addTearDown(picture.dispose);
+      final image = await picture.toImage(side, side);
+      addTearDown(image.dispose);
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      const center = side ~/ 2;
+      final alpha = bytes.getUint8((center * side + center) * 4 + 3);
+      final expected = (colors['surface.mine-top'].a + colors.mine.a) * 255 / 2;
+      expect(alpha, closeTo(expected, 1));
+    }
+  });
 
   test('未保存或取值失效的字段用默认值，不覆盖其他有效选择', () async {
     final vault = Vault();
@@ -77,12 +98,16 @@ void main() {
             ..tone = tone;
           final colors = TenonColors.of(appearance, mode);
           final code = colors.inlineCode(const TextStyle());
-          final card = Color.alphaBlend(colors.card, colors['wall.base']);
-          expect(
-            contrast(colors.mine, card),
-            greaterThanOrEqualTo(mode == Brightness.light ? 1.2 : 1.4),
-            reason: theme,
-          );
+          final wall = colors['wall.base'];
+          final card = Color.alphaBlend(colors.card, wall);
+          final mines = [Color.alphaBlend(colors.mine, wall), Color.alphaBlend(colors['surface.mine-top'], wall)];
+          final where = '$theme $accent $mode $tone';
+          expect(colors['border.mine'].a, greaterThan(0), reason: where);
+          if (accent == null) {
+            for (final mine in mines) {
+              expect(contrast(colors.accent, mine), greaterThanOrEqualTo(2.6), reason: where);
+            }
+          }
           for (final (name, text, surface) in [
             ('按钮', colors.accentText, colors.accent),
             ('淡底', colors.link, colors.tint),
@@ -97,7 +122,7 @@ void main() {
             ('底色', colors.link, colors.app),
             ('正文', colors.textTertiary, colors.raised),
             ('行内代码', code.color!, Color.alphaBlend(code.backgroundColor!, colors.raised)),
-            for (final mine in [colors.mine, colors['surface.mine-top']]) ...[
+            for (final mine in mines) ...[
               ('我的消息', colors.textPrimary, mine),
               ('消息备注', colors.mineSecondary, mine),
               ('消息链接', colors.mineLink, mine),
