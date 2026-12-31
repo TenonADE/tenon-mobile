@@ -2095,8 +2095,17 @@
       }
     }
   },
+  "stepStyle": "过程样式",
+  "stepStyleOption": "{style, select, icons{纯图标} other{图标 + 文字}}",
+  "@stepStyleOption": {
+    "placeholders": {
+      "style": {
+        "type": "String"
+      }
+    }
+  },
   "toolIcons": "工具图标",
-  "toolIconsOption": "{tone, select, gray{灰色} other{彩色}}",
+  "toolIconsOption": "{tone, select, grayLine{细线灰} graySolid{实心灰} colorDuotone{双色柔彩} colorSolid{实心柔彩} other{柔雾圆底}}",
   "@toolIconsOption": {
     "placeholders": {
       "tone": {

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/appearance.dart';
 import '../state/computer.dart';
 import '../state/conversation.dart';
 import '../state/session_images.dart';
@@ -219,7 +220,7 @@ class _LiveStep {
   TextSpan title(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final verb = context.sizes.steps(colors.textPrimary, weight: FontWeight.w600);
+    final verb = context.sizes.steps(colors.textPrimary, weight: FontWeight.w500);
     final step = this.step;
     if (step == null) return TextSpan(text: strings.working, style: verb);
     final named = _tenonLabel(strings, step) != null;
@@ -267,14 +268,12 @@ String activityText(Strings strings, SessionItem? item) => switch (item) {
   _ => strings.working,
 };
 
-/// 一行动作胶囊。放不下时依次省掉增减行数、失败数和“其他”，再放不下就整体缩小。
+/// 合并后的过程行：纯图标无胶囊直排，图标 + 文字在左侧排图标、右侧跟摘要文字。
 class _StepGroups extends StatelessWidget {
   const _StepGroups(this.groups, this.failures);
 
-  static const _iconSize = 14.0;
-  static const _gap = 4.0;
+  static const _sepGap = 6.0;
   static const _inner = 3.0;
-  static const _padding = EdgeInsets.fromLTRB(6, 3, 7, 3);
 
   final List<StepGroup> groups;
   final String? failures;
@@ -283,13 +282,54 @@ class _StepGroups extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final style = context.sizes.steps(colors.textSecondary);
-    final failed = failures == null ? null : TextSpan(text: failures, style: style);
+    final dotStyle = style.copyWith(color: colors.textTertiary.withValues(alpha: 0.45));
+    final failStyle = style.copyWith(color: colors.error);
+    final failed = failures == null ? null : TextSpan(text: failures, style: failStyle);
+    final semantic = [for (final group in groups) group.text, ?failures].join(' · ');
+
+    if (colors.stepStyle == StepsStyle.text) {
+      return Semantics(
+        label: semantic,
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: SpaceTokens.space8,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: SpaceTokens.space4,
+              children: [for (final group in groups) StepActionIcon(group.action)],
+            ),
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  style: style,
+                  children: [
+                    for (final (index, group) in groups.indexed) ...[
+                      if (index > 0) TextSpan(text: ' · ', style: dotStyle),
+                      TextSpan(text: group.text),
+                      if (group.diffs.isNotEmpty) _diffCount(context, group.diffs, prefix: ' ', style: style),
+                    ],
+                    if (failed != null) ...[
+                      TextSpan(text: ' · ', style: dotStyle),
+                      failed,
+                    ],
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     // 只做一次的不写次数。
     TextSpan? label(StepGroup group, bool lines) => group.count == 1 && (!lines || group.diffs.isEmpty)
         ? null
         : TextSpan(
-            style: context.sizes.steps(colors.textBody),
+            style: style,
             children: [
               if (group.count > 1) ...[
                 TextSpan(
@@ -314,18 +354,21 @@ class _StepGroups extends StatelessWidget {
       return width;
     }
 
+    final iconWidth = colors.toolIcons == ToolIconStyle.colorHalo ? _chipSize : 15.0;
+    final sepWidth = _sepGap * 2 + measure(TextSpan(text: '·', style: dotStyle));
+
     double width(List<StepGroup> groups, bool lines, TextSpan? failed) =>
-        _gap * (groups.length - 1) +
-        (failed == null ? 0 : _gap * 2 + measure(failed)) +
+        sepWidth * (groups.length - 1) +
+        (failed == null ? 0 : sepWidth + measure(failed)) +
         groups.fold(0, (sum, group) {
           final text = label(group, lines);
-          return sum + _padding.horizontal + _iconSize + (text == null ? 0 : _inner + measure(text));
+          return sum + iconWidth + (text == null ? 0 : _inner + measure(text));
         });
 
     final main = groups.length > 1 ? groups.where((group) => group.action != StepAction.other).toList() : groups;
     final choices = [(groups, true, failed), (groups, false, failed), (groups, false, null), (main, false, null)];
     return Semantics(
-      label: [for (final group in groups) group.text, ?failures].join(' · '),
+      label: semantic,
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, bounds) {
@@ -338,33 +381,32 @@ class _StepGroups extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: _gap,
               children: [
-                for (final group in shown)
-                  DecoratedBox(
-                    decoration: BoxDecoration(color: colors.field, borderRadius: TenonRadius.full),
-                    child: Padding(
-                      padding: _padding,
-                      child: Row(
-                        children: [
-                          _icon(colors, group.action),
-                          if (label(group, lines) case final text?)
-                            Padding(
-                              padding: const EdgeInsets.only(left: _inner),
-                              child: Text.rich(text),
-                            )
-                          else
-                            // 撑出和其他胶囊一样的高度。
-                            Text('', style: style),
-                        ],
-                      ),
+                for (final (index, group) in shown.indexed) ...[
+                  if (index > 0)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: _sepGap),
+                      child: Text('·', style: dotStyle),
                     ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      StepActionIcon(group.action),
+                      if (label(group, lines) case final text?)
+                        Padding(
+                          padding: const EdgeInsets.only(left: _inner),
+                          child: Text.rich(text),
+                        ),
+                    ],
                   ),
-                if (failed != null)
+                ],
+                if (failed != null) ...[
                   Padding(
-                    padding: const EdgeInsets.only(left: _gap),
-                    child: Text.rich(failed),
+                    padding: const EdgeInsets.symmetric(horizontal: _sepGap),
+                    child: Text('·', style: dotStyle),
                   ),
+                  Text.rich(failed),
+                ],
               ],
             ),
           );
@@ -372,16 +414,25 @@ class _StepGroups extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// 收起时四个动作的图标，和展开后每一步的图标各用各的。
-  static Widget _icon(TenonColors colors, StepAction action) {
+/// 收起摘要里的四个动作图标，跟随外观里选的工具图标预设。
+class StepActionIcon extends StatelessWidget {
+  const StepActionIcon(this.action, {super.key, this.style});
+
+  final StepAction action;
+  final ToolIconStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
     final (icon, color) = switch (action) {
-      StepAction.edit => (LineIcons.pencilSimple, ToolTokens.edit),
-      StepAction.execute => (LineIcons.terminalWindow, ToolTokens.exec),
-      StepAction.read => (LineIcons.eye, ToolTokens.read),
-      StepAction.other => (LineIcons.wrench, ToolTokens.other),
+      StepAction.edit => (LineIcons.pencilSimple, colors.toolEdit),
+      StepAction.execute => (LineIcons.terminalWindow, colors.toolExec),
+      StepAction.read => (LineIcons.eye, colors.toolRead),
+      StepAction.other => (LineIcons.wrench, colors.toolOther),
     };
-    return LineIcon(icon, size: _iconSize, color: colors.grayTools ? colors.textSecondary : color);
+    return _toolGlyph(colors, icon, color, style: style ?? colors.toolIcons, compact: true);
   }
 }
 
@@ -865,42 +916,60 @@ class _Rail extends CustomPainter {
   bool shouldRepaint(_Rail old) => old.color != color || old.height != height;
 }
 
-/// 工具的圆形图标，彩色或灰色由外观设置决定。
-class ToolChip extends StatelessWidget {
-  const ToolChip(this.kind, {super.key, this.failed = false});
-
-  final ToolKind kind;
-  final bool failed;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, color) = switch (kind) {
-      ToolKind.read => (LineIcons.fileText, ToolTokens.read),
-      ToolKind.edit => (LineIcons.pencilSimple, ToolTokens.edit),
-      ToolKind.delete => (LineIcons.fileX, ToolTokens.edit),
-      ToolKind.move => (LineIcons.folderOpen, ToolTokens.edit),
-      ToolKind.search => (LineIcons.magnifyingGlass, ToolTokens.search),
-      ToolKind.fetch => (LineIcons.globe, ToolTokens.search),
-      ToolKind.execute => (LineIcons.terminalWindow, ToolTokens.exec),
-      ToolKind.think => (LineIcons.lightbulb, ToolTokens.think),
-      ToolKind.switchMode => (LineIcons.arrowsLeftRight, ToolTokens.other),
-      ToolKind.other => (LineIcons.wrench, ToolTokens.other),
-    };
-    final colors = context.colors;
-    final gray = colors.grayTools && !failed;
+Widget _toolGlyph(
+  TenonColors colors,
+  LineIconData icon,
+  Color tone, {
+  required ToolIconStyle style,
+  bool failed = false,
+  bool compact = false,
+}) {
+  final color = failed
+      ? colors.toolFail
+      : style.colored
+      ? tone
+      : colors.textSecondary;
+  if (style == ToolIconStyle.colorHalo) {
     return Container(
       width: _chipSize,
       height: _chipSize,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: failed
-            ? ToolTokens.fail
-            : gray
-            ? colors.field
-            : color,
-      ),
-      child: Center(child: LineIcon(icon, size: 12, color: gray ? colors.textSecondary : Colors.white, selected: true)),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color.withValues(alpha: 0.15)),
+      child: Center(child: LineIcon(icon, size: 12, color: color)),
     );
+  }
+  final glyph = switch (style) {
+    ToolIconStyle.colorDuotone => LineIcon(icon, size: 15, color: color, selected: true),
+    ToolIconStyle.graySolid || ToolIconStyle.colorSolid => LineIcon(icon, size: 14, color: color, solid: true),
+    ToolIconStyle.grayLine || ToolIconStyle.colorHalo => LineIcon(icon, size: 14, color: color),
+  };
+  return compact ? glyph : SizedBox.square(dimension: _chipSize, child: Center(child: glyph));
+}
+
+/// 工具图标，5 种预设由外观设置决定，收起与展开共用。
+class ToolChip extends StatelessWidget {
+  const ToolChip(this.kind, {super.key, this.failed = false, this.style, this.compact = false});
+
+  final ToolKind kind;
+  final bool failed;
+  final ToolIconStyle? style;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final (icon, color) = switch (kind) {
+      ToolKind.read => (LineIcons.fileText, colors.toolRead),
+      ToolKind.edit => (LineIcons.pencilSimple, colors.toolEdit),
+      ToolKind.delete => (LineIcons.fileX, colors.toolEdit),
+      ToolKind.move => (LineIcons.folderOpen, colors.toolEdit),
+      ToolKind.search => (LineIcons.magnifyingGlass, colors.toolSearch),
+      ToolKind.fetch => (LineIcons.globe, colors.toolRead),
+      ToolKind.execute => (LineIcons.terminalWindow, colors.toolExec),
+      ToolKind.think => (LineIcons.lightbulb, colors.toolThink),
+      ToolKind.switchMode => (LineIcons.arrowsLeftRight, colors.toolOther),
+      ToolKind.other => (LineIcons.wrench, colors.toolOther),
+    };
+    return _toolGlyph(colors, icon, color, style: style ?? colors.toolIcons, failed: failed, compact: compact);
   }
 }
 

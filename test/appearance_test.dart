@@ -36,22 +36,32 @@ void main() {
     final initial = await Appearance.load(vault);
     expect((initial.mode, initial.tone, initial.step), (Mode.system, Tone.soft, TextStep.standard));
     expect(
-      (initial.theme, initial.toolTone, initial.relief, initial.replyCards, initial.accent),
-      ('plain', ToolTone.gray, false, true, null),
+      (initial.theme, initial.stepStyle, initial.toolIcons, initial.relief, initial.replyCards, initial.accent),
+      ('plain', StepsStyle.icons, ToolIconStyle.grayLine, false, true, null),
     );
     await vault.saveAppearance({
       'theme': 'removed',
       'mode': 'dark',
       'tone': 'invalid',
+      'stepStyle': 'unknown',
       'toolTone': 3,
       'accent': 'invalid',
       'replyCards': 'no',
       'relief': true,
     });
     final loaded = await Appearance.load(vault);
-    expect((loaded.theme, loaded.mode, loaded.tone, loaded.toolTone), ('plain', Mode.dark, Tone.soft, ToolTone.gray));
+    expect(
+      (loaded.theme, loaded.mode, loaded.tone, loaded.stepStyle, loaded.toolIcons),
+      ('plain', Mode.dark, Tone.soft, StepsStyle.icons, ToolIconStyle.grayLine),
+    );
     expect((loaded.accent, loaded.replyCards, loaded.relief), (null, true, true));
     expect((await vault.appearance())['theme'], 'removed');
+
+    // 兼容旧版 toolTone: gray / color 持久化字段。
+    await vault.saveAppearance({'toolTone': 'color'});
+    expect((await Appearance.load(vault)).toolIcons, ToolIconStyle.colorDuotone);
+    await vault.saveAppearance({'toolTone': 'gray'});
+    expect((await Appearance.load(vault)).toolIcons, ToolIconStyle.grayLine);
   });
 
   test('自选的强调色算出的几种颜色和桌面一致', () async {
@@ -198,7 +208,8 @@ void main() {
       ..step = TextStep.large
       ..theme = 'sky'
       ..replyCards = false
-      ..toolTone = ToolTone.color
+      ..stepStyle = StepsStyle.text
+      ..toolIcons = ToolIconStyle.colorHalo
       ..relief = true
       ..accent = const Color(0xff137a56);
     final saved = await Appearance.load(Vault());
@@ -206,7 +217,10 @@ void main() {
       (saved.mode, saved.tone, saved.step, saved.accent),
       (Mode.dark, Tone.strong, TextStep.large, const Color(0xff137a56)),
     );
-    expect((saved.theme, saved.replyCards, saved.toolTone, saved.relief), ('sky', false, ToolTone.color, true));
+    expect(
+      (saved.theme, saved.replyCards, saved.stepStyle, saved.toolIcons, saved.relief),
+      ('sky', false, StepsStyle.text, ToolIconStyle.colorHalo, true),
+    );
     saved.theme = 'mint';
     final next = await Appearance.load(Vault());
     expect((next.theme, next.accent), ('mint', null));
