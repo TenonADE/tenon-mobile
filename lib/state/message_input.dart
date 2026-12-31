@@ -293,18 +293,27 @@ Iterable<Match> _mentionsIn(String text, Iterable<String> titles) {
 }
 
 /// 只用选中时的标题定位，改名不影响历史消息。
-List<SessionMention> sentSessionMentions(String text, UserMessageItem item) {
-  if (item.references == null && item.remoteReferences == null) return const [];
+List<SessionMention> sentMentions(String text, UserMessageItem item) {
   final refs = [
     for (final id in item.references ?? const <String>[]) SessionMention(id, item.referenceTitles?[id] ?? ''),
     for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])
       SessionMention(m.sessionId, m.title ?? '', peerId: m.peerId),
+    for (final r in item.resourceReferences ?? const <ResourceReference>[])
+      if (r.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(r.kind))
+        SessionMention.resource(
+          r.kind,
+          r.id,
+          r.title,
+          deviceId: r.source?.deviceId,
+          deviceName: r.source?.name,
+          pinned: r.start == true || !text.contains('@${r.title}'),
+        ),
   ];
+  if (refs.isEmpty) return const [];
   final names = [
     for (final ref in refs)
       if (ref.title.isNotEmpty) ref.title,
     for (final p in item.partners ?? const <PartnerRef>[]) p.name,
-    for (final r in item.resourceReferences ?? const <ResourceReference>[]) r.title,
   ];
   final positions = <String, int?>{};
   final email = RegExp(r'[a-zA-Z0-9_.+-]');
@@ -316,7 +325,8 @@ List<SessionMention> sentSessionMentions(String text, UserMessageItem item) {
   }
   return [
     for (final ref in refs)
-      if (positions[ref.title] case final start? when names.indexOf(ref.title) == names.lastIndexOf(ref.title))
+      if (positions[ref.title] case final start?
+          when !ref.pinned && names.indexOf(ref.title) == names.lastIndexOf(ref.title))
         ref.at(start)
       else
         ref,

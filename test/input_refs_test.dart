@@ -121,7 +121,7 @@ void main() {
       referenceTitles: {'a': '发布', 'b': '发布计划'},
       remoteReferences: [RemoteSessionReferencesItem(sessionId: 'c', title: 'Tenon 产品展示 (1)', peerId: 'remote')],
     );
-    final hits = sentSessionMentions(text, item);
+    final hits = sentMentions(text, item);
     expect(hits.map((m) => m.start), [text.lastIndexOf('@发布'), text.indexOf('@发布计划'), text.indexOf('@Tenon')]);
     expect(hits.last.peerId, 'remote');
   });
@@ -139,7 +139,41 @@ void main() {
       partners: [PartnerRef(id: 'p', name: '搭档')],
       resourceReferences: [ResourceReference(pluginId: 'workbench', kind: 'note', id: 'r', title: '工作台')],
     );
-    expect(sentSessionMentions(text, item).map((m) => m.start), everyElement(isNull));
+    expect(sentMentions(text, item).map((m) => m.start), everyElement(isNull));
+  });
+
+  test('工作台引用和对话一起定位，直接开始的待办保留卡片', () {
+    const text = '对照 @首页 和 @需求，确认 @验收，参考 @原对话，另有 @独立';
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: text,
+      references: ['a'],
+      referenceTitles: {'a': '原对话'},
+      resourceReferences: [
+        ResourceReference(pluginId: 'workbench', kind: 'todo', id: 't', title: '验收'),
+        ResourceReference(pluginId: 'workbench', kind: 'note', id: 'n', title: '需求'),
+        ResourceReference(
+          pluginId: 'workbench',
+          kind: 'artifact',
+          id: 'a',
+          title: '首页',
+          source: ResourceSource(deviceId: 'other', name: '电脑 B'),
+        ),
+        ResourceReference(pluginId: 'workbench', kind: 'todo', id: 'p', title: '独立', start: true),
+      ],
+    );
+    final refs = sentMentions(text, item);
+    expect(refs.map((r) => r.start), [
+      text.indexOf('@原对话'),
+      text.indexOf('@验收'),
+      text.indexOf('@需求'),
+      text.indexOf('@首页'),
+      null,
+    ]);
+    expect(refs[3].deviceId, 'other');
+    expect(refs.last.pinned, isTrue);
   });
 
   test('改名后仍链接选中的标题，手打的新标题保持原文', () {
@@ -153,7 +187,7 @@ void main() {
       referenceTitles: {'a': '标题 A'},
       remoteReferences: [RemoteSessionReferencesItem(sessionId: 'b', title: '远端', peerId: 'peer')],
     );
-    final refs = sentSessionMentions(text, item);
+    final refs = sentMentions(text, item);
     expect((refs.first.id, refs.first.title, refs.first.start), ('a', '标题 A', text.indexOf('@标题 A')));
     expect(refs.last.start, text.indexOf('@远端'));
   });

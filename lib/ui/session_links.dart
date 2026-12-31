@@ -8,7 +8,6 @@ import 'app_shell.dart';
 import 'brief.dart';
 import 'html_run_page.dart';
 import 'line_icon.dart';
-import 'mention_field.dart';
 import 'selectable_body.dart';
 import 'session_page.dart';
 import 'theme.dart';
@@ -74,25 +73,14 @@ class _SentMessageBodyState extends State<SentMessageBody> {
     return ListenableBuilder(
       listenable: Listenable.merge(computer.all().toList()),
       builder: (context, _) {
-        final item = widget.item;
-        final refs = sentSessionMentions(widget.text, item);
+        final refs = sentMentions(widget.text, widget.item);
         final resources = [
-          for (final a in item.resourceReferences ?? const <ResourceReference>[])
-            if (a.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(a.kind))
-              SessionLink(
-                computer,
-                SessionMention.resource(
-                  a.kind,
-                  a.id,
-                  a.title,
-                  deviceId: a.source?.deviceId,
-                  deviceName: a.source?.name,
-                ),
-              ),
+          for (final ref in refs)
+            if (ref.pinned) SessionLink(computer, ref),
         ];
         final below = [
           for (final ref in refs)
-            if (ref.start == null) SessionLink(computer, ref),
+            if (ref.start == null && !ref.pinned) SessionLink(computer, ref),
         ];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,29 +99,32 @@ class _SentMessageBodyState extends State<SentMessageBody> {
     final SentMessageBody(:item, :text, :computer) = widget;
     final partners = item.partners ?? const <PartnerRef>[];
     final color = context.colors.mineLink;
+    final style = TextStyle(color: color);
     final inline = refs.where((m) => m.start != null).toList()..sort((a, b) => a.start!.compareTo(b.start!));
     final spans = <TextSpan>[];
     var offset = 0;
     for (final ref in inline) {
       final start = ref.start!;
-      final host = ref.peerId == null ? computer : computer!.peer(ref.peerId!);
-      final name = host?.host.name ?? Strings.of(context).otherComputer;
+      final host = ref.peerId == null ? computer!.device(ref.deviceId) : computer!.peer(ref.peerId!);
+      final name = host?.host.name ?? ref.deviceName ?? Strings.of(context).otherComputer;
       final link = _links.putIfAbsent(start, LinkRecognizer.new)
-        ..onTap = (() => SessionLink.open(context, host, ref.id, host?.find(ref.id, on: host)?.session))
+        ..onTap = ref.kind == null
+            ? () => SessionLink.open(context, host, ref.id, host?.find(ref.id, on: host)?.session)
+            : SessionLink.resourceAction(context, host, ref)
         ..press.onLongPress = () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(name)));
       spans
-        ..addAll(markMentions(text.substring(offset, start), partners, mentionStyle(color)))
+        ..addAll(markMentions(text.substring(offset, start), partners, style))
         ..add(
           TextSpan(
             text: '@${ref.title}',
-            style: TextStyle(color: color),
+            style: style,
             recognizer: link,
-            semanticsLabel: ref.peerId == null ? null : '@${ref.title} · $name',
+            semanticsLabel: ref.peerId == null && ref.deviceId == null ? null : '@${ref.title} · $name',
           ),
         );
       offset = start + ref.title.length + 1;
     }
-    spans.addAll(markMentions(text.substring(offset), partners, mentionStyle(color)));
+    spans.addAll(markMentions(text.substring(offset), partners, style));
     return LongText(
       '${item.id}/text',
       text,
@@ -179,12 +170,35 @@ class SessionLink extends StatelessWidget {
     }
   }
 
+  static VoidCallback? resourceAction(BuildContext context, Computer? owner, SessionMention ref) {
+    if (owner == null || !owner.usable || !(ref.artifact ? owner.artifactsEnabled : owner.todosEnabled)) return null;
+    return () {
+      final computers = AppShell.of(context).widget.computers;
+      switch (ref.kind) {
+        case 'todo':
+          final todo = owner.todos[ref.id];
+          if (todo == null) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Strings.of(context).todoMissing)));
+          } else {
+            showTodoSheet(context, computers, computer: owner, todo: todo);
+          }
+        case 'note':
+          openNote(context, computers, owner, ref.id);
+        case 'artifact':
+          final artifact = owner.artifacts.where((a) => a.id == ref.id).firstOrNull;
+          openArtifact(context, owner, ref.id, artifact?.title ?? ref.title);
+      }
+    };
+  }
+
   Widget _resource(BuildContext context, Strings s) {
     final colors = context.colors;
     final mine = draft == null;
     final owner = computer.device(ref.deviceId);
     final remote = owner != computer;
-    final enabled = owner != null && owner.usable && (ref.artifact ? owner.artifactsEnabled : owner.todosEnabled);
+    final show = resourceAction(context, owner, ref);
+    final enabled = owner != null && show != null;
+    final pinned = ref.pinned && !mine;
     final todo = enabled && ref.kind == 'todo' ? owner.todos[ref.id] : null;
     final note = enabled && ref.kind == 'note' ? owner.notes[ref.id] : null;
     final artifact = enabled && ref.artifact ? owner.artifacts.where((a) => a.id == ref.id).firstOrNull : null;
@@ -199,48 +213,28 @@ class SessionLink extends StatelessWidget {
       'todo' when todo?.status == TodoStatus.completed => s.todoCompleted,
       'todo' when todo == null && enabled && !owner.loadingTodos && !owner.todosFailed => s.todoMissing,
       'note' when note == null && enabled && !owner.loadingNotes && !owner.notesFailed => s.noteMissing,
-      'todo' when ref.pinned && todo?.note != null => s.todoFromNote(todo!.note!.title),
-      'todo' when ref.pinned && todo != null => [
+      'todo' when pinned && todo?.note != null => s.todoFromNote(todo!.note!.title),
+      'todo' when pinned && todo != null => [
         label,
         owner!.projects.where((p) => p.id == todo.projectId).firstOrNull?.name ?? s.workbenchGlobal,
       ].join(separator),
-      'note' when ref.pinned && note != null => [
-        label,
-        noteSource(s, note),
-        s.noteImages(note.imageCount),
-      ].join(separator),
+      'note' when pinned && note != null => [label, noteSource(s, note), s.noteImages(note.imageCount)].join(separator),
       'artifact' when artifact != null => '$label · v${artifact.latestVersion}',
       'artifact' when enabled && !owner.loadingArtifacts && !owner.artifactsFailed => s.workbenchDeleted,
       _ => label,
     };
     final detail = [if (remote) owner?.host.name ?? ref.deviceName ?? s.otherComputer, status].join(' · ');
-    void show() {
-      final computers = AppShell.of(context).widget.computers;
-      switch (ref.kind) {
-        case 'todo':
-          if (todo == null) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.todoMissing)));
-          } else {
-            showTodoSheet(context, computers, computer: owner, todo: todo);
-          }
-        case 'note':
-          openNote(context, computers, owner, ref.id);
-        case 'artifact':
-          openArtifact(context, owner!, ref.id, artifact?.title ?? ref.title);
-      }
-    }
-
     final color = mine ? colors.mineLink : colors.textSecondary;
     return Container(
-      margin: ref.pinned ? const EdgeInsets.fromLTRB(8, 8, 8, 0) : EdgeInsets.zero,
+      margin: pinned ? const EdgeInsets.fromLTRB(8, 8, 8, 0) : EdgeInsets.zero,
       decoration: BoxDecoration(color: mine ? colors.hover : colors.selected, borderRadius: TenonRadius.md),
       child: Row(
-        mainAxisSize: ref.pinned ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisSize: pinned ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Flexible(
-            fit: ref.pinned ? FlexFit.tight : FlexFit.loose,
+            fit: pinned ? FlexFit.tight : FlexFit.loose,
             child: InkWell(
-              onTap: enabled ? show : null,
+              onTap: show,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 44),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -254,7 +248,7 @@ class SessionLink extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            todo?.title ?? note?.title ?? artifact?.title ?? ref.title,
+                            ref.pinned ? todo?.title ?? note?.title ?? artifact?.title ?? ref.title : ref.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: context.sizes.ui(
@@ -264,7 +258,7 @@ class SessionLink extends StatelessWidget {
                           ),
                           Text(
                             detail,
-                            maxLines: ref.pinned ? 2 : 1,
+                            maxLines: pinned ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: context.sizes.meta(color),
                           ),
