@@ -1,6 +1,5 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -12,6 +11,7 @@ import 'attachment_preview.dart';
 import 'card.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
+import 'load_when_visible.dart';
 import 'request_rows.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -197,13 +197,11 @@ class _Thumbnail extends StatefulWidget {
   State<_Thumbnail> createState() => _ThumbnailState();
 }
 
-class _ThumbnailState extends State<_Thumbnail> {
+class _ThumbnailState extends State<_Thumbnail> with LoadWhenVisible {
   // 图片加载后整段对话可能从超出一屏变成一屏内，列表会重建。
   // 同一个附件的占位沿用上次的比例，避免反复撑高列表、重新解码。
   static final _ratios = Expando<double>();
 
-  ScrollNotificationObserverState? _observer;
-  ScrollPosition? _scroll;
   ui.Image? _image;
   Object? _error;
   bool _started = false;
@@ -216,42 +214,7 @@ class _ThumbnailState extends State<_Thumbnail> {
       _error = null;
       _load();
     }
-    if (_started) return;
-    _stopListening();
-    _scroll = Scrollable.maybeOf(context)?.position;
-    _scroll?.addListener(_schedule);
-    _observer = ScrollNotificationObserver.maybeOf(context);
-    _observer?.addListener(_onMetrics);
-  }
-
-  // 占位变矮时滚动位置可能没变。Flutter 会在排版后把尺寸通知转成没有位移的更新。
-  void _onMetrics(ScrollNotification notification) {
-    if (notification is ScrollUpdateNotification &&
-        notification.scrollDelta == null &&
-        notification.context == _scroll?.context.notificationContext) {
-      _checkVisible();
-    }
-  }
-
-  void _stopListening() {
-    _scroll?.removeListener(_schedule);
-    _observer?.removeListener(_onMetrics);
-    _scroll = null;
-    _observer = null;
-  }
-
-  void _schedule() => WidgetsBinding.instance.addPostFrameCallback((_) => _checkVisible());
-
-  void _checkVisible() {
-    if (!mounted || _started) return;
-    final box = context.findRenderObject()! as RenderBox;
-    final viewport = RenderAbstractViewport.maybeOf(box);
-    if (viewport != null) {
-      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
-      if (top > viewport.paintBounds.height || top + box.size.height < 0) return;
-    }
-    _stopListening();
-    _load();
+    if (!_started) loadWhenVisible(_load);
   }
 
   Future<void> _load() async {
@@ -269,7 +232,6 @@ class _ThumbnailState extends State<_Thumbnail> {
 
   @override
   void dispose() {
-    _stopListening();
     _image?.dispose();
     super.dispose();
   }
@@ -277,7 +239,6 @@ class _ThumbnailState extends State<_Thumbnail> {
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
-    if (!_started) _schedule();
     final image = _image;
     if (image != null) _ratios[widget.file] = image.width / image.height;
     final thumbnail = Semantics(

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -276,6 +278,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
     final document = md.Document(
       inlineSyntaxes: [
         if (widget.noteImage == null) ChatLinkSyntax(imageLink: images ? _preview : null),
+        if (images && text.contains('\uE200')) CodexMarkerSyntax(),
         if (images && !kIsWeb) _WebImageSyntax(),
       ],
       extensionSet: md.ExtensionSet.gitHubFlavored,
@@ -396,6 +399,41 @@ class _LinkRecognizer extends TapGestureRecognizer {
   void dispose() {
     press.dispose();
     super.dispose();
+  }
+}
+
+/// 行内代码和代码块由 Markdown 原样保留。标题只作文本，文件交给现有链接入口。
+class CodexMarkerSyntax extends md.InlineSyntax {
+  CodexMarkerSyntax() : super(r'\uE200([^\uE200\uE201]*)(\uE201|$)', startCharacter: 0xE200);
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final marker = match[1]!;
+    final complete = match[2]!.isNotEmpty;
+    if (!complete && ('visualize'.startsWith(marker) || 'cite'.startsWith(marker))) return true;
+    if (marker.startsWith('cite\uE202')) return true;
+    const prefix = 'visualize\uE202';
+    if (!marker.startsWith(prefix)) {
+      parser.addNode(md.Text(match[0]!));
+      return true;
+    }
+    if (!complete) return true;
+    try {
+      final data = jsonDecode(marker.substring(prefix.length));
+      if (data case {'path': final String path}) {
+        if (!RegExp(r'\.html?$', caseSensitive: false).hasMatch(path) || path.contains(RegExp(r'[:?#\x00\r\n]|^//'))) {
+          return true;
+        }
+        final title = data['title'];
+        final label = title is String && title.trim().isNotEmpty ? title.trim() : path.split('/').last;
+        parser.addNode(
+          md.Element.text('a', label)..attributes['href'] = path.split('/').map(Uri.encodeComponent).join('/'),
+        );
+      }
+    } on FormatException {
+      // 无效标记不显示。
+    }
+    return true;
   }
 }
 
