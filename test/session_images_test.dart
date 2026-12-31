@@ -38,7 +38,10 @@ void main() {
         for (final header in ['authorization', 'cookie', 'referer']) {
           expect(request.headers[header], isNull, reason: header);
         }
-        response.headers.set('content-type', path == '/html' ? 'text/html' : 'image/png');
+        if (path == '/missing') response.statusCode = 404;
+        if (path != '/untyped') {
+          response.headers.set('content-type', path == '/binary' ? 'binary/octet-stream' : 'application/octet-stream');
+        }
         if (path == '/large') response.add(Uint8List(20 * 1024 * 1024));
         response.add(pixel);
         await response.close();
@@ -51,8 +54,13 @@ void main() {
       expect(await images.loadExternalImage(base.resolve('/redirect')), pixel);
     });
 
-    test('拒绝非图片、分块超过 20 MiB、非 HTTP(S) 和带凭据的地址', () async {
-      await expectLater(images.loadExternalImage(base.resolve('/html')), throwsFormatException);
+    test('PNG 即使标成二进制或没有 Content-Type 也能加载', () async {
+      expect(await images.loadExternalImage(base.resolve('/binary')), pixel);
+      expect(await images.loadExternalImage(base.resolve('/untyped')), pixel);
+    });
+
+    test('拒绝非 200、分块超过 20 MiB、非 HTTP(S) 和带凭据的地址', () async {
+      await expectLater(images.loadExternalImage(base.resolve('/missing')), throwsFormatException);
       await expectLater(images.loadExternalImage(base.resolve('/large')), throwsA(MediaProblem.tooLarge));
       await expectLater(images.loadExternalImage(Uri.parse('file:///tmp/a.png')), throwsFormatException);
       await expectLater(images.loadExternalImage(base.replace(userInfo: 'a:b')), throwsFormatException);

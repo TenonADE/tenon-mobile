@@ -156,9 +156,9 @@ class _ThumbnailState extends State<_Thumbnail> with LoadWhenVisible {
                       ? null
                       : bytes == null
                       ? _load
-                      : picture.url != null
-                      ? () => _show(bytes)
-                      : () => _load(original: true),
+                      : picture.url == null
+                      ? () => _load(original: true)
+                      : null,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 132),
                     child: Stack(
@@ -171,6 +171,11 @@ class _ThumbnailState extends State<_Thumbnail> with LoadWhenVisible {
                             bytes,
                             fit: BoxFit.contain,
                             cacheWidth: picture.url == null ? null : 420,
+                            frameBuilder: picture.url == null
+                                ? null
+                                : (_, child, frame, _) => frame == null
+                                      ? const Center(child: Spinner())
+                                      : InkWell(onTap: () => _show(bytes), child: child),
                             errorBuilder: (_, _, _) => TextButton(
                               onPressed: _load,
                               child: Text(error, style: note),

@@ -150,11 +150,8 @@ class SessionImages {
 
   Future<Uint8List> _fetch(http.Client client, http.Request request) async {
     final response = await client.send(request);
-    final type = response.headers['content-type']?.split(';').first.trim().toLowerCase();
+    if (response.statusCode != 200) throw const FormatException('Invalid image response');
     if ((response.contentLength ?? 0) > _maxSize) throw MediaProblem.tooLarge;
-    if (response.statusCode != 200 || !SessionImageDataMimeType.values.any((value) => value.value == type)) {
-      throw const FormatException('Invalid image response');
-    }
     final result = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
       if (result.length + chunk.length > _maxSize) throw MediaProblem.tooLarge;
