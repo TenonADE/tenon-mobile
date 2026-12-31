@@ -484,6 +484,7 @@
   "commandNew": "Start a new chat",
   "commandStop": "Stop this turn",
   "commandBuiltinCompact": "Summarize the chat to free up context",
+  "commandBuiltinReview": "Review uncommitted changes or give review instructions",
   "commandBuiltinContext": "See how much context is used, and by what",
   "commandBuiltinUsage": "See costs and plan limits",
   "commandBuiltinInit": "Read the project and write a guide file for agents",

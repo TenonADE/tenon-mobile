@@ -21,6 +21,7 @@ String? _description(InputCommand command, Strings s) {
   if (command.source != InputCommandSource.runtime) return command.description;
   return switch (command.name) {
     'compact' => s.commandBuiltinCompact,
+    'review' => command.description ?? s.commandBuiltinReview,
     'context' => s.commandBuiltinContext,
     'usage' => s.commandBuiltinUsage,
     'init' => s.commandBuiltinInit,
