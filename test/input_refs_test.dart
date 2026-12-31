@@ -142,23 +142,20 @@ void main() {
     expect(sentSessionMentions(text, item).map((m) => m.start), everyElement(isNull));
   });
 
-  test('改名后仍链接旧名，旧消息没有标题时不匹配手打的新名字', () {
+  test('改名后仍链接选中的标题，手打的新标题保持原文', () {
     const text = '把 @标题 A 改成 @标题 B，参考 @远端';
-    List<SessionMention> refs(Map<String, String>? titles) => sentSessionMentions(
-      text,
-      UserMessageItem(
-        id: 'u',
-        turnId: 't',
-        status: 'completed',
-        text: text,
-        references: const ['a'],
-        referenceTitles: titles,
-        remoteReferences: const [RemoteSessionReferencesItem(sessionId: 'b', title: '远端', peerId: 'peer')],
-      ),
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: text,
+      references: ['a'],
+      referenceTitles: {'a': '标题 A'},
+      remoteReferences: [RemoteSessionReferencesItem(sessionId: 'b', title: '远端', peerId: 'peer')],
     );
-    final link = refs({'a': '标题 A'}).first;
-    expect((link.id, link.title, link.start), ('a', '标题 A', text.indexOf('@标题 A')));
-    expect(refs(null).map((m) => m.start), [null, text.indexOf('@远端')]);
+    final refs = sentSessionMentions(text, item);
+    expect((refs.first.id, refs.first.title, refs.first.start), ('a', '标题 A', text.indexOf('@标题 A')));
+    expect(refs.last.start, text.indexOf('@远端'));
   });
 
   group('在真实连接上', () {

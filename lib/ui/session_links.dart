@@ -296,7 +296,7 @@ class SessionLink extends StatelessWidget {
     final peer = ref.peerId;
     final host = peer == null ? computer : computer.peer(peer);
     final session = host?.find(ref.id, on: host)?.session;
-    final title = ref.title.isNotEmpty ? ref.title : mentionTitle(s, session);
+    final title = ref.title.isNotEmpty ? ref.title : s.untitledTask;
     return DecoratedBox(
       decoration: BoxDecoration(color: context.colors.hover, borderRadius: TenonRadius.md),
       child: InkWell(

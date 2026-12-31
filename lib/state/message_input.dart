@@ -292,7 +292,7 @@ Iterable<Match> _mentionsIn(String text, Iterable<String> titles) {
   return RegExp('@(${names.map(RegExp.escape).join('|')})').allMatches(text);
 }
 
-/// 只用选中时的标题定位。旧消息没有标题时保留独立入口，不拿现在的名字匹配。
+/// 只用选中时的标题定位，改名不影响历史消息。
 List<SessionMention> sentSessionMentions(String text, UserMessageItem item) {
   if (item.references == null && item.remoteReferences == null) return const [];
   final refs = [
