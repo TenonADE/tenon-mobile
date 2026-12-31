@@ -5,8 +5,11 @@ import '../l10n/strings.dart';
 import '../state/computer.dart';
 import '../state/message_input.dart';
 import 'app_shell.dart';
+import 'brief.dart';
 import 'html_run_page.dart';
 import 'line_icon.dart';
+import 'mention_field.dart';
+import 'selectable_body.dart';
 import 'session_page.dart';
 import 'theme.dart';
 import 'todo_sheet.dart';
@@ -42,30 +45,130 @@ String mentionTitle(Strings s, Session? session) {
   return title == null || title.isEmpty ? (session?.topicOf == null ? s.untitledTask : s.mentionNewTopic) : title;
 }
 
-/// 已发送的引用按电脑定位。会话改名后显示新标题，找不到时不显示内部 ID。
-class SessionLinks extends StatelessWidget {
-  const SessionLinks(this.computer, this.item, {super.key});
-  final Computer computer;
+/// 自己发出的原文。引用跟着文字换行，只有正文里看不到的才单列。
+class SentMessageBody extends StatefulWidget {
+  const SentMessageBody(this.text, this.item, this.computer, {super.key});
+  final String text;
   final UserMessageItem item;
+  final Computer? computer;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge(computer.all().toList()),
-    builder: (context, _) => Wrap(
-      spacing: SpaceTokens.space4,
-      children: [
-        for (final a in item.resourceReferences ?? const <ResourceReference>[])
-          if (a.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(a.kind))
-            SessionLink(
-              computer,
-              SessionMention.resource(a.kind, a.id, a.title, deviceId: a.source?.deviceId, deviceName: a.source?.name),
+  State<SentMessageBody> createState() => _SentMessageBodyState();
+}
+
+class _SentMessageBodyState extends State<SentMessageBody> {
+  final _links = <int, LinkRecognizer>{};
+
+  @override
+  void dispose() {
+    for (final link in _links.values) {
+      link.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final computer = widget.computer;
+    if (computer == null) return _body(context, const []);
+    return ListenableBuilder(
+      listenable: Listenable.merge(computer.all().toList()),
+      builder: (context, _) {
+        final item = widget.item;
+        final strings = Strings.of(context);
+        String title(Computer? host, String id) {
+          final session = host?.find(id, on: host)?.session;
+          return session?.title == null ? '' : mentionTitle(strings, session);
+        }
+
+        final refs = sentSessionMentions(
+          widget.text,
+          [
+            for (final id in item.references ?? const <String>[]) SessionMention(id, title(computer, id)),
+            for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])
+              SessionMention(m.sessionId, m.title ?? title(computer.peer(m.peerId), m.sessionId), peerId: m.peerId),
+          ],
+          [
+            for (final p in item.partners ?? const <PartnerRef>[]) p.name,
+            for (final r in item.resourceReferences ?? const <ResourceReference>[]) r.title,
+          ],
+        );
+        final resources = [
+          for (final a in item.resourceReferences ?? const <ResourceReference>[])
+            if (a.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(a.kind))
+              SessionLink(
+                computer,
+                SessionMention.resource(
+                  a.kind,
+                  a.id,
+                  a.title,
+                  deviceId: a.source?.deviceId,
+                  deviceName: a.source?.name,
+                ),
+              ),
+        ];
+        final below = [
+          for (final ref in refs)
+            if (ref.start == null) SessionLink(computer, ref),
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: SpaceTokens.space4,
+          children: [
+            if (resources.isNotEmpty) Wrap(spacing: SpaceTokens.space4, children: resources),
+            if (widget.text.isNotEmpty) _body(context, refs),
+            if (below.isNotEmpty) Wrap(spacing: SpaceTokens.space4, children: below),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _body(BuildContext context, List<SessionMention> refs) {
+    final SentMessageBody(:item, :text, :computer) = widget;
+    final partners = item.partners ?? const <PartnerRef>[];
+    final color = context.colors.mineLink;
+    final inline = refs.where((m) => m.start != null).toList()..sort((a, b) => a.start!.compareTo(b.start!));
+    final spans = <TextSpan>[];
+    var offset = 0;
+    for (final ref in inline) {
+      final start = ref.start!;
+      final host = ref.peerId == null ? computer : computer!.peer(ref.peerId!);
+      final name = host?.host.name ?? Strings.of(context).otherComputer;
+      final link = _links.putIfAbsent(start, LinkRecognizer.new)
+        ..onTap = (() => SessionLink.open(context, host, ref.id, host?.find(ref.id, on: host)?.session))
+        ..press.onLongPress = () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(name)));
+      spans
+        ..addAll(markMentions(text.substring(offset, start), partners, mentionStyle(color)))
+        ..add(
+          TextSpan(
+            text: '@${ref.title}',
+            style: TextStyle(color: color),
+            recognizer: link,
+            semanticsLabel: ref.peerId == null ? null : '@${ref.title} · $name',
+          ),
+        );
+      offset = start + ref.title.length + 1;
+    }
+    spans.addAll(markMentions(text.substring(offset), partners, mentionStyle(color)));
+    return LongText(
+      '${item.id}/text',
+      text,
+      span: TextSpan(children: spans),
+      foldedTags: inline.isEmpty && partners.isEmpty
+          ? null
+          : (end) => Wrap(
+              spacing: SpaceTokens.space4,
+              children: [
+                for (final ref in inline)
+                  if (ref.start! + ref.title.length + 1 > end) SessionLink(computer!, ref),
+                for (final p in partners)
+                  if (!text.substring(0, end).contains('@${p.name}'))
+                    Text('@${p.name}', style: context.sizes.meta(color, weight: FontWeight.w600)),
+              ],
             ),
-        for (final id in item.references ?? const <String>[]) SessionLink(computer, SessionMention(id, '')),
-        for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])
-          SessionLink(computer, SessionMention(m.sessionId, m.title ?? '', peerId: m.peerId)),
-      ],
-    ),
-  );
+    );
+  }
 }
 
 class SessionLink extends StatelessWidget {

@@ -292,6 +292,27 @@ Iterable<Match> _mentionsIn(String text, Iterable<String> titles) {
   return RegExp('@(${names.map(RegExp.escape).join('|')})').allMatches(text);
 }
 
+/// 已发送的对话引用没有位置。只定位唯一的完整标题，其他引用保留为独立入口。
+List<SessionMention> sentSessionMentions(String text, List<SessionMention> refs, Iterable<String> otherNames) {
+  if (refs.isEmpty) return const [];
+  final names = [...refs.map((m) => m.title), ...otherNames]..removeWhere((s) => s.isEmpty);
+  final positions = <String, int?>{};
+  final email = RegExp(r'[a-zA-Z0-9_.+-]');
+  final word = RegExp(r'[\p{L}\p{N}_]', unicode: true);
+  for (final hit in _mentionsIn(text, names)) {
+    if (hit.start > 0 && email.hasMatch(text[hit.start - 1]) || word.matchAsPrefix(text, hit.end) != null) continue;
+    final title = hit[1]!;
+    positions[title] = positions.containsKey(title) ? null : hit.start;
+  }
+  return [
+    for (final ref in refs)
+      if (positions[ref.title] case final start? when names.indexOf(ref.title) == names.lastIndexOf(ref.title))
+        ref.at(start)
+      else
+        ref,
+  ];
+}
+
 /// 对话只标选中的位置，搭档仍按名字匹配。[offset] 是输入法组合区之后的正文起点。
 List<TextSpan> markMentions(
   String text,

@@ -109,6 +109,33 @@ void main() {
     expect(input.trimmed.mentions.map((m) => m.start), [0, 6]);
   });
 
+  test('已发送的本机和远端对话按原文定位，标题含空格、符号或相同前缀时保留完整范围', () {
+    const text = '看 @发布计划，参考 @Tenon 产品展示 (1) 和 @发布。';
+    const refs = [
+      SessionMention('a', '发布'),
+      SessionMention('b', '发布计划'),
+      SessionMention('c', 'Tenon 产品展示 (1)', peerId: 'remote'),
+    ];
+    final hits = sentSessionMentions(text, refs, const []);
+    expect(hits.map((m) => m.start), [text.lastIndexOf('@发布'), text.indexOf('@发布计划'), text.indexOf('@Tenon')]);
+    expect(hits.last.peerId, 'remote');
+  });
+
+  test('改名、同名、重复文字、邮箱以及搭档或工作台同名时不猜跳转位置', () {
+    const text = '看 @旧标题 @同名 @重复 @重复 test@邮件 @搭档 @工作台 @发布计划';
+    const refs = [
+      SessionMention('a', '新标题'),
+      SessionMention('b', '同名'),
+      SessionMention('c', '同名', peerId: 'remote'),
+      SessionMention('d', '重复'),
+      SessionMention('e', '邮件'),
+      SessionMention('f', '搭档'),
+      SessionMention('g', '工作台'),
+      SessionMention('h', '发布'),
+    ];
+    expect(sentSessionMentions(text, refs, ['搭档', '工作台']).map((m) => m.start), everyElement(isNull));
+  });
+
   group('在真实连接上', () {
     final long = '文字\n' * 22000;
     late FakeDesk desk;

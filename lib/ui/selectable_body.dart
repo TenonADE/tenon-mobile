@@ -2,6 +2,23 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 点按和长按分开处理。行内链接比外层选字先收到触摸。
+class LinkRecognizer extends TapGestureRecognizer {
+  final press = LongPressGestureRecognizer();
+
+  @override
+  void addPointer(PointerDownEvent event) {
+    super.addPointer(event);
+    press.addPointer(event);
+  }
+
+  @override
+  void dispose() {
+    press.dispose();
+    super.dispose();
+  }
+}
+
 /// 长按可以选字的一条正文，用系统的手柄和菜单。
 class SelectableBody extends StatefulWidget {
   const SelectableBody({super.key, required this.child});
