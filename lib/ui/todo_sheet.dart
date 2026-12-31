@@ -108,7 +108,7 @@ class _TodoTextState extends State<TodoText> {
         spans.add(
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: TextButton(onPressed: () => save(raw), child: Text(Strings.of(context).noteFromLink)),
+            child: TextButton(onPressed: () => save(raw), child: Text(Strings.of(context).noteClipLink)),
           ),
         );
       }
@@ -163,9 +163,9 @@ Future<void> showTodoSheet(
     SessionPage.open(shell.split ? shell.context : context, host, session);
     return;
   }
-  if (start is! (Computer, TodoSummary)) return;
-  final (owner, todoToStart) = start;
-  if (!owner.workbenchEnabled || todoToStart.status == TodoStatus.completed) return;
+  if (start is! (Computer, TodoSummary, bool)) return;
+  final (owner, todoToStart, page) = start;
+  if (!owner.workbenchEnabled || !page && todoToStart.status == TodoStatus.completed) return;
   if (shell.split && shell.part == ShellPart.workbench) shell.go(ShellPart.chats);
   shell.navigator.push(
     ShellRoute(
@@ -174,7 +174,8 @@ Future<void> showTodoSheet(
         computer: owner,
         projectId: todoToStart.projectId,
         noProject: todoToStart.projectId == null,
-        card: owner.resource('todo', todoToStart.id, todoToStart.title, pinned: true),
+        card: owner.resource('todo', todoToStart.id, todoToStart.title, pinned: !page),
+        conversion: page ? (target: 'html', prompt: Strings.of(context).todoPagePrompt) : null,
       ),
     ),
   );
@@ -554,12 +555,20 @@ class _EditorState extends State<_Editor> {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action, {bool start = false}) async {
+  Future<void> _run(Future<void> Function() action, {bool start = false, bool close = true}) async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await action();
-      if (mounted) Navigator.pop(context, start ? (_target!, _target!.todos[widget.todo.id]) : null);
+      if (!mounted) return;
+      if (close) {
+        Navigator.pop(context, start ? (_target!, _target!.todos[widget.todo.id], false) : null);
+      } else {
+        setState(() => _busy = false);
+      }
     } on Exception catch (error) {
       if (mounted) {
         setState(() {
@@ -573,6 +582,30 @@ class _EditorState extends State<_Editor> {
 
   Future<ListSessionsResult>? _archived;
   Computer? _archiveHost;
+
+  Future<void> _convert(Computer c, TodoSummary todo, Strings s) async {
+    final box = widget.computers.todoOutbox;
+    final pending = box.conversion(c, todo.id);
+    await showActionSheet(context, s.workbenchConvert, [
+      if (todo.artifact == null)
+        SheetItem(
+          pending == null ? s.todoSaveNote : s.todoRetryNote,
+          icon: LineIcons.article,
+          enabled: !c.loadingTodos && !c.todosFailed && !box.sending.contains(pending?.id),
+          onTap: () {
+            if (mounted) _run(() => box.saveTodoAsNote(c, todo.id), close: false);
+          },
+        ),
+      SheetItem(
+        s.makePage,
+        icon: LineIcons.fileCode,
+        onTap: () {
+          final current = c.todos[todo.id];
+          if (mounted && current != null && c.workbenchEnabled) Navigator.pop(context, (c, current, true));
+        },
+      ),
+    ]);
+  }
 
   Widget _startButton(Computer c, TodoSummary todo, Strings s) {
     Widget start() => !c.workbenchEnabled
@@ -704,14 +737,18 @@ class _EditorState extends State<_Editor> {
       final local = pending != null && box.items.contains(pending) && !box.sending.contains(t.id);
       final edit = pending == null && c != null && c.workbenchEnabled && c.todos.containsKey(t.id);
       final p = _target == null ? null : projectOf(_target!, _project);
-      final owner = c?.device(t.artifact?.deviceId);
+      final current = c?.todos[t.id] ?? t;
+      final owner = c?.device(current.artifact?.deviceId);
+      final conversion = c == null ? null : box.conversion(c, t.id);
+      final modified =
+          _editing || _target != c || _project != t.projectId || _quadrant != t.quadrant || _due != t.dueDate;
       Widget field(TextEditingController controller, String hint, TextStyle style) => TextField(
         controller: controller,
         style: context.sizes.input(style),
         maxLines: null,
         decoration: colors.inputDecoration(hint: hint, fill: colors.popoverInput),
       );
-      final saveLink = _editing || c == null || pending != null
+      final saveLink = modified || !edit || current.artifact != null || conversion != null
           ? null
           : (String url) async {
               final saved = await showNoteSheet(context, widget.computers, source: (c, t), link: url);
@@ -747,7 +784,7 @@ class _EditorState extends State<_Editor> {
               field(_description, s.todoDescription, body)
             else if (_description.text.isNotEmpty)
               TodoText(_description.text, style: body, onSaveLink: saveLink),
-            if (t.artifact case final ref?)
+            if (current.artifact case final ref?)
               TextButton.icon(
                 onPressed: owner == null ? null : () => Navigator.pop(context, (owner, ref)),
                 icon: LineIcon(artifactIcon(owner?.artifacts[ref.id]?.kind)),
@@ -786,6 +823,11 @@ class _EditorState extends State<_Editor> {
                 style: context.sizes.ui(colors.textSecondary),
               ),
             if (_error != null) Text(_error!, style: context.sizes.meta(colors.error)),
+            if (box.errors[conversion?.id] case final String error)
+              Text(
+                conversion?.fromTodo == true ? s.todoNoteFailed : s.changeFailed(error),
+                style: context.sizes.meta(colors.error),
+              ),
             // 送不出去的也能改存，例如原来的项目已经移除。
             if (local && (c == null || box.errors.containsKey(t.id)) && widget.computers.todoHosts.isNotEmpty)
               FilledButton(onPressed: _move, child: Text(s.todoMove)),
@@ -803,14 +845,15 @@ class _EditorState extends State<_Editor> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 spacing: 12,
                 children: [
-                  if (_editing ||
-                      _target != c ||
-                      _project != t.projectId ||
-                      _quadrant != t.quadrant ||
-                      _due != t.dueDate)
-                    TextButton(onPressed: _save, child: Text(s.save)),
-                  if (c.todos[t.id] case final current? when current.status != TodoStatus.completed && !_editing)
-                    Flexible(child: _startButton(c, current, s)),
+                  if (modified)
+                    TextButton(onPressed: _save, child: Text(s.save))
+                  else
+                    TextButton.icon(
+                      onPressed: () => _convert(c, current, s),
+                      icon: const LineIcon(LineIcons.arrowsLeftRight),
+                      label: Text(s.workbenchConvert),
+                    ),
+                  if (current.status != TodoStatus.completed && !_editing) Flexible(child: _startButton(c, current, s)),
                 ],
               ),
           ],

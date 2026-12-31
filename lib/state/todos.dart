@@ -165,6 +165,7 @@ class PendingNote extends _Pending {
   final SaveNote command;
   final String? todoId;
   final String? link;
+  bool get fromTodo => todoId != null && link == null;
   @override
   String get id => command.artifactId;
   @override
@@ -259,6 +260,38 @@ class TodoOutbox extends ChangeNotifier {
   Map<String, TodoTarget> projects(List<Computer> hosts, {bool note = false}) =>
       workbenchProjects(hosts, preferred: note ? _notePreferred : _preferred);
 
+  PendingNote? conversion(Computer c, String todoId) =>
+      notes.where((n) => n.host == c.host.id && n.todoId == todoId).firstOrNull;
+
+  // 入队落盘前也可能再次点到。落盘后由 sending 按产物 ID 防重，断线重发沿用同一条。
+  final _converting = <(String, String)>{};
+  Future<void> saveTodoAsNote(Computer c, String todoId) async {
+    final todo = c.todos[todoId];
+    if (!c.workbenchEnabled || c.loadingTodos || c.todosFailed || todo == null || todo.artifact != null) return;
+    final key = (c.host.id, todoId);
+    if (!_converting.add(key)) return;
+    try {
+      var item = conversion(c, todoId);
+      if (item == null) {
+        final body = todo.description;
+        final command = SaveNote(
+          artifactId: newUuid(),
+          title: todo.title,
+          projectId: todo.projectId,
+          markdown: body == null || body.trim().isEmpty ? todo.title : body,
+        );
+        item = PendingNote(c.host.id, c.host.name, command, DateTime.now().millisecondsSinceEpoch, todoId, null);
+        await _save(item.id, item, null);
+      }
+      if (c.workbenchEnabled && !c.loadingTodos && !c.todosFailed && sending.add(item.id)) {
+        errors.remove(item.id);
+        await _send(c, item);
+      }
+    } finally {
+      _converting.remove(key);
+    }
+  }
+
   Future<void> recordNote(Computer c, SaveNote command, {String? todoId, String? link}) async {
     final item = PendingNote(c.host.id, c.host.name, command, DateTime.now().millisecondsSinceEpoch, todoId, link);
     final p = projectOf(c, item.projectId);
@@ -281,8 +314,9 @@ class TodoOutbox extends ChangeNotifier {
       if (item != null) next[id] = item;
       final host = item is PendingTodo ? item.host : _host;
       final project = item is PendingTodo ? item.projectId : _project;
-      final noteHost = item is PendingNote ? item.host : _noteHost;
-      final noteProject = item is PendingNote ? item.projectId : _noteProject;
+      final rememberNote = item is PendingNote && !item.fromTodo;
+      final noteHost = rememberNote ? item.host : _noteHost;
+      final noteProject = rememberNote ? item.projectId : _noteProject;
       final preferred = {..._preferred};
       final notePreferred = {..._notePreferred};
       if (key != null) (item is PendingNote ? notePreferred : preferred)[key] = item!.host;
@@ -328,11 +362,15 @@ class TodoOutbox extends ChangeNotifier {
         case PendingTodo():
           await c.writeTodo(item.command);
         case PendingNote():
+          // 不覆盖另一端在转换或重试期间新加的关联。直接转换只写关联，保留原待办的文字。
+          final before = c.todos[item.todoId];
+          if (item.fromTodo && (before == null || before.artifact != null)) break;
           final note = await c.writeArtifact(item.command);
-          // 两步共用同一条待发，第二步断线也可重试。用最新待办，已删除或已替换的网址不再改。
           final todo = c.todos[item.todoId];
-          if (todo != null && item.link != null && todo.artifact?.id != note.id) {
-            final update = linkTodo(todo, item.link!, note);
+          if (todo != null && todo.artifact == null) {
+            final update = item.fromTodo
+                ? UpdateTodo(todoId: todo.id, artifactId: Nullable(note.id))
+                : linkTodo(todo, item.link!, note);
             if (update != null) await c.writeTodo(update);
           }
       }

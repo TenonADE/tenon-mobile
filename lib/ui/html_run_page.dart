@@ -68,7 +68,7 @@ Future<void> openArtifact(
   if (shell.split && shell.part == ShellPart.workbench) shell.go(ShellPart.chats);
   if (action case (final Computer host, final String sessionId)) {
     await SessionLink.open(shell.context, host, sessionId, host.find(sessionId, on: host)?.session);
-  } else if (action case (final ArtifactDetail detail, final String? prompt)) {
+  } else if (action case (final ArtifactDetail detail, final Conversion? conversion)) {
     final current = computer.artifacts[id];
     final (host, project) = artifactTarget(
       computer,
@@ -84,7 +84,7 @@ Future<void> openArtifact(
           projectId: project?.id,
           noProject: project == null,
           card: computer.resource('artifact', id, current?.title ?? detail.title, pinned: true),
-          prompt: prompt,
+          conversion: conversion,
         ),
       ),
     );
@@ -285,6 +285,18 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     }
   }
 
+  void _convert(ArtifactDetail detail) {
+    final s = Strings.of(context);
+    void choose(String target, String prompt) => Navigator.pop(context, (detail, (target: target, prompt: prompt)));
+    showActionSheet(context, s.workbenchConvert, [
+      SheetItem(s.noteToTodos, icon: LineIcons.listChecks, onTap: () => choose('todo', s.noteTodosPrompt)),
+      if (detail.kind == ArtifactKind.note)
+        SheetItem(s.makePage, icon: LineIcons.fileCode, onTap: () => choose('html', s.notePagePrompt)),
+      if (detail.kind == ArtifactKind.html)
+        SheetItem(s.pageToNote, icon: LineIcons.article, onTap: () => choose('note', s.pageNotePrompt)),
+    ]);
+  }
+
   Future<void> _details() async {
     if (_readingDetails) return;
     final s = Strings.of(context);
@@ -458,7 +470,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
                       ),
                     ),
             ),
-            if (_detail case final detail? when _problem == null && _view != null)
+            if (_detail case final detail? when _view != null || _problem == ArtifactProblem.unsupported)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Wrap(
@@ -470,11 +482,11 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
                       label: Text(strings.noteTalk),
                       onPressed: () => Navigator.pop(context, (detail, null)),
                     ),
-                    if (_markdown != null)
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, (detail, strings.noteTodosPrompt)),
-                        child: Text(strings.noteToTodos),
-                      ),
+                    TextButton.icon(
+                      icon: const LineIcon(LineIcons.arrowsLeftRight),
+                      onPressed: () => _convert(detail),
+                      label: Text(strings.workbenchConvert),
+                    ),
                   ],
                 ),
               ),

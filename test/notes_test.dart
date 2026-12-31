@@ -262,6 +262,134 @@ void main() {
     expect(linkTodo(todo('已修改', '$url/b'), url, note('n')), isNull);
   });
 
+  test('待办存成笔记保留原文和项目，重复点击和关联失败重试只产生一份', () async {
+    final original = TodoSummary.fromJson({...todo('看资料', '补充说明').toJson(), 'projectId': 'p'});
+    final published = <String>{};
+    var fail = true;
+    final desk = await start(
+      answer: (req) {
+        final cmd = req.command;
+        if (cmd is SaveNote) published.add(cmd.artifactId);
+        if (cmd is ListTodos) {
+          return Response(
+            requestId: req.requestId,
+            result: TodoList(todos: [original]),
+          );
+        }
+        if (cmd is! UpdateTodo) return null;
+        if (fail) {
+          fail = false;
+          return Error(
+            requestId: req.requestId,
+            error: const CommandError(code: 'InternalError', message: 'retry'),
+          );
+        }
+        return Response(
+          requestId: req.requestId,
+          result: TodoResult(
+            previousStatus: original.status,
+            todo: TodoSummary.fromJson({
+              ...original.toJson(),
+              'artifact': {'id': cmd.artifactId!.value, 'title': original.title},
+            }),
+          ),
+        );
+      },
+    );
+    final computers = await pairAll([desk]);
+    final c = computers.all.single;
+    final box = computers.todoOutbox;
+    await until(() => c.todos.isNotEmpty);
+    await Future.wait([box.saveTodoAsNote(c, 't'), box.saveTodoAsNote(c, 't')]);
+    final first = desk.commands.whereType<SaveNote>().single;
+    expect(first.toJson(), {
+      'type': 'SaveNote',
+      'title': '看资料',
+      'markdown': '补充说明',
+      'projectId': 'p',
+      'artifactId': first.artifactId,
+    });
+    expect(box.errors[first.artifactId], isNotNull);
+    expect(c.todos['t']!.artifact, isNull);
+    final restored = await TodoOutbox.load(computers.vault);
+    await restored.saveTodoAsNote(c, 't');
+    await restored.saveTodoAsNote(c, 't');
+    expect(published, {first.artifactId});
+    expect(
+      desk.commands.whereType<UpdateTodo>().map((cmd) => cmd.toJson()),
+      List.filled(2, {'type': 'UpdateTodo', 'todoId': 't', 'artifactId': first.artifactId}),
+    );
+    expect(restored.notes, isEmpty);
+    expect(c.todos['t']!.artifact?.id, first.artifactId);
+    expect(c.todos['t']!.description, '补充说明');
+  });
+
+  test('无说明时用标题作正文，不覆盖并发关联，离线不创建', () async {
+    late FakeDesk desk;
+    desk = await start(
+      answer: (req) {
+        if (req.command is SaveNote) {
+          desk.send(
+            TodoUpdated(
+              todoId: 't',
+              todo: TodoSummary.fromJson({
+                ...todo(url).toJson(),
+                'artifact': {'id': 'other', 'title': '已有产物'},
+              }),
+            ),
+          );
+        }
+        return null;
+      },
+    );
+    final computers = await pairAll([desk]);
+    final c = computers.all.single;
+    final box = computers.todoOutbox;
+    await until(() => c.todos.isNotEmpty);
+    await box.saveTodoAsNote(c, 't');
+    expect(desk.commands.whereType<SaveNote>().single.markdown, url);
+    expect(desk.commands.whereType<FetchNote>(), isEmpty);
+    expect(desk.commands.whereType<UpdateTodo>(), isEmpty);
+    expect(c.todos['t']!.artifact?.id, 'other');
+    desk.send(TodoUpdated(todoId: 't', todo: todo(url)));
+    await until(() => c.todos['t']?.artifact == null);
+    desk.cut();
+    await until(() => !c.workbenchEnabled);
+    await box.saveTodoAsNote(c, 't');
+    expect(box.notes, isEmpty);
+    expect(desk.commands.whereType<SaveNote>(), hasLength(1));
+  });
+
+  test('待办已有未送达的网页摘录时重试原关联，不另建笔记', () async {
+    var failed = false;
+    final desk = await start(
+      answer: (req) {
+        if (!failed && req.command is UpdateTodo) {
+          failed = true;
+          return Error(
+            requestId: req.requestId,
+            error: const CommandError(code: 'InternalError', message: 'retry'),
+          );
+        }
+        return null;
+      },
+    );
+    final computers = await pairAll([desk]);
+    final c = computers.all.single;
+    final box = computers.todoOutbox;
+    await until(() => c.todos.isNotEmpty);
+    await box.recordNote(
+      c,
+      const SaveNote(artifactId: 'clip', markdown: '文章', url: url),
+      todoId: 't',
+      link: url,
+    );
+    await until(() => box.errors.containsKey('clip'));
+    await box.saveTodoAsNote(c, 't');
+    expect(desk.commands.whereType<SaveNote>().map((cmd) => cmd.artifactId), ['clip', 'clip']);
+    expect(box.notes, isEmpty);
+  });
+
   test('保存已成功但待办关联断线，重连沿用笔记 ID 并完成改写', () async {
     var first = true;
     final desk = await start(
