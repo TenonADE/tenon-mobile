@@ -8,6 +8,7 @@ import 'attachment_preview.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'load_when_visible.dart';
+import 'question_card.dart' show openUrl;
 import 'request_rows.dart';
 import 'theme.dart';
 
@@ -195,6 +196,7 @@ class _ThumbnailState extends State<_Thumbnail> with LoadWhenVisible {
             // 路径型工具已经在下方显示完整文件名。
             if (picture.itemId == null || picture.contentIndex != null)
               GestureDetector(
+                onTap: picture.url == null ? null : () => openUrl(picture.url!, strings, ScaffoldMessenger.of(context)),
                 onLongPress: picture.url == null && picture.path == null
                     ? null
                     : () {

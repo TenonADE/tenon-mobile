@@ -1,11 +1,9 @@
 import 'dart:convert';
-import 'dart:io' show InternetAddress;
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
-import 'package:tenon_mobile/connection/image_client_io.dart';
 import 'package:tenon_mobile/state/session_images.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -16,101 +14,50 @@ class _UnusedDaemon extends Fake implements DaemonClient {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('外图超过 20 MiB 就拒绝，失败后可以重新请求', () async {
+  group('外部图片', () {
     final images = SessionImages(_UnusedDaemon(), 's');
-    final url = Uri.parse('https://example.org/a.png');
-    images.createClient = () => MockClient.streaming(
-      (request, _) async => http.StreamedResponse(const Stream.empty(), 200, contentLength: 20 * 1024 * 1024 + 1),
-    );
-    await expectLater(images.loadExternalImage(url), throwsA(MediaProblem.tooLarge));
-    images.createClient = () =>
-        MockClient((_) async => http.Response.bytes([1], 200, headers: {'content-type': 'image/png'}));
-    expect(await images.loadExternalImage(url), [1]);
-  });
+    late HttpServer server;
+    late Uri base;
 
-  test('外链只允许公网 IPv4 和 IPv6', () {
-    for (final host in [
-      '0.0.0.0',
-      '10.0.0.1',
-      '100.64.1.1',
-      '127.0.0.1',
-      '169.254.169.254',
-      '172.31.0.1',
-      '192.0.0.1',
-      '192.0.2.1',
-      '192.168.1.2',
-      '198.18.2.1',
-      '198.51.100.2',
-      '203.0.113.2',
-      '224.0.0.1',
-      '255.255.255.255',
-      '::1',
-      '::ffff:127.0.0.1',
-      'fe80::1',
-      'fc00::1',
-      '2001:db8::1',
-      '2001::1',
-      '2002:7f00:1::',
-    ]) {
-      expect(isPublicImageAddress(InternetAddress(host)), isFalse, reason: host);
-    }
-    for (final host in ['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700:4700::1111', '2001:4860:4860::8888']) {
-      expect(isPublicImageAddress(InternetAddress(host)), isTrue, reason: host);
-    }
-  });
-
-  test('真实图片客户端拒绝连接到回环地址', () async {
-    useRealNetwork();
-    final images = SessionImages(_UnusedDaemon(), 's');
-    for (final host in ['127.0.0.1', '[::1]']) {
-      await expectLater(
-        images.loadExternalImage(Uri.parse('https://$host/a.png')),
-        throwsA(isA<FormatException>().having((e) => e.message, 'message', 'Non-public image address')),
-      );
-    }
-  });
-
-  test('外链允许经过相对路径和跨域 HTTPS 跳转', () async {
-    final requests = <http.Request>[];
-    final images = SessionImages(_UnusedDaemon(), 's');
-    images.createClient = () => MockClient((request) async {
-      requests.add(request);
-      return switch (requests.length) {
-        1 => http.Response('', 302, headers: {'location': '../raw', 'set-cookie': 'a=b'}),
-        2 => http.Response('', 307, headers: {'location': 'https://cdn.example.org/a.png'}),
-        _ => http.Response.bytes([1, 2], 200, headers: {'content-type': 'image/png'}),
-      };
-    });
-    expect(await images.loadExternalImage(Uri.parse('https://example.org/path/a.png')), [1, 2]);
-    expect(requests.map((r) => r.url.toString()), [
-      'https://example.org/path/a.png',
-      'https://example.org/raw',
-      'https://cdn.example.org/a.png',
-    ]);
-    expect(
-      requests.every(
-        (r) => !r.followRedirects && !r.headers.containsKey('cookie') && !r.headers.containsKey('referer'),
-      ),
-      isTrue,
-    );
-  });
-
-  test('每次跳转都检查端口、用户信息、HTTPS 降级和跳转次数', () async {
-    final images = SessionImages(_UnusedDaemon(), 's');
-    for (final location in [
-      'https://example.org:81/b',
-      'https://name@example.org/b',
-      'http://example.org/b',
-      '/loop',
-    ]) {
-      var count = 0;
-      images.createClient = () => MockClient((request) async {
-        count++;
-        return http.Response('', 301, headers: {'location': location});
+    setUpAll(() async {
+      useRealNetwork();
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      base = Uri.parse('http://127.0.0.1:${server.port}');
+      server.listen((request) async {
+        final response = request.response;
+        final path = request.uri.path;
+        if (path == '/credentials') {
+          await response.redirect(base.replace(userInfo: 'a:b'));
+          return;
+        }
+        if (path == '/redirect') {
+          response.headers.set('set-cookie', 'session=test');
+          await response.redirect(Uri.parse('/image'));
+          return;
+        }
+        for (final header in ['authorization', 'cookie', 'referer']) {
+          expect(request.headers[header], isNull, reason: header);
+        }
+        response.headers.set('content-type', path == '/html' ? 'text/html' : 'image/png');
+        if (path == '/large') response.add(Uint8List(20 * 1024 * 1024));
+        response.add(pixel);
+        await response.close();
       });
-      await expectLater(images.loadExternalImage(Uri.parse('https://example.org/a.png')), throwsFormatException);
-      expect(count, location == '/loop' ? 4 : 1, reason: location);
-    }
+    });
+    tearDownAll(() => server.close(force: true));
+
+    test('本机非默认端口可直接加载或跳转加载，不带凭据和来源页', () async {
+      expect(await images.loadExternalImage(base.resolve('/image')), pixel);
+      expect(await images.loadExternalImage(base.resolve('/redirect')), pixel);
+    });
+
+    test('拒绝非图片、分块超过 20 MiB、非 HTTP(S) 和带凭据的地址', () async {
+      await expectLater(images.loadExternalImage(base.resolve('/html')), throwsFormatException);
+      await expectLater(images.loadExternalImage(base.resolve('/large')), throwsA(MediaProblem.tooLarge));
+      await expectLater(images.loadExternalImage(Uri.parse('file:///tmp/a.png')), throwsFormatException);
+      await expectLater(images.loadExternalImage(base.replace(userInfo: 'a:b')), throwsFormatException);
+      await expectLater(images.loadExternalImage(base.resolve('/credentials')), throwsFormatException);
+    });
   });
 
   group('从电脑读取', () {

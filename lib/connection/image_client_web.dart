@@ -1,4 +1,3 @@
-import 'package:http/http.dart' as http;
+import 'package:http/browser_client.dart';
 
-/// 浏览器不能指定连接到校验过的 IP，外部图片只保留链接。
-http.Client createImageClient() => throw UnsupportedError('External image preview');
+BrowserClient createImageClient() => BrowserClient(requestCredentials: .omit);
