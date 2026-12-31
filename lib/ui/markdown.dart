@@ -7,12 +7,14 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
+import '../state/reply_data.dart';
 import '../state/session_images.dart';
 import 'chat_link.dart';
 import 'code_block.dart';
 import 'files_page.dart';
 import 'question_card.dart';
 import 'reply_card.dart';
+import 'reply_view.dart';
 import 'request_rows.dart';
 import 'selectable_body.dart';
 import 'session_picture.dart';
@@ -114,7 +116,7 @@ class MarkdownText extends StatelessWidget {
             style: style,
             foreign: foreign,
             images: images,
-            summary: summary,
+            summary: summary ? Strings.of(context) : null,
             note: note,
             replyId: replyId,
           ),
@@ -238,7 +240,7 @@ class _Block extends StatefulWidget {
   final MarkdownStyleSheet style;
   final bool foreign;
   final bool images;
-  final bool summary;
+  final Strings? summary;
   final bool note;
 
   /// 只给支持取图的电脑发送回复编号，不包含代码块序号。
@@ -281,9 +283,10 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
     _disposeLinks();
     final _Block(:text, :id, :live, :style, :foreign, :images) = widget;
     final document = md.Document(
+      blockSyntaxes: [ReplySyntax(summary: widget.summary?.replyLabel)],
       inlineSyntaxes: [
         if (!widget.note) ChatLinkSyntax(imageLink: images ? _preview : null),
-        if (!widget.note && text.contains('\uE200')) CodexMarkerSyntax(summary: widget.summary),
+        if (!widget.note && text.contains('\uE200')) CodexMarkerSyntax(summary: widget.summary != null),
         if (images) _WebImageSyntax(),
       ],
       extensionSet: md.ExtensionSet.gitHubFlavored,
@@ -301,7 +304,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
       bulletBuilder: null,
       builders: {
         ChatLinkSyntax.tag: ChatLinkBuilder(foreign: foreign),
-        'pre': CodeBlockBuilder(id: id, live: live),
+        'pre': CodeBlockBuilder(id: id, live: live, delegate: this, style: style),
       },
       paddingBuilders: const {},
       listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,

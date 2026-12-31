@@ -19,11 +19,7 @@ String artifactVariables(TenonColors colors, Brightness brightness) {
     'success': colors.success,
     'warning': colors.waiting,
     'error': colors.error,
-    'chart-1': colors.link,
-    'chart-2': colors.tool,
-    'chart-3': colors.background,
-    'chart-4': colors.waitingDot,
-    'chart-5': colors.error,
+    for (final (i, color) in colors.chartColors.indexed) 'chart-${i + 1}': color,
   };
   String css(Color color) =>
       'rgba(${(color.r * 255).round()},${(color.g * 255).round()},${(color.b * 255).round()},${color.a})';

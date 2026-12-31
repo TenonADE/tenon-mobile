@@ -123,7 +123,9 @@ class LongText extends StatelessWidget {
     // 收起时不能选字，免得选到看不见的内容。
     Widget body({int? maxLines, bool selectable = true}) {
       final key = id != null && selectable ? view?.textKey(id) : null;
-      if (span == null) return MarkdownText(text, key: key, id: id, foreign: true, selectable: selectable);
+      if (span == null) {
+        return MarkdownText(text, key: key, id: id, foreign: true, selectable: selectable, summary: !selectable);
+      }
       final body = Text.rich(span!, style: style, maxLines: maxLines);
       return selectable ? SelectableBody(key: key, child: body) : body;
     }

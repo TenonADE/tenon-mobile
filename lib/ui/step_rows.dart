@@ -20,6 +20,7 @@ import 'found_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
+import 'reply_view.dart';
 import 'reply_card.dart';
 import 'request_rows.dart';
 import 'run_mark.dart';
@@ -420,14 +421,14 @@ List<String> _pathsOf(ToolItem tool) {
 }
 
 /// 思考的第一行作标题，其余是正文。[repeats] 表示第一行本身就是正文的开头，不是单独的标题。
-({String title, String body, bool repeats}) _thought(String text) {
+({String title, String body, bool repeats}) _thought(Strings strings, String text) {
   final all = text.trim();
   final first = firstLine(all);
-  final title = md.Document(encodeHtml: false, inlineSyntaxes: [CodexMarkerSyntax(summary: true)])
-      .parseInline(first)
-      .map((node) => node.textContent)
-      .join()
-      .replaceAll(RegExp(r'^[#*\s]+|\*\*|\*+$'), '');
+  if (strings.replyTitle(all) case final title?) return (title: title, body: all, repeats: true);
+  final title = md.Document(
+    encodeHtml: false,
+    inlineSyntaxes: [CodexMarkerSyntax(summary: true)],
+  ).parseInline(first).map((node) => node.textContent).join().replaceAll(RegExp(r'^[#*\s]+|\*\*|\*+$'), '');
   final rest = all.substring(first.length).trim();
   final heading = RegExp(r'^(?:#+\s.*|\*\*[^*]+\*\*)\s*$').hasMatch(first);
   // 一句话在标题里就能看全，更长的才留作正文。
@@ -437,7 +438,7 @@ List<String> _pathsOf(ToolItem tool) {
 
 /// 这一步的对象：命令、文件名、查询词、Tenon 工具的说法或标题。
 String stepDetail(Strings strings, SessionItem step) {
-  if (step is ReasoningItem) return _thought(step.text).title;
+  if (step is ReasoningItem) return _thought(strings, step.text).title;
   if (_tenonLabel(strings, step) case final label?) return label;
   final ToolItem(:kind, :title, :command, :rawInput) = step as ToolItem;
   if (kind == ToolKind.execute) return commandTitle(unwrapShell(command ?? title));
@@ -486,7 +487,7 @@ class _Step extends StatelessWidget {
     final live = this.live;
     final titleOnly = standalone && sections.isEmpty;
     // 展开后正文里就有全文时，标题不重复。组内没有详情的步骤直接显示全文。
-    final repeats = step is ToolItem ? step.command != null : _thought((step as ReasoningItem).text).repeats;
+    final repeats = step is ToolItem ? step.command != null : _thought(strings, (step as ReasoningItem).text).repeats;
     final full = (!standalone && sections.isEmpty) || (open && !repeats);
     final detail = _stepTitle(strings, step, view);
     final file =
@@ -618,7 +619,7 @@ class _Step extends StatelessWidget {
     final colors = context.colors;
     final note = context.sizes.meta(colors.textTertiary);
     if (step is ReasoningItem) {
-      final body = _thought(step.text).body;
+      final body = _thought(strings, step.text).body;
       return [if (body.isNotEmpty) MarkdownText(body, id: step.id, small: true)];
     }
     final ToolItem(:kind, :command, :cwd, :output, :exitCode, :content, :locations, :rawInput) = step as ToolItem;

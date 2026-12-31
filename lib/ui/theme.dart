@@ -131,6 +131,7 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get starting => this['status.starting'];
   Color get tool => this['status.tool'];
   Color get background => this['status.background'];
+  List<Color> get chartColors => [link, tool, background, waitingDot, error];
   Color get unread => this['status.unread'];
 
   /// 卡片里的小按钮。
