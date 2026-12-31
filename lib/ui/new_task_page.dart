@@ -28,6 +28,8 @@ import 'theme.dart';
 import 'wall.dart';
 import 'worktree_sheet.dart';
 
+typedef Conversion = ({String target, String prompt});
+
 /// 新对话，和电脑首页同一套结构：中间是问候，底部是对话里的那个输入区，下沿多了电脑和项目。
 class NewTaskPage extends StatefulWidget {
   const NewTaskPage(
@@ -39,12 +41,12 @@ class NewTaskPage extends StatefulWidget {
     this.group,
     this.main,
     this.card,
-    this.prompt,
+    this.conversion,
   });
 
   final Computers computers;
   final SessionMention? card;
-  final String? prompt;
+  final Conversion? conversion;
 
   /// 先选好的电脑。
   final Computer? computer;
@@ -84,7 +86,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
   Session? _created;
 
   NewTask _draftOn(Computer c) {
-    if (widget.card case final ref?) return c.resourceTask(ref);
+    if (widget.card case final ref?) return c.resourceTask(ref, conversion: widget.conversion?.target);
     return widget.main == null ? c.newTask : c.newTopic(widget.main!);
   }
 
@@ -102,7 +104,7 @@ class _NewTaskPageState extends State<NewTaskPage> {
     super.initState();
     _task.load();
     if (widget.card case final ref?) {
-      _task.attach(ref, widget.projectId, prompt: widget.prompt);
+      _task.attach(ref, widget.projectId, prompt: _task.written ? null : widget.conversion?.prompt);
       if (_task.starting case final starting?) _enter(starting);
       return;
     }
@@ -164,7 +166,9 @@ class _NewTaskPageState extends State<NewTaskPage> {
     final to = _draftOn(next);
     final project = sameProject(_computer, from.projectId, next);
     if (!to.written && to.worktree != null) to.pickProject(to.projectId);
+    final movingConversion = widget.conversion != null && !to.written && from.text.card == null;
     from.moveDraftTo(to);
+    if (movingConversion && to.written) to.pickProject(project);
     if (widget.card case final ref? when to.text.card == null && from.text.card != null) {
       to.attach(ref, project);
     }

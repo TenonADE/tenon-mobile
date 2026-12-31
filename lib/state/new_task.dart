@@ -198,9 +198,14 @@ class NewTask extends ChangeNotifier {
 
   void attach(SessionMention ref, String? projectId, {String? prompt}) {
     if (starting != null) return;
-    text.pin(ref);
-    if (prompt != null && !text.text.endsWith(prompt)) {
-      text.text = [if (text.text.trim().isNotEmpty) text.text, prompt].join('\n');
+    if (ref.pinned) {
+      text.pin(ref);
+      if (prompt != null && !text.text.endsWith(prompt)) {
+        text.text = [if (text.text.trim().isNotEmpty) text.text, prompt].join('\n');
+      }
+    } else if (!written && prompt != null) {
+      // 做成页面只预填普通 @ 引用，用户删掉后重新打开草稿也不补回。
+      text.setDraft((text: '@${ref.title} $prompt', partners: const [], mentions: [ref.at(0)]));
     }
     pickProject(projectId);
   }

@@ -121,6 +121,54 @@ void main() {
     expect(c.newTask.text.text, '别的事');
   });
 
+  test('做成页面预填可编辑的普通引用，和开始做草稿分开，发送也不启动待办', () async {
+    await connect();
+    final ref = c.resource('todo', 'a', 'A');
+    final original = c.resourceTask(start)..attach(start, null);
+    original.text.text = '继续做';
+    final task = c.resourceTask(ref, conversion: 'html')..attach(ref, 'p', prompt: '做成页面');
+    await task.load();
+    expect(task.text.card, isNull);
+    expect(task.text.text, '@A 做成页面');
+    expect(task.text.mentions.single.start, 0);
+    expect(task.projectId, 'p');
+    expect(desk.commands.whereType<CreateSession>(), isEmpty);
+    expect(sent, isEmpty);
+    task.text.text = '@A 做成新页面';
+    await task.start();
+    await until(() => sent.isNotEmpty);
+    final cmd = sent.single.command as SendTurn;
+    expect(cmd.text, '@A 做成新页面');
+    expect(cmd.resourceReferences!.single.toJson(), {'pluginId': 'workbench', 'kind': 'todo', 'id': 'a', 'title': 'A'});
+    expect(original.text.text, '继续做');
+    expect(original.text.card, start);
+    expect(desk.commands.whereType<UpdateTodo>(), isEmpty);
+    expect(c.todos['a']!.status, TodoStatus.pending);
+  });
+
+  test('做成页面删去引用后重开保留编辑过的草稿', () async {
+    await connect();
+    final ref = c.resource('todo', 'a', 'A');
+    final task = c.resourceTask(ref, conversion: 'html')..attach(ref, null, prompt: '做成页面');
+    task.text.text = '我的要求';
+    task.attach(ref, null, prompt: '做成页面');
+    expect(task.text.text, '我的要求');
+    expect(task.text.mentions, isEmpty);
+    expect(task.scratch, isTrue);
+  });
+
+  test('产物转换各自保留草稿，引用不改变项目和待办状态', () async {
+    await connect();
+    for (final target in ['todo', 'html', 'note']) {
+      final task = c.resourceTask(article, conversion: target)..attach(article, 'p', prompt: target);
+      expect(task.text.card, article);
+      expect(task.text.text, target);
+      expect(task.text.card!.startsTodo, isFalse);
+    }
+    expect(c.resourceTask(article).written, isFalse);
+    expect(sent, isEmpty);
+  });
+
   test('卡片在别处完成、删除或插件关闭，草稿不能再建对话', () async {
     await connect();
     final task = c.resourceTask(start)..attach(start, null);

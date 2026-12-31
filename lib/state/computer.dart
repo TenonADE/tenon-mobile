@@ -575,9 +575,9 @@ class Computer extends ChangeNotifier {
   // 从工作台打开的输入不能覆盖普通新对话里未发送的文字和附件。
   static const _resourcePrefix = 'workbench:';
   final _resourceTasks = <String, NewTask>{};
-  NewTask resourceTask(SessionMention ref) {
-    final key = ref.remoteFrom(host.deviceId)
-        ? '$_resourcePrefix${jsonEncode([ref.deviceId, ref.kind, ref.id])}'
+  NewTask resourceTask(SessionMention ref, {String? conversion}) {
+    final key = conversion != null || ref.remoteFrom(host.deviceId)
+        ? '$_resourcePrefix${jsonEncode([ref.deviceId, ref.kind, ref.id, ?conversion])}'
         : '$_resourcePrefix${ref.kind}:${ref.id}';
     return _resourceTasks[key] ??= NewTask(this, _drafts, key);
   }
