@@ -89,18 +89,19 @@ class SessionMention {
 
 List<SessionMention> readMentions(Map<String, dynamic> json) => [
   for (final ref in json['mentions'] ?? const [])
-    if (ref['kind'] case final String kind)
-      SessionMention.resource(
-        kind,
-        ref['id'],
-        ref['title'],
-        deviceId: ref['deviceId'],
-        deviceName: ref['deviceName'],
-        pinned: ref['pinned'] == true,
-        start: ref['start'],
-      )
-    else
-      SessionMention(ref['id'], ref['title'], peerId: ref['peerId'], start: ref['start']),
+    if (ref['kind'] != 'note')
+      if (ref['kind'] case final String kind)
+        SessionMention.resource(
+          kind,
+          ref['id'],
+          ref['title'],
+          deviceId: ref['deviceId'],
+          deviceName: ref['deviceName'],
+          pinned: ref['pinned'] == true,
+          start: ref['start'],
+        )
+      else
+        SessionMention(ref['id'], ref['title'], peerId: ref['peerId'], start: ref['start']),
 ];
 
 bool supportsMentions(
@@ -113,7 +114,7 @@ bool supportsMentions(
     mentions.where((m) => m.kind != null).length <= maxResourceReferences &&
     mentions.every(
       (m) => switch (m.kind) {
-        final kind? => m.remoteFrom(deviceId) ? client.resourceAccess : client.supportsResource(kind),
+        final kind? => client.supportsResource(kind) && (!m.remoteFrom(deviceId) || client.resourceAccess),
         null =>
           m.peerId == null ? client.supports((f) => f.sessionCollaboration) : client.supports((f) => f.remoteProjects),
       },
@@ -299,7 +300,7 @@ List<SessionMention> sentMentions(String text, UserMessageItem item) {
     for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])
       SessionMention(m.sessionId, m.title ?? '', peerId: m.peerId),
     for (final r in item.resourceReferences ?? const <ResourceReference>[])
-      if (r.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(r.kind))
+      if (r.pluginId == 'workbench' && const {'todo', 'artifact'}.contains(r.kind))
         SessionMention.resource(
           r.kind,
           r.id,

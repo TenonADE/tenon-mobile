@@ -133,7 +133,9 @@ class SessionImages {
     } while (offset < file.size);
     return result;
   }
+}
 
+class ExternalImages {
   @visibleForTesting
   http.Client Function() createClient = createImageClient;
 

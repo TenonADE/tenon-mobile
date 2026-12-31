@@ -32,7 +32,7 @@ class MarkdownText extends StatelessWidget {
     this.foreign = false,
     this.images = false,
     this.summary = false,
-    this.noteImage,
+    this.note = false,
     this.selectable = true,
   });
 
@@ -43,7 +43,7 @@ class MarkdownText extends StatelessWidget {
   final bool foreign;
   final bool images;
   final bool summary;
-  final Widget Function(String path)? noteImage;
+  final bool note;
   final bool selectable;
 
   @override
@@ -94,12 +94,13 @@ class MarkdownText extends StatelessWidget {
       tableCellsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       // 宽表格横向滚动，不挤成一列一字。
       tableColumnWidth: const IntrinsicColumnWidth(),
+      tableScrollbarThumbVisibility: true,
       horizontalRuleDecoration: BoxDecoration(
         border: Border(top: BorderSide(color: colors.borderSubtle)),
       ),
     );
-    final replyId = images && RequestScope.of(context).conversation.images.supported ? id : null;
-    final blocks = noteImage == null ? markdownSections(text) : [text];
+    final replyId = !note && images && RequestScope.of(context).conversation.images.supported ? id : null;
+    final blocks = note ? [text] : markdownSections(text);
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -115,7 +116,7 @@ class MarkdownText extends StatelessWidget {
             foreign: foreign,
             images: images,
             summary: summary,
-            noteImage: noteImage,
+            note: note,
             replyId: replyId,
           ),
       ],
@@ -228,7 +229,7 @@ class _Block extends StatefulWidget {
     required this.foreign,
     required this.images,
     required this.summary,
-    required this.noteImage,
+    required this.note,
     required this.replyId,
   });
 
@@ -239,7 +240,7 @@ class _Block extends StatefulWidget {
   final bool foreign;
   final bool images;
   final bool summary;
-  final Widget Function(String path)? noteImage;
+  final bool note;
 
   /// 只给支持取图的电脑发送回复编号，不包含代码块序号。
   final String? replyId;
@@ -282,8 +283,8 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
     final _Block(:text, :id, :live, :style, :foreign, :images) = widget;
     final document = md.Document(
       inlineSyntaxes: [
-        if (widget.noteImage == null) ChatLinkSyntax(imageLink: images ? _preview : null),
-        if (text.contains('\uE200')) CodexMarkerSyntax(summary: widget.summary),
+        if (!widget.note) ChatLinkSyntax(imageLink: images ? _preview : null),
+        if (!widget.note && text.contains('\uE200')) CodexMarkerSyntax(summary: widget.summary),
         if (images && !kIsWeb) _WebImageSyntax(),
       ],
       extensionSet: md.ExtensionSet.gitHubFlavored,
@@ -318,15 +319,9 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
   Widget _image(Uri uri, String? _, String? alt) {
     final body = widget.style.p!;
     final label = alt == null || alt.isEmpty ? '$uri' : alt;
-    if (widget.noteImage case final build?) {
-      if (uri.hasScheme || uri.hasAuthority || uri.hasAbsolutePath || uri.hasQuery || uri.hasFragment) {
-        return Text(label, style: body);
-      }
-      return build(uri.path);
-    }
     if (widget.images && kIsWeb && isExternalImageUrl(uri)) {
       return GestureDetector(
-        onTap: () => _copy('$uri'),
+        onTap: () => widget.note ? _open('$uri') : _copy('$uri'),
         child: Text(label, style: widget.style.a),
       );
     }
@@ -371,7 +366,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
   @override
   GestureRecognizer createLink(String text, String? href, String title) {
     final link = LinkRecognizer();
-    if (href != null && (widget.noteImage == null || safeUrl(href) != null)) {
+    if (href != null && (!widget.note || safeUrl(href) != null)) {
       link
         ..onTap = (() => _open(href))
         ..press.onLongPress = () => _copy(href);

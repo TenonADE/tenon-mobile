@@ -28,7 +28,6 @@ class ContentCache {
       Map<String, String> harnesses,
       Set<String> coordinators,
       List<TodoSummary>? todos,
-      List<NoteSummary>? notes,
       List<ArtifactSummary>? artifacts,
     })?
   >
@@ -40,7 +39,6 @@ class ContentCache {
       final json = jsonDecode(utf8.decode(bytes)) as Map;
       if (json['version'] != _version) return null;
       final lists = (
-        notes: (json['notes'] as List?)?.map(NoteSummary.fromJson).toList(),
         todos: (json['todos'] as List?)?.map(TodoSummary.fromJson).toList(),
         artifacts: (json['artifacts'] as List?)?.map(ArtifactSummary.fromJson).toList(),
         projects: (json['projects'] as List).map(Project.fromJson).toList(),

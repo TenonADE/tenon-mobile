@@ -43,7 +43,6 @@ class DaemonClient {
     this.onPlugin,
     this.onArtifact,
     this.onTodo,
-    this.onNote,
     this.onSessionsDeleted,
     this.retryDelays = const [
       Duration(milliseconds: 250),
@@ -67,8 +66,7 @@ class DaemonClient {
     snapshotPaging: true,
     sessionImages: true,
     artifactFiles: true,
-    artifacts: true,
-    workbench: true,
+    unifiedWorkbench: true,
     resourceAccess: true,
     attachments: true, // UploadAttachment 和 ReadAttachment 共用。
     heartbeat: true,
@@ -172,7 +170,6 @@ class DaemonClient {
   final void Function(PluginUpdated update)? onPlugin;
   final void Function(ArtifactUpdated update)? onArtifact;
   final void Function(TodoUpdated update)? onTodo;
-  final void Function(NoteUpdated update)? onNote;
   final void Function(List<String> sessionIds)? onSessionsDeleted;
   final viewChanged = ValueNotifier<PluginViewChanged?>(null);
 
@@ -337,15 +334,10 @@ class DaemonClient {
   bool supports(bool? Function(PeerFeatures features) feature) =>
       feature(features) == true && feature(_hostFeatures) == true;
 
+  bool get unifiedWorkbench => !ordinary && supports((f) => f.unifiedWorkbench);
   bool get resourceAccess => !ordinary && supports((f) => f.resourceAccess);
 
-  bool supportsResource(String kind) =>
-      !ordinary &&
-      switch (kind) {
-        'todo' || 'note' => supports((f) => f.workbench),
-        'artifact' => supports((f) => f.artifacts),
-        _ => false,
-      };
+  bool supportsResource(String kind) => unifiedWorkbench && (kind == 'todo' || kind == 'artifact');
 
   bool get remoteRun => !ordinary && supports((f) => f.remoteRun);
 
@@ -367,7 +359,8 @@ class DaemonClient {
     };
     ResourceReference? unsupported() => resources
         ?.where(
-          (ref) => ref.pluginId == 'workbench' && (ref.source == null ? !supportsResource(ref.kind) : !resourceAccess),
+          (ref) =>
+              ref.pluginId == 'workbench' && (!supportsResource(ref.kind) || ref.source != null && !resourceAccess),
         )
         .firstOrNull;
     while (true) {
@@ -399,38 +392,18 @@ class DaemonClient {
         CreateTodo() ||
         UpdateTodo() ||
         DeleteTodo() ||
-        ListNotes() ||
-        GetNote() ||
         FetchNote() ||
         SaveNote() ||
-        UpdateNote() ||
-        DeleteNote() ||
-        ReadArtifactFile(source: ReadArtifactFileSource.note) => true,
-        _ => false,
-      };
-      if (needsWorkbench && (ordinary || !supports((f) => f.workbench))) {
-        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'workbench'));
-      }
-      final needsArtifacts = switch (command) {
+        UpdateArtifact() ||
         ListArtifacts() ||
         GetArtifact() ||
         DeleteArtifact() ||
         ReadArtifactFile(source: ReadArtifactFileSource.artifact) => true,
         _ => false,
       };
-      if (needsArtifacts && (ordinary || !supports((f) => f.artifacts))) {
-        throw const RequestFailed(CommandError(code: 'PeerUnsupported', message: 'artifacts'));
-      }
-      if (unsupported() case final ref?) {
+      if (needsWorkbench && !unifiedWorkbench || unsupported() != null) {
         throw RequestFailed(
-          CommandError(
-            code: 'PeerUnsupported',
-            message: ref.source != null
-                ? 'resourceAccess'
-                : ref.kind == 'artifact'
-                ? 'artifacts'
-                : 'workbench',
-          ),
+          CommandError(code: 'PeerUnsupported', message: unifiedWorkbench ? 'resourceAccess' : 'unifiedWorkbench'),
         );
       }
       if (remote && !remoteRun) {
@@ -659,12 +632,10 @@ class DaemonClient {
         onPartners?.call(partners);
       case PluginViewChanged():
         viewChanged.value = message;
-      case NoteUpdated():
-        if (!ordinary && supports((f) => f.workbench)) onNote?.call(message);
       case TodoUpdated():
-        if (!ordinary && supports((f) => f.workbench)) onTodo?.call(message);
+        if (unifiedWorkbench) onTodo?.call(message);
       case ArtifactUpdated():
-        if (!ordinary && supports((f) => f.artifacts)) onArtifact?.call(message);
+        if (unifiedWorkbench) onArtifact?.call(message);
       case Response(result: final PluginInfo plugin):
         onPlugin?.call(PluginUpdated(pluginId: plugin.manifest.id, plugin: plugin));
       case PluginUpdated():

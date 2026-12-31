@@ -57,6 +57,7 @@ flutter:
   uses-material-design: true
   # wall 是背景的压印，objects 是电脑和项目的彩色图标，domo 是 Domo 的内置头像，都从 ../design 复制。目录不递归，每个形象都要列出。
   assets:
+    - assets/artifact.gen.css
     - assets/usage.html
     - assets/requests.html
     - assets/files.html

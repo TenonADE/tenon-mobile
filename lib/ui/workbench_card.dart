@@ -6,7 +6,6 @@ import '../state/workbench_undo.dart';
 import 'app_shell.dart';
 import 'card.dart';
 import 'line_icon.dart';
-import 'session_links.dart';
 import 'session_page.dart';
 import 'theme.dart';
 import 'todo_sheet.dart';
@@ -53,7 +52,6 @@ class _WorkbenchCardState extends State<WorkbenchCard> {
       _ => const <TodoCard>[],
     };
     final title = switch (item) {
-      NoteSavedItem() => s.noteSaved,
       TodoCompletedItem() => s.todoCompleted,
       _ => s.todoCreated,
     };
@@ -75,11 +73,7 @@ class _WorkbenchCardState extends State<WorkbenchCard> {
               spacing: 8,
               children: [
                 LineIcon(
-                  item is NoteSavedItem
-                      ? LineIcons.article
-                      : item is TodoCompletedItem
-                      ? LineIcons.checkCircle
-                      : LineIcons.listChecks,
+                  item is TodoCompletedItem ? LineIcons.checkCircle : LineIcons.listChecks,
                   color: colors.textSecondary,
                 ),
                 Expanded(
@@ -138,31 +132,7 @@ class _WorkbenchCardState extends State<WorkbenchCard> {
             ),
           );
         }
-        if (item case NoteSavedItem(:final noteId, :final title, :final projects)) {
-          final note = ready ? c!.notes[noteId] : null;
-          final linked = note?.projects ?? projects;
-          if (note != null) available = true;
-          rows.add(
-            line(note?.title ?? title, [
-              if (note != null) ...[noteSource(s, note), s.noteImages(note.imageCount)],
-              if (linked.isEmpty) s.workbenchGlobal else ...linked.map((p) => p.name),
-              if (ready && !commands.containsKey(noteId))
-                undo!.undone(noteId) && note == null
-                    ? s.workbenchUndone
-                    : note == null
-                    ? s.workbenchDeleted
-                    : s.workbenchChanged,
-            ]),
-          );
-        }
-        void view() {
-          final computers = AppShell.of(context).widget.computers;
-          if (item is NoteSavedItem) {
-            openNote(context, computers, c, item.noteId);
-          } else {
-            AppShell.open(context, WorkbenchPage(computers));
-          }
-        }
+        void view() => AppShell.open(context, WorkbenchPage(AppShell.of(context).widget.computers));
 
         return CardBox(
           padding: const EdgeInsets.all(12),
@@ -176,8 +146,8 @@ class _WorkbenchCardState extends State<WorkbenchCard> {
                 child: Column(children: rows),
               ),
               if (_error != null) Text(_error!, style: context.sizes.meta(colors.error)),
-              if (c != null && c.todosEnabled && (item is NoteSavedItem ? c.notesFailed : c.todosFailed))
-                TextButton(onPressed: item is NoteSavedItem ? c.refreshNotes : c.refreshTodos, child: Text(s.retry)),
+              if (c != null && c.workbenchEnabled && c.todosFailed)
+                TextButton(onPressed: c.refreshTodos, child: Text(s.retry)),
               if (available && item is! TodoCompletedItem || commands.isNotEmpty)
                 Wrap(
                   spacing: 8,

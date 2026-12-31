@@ -30,10 +30,11 @@ void main() {
 
   Future<FakeDesk> start({CommandResult Function(ListTodos)? list}) async {
     final desk = await FakeDesk.start();
-    desk.settings = const PeerFeatures(workbench: true);
+    desk.settings = const PeerFeatures(unifiedWorkbench: true);
     desk.answer = (request) {
       final result = switch (request.command) {
         ListPlugins() => PluginList(plugins: [plugin('workbench', enabled: true)]),
+        ListArtifacts() => const ArtifactList(artifacts: []),
         ListTodos cmd => list?.call(cmd) ?? const TodoList(todos: []),
         CreateTodo cmd => TodoResult(
           todo: todo(cmd.todoId, title: cmd.title, quadrant: cmd.quadrant),
@@ -73,25 +74,24 @@ void main() {
       },
     );
     final c = (await pairAll([desk])).all.single;
-    await until(() => c.todosEnabled && !c.loadingTodos);
+    await until(() => c.workbenchEnabled && !c.loadingTodos);
     expect(desk.commands.whereType<ListTodos>().map((cmd) => cmd.cursor), [null, 'next/2']);
     expect(c.todos.keys, unorderedEquals(['a', 'c', 'd']));
     expect(c.todos['a']!.status, TodoStatus.inProgress);
-    expect(c.artifactsEnabled, isFalse);
-    expect(desk.commands.whereType<ListArtifacts>(), isEmpty);
+    expect(desk.commands.whereType<ListArtifacts>(), hasLength(1));
     desk.send(TodoUpdated(todoId: 'old', todo: todo('old')));
     await until(() => c.todos.containsKey('old'));
     await c.refreshTodos();
     expect(c.todos.containsKey('old'), isFalse);
     desk.send(PluginUpdated(pluginId: 'workbench', plugin: plugin('workbench')));
-    await until(() => !c.todosEnabled);
+    await until(() => !c.workbenchEnabled);
     expect(c.todos, isEmpty);
   });
 
   test('象限和完成状态可修改、清空和撤销，删除后不再列出', () async {
     final desk = await start();
     final c = (await pairAll([desk])).all.single;
-    await until(() => c.todosEnabled);
+    await until(() => c.workbenchEnabled);
     for (final q in TodoQuadrant.values) {
       await c.writeTodo(UpdateTodo(todoId: 't', quadrant: Nullable(q), status: TodoStatus.completed));
       expect(c.todos['t']!.quadrant, q);
@@ -114,7 +114,7 @@ void main() {
     final desk = await start()
       ..relayTier = RelayTier.ordinary;
     final c = (await pairAll([desk])).all.single;
-    expect(c.todosEnabled, isFalse);
+    expect(c.workbenchEnabled, isFalse);
     await expectLater(c.client.request<TodoList>(const ListTodos()), throwsA(isA<RequestFailed>()));
     expect(desk.commands.whereType<ListTodos>(), isEmpty);
   });
@@ -132,7 +132,7 @@ void main() {
     await until(() => c.live && c.todos.isNotEmpty);
     await c.cache.flush();
     final reconnect = desk.cut();
-    await until(() => !c.todosEnabled);
+    await until(() => !c.workbenchEnabled);
     expect(c.canRecordTodo, isTrue);
     expect(c.todos.keys, ['existing']);
     await expectLater(c.writeTodo(const DeleteTodo(todoId: 'existing')), throwsA(isA<Disconnected>()));
@@ -148,11 +148,11 @@ void main() {
     expect(after.pendingTodos.single.command.toJson(), cmd.toJson());
     expect(after.showWorkbench, isTrue);
     expect(after.todoHosts.single.todos.keys, ['existing']);
-    expect(after.todoHosts.single.todosEnabled, isFalse);
+    expect(after.todoHosts.single.workbenchEnabled, isFalse);
     expect(after.todoOutbox.initial(after.todoHosts)?.$2?.id, 'p');
     reconnect();
     final host = after.all.single;
-    await until(() => host.todosEnabled);
+    await until(() => host.workbenchEnabled);
     after.todoOutbox.send(host);
     await until(() => after.pendingTodos.isEmpty);
     expect(desk.commands.whereType<CreateTodo>().single.toJson(), cmd.toJson());
@@ -164,7 +164,7 @@ void main() {
     final desk = await start();
     final computers = await pairAll([desk]);
     final c = computers.all.single;
-    await until(() => c.todosEnabled);
+    await until(() => c.workbenchEnabled);
     final original = desk.answer!;
     var first = true;
     desk.answer = (req) {
@@ -181,7 +181,7 @@ void main() {
     await computers.todoOutbox.record(c, const CreateTodo(todoId: 'id', title: '手机'));
     await until(() => c.todos.containsKey('id'));
     final reconnect = desk.cut();
-    await until(() => !c.todosEnabled && computers.todoOutbox.sending.isEmpty);
+    await until(() => !c.workbenchEnabled && computers.todoOutbox.sending.isEmpty);
     reconnect();
     await until(() => computers.pendingTodos.isEmpty && !c.loadingTodos);
     expect(c.todos.values.single.title, '电脑已修改');
@@ -231,7 +231,7 @@ void main() {
     await until(() => computers.todoHosts.length == 2);
     final c = computers.all.first;
     a.cut();
-    await until(() => !c.todosEnabled);
+    await until(() => !c.workbenchEnabled);
     final box = computers.todoOutbox;
     const cmd = CreateTodo(todoId: 'keep', title: '保留');
     await box.record(c, cmd);
@@ -250,7 +250,7 @@ void main() {
     final desk = await start();
     final c = (await pairAll([desk])).all.single;
     desk.cut();
-    await until(() => !c.todosEnabled);
+    await until(() => !c.workbenchEnabled);
     final box = await TodoOutbox.load(private);
     await box.record(c, const CreateTodo(todoId: 'local', title: '本页'));
     expect((await TodoOutbox.load(private)).items.single.command.title, '本页');

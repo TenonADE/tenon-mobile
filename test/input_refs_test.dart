@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/conversation.dart';
+import 'package:tenon_mobile/state/drafts.dart';
 import 'package:tenon_mobile/state/message_input.dart';
 import 'package:tenon_mobile/state/outbox.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -21,6 +22,62 @@ void main() {
     final item = Queued.fromJson({'id': 'old', 'text': '之前的', 'files': [], 'partners': []}, 's');
     expect(item.mentions, isEmpty);
     expect((item.command('s', null, null) as SendTurn).text, '之前的');
+  });
+
+  test('恢复旧输入和队列时只移除旧笔记引用，保留正文、请求 ID 和其他引用', () async {
+    useRealNetwork();
+    final vault = (await pairAll([await FakeDesk.start()])).vault;
+    const text = '请看 @旧笔记 和 @计划';
+    const old = {'kind': 'note', 'title': '旧笔记', 'id': 'n'};
+    const todo = {'kind': 'todo', 'title': '计划', 'id': 't'};
+    const draft = {
+      'text': text,
+      'partners': [],
+      'mentions': [old, todo],
+    };
+    await vault.saveDrafts(
+      jsonEncode({
+        'host': {
+          's': {
+            ...draft,
+            'queue': [
+              {...draft, 'id': 'q'},
+              for (final type in ['SendTurn', 'SteerTurn'])
+                {
+                  ...draft,
+                  'id': type,
+                  'sent': {
+                    'type': type,
+                    'sessionId': 's',
+                    'text': text,
+                    if (type == 'SteerTurn') 'turnId': 'turn',
+                    'resourceReferences': [
+                      {'pluginId': 'workbench', ...old},
+                      if (type == 'SteerTurn') {'pluginId': 'workbench', ...todo},
+                    ],
+                  },
+                },
+            ],
+          },
+        },
+      }),
+    );
+    final drafts = await Drafts.load(vault);
+    expect(drafts.of('host', 's')!.text, text);
+    expect(drafts.of('host', 's')!.mentions.single.kind, 'todo');
+    final items = drafts.box('host', 's').items;
+    expect(items.map((q) => q.id), ['q', 'SendTurn', 'SteerTurn']);
+    for (final item in items) {
+      expect(item.mentions.single.kind, 'todo');
+      expect(item.text, text);
+    }
+    expect(items.first.command('s', null, null).toJson()['resourceReferences'], [
+      {'pluginId': 'workbench', ...todo},
+    ]);
+    expect(items[1].sent!.toJson(), {'type': 'SendTurn', 'sessionId': 's', 'text': text});
+    expect(items.last.sent!.toJson()['resourceReferences'], [
+      {'pluginId': 'workbench', ...todo},
+    ]);
   });
 
   test('同名的对话按位置去掉，不留下已经删掉的那个', () {
@@ -137,7 +194,7 @@ void main() {
       referenceTitles: {'a': '新标题', 'b': '同名', 'd': '重复', 'e': '邮件', 'f': '搭档', 'g': '工作台', 'h': '发布'},
       remoteReferences: [RemoteSessionReferencesItem(sessionId: 'c', title: '同名', peerId: 'remote')],
       partners: [PartnerRef(id: 'p', name: '搭档')],
-      resourceReferences: [ResourceReference(pluginId: 'workbench', kind: 'note', id: 'r', title: '工作台')],
+      resourceReferences: [ResourceReference(pluginId: 'workbench', kind: 'artifact', id: 'r', title: '工作台')],
     );
     expect(sentMentions(text, item).map((m) => m.start), everyElement(isNull));
   });
@@ -153,7 +210,7 @@ void main() {
       referenceTitles: {'a': '原对话'},
       resourceReferences: [
         ResourceReference(pluginId: 'workbench', kind: 'todo', id: 't', title: '验收'),
-        ResourceReference(pluginId: 'workbench', kind: 'note', id: 'n', title: '需求'),
+        ResourceReference(pluginId: 'workbench', kind: 'artifact', id: 'n', title: '需求'),
         ResourceReference(
           pluginId: 'workbench',
           kind: 'artifact',
@@ -182,7 +239,9 @@ void main() {
       turnId: 't',
       status: 'completed',
       text: '看看 @首页',
-      resourceReferences: [ResourceReference(pluginId: 'workbench', kind: 'note', id: 'n', title: '首页', card: true)],
+      resourceReferences: [
+        ResourceReference(pluginId: 'workbench', kind: 'artifact', id: 'n', title: '首页', card: true),
+      ],
     );
     final ref = sentMentions(item.text, item).single;
     expect((ref.pinned, ref.start), (true, null));

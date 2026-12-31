@@ -11,7 +11,6 @@ import '../state/notes.dart';
 import '../state/todos.dart';
 import 'card.dart';
 import 'line_icon.dart';
-import 'note_reader.dart';
 import 'question_card.dart';
 import 'round_button.dart';
 import 'theme.dart';
@@ -51,8 +50,11 @@ class _Capture extends StatefulWidget {
 
 class _CaptureState extends State<_Capture> {
   late TodoTarget _target = widget.target;
-  late final _input = TextEditingController(text: widget.link);
+  String get _key => widget.todoId == null ? 'new' : 'todo:${widget.todoId}:${widget.link}';
+  late final _input = TextEditingController();
+  late final Computer _owner = widget.target.$1;
   final _fetch = NoteFetch();
+  late final String _id;
   Timer? _timer;
   String? _original;
   String? _error;
@@ -67,7 +69,11 @@ class _CaptureState extends State<_Capture> {
   @override
   void initState() {
     super.initState();
-    if (widget.link != null) _load();
+    final saved = _owner.noteDraft(_key);
+    _id = saved?['id'] ?? newUuid();
+    _original = saved?['url'];
+    _input.text = saved?['text'] ?? widget.link ?? '';
+    if (_url != null) _load();
   }
 
   @override
@@ -85,9 +91,15 @@ class _CaptureState extends State<_Capture> {
   void _changed() {
     _cancel();
     _error = null;
+    _owner.saveNoteDraft(
+      _key,
+      _input.text.isEmpty && _original == null ? null : {'text': _input.text, 'id': _id, 'url': _original},
+    );
     if (_url != null) {
       _expanded = false;
-      if (_target.$1.todosEnabled) _timer = Timer(const Duration(milliseconds: 400), _load);
+      if (_target.$1.workbenchEnabled && !noteUrlTooLong(_url)) {
+        _timer = Timer(const Duration(milliseconds: 400), _load);
+      }
     }
     setState(() {});
   }
@@ -106,8 +118,9 @@ class _CaptureState extends State<_Capture> {
     if (_saving || !widget.computers.todoHosts.contains(_target.$1)) return;
     final (c, p) = _target;
     final preview = onlyLink ? null : _fetch.preview;
-    final markdown = onlyLink || preview != null ? null : _input.text.trim();
-    if ((markdown?.runes.length ?? 0) > 131072) {
+    final markdown = preview?.markdown ?? _input.text;
+    if (noteUrlTooLong(_url ?? _original)) return;
+    if (markdown.runes.length > 131072) {
       setState(() => _error = Strings.of(context).noteLimit);
       return;
     }
@@ -115,17 +128,11 @@ class _CaptureState extends State<_Capture> {
     try {
       await widget.computers.todoOutbox.recordNote(
         c,
-        SaveNote(
-          noteId: newUuid(),
-          title: preview?.title,
-          draftId: preview?.draftId,
-          markdown: markdown,
-          url: onlyLink ? _url : _original,
-          projects: p == null ? null : [noteProject(c, p)],
-        ),
+        SaveNote(artifactId: _id, title: preview?.title, markdown: markdown, url: _url ?? _original, projectId: p?.id),
         todoId: widget.todoId,
-        link: widget.link ?? (preview == null ? null : _url),
+        link: widget.link,
       );
+      _owner.saveNoteDraft(_key, null);
       if (mounted) Navigator.pop(context, true);
     } on Exception catch (error) {
       if (mounted) {
@@ -156,12 +163,14 @@ class _CaptureState extends State<_Capture> {
       final s = Strings.of(context);
       final colors = context.colors;
       final (c, _) = _target;
-      final online = c.todosEnabled;
+      final online = c.workbenchEnabled;
       final url = _url;
+      final tooLong = noteUrlTooLong(url ?? _original);
       final preview = _fetch.preview;
       final busy = online && (_fetch.busy || _timer?.isActive == true);
-      final onlyLink = url != null && (!online || _fetch.error != null);
+      final onlyLink = url != null && preview == null && (!online || _fetch.error != null);
       final ready =
+          !tooLong &&
           widget.computers.todoHosts.contains(c) &&
           (url == null ? _input.text.trim().isNotEmpty : onlyLink || preview != null);
       final field = TextField(
@@ -187,8 +196,10 @@ class _CaptureState extends State<_Capture> {
           if (_original case final link?)
             Text(link, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.sizes.meta(colors.link)),
           if (_expanded) Expanded(child: field) else field,
-          if (url != null && !_expanded) ...[
-            if (!online)
+          if (tooLong)
+            Text(s.noteLongUrl, style: context.sizes.ui(colors.error))
+          else if (url != null && !_expanded) ...[
+            if (!online && preview == null)
               Text(s.noteOffline)
             else if (busy)
               Row(
@@ -201,42 +212,23 @@ class _CaptureState extends State<_Capture> {
                 ],
               )
             else if (preview != null)
-              Row(
-                spacing: 12,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
                 children: [
-                  if (preview.coverPath case final path?)
-                    SizedBox.square(
-                      dimension: 68,
-                      child: ClipRRect(
-                        borderRadius: TenonRadius.md,
-                        child: NoteImage(c, path, draftId: preview.draftId, cover: true),
-                      ),
-                    ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 4,
-                      children: [
-                        Text(
-                          preview.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
-                        ),
-                        if (preview.summary case final text?)
-                          Text(
-                            text,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.sizes.meta(colors.textSecondary),
-                          ),
-                        Text(
-                          [preview.site ?? safeUrl(url)!.host, s.noteImages(preview.imageCount)].join(' · '),
-                          style: context.sizes.meta(colors.textTertiary),
-                        ),
-                      ],
-                    ),
+                  Text(
+                    preview.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
                   ),
+                  Text(
+                    preview.markdown,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.sizes.meta(colors.textSecondary),
+                  ),
+                  Text(safeUrl(url)!.host, style: context.sizes.meta(colors.textTertiary)),
                 ],
               )
             else if (_fetch.error case final error?)

@@ -30,6 +30,7 @@ ArtifactSummary artifact(int version) => ArtifactSummary(
   entry: 'index.html',
   fileCount: 1,
   totalBytes: 100,
+  sessions: const [],
   sourceSessionId: 'old',
   projectId: 'other',
   createdAt: 100,
@@ -44,7 +45,7 @@ void main() {
     desk = await FakeDesk.start();
     desk
       ..runtimes = [runtime('r')]
-      ..settings = const PeerFeatures(artifacts: true, artifactFiles: true, builtinPlugins: true)
+      ..settings = const PeerFeatures(unifiedWorkbench: true, artifactFiles: true, builtinPlugins: true)
       ..answer = (request) {
         final result = switch (request.command) {
           ListPlugins() => PluginList(
@@ -56,6 +57,7 @@ void main() {
             ],
           ),
           SetPluginEnabled(:final pluginId, :final enabled) => plugin(pluginId, enabled: enabled),
+          ListTodos() => const TodoList(todos: []),
           ListArtifacts() => ArtifactList(artifacts: [artifact(1)]),
           OpenTopic() => session('topic'),
           DeleteArtifact() => const Ok(),
@@ -69,7 +71,7 @@ void main() {
     final computer = (await pairAll([desk])).all.single;
     await until(() => computer.plugins.isNotEmpty);
     expect(computer.builtinPlugins.map((p) => p.manifest.id), ['memory', 'workbench']);
-    expect(computer.artifactsEnabled, isFalse);
+    expect(computer.workbenchEnabled, isFalse);
     expect(desk.commands.whereType<ListArtifacts>(), isEmpty);
     await computer.setBuiltinEnabled(computer.plugin('memory')!, true);
     await computer.setBuiltinEnabled(computer.plugin('workbench')!, true);
@@ -77,17 +79,17 @@ void main() {
       ('memory', true, true),
       ('workbench', true, true),
     ]);
-    expect(computer.artifactsEnabled, isTrue);
+    expect(computer.workbenchEnabled, isTrue);
     await until(() => computer.artifacts.isNotEmpty);
     desk.send(ArtifactUpdated(artifactId: 'a', artifact: artifact(2)));
-    await until(() => computer.artifacts.single.latestVersion == 2);
+    await until(() => computer.artifacts.values.single.latestVersion == 2);
     await deleteArtifact(computer.client, 'a');
     desk.send(const ArtifactUpdated(artifactId: 'a'));
     await until(() => computer.artifacts.isEmpty);
     desk.send(ArtifactUpdated(artifactId: 'a', artifact: artifact(3)));
     await until(() => computer.artifacts.isNotEmpty);
     desk.send(PluginUpdated(pluginId: 'workbench', plugin: plugin('workbench')));
-    await until(() => !computer.artifactsEnabled);
+    await until(() => !computer.workbenchEnabled);
     expect(computer.artifacts, isEmpty);
     expect(computer.snapshotProblem, ArtifactProblem.disabled);
   });
@@ -106,7 +108,7 @@ void main() {
         return answer(request);
       };
       await computer.refreshArtifacts();
-      expect(computer.artifacts.firstOrNull?.latestVersion, next?.latestVersion);
+      expect(computer.artifacts.values.firstOrNull?.latestVersion, next?.latestVersion);
     }
   });
 
@@ -137,12 +139,42 @@ void main() {
     expect(sent.references, isNull);
   });
 
-  test('只有文件读取能力的旧电脑不能列出产物或静默忽略引用', () async {
-    desk.settings = const PeerFeatures(artifactFiles: true);
-    final computer = (await pairAll([desk])).all.single;
+  test('旧电脑只支持文件和跨电脑读取时提示升级，不发工作台命令和跨机引用', () async {
+    desk.settings = const PeerFeatures(artifactFiles: true, resourceAccess: true, builtinPlugins: true);
+    final computers = await pairAll([desk]);
+    final computer = computers.all.single;
+    await until(() => computer.plugins.isNotEmpty);
+    await computer.setBuiltinEnabled(computer.plugin('workbench')!, true);
+    expect(computers.showWorkbench, isTrue);
+    expect(computer.workbenchOutdated, isTrue);
     expect(computer.snapshotProblem, ArtifactProblem.outdated);
-    await expectLater(listArtifacts(computer.client), throwsA(isA<RequestFailed>()));
-    expect(desk.commands.whereType<ListArtifacts>(), isEmpty);
-    expect(supportsMentions(computer.client, [], const [SessionMention.artifact('a', '首页')]), isFalse);
+    expect(computer.client.resourceAccess, isTrue);
+    const ref = SessionMention.resource('artifact', 'a', '首页', deviceId: 'other', deviceName: '另一台');
+    expect(computer.resourceIssue([ref])?.name, computer.host.name);
+    expect(supportsMentions(computer.client, [], [ref], computer.host.deviceId), isFalse);
+    for (final cmd in const <Command>[
+      ListArtifacts(),
+      ListTodos(),
+      FetchNote(url: 'https://example.org'),
+      SaveNote(artifactId: 'a', markdown: '草稿'),
+      UpdateArtifact(artifactId: 'a', expectedVersion: 1, markdown: '修改'),
+      GetTodo(todoId: 't'),
+      SendTurn(
+        sessionId: 's',
+        text: '看一下',
+        resourceReferences: [
+          ResourceReference(
+            pluginId: 'workbench',
+            kind: 'artifact',
+            id: 'a',
+            title: '首页',
+            source: ResourceSource(deviceId: 'other', name: '另一台'),
+          ),
+        ],
+      ),
+    ]) {
+      await expectLater(computer.client.request<CommandResult>(cmd), throwsA(isA<RequestFailed>()));
+      expect(desk.commands.where((c) => c.runtimeType == cmd.runtimeType), isEmpty);
+    }
   });
 }

@@ -11,7 +11,7 @@ import 'artifacts_page.dart';
 import 'card.dart';
 import 'fold.dart';
 import 'line_icon.dart';
-import 'note_reader.dart';
+import 'html_run_page.dart';
 import 'note_sheet.dart';
 import 'project_face.dart';
 import 'round_button.dart';
@@ -22,29 +22,12 @@ import 'theme.dart';
 import 'todo_sheet.dart';
 import 'wall.dart';
 
-enum _Tab { todos, notes, artifacts }
-
-enum _Wall { all, notes, artifacts }
-
-typedef NoteTarget = ({Computer? computer, String id});
-
-void openNote(BuildContext context, Computers computers, Computer? computer, String id) {
-  final state = context.findAncestorStateOfType<_WorkbenchPageState>();
-  final page = WorkbenchPage(computers, reading: (computer: computer, id: id), project: state?._project);
-  // 从消息流进入时切到工作台宽度，横屏不再保留对话侧栏。
-  if (state == null && AppShell.maybeOf(context) != null) {
-    AppShell.open(context, page);
-  } else {
-    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
-  }
-}
+enum _Tab { todos, artifacts }
 
 typedef _Entry = ({Computer? computer, TodoSummary todo, PendingTodo? pending});
 
 class WorkbenchPage extends StatefulWidget {
-  const WorkbenchPage(this.computers, {this.reading, this.project, super.key});
-  final NoteTarget? reading;
-  final String? project;
+  const WorkbenchPage(this.computers, {super.key});
   final Computers computers;
 
   @override
@@ -53,17 +36,12 @@ class WorkbenchPage extends StatefulWidget {
 
 class _WorkbenchPageState extends State<WorkbenchPage> {
   Computers get computers => widget.computers;
-  late _Tab _tab = computers.todoHosts.isNotEmpty || computers.pendingTodos.isNotEmpty
-      ? _Tab.todos
-      : computers.pendingNotes.isNotEmpty
-      ? _Tab.notes
-      : _Tab.artifacts;
-  _Wall _wall = _Wall.all;
-  final _reader = GlobalKey();
+  late _Tab _tab = computers.todoHosts.isEmpty && computers.pendingNotes.isNotEmpty ? _Tab.artifacts : _Tab.todos;
+  ArtifactKind? _kind;
   bool _quadrants = false;
   bool _completed = false;
   bool _expanded = false;
-  late String? _project = widget.project;
+  String? _project;
   String? _search;
 
   void _add() => showTodoSheet(context, computers);
@@ -79,7 +57,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       final phone = !portrait && !split;
       final s = Strings.of(context);
       final colors = context.colors;
-      final hosts = computers.shown.where((c) => c.canRecordTodo || c.hasArtifactList);
+      final hosts = computers.shown.where((c) => c.canRecordTodo || c.workbenchOutdated);
       final projects = workbenchProjects(computers.shown);
       final filter = _project == '' || projects.containsKey(_project) ? _project : null;
       final query = _search?.trim().toLowerCase() ?? '';
@@ -109,151 +87,71 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               )
               .toList()
             ..sort((a, b) => b.todo.createdAt.compareTo(a.todo.createdAt));
-      final reading = widget.reading;
-      final queued = {for (final item in computers.pendingNotes) (item.host, item.id): item};
-      Widget reader(NoteTarget target) {
-        final c = target.computer;
-        final pending = c == null
-            ? queued.values.where((item) => item.id == target.id).firstOrNull
-            : queued[(c.host.id, target.id)];
-        final note = c?.notes[target.id] ?? pending?.summary;
-        if (note == null) {
-          return Column(
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: RoundButton(LineIcons.caretLeft, label: s.back, onPressed: () => Navigator.pop(context)),
-              ),
-              if (c?.loadingNotes == true)
-                const LinearProgressIndicator()
-              else
-                _empty(c?.todosEnabled == true ? s.noteMissing : s.noteReadOffline),
-            ],
-          );
-        }
-        return NoteReader(computers, c, note, pending: pending, split: split, filter: filter, key: _reader);
-      }
-
-      if (reading != null && !split) {
-        return Scaffold(
-          body: Wall(
-            child: SafeArea(
-              child: Padding(padding: const EdgeInsets.all(8), child: reader(reading)),
-            ),
-          ),
-        );
-      }
       final filtered = query.isNotEmpty || filter != null;
       final add = computers.todoHosts.isNotEmpty;
-      final busy = hosts.any((c) => c.loadingTodos || c.loadingNotes || c.loadingArtifacts);
+      final busy = hosts.any((c) => c.loadingTodos || c.loadingArtifacts);
+      final queued = {for (final item in computers.pendingNotes) (item.host, item.id): item};
       final cards = <(int, Widget)>[];
-      final showNotes = phone ? _tab == _Tab.notes : _wall != _Wall.artifacts;
-      final showArtifacts = phone ? _tab == _Tab.artifacts : _wall != _Wall.notes;
-      void addCard(Computer? c, NoteSummary note, PendingNote? pending) {
-        if (filter == '' && note.projects.isNotEmpty) return;
-        if (filter != null &&
-            filter.isNotEmpty &&
-            !note.projects.any((ref) {
-              final pair = resolveProject(computers, ref);
-              return pair != null && pair.$2 != null && projectKey(pair.$1, pair.$2!) == filter;
-            })) {
-          return;
-        }
-        if (query.isNotEmpty &&
-            ![
-              note.title,
-              ?note.summary,
-              ?note.author,
-              ?note.site,
-              ?note.url,
-            ].any((v) => v.toLowerCase().contains(query))) {
-          return;
-        }
-        cards.add((note.updatedAt, _NoteCard(computers, c, note, pending)));
+      void addCard(Computer? c, ArtifactSummary a, PendingNote? pending) {
+        if (_kind != null && a.kind != _kind) return;
+        if (!matches(c, a.projectId, [a.title, ?a.summary, ?a.url].join('\n'))) return;
+        cards.add((a.updatedAt, ArtifactTile(computers, c, a, pending: pending, filter: filter)));
       }
 
-      if (reading == null) {
+      if (!phone || _tab == _Tab.artifacts) {
         for (final c in hosts) {
-          if (showArtifacts) {
-            for (final a in c.artifacts) {
-              if (matches(c, a.projectId, a.title)) cards.add((a.updatedAt, ArtifactTile(c, a)));
-            }
-          }
-          if (showNotes) {
-            for (final n in c.notes.values) {
-              addCard(c, n, queued[(c.host.id, n.id)]);
-            }
+          for (final a in c.artifacts.values) {
+            addCard(c, a, queued.remove((c.host.id, a.id)));
           }
         }
-        if (showNotes) {
-          for (final item in queued.values) {
-            final c = computers.all.where((c) => c.host.id == item.host).firstOrNull;
-            if (c?.notes.containsKey(item.id) != true) addCard(c, item.summary, item);
-          }
+        for (final item in queued.values) {
+          final c = computers.all.where((c) => c.host.id == item.host).firstOrNull;
+          addCard(c, item.summary, item);
         }
         cards.sort((a, b) => b.$1.compareTo(a.$1));
       }
 
       Widget content(double width) {
-        final left = _quadrants && reading == null ? (width * .58).clamp(332.0, 640.0) : 332.0;
+        final left = _quadrants ? (width * .58).clamp(332.0, 640.0) : 332.0;
         final wallWidth = split ? width - left : width;
         final todos = _todos(rows, portrait, split, filtered, add, portrait || split && left >= 500);
-        final empty = filtered
-            ? s.workbenchEmpty
-            : showNotes && showArtifacts
-            ? s.noteWallEmpty
-            : showNotes
-            ? s.noteEmpty
-            : s.artifactEmpty;
         final wall = <Widget>[
           if (!phone)
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    Flexible(child: Text(s.noteAndArtifacts, style: context.sizes.title(colors.textPrimary))),
-                    Text('${cards.length}', style: context.sizes.meta(colors.textSecondary)),
-                  ],
-                ),
-                if (add)
-                  TextButton.icon(onPressed: _addNote, icon: const LineIcon(LineIcons.plus), label: Text(s.noteAdd)),
-                SizedBox(
-                  width: 216,
-                  child: Segments(
-                    {_Wall.all: s.workbenchAll, _Wall.notes: s.notes, _Wall.artifacts: s.artifacts},
-                    selected: _wall,
-                    onChanged: (v) => setState(() => _wall = v),
-                  ),
-                ),
-              ],
-            ),
-          if (!phone) const SizedBox(height: 10),
-          if (cards.isEmpty && !busy) _empty(empty),
-          ..._columns([
-            for (final (_, card) in cards) card,
-          ], phone ? (showNotes ? 2 : 1) : (wallWidth ~/ 210).clamp(1, 4)),
+            _heading(s.artifacts, cards.length, [
+              if (add)
+                TextButton.icon(onPressed: _addNote, icon: const LineIcon(LineIcons.plus), label: Text(s.noteAdd)),
+            ]),
+          Segments<ArtifactKind?>(
+            {
+              null: s.workbenchAll,
+              ArtifactKind.note: s.notes,
+              ArtifactKind.html: s.artifactPage,
+              ArtifactKind.canvas: s.artifactCanvas,
+            },
+            selected: _kind,
+            onChanged: (kind) => setState(() => _kind = kind),
+          ),
+          const SizedBox(height: 12),
+          if (cards.isEmpty && !busy) _empty(filtered || _kind != null ? s.workbenchEmpty : s.artifactEmpty),
+          ..._columns([for (final (_, card) in cards) card], phone ? 1 : (wallWidth ~/ 240).clamp(1, 4)),
         ];
-        Widget list(List<Widget> children, {bool fab = false}) =>
-            ListView(primary: !split, padding: EdgeInsets.fromLTRB(14, 8, 14, fab ? 88 : 20), children: children);
+        Widget list(List<Widget> children, {bool fab = false}) => ListView(
+          key: phone ? PageStorageKey(_tab) : null,
+          primary: !split,
+          padding: EdgeInsets.fromLTRB(14, 8, 14, fab ? 88 : 20),
+          children: children,
+        );
         if (split) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(width: left, child: list(todos)),
-              Expanded(
-                child: reading == null ? list(wall) : Padding(padding: const EdgeInsets.all(8), child: reader(reading)),
-              ),
+              Expanded(child: list(wall)),
             ],
           );
         }
         if (portrait) return list([...todos, const SizedBox(height: 16), ...wall]);
-        return _tab == _Tab.todos ? list(todos, fab: add) : list(wall, fab: add && showNotes);
+        return _tab == _Tab.todos ? list(todos, fab: add) : list(wall, fab: add);
       }
 
       return Scaffold(
@@ -265,17 +163,14 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                 _header(phone, projects, filter),
                 if (busy) LinearProgressIndicator(color: colors.accent),
                 for (final c in hosts) ...[
-                  if (c.canRecordTodo && !c.todosEnabled || c.hasArtifactList && !c.artifactsEnabled)
+                  if (c.workbenchOutdated)
+                    Text(s.resourceUpgrade(c.host.name), style: context.sizes.meta(colors.waiting))
+                  else if (!c.workbenchEnabled)
                     Text(s.workbenchReadOnly(workbenchName(s, c)), style: context.sizes.meta(colors.textSecondary)),
                   if (c.todosFailed)
                     TextButton(
                       onPressed: c.refreshTodos,
                       child: Text('${s.todoFailed(workbenchName(s, c))} · ${s.retry}'),
-                    ),
-                  if (c.notesFailed)
-                    TextButton(
-                      onPressed: c.refreshNotes,
-                      child: Text('${s.noteFailed(workbenchName(s, c))} · ${s.retry}'),
                     ),
                   if (c.artifactsFailed)
                     TextButton(
@@ -288,12 +183,12 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
             ),
           ),
         ),
-        floatingActionButton: phone && _tab != _Tab.artifacts && add
+        floatingActionButton: phone && add
             ? DecoratedBox(
                 decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: colors.shadow2),
                 child: IconButton(
-                  onPressed: _tab == _Tab.notes ? _addNote : _add,
-                  tooltip: _tab == _Tab.notes ? s.noteHint : s.todoHint,
+                  onPressed: _tab == _Tab.artifacts ? _addNote : _add,
+                  tooltip: _tab == _Tab.artifacts ? s.noteHint : s.todoHint,
                   icon: const LineIcon(LineIcons.plus),
                   style: IconButton.styleFrom(
                     fixedSize: const Size.square(56),
@@ -375,7 +270,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       padding: const EdgeInsets.all(6),
       child: Row(
         children: [
-          if (widget.reading == null && AppShell.backOf(context))
+          if (AppShell.backOf(context))
             RoundButton(LineIcons.caretLeft, label: s.back, plain: true, onPressed: () => Navigator.maybePop(context)),
           if (_search != null)
             Expanded(
@@ -389,7 +284,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
           else if (phone) ...[
             Expanded(
               child: Segments(
-                {_Tab.todos: s.todos, _Tab.notes: s.notes, _Tab.artifacts: s.artifacts},
+                {_Tab.todos: s.todos, _Tab.artifacts: s.artifacts},
                 selected: _tab,
                 onChanged: (v) => setState(() => _tab = v),
               ),
@@ -467,17 +362,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   List<Widget> _todos(List<_Entry> entries, bool portrait, bool split, bool filtered, bool add, bool twoColumns) {
     final s = Strings.of(context);
     final colors = context.colors;
-    final reading = widget.reading;
-    bool related(_Entry e) =>
-        reading != null &&
-        e.computer?.device(e.todo.note?.deviceId) == reading.computer &&
-        e.todo.note?.id == reading.id;
-    final linked = entries.where(related).toList();
-    final finished = linked.where((e) => e.todo.status == TodoStatus.completed).length;
-    final others = entries.where((e) => !related(e));
-    final doing = others.where((e) => e.todo.status == TodoStatus.inProgress).toList();
-    final pending = others.where((e) => e.todo.status == TodoStatus.pending).toList();
-    final done = others.where((e) => e.todo.status == TodoStatus.completed).toList();
+    final doing = entries.where((e) => e.todo.status == TodoStatus.inProgress).toList();
+    final pending = entries.where((e) => e.todo.status == TodoStatus.pending).toList();
+    final done = entries.where((e) => e.todo.status == TodoStatus.completed).toList();
     final more = portrait && !_expanded && !_quadrants && !filtered && pending.length > 6;
     Widget row(_Entry e) => _TodoRow(computers, e);
     Widget view(bool grid) => RoundButton(
@@ -503,25 +390,13 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     return [
       if (split && add) TodoCapture(computers),
       if (portrait || split)
-        _heading(s.todos, doing.length + pending.length + linked.length - finished, [
+        _heading(s.todos, doing.length + pending.length, [
           if (portrait && add)
             TextButton.icon(onPressed: _add, icon: const LineIcon(LineIcons.plus), label: Text(s.todoAdd)),
           view(false),
           view(true),
         ]),
       if (entries.isEmpty) _empty(filtered ? s.workbenchEmpty : s.todoEmpty),
-      if (linked.isNotEmpty)
-        CardBox(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(s.noteRelated, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
-              Text(s.noteProgress(finished, linked.length - finished), style: context.sizes.meta(colors.textSecondary)),
-              ...linked.map(row),
-            ],
-          ),
-        ),
       if (doing.isNotEmpty) ...[
         if (split) _heading(s.todoDoing, doing.length),
         CardBox(
@@ -574,10 +449,10 @@ class _TodoRow extends StatelessWidget {
     final (:computer, :todo, :pending) = entry;
     final s = Strings.of(context);
     final colors = context.colors;
-    final noteHost = computer?.device(todo.note?.deviceId);
+    final owner = computer?.device(todo.artifact?.deviceId);
     final done = todo.status == TodoStatus.completed;
     final project = computer == null ? null : projectOf(computer, todo.projectId);
-    final writable = pending == null && computer?.todosEnabled == true;
+    final writable = pending == null && computer?.workbenchEnabled == true;
     final detail = [
       if (pending != null) s.todoQueued,
       if (computer == null && pending != null) s.todoRemoved(pending.name),
@@ -624,14 +499,14 @@ class _TodoRow extends StatelessWidget {
                           .body(done ? colors.textSecondary : colors.textBody)
                           .copyWith(decoration: done ? TextDecoration.lineThrough : null),
                     ),
-                    if (todo.note case final note?)
+                    if (todo.artifact case final ref?)
                       TextButton.icon(
-                        onPressed: noteHost == null ? null : () => openNote(context, computers, noteHost, note.id),
-                        icon: const LineIcon(LineIcons.article, size: 16),
+                        onPressed: owner == null ? null : () => openArtifact(context, owner, ref.id, ref.title),
+                        icon: LineIcon(artifactIcon(owner?.artifacts[ref.id]?.kind), size: 16),
                         label: Text(
                           [
-                            noteHost?.notes[note.id]?.title ?? note.title,
-                            if (noteHost != computer) noteHost?.host.name ?? s.otherComputer,
+                            owner?.artifacts[ref.id]?.title ?? ref.title,
+                            if (owner != computer) owner?.host.name ?? s.otherComputer,
                           ].join(' · '),
                           style: context.sizes.meta(colors.link),
                         ),
@@ -654,92 +529,6 @@ class _TodoRow extends StatelessWidget {
                   child: ProjectFace(project, size: 18, image: computer!.imageOf(project)),
                 ),
               ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NoteCard extends StatelessWidget {
-  const _NoteCard(this.computers, this.computer, this.note, this.pending);
-  final Computers computers;
-  final Computer? computer;
-  final NoteSummary note;
-  final PendingNote? pending;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Strings.of(context);
-    final colors = context.colors;
-    final c = computer;
-    final count = computers.shown.fold<int>(
-      0,
-      (sum, host) =>
-          sum + host.todos.values.where((t) => t.note?.id == note.id && host.device(t.note?.deviceId) == c).length,
-    );
-    final source = noteSource(s, note);
-    var summary = note.summary ?? '';
-    if (note.kind == NoteKind.markdown && summary.startsWith(note.title)) {
-      summary = summary.substring(note.title.length).trimLeft();
-    }
-    final faces = <Widget>[
-      for (final ref in note.projects.take(3))
-        if (resolveProject(computers, ref) case (final host, final p?))
-          Tooltip(
-            message: p.name,
-            child: ProjectFace(p, size: 18, image: host.imageOf(p)),
-          ),
-    ];
-    return CardBox(
-      child: InkWell(
-        onTap: () => openNote(context, computers, c, note.id),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (note.coverPath case final path? when c != null && c.todosEnabled)
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: NoteImage(c, path, noteId: note.id, cover: true, version: note.updatedAt),
-              ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 6,
-                children: [
-                  Text(
-                    note.title,
-                    style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (summary.isNotEmpty)
-                    Text(
-                      summary,
-                      style: context.sizes.meta(colors.textSecondary),
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  if (pending != null) Text(s.todoQueued, style: context.sizes.meta(colors.waiting)),
-                  if (count > 0) Text(s.noteTodos(count), style: context.sizes.meta(colors.textSecondary)),
-                  Row(
-                    spacing: 4,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          source,
-                          style: context.sizes.meta(colors.textTertiary),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      ...faces,
-                    ],
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
