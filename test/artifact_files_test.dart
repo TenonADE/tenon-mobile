@@ -7,6 +7,7 @@ import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/l10n/strings_en.dart';
 import 'package:tenon_mobile/l10n/strings_zh.dart';
 import 'package:tenon_mobile/state/artifact_files.dart';
+import 'package:tenon_mobile/state/computer.dart';
 import 'package:tenon_mobile/ui/files_page.dart';
 import 'package:tenon_mobile/ui/html_run_page.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -41,6 +42,14 @@ class _Client extends Fake implements DaemonClient {
 
   Future<ArtifactFile> read([String path = 'index.html', String session = 's', String? project]) =>
       readArtifactFile(this, status: () => status, sessionId: session, path: path, projectId: project);
+}
+
+class _Computer extends Fake implements Computer {
+  @override
+  List<Session>? get sessions => null;
+
+  @override
+  List<Project> get projects => const [];
 }
 
 void main() {
@@ -250,6 +259,28 @@ void main() {
     ]) {
       expect(artifactRequestPath('id', 'id', bad), isNull, reason: '$bad');
     }
+  });
+
+  test('Domo 私有工作目录内的绝对路径可直接运行 HTML', () {
+    const work = '/Users/demo/.tenon/agents/domo';
+    const domo = Session(
+      id: 'domo',
+      projectId: 'scratch:domo',
+      runtimeId: 'codex',
+      kind: SessionKind.main,
+      readOnly: false,
+      canDelegate: true,
+      config: SessionConfig(),
+      plugins: [SessionPlugin(pluginId: 'super-agent')],
+      workspace: SessionWorkspace(path: work),
+    );
+    final root = fileRoots(_Computer(), domo).first;
+    final file = linkedReplyFile('$work/work/message-colors.html', root)!;
+    expect(file.path, 'work/message-colors.html');
+    final run = htmlRunTarget(file, artifactProblem(client.status, client))!;
+    expect(run.path, file.path);
+    expect(run.projectId, isNull);
+    expect(linkedReplyFile('/Users/demo/.tenon/agents/other/work/message-colors.html', root), isNull);
   });
 
   test('正文 HTML 和 HTM 直达运行页，行号、其他文件和不可用连接保留文件面板', () {

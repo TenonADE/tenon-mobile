@@ -4,7 +4,6 @@
   "childSeconds": "{seconds}s",
   "childMinutes": "{minutes}m {seconds}s",
   "imageView": "View image {name}",
-  "imageExternal": "Load image from {host}",
   "imageFailed": "Couldn’t load image",
   "imageDenied": "This chat can’t access this image",
   "imageChanged": "Image changed",

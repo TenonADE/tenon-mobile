@@ -35,14 +35,6 @@
       }
     }
   },
-  "imageExternal": "加载 {host} 的图片",
-  "@imageExternal": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
   "imageFailed": "图片加载失败",
   "imageDenied": "此对话无权读取这张图片",
   "imageChanged": "图片已更改",

@@ -23,6 +23,7 @@ import 'domo_page.dart';
 import 'edge_fade.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
+import 'markdown.dart' show CodexMarkerSyntax;
 import 'needs_you_row.dart';
 import 'new_task_page.dart';
 import 'place_icon.dart';
@@ -729,7 +730,7 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
     final twoLines = task.isAgent || tall || _view.activity && !nested;
     final Widget row;
     if (task.isAgent) {
-      final text = computer.activityOf(session.id)?.text;
+      final text = CodexMarkerSyntax.summaryText(computer.activityOf(session.id)?.text ?? '');
       final topics = children.where((child) => child.isTopic).length;
       row = TallRow(
         x: x,
@@ -746,8 +747,8 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
         ),
         name: title,
         // 要决定什么、出错原因、正在做什么或最近的回复，由电脑取好。没有时写电脑名。
-        beside: text == null ? null : computer.host.name,
-        below: Text(text ?? computer.host.name),
+        beside: text.isEmpty ? null : computer.host.name,
+        below: Text(text.isEmpty ? computer.host.name : text),
         time: time ?? clock(task.latest, _tasks.now),
         end: [?mark],
         topics: topics > 0 ? strings.topicCount(topics) : null,
