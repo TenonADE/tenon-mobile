@@ -306,13 +306,13 @@ List<SessionMention> sentMentions(String text, UserMessageItem item) {
           r.title,
           deviceId: r.source?.deviceId,
           deviceName: r.source?.name,
-          pinned: r.start == true || !text.contains('@${r.title}'),
+          pinned: r.start == true || r.card == true,
         ),
   ];
   if (refs.isEmpty) return const [];
   final names = [
     for (final ref in refs)
-      if (ref.title.isNotEmpty) ref.title,
+      if (!ref.pinned && ref.title.isNotEmpty) ref.title,
     for (final p in item.partners ?? const <PartnerRef>[]) p.name,
   ];
   final positions = <String, int?>{};

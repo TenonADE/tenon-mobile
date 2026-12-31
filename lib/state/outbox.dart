@@ -66,6 +66,7 @@ class Queued {
             kind: kind,
             id: m.id,
             title: m.title,
+            card: m.pinned ? true : null,
             source: m.remoteFrom(deviceId) ? ResourceSource(deviceId: m.deviceId!, name: m.deviceName!) : null,
             start: m.startsTodo ? true : null,
           ),

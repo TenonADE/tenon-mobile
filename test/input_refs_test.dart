@@ -176,6 +176,24 @@ void main() {
     expect(refs.last.pinned, isTrue);
   });
 
+  test('聊笔记时保留独立卡片，不匹配手打的同名文字', () {
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: '看看 @首页',
+      resourceReferences: [ResourceReference(pluginId: 'workbench', kind: 'note', id: 'n', title: '首页', card: true)],
+    );
+    final ref = sentMentions(item.text, item).single;
+    expect((ref.pinned, ref.start), (true, null));
+    final linked = UserMessageItem.fromJson({
+      ...item.toJson(),
+      'references': ['a'],
+      'referenceTitles': {'a': '首页'},
+    });
+    expect(sentMentions(linked.text, linked).map((m) => m.start), [3, null]);
+  });
+
   test('改名后仍链接选中的标题，手打的新标题保持原文', () {
     const text = '把 @标题 A 改成 @标题 B，参考 @远端';
     const item = UserMessageItem(
