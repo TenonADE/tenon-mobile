@@ -75,24 +75,7 @@ class _SentMessageBodyState extends State<SentMessageBody> {
       listenable: Listenable.merge(computer.all().toList()),
       builder: (context, _) {
         final item = widget.item;
-        final strings = Strings.of(context);
-        String title(Computer? host, String id) {
-          final session = host?.find(id, on: host)?.session;
-          return session?.title == null ? '' : mentionTitle(strings, session);
-        }
-
-        final refs = sentSessionMentions(
-          widget.text,
-          [
-            for (final id in item.references ?? const <String>[]) SessionMention(id, title(computer, id)),
-            for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])
-              SessionMention(m.sessionId, m.title ?? title(computer.peer(m.peerId), m.sessionId), peerId: m.peerId),
-          ],
-          [
-            for (final p in item.partners ?? const <PartnerRef>[]) p.name,
-            for (final r in item.resourceReferences ?? const <ResourceReference>[]) r.title,
-          ],
-        );
+        final refs = sentSessionMentions(widget.text, item);
         final resources = [
           for (final a in item.resourceReferences ?? const <ResourceReference>[])
             if (a.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(a.kind))
@@ -313,7 +296,7 @@ class SessionLink extends StatelessWidget {
     final peer = ref.peerId;
     final host = peer == null ? computer : computer.peer(peer);
     final session = host?.find(ref.id, on: host)?.session;
-    final title = session == null && ref.title.isNotEmpty ? ref.title : mentionTitle(s, session);
+    final title = ref.title.isNotEmpty ? ref.title : mentionTitle(s, session);
     return DecoratedBox(
       decoration: BoxDecoration(color: context.colors.hover, borderRadius: TenonRadius.md),
       child: InkWell(

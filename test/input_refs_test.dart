@@ -76,6 +76,7 @@ void main() {
     for (final turn in [null, 't']) {
       final json = saved.command('s', turn, null, deviceId: 'd').toJson();
       expect(json['references'], ['a']);
+      expect(json['referenceTitles'], {'a': '首页'});
       expect(json['resourceReferences'], [
         {'pluginId': 'workbench', 'kind': 'artifact', 'id': 'a', 'title': '首页'},
       ]);
@@ -111,29 +112,53 @@ void main() {
 
   test('已发送的本机和远端对话按原文定位，标题含空格、符号或相同前缀时保留完整范围', () {
     const text = '看 @发布计划，参考 @Tenon 产品展示 (1) 和 @发布。';
-    const refs = [
-      SessionMention('a', '发布'),
-      SessionMention('b', '发布计划'),
-      SessionMention('c', 'Tenon 产品展示 (1)', peerId: 'remote'),
-    ];
-    final hits = sentSessionMentions(text, refs, const []);
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: text,
+      references: ['a', 'b'],
+      referenceTitles: {'a': '发布', 'b': '发布计划'},
+      remoteReferences: [RemoteSessionReferencesItem(sessionId: 'c', title: 'Tenon 产品展示 (1)', peerId: 'remote')],
+    );
+    final hits = sentSessionMentions(text, item);
     expect(hits.map((m) => m.start), [text.lastIndexOf('@发布'), text.indexOf('@发布计划'), text.indexOf('@Tenon')]);
     expect(hits.last.peerId, 'remote');
   });
 
-  test('改名、同名、重复文字、邮箱以及搭档或工作台同名时不猜跳转位置', () {
+  test('标题不匹配、同名、重复文字、邮箱以及搭档或工作台同名时不猜跳转位置', () {
     const text = '看 @旧标题 @同名 @重复 @重复 test@邮件 @搭档 @工作台 @发布计划';
-    const refs = [
-      SessionMention('a', '新标题'),
-      SessionMention('b', '同名'),
-      SessionMention('c', '同名', peerId: 'remote'),
-      SessionMention('d', '重复'),
-      SessionMention('e', '邮件'),
-      SessionMention('f', '搭档'),
-      SessionMention('g', '工作台'),
-      SessionMention('h', '发布'),
-    ];
-    expect(sentSessionMentions(text, refs, ['搭档', '工作台']).map((m) => m.start), everyElement(isNull));
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: text,
+      references: ['a', 'b', 'd', 'e', 'f', 'g', 'h'],
+      referenceTitles: {'a': '新标题', 'b': '同名', 'd': '重复', 'e': '邮件', 'f': '搭档', 'g': '工作台', 'h': '发布'},
+      remoteReferences: [RemoteSessionReferencesItem(sessionId: 'c', title: '同名', peerId: 'remote')],
+      partners: [PartnerRef(id: 'p', name: '搭档')],
+      resourceReferences: [ResourceReference(pluginId: 'workbench', kind: 'note', id: 'r', title: '工作台')],
+    );
+    expect(sentSessionMentions(text, item).map((m) => m.start), everyElement(isNull));
+  });
+
+  test('改名后仍链接旧名，旧消息没有标题时不匹配手打的新名字', () {
+    const text = '把 @标题 A 改成 @标题 B，参考 @远端';
+    List<SessionMention> refs(Map<String, String>? titles) => sentSessionMentions(
+      text,
+      UserMessageItem(
+        id: 'u',
+        turnId: 't',
+        status: 'completed',
+        text: text,
+        references: const ['a'],
+        referenceTitles: titles,
+        remoteReferences: const [RemoteSessionReferencesItem(sessionId: 'b', title: '远端', peerId: 'peer')],
+      ),
+    );
+    final link = refs({'a': '标题 A'}).first;
+    expect((link.id, link.title, link.start), ('a', '标题 A', text.indexOf('@标题 A')));
+    expect(refs(null).map((m) => m.start), [null, text.indexOf('@远端')]);
   });
 
   group('在真实连接上', () {
@@ -241,6 +266,7 @@ void main() {
       expect(message.text, '参考 @旧对话 @远端');
       expect(message.attachments, [file.id]);
       expect(message.references, ['old']);
+      expect(message.referenceTitles, {'old': '旧对话'});
       expect(message.remoteReferences!.single.toJson(), {'sessionId': 'far', 'peerId': 'peer', 'title': '远端'});
       expect(sent<SendTurn>(), hasLength(1));
     });

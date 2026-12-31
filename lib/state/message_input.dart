@@ -292,10 +292,20 @@ Iterable<Match> _mentionsIn(String text, Iterable<String> titles) {
   return RegExp('@(${names.map(RegExp.escape).join('|')})').allMatches(text);
 }
 
-/// 已发送的对话引用没有位置。只定位唯一的完整标题，其他引用保留为独立入口。
-List<SessionMention> sentSessionMentions(String text, List<SessionMention> refs, Iterable<String> otherNames) {
-  if (refs.isEmpty) return const [];
-  final names = [...refs.map((m) => m.title), ...otherNames]..removeWhere((s) => s.isEmpty);
+/// 只用选中时的标题定位。旧消息没有标题时保留独立入口，不拿现在的名字匹配。
+List<SessionMention> sentSessionMentions(String text, UserMessageItem item) {
+  if (item.references == null && item.remoteReferences == null) return const [];
+  final refs = [
+    for (final id in item.references ?? const <String>[]) SessionMention(id, item.referenceTitles?[id] ?? ''),
+    for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])
+      SessionMention(m.sessionId, m.title ?? '', peerId: m.peerId),
+  ];
+  final names = [
+    for (final ref in refs)
+      if (ref.title.isNotEmpty) ref.title,
+    for (final p in item.partners ?? const <PartnerRef>[]) p.name,
+    for (final r in item.resourceReferences ?? const <ResourceReference>[]) r.title,
+  ];
   final positions = <String, int?>{};
   final email = RegExp(r'[a-zA-Z0-9_.+-]');
   final word = RegExp(r'[\p{L}\p{N}_]', unicode: true);
