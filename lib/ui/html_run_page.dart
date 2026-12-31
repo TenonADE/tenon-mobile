@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
 import '../l10n/strings.dart';
 import '../state/artifact_files.dart';
+import '../state/canvas_pager.dart';
 import '../state/computer.dart';
 import '../state/notes.dart';
 import 'action_sheet.dart';
@@ -133,6 +135,8 @@ class HtmlRunPage extends StatefulWidget {
 }
 
 class _HtmlRunPageState extends State<HtmlRunPage> {
+  final _canvas = CanvasPager();
+  double _dragStart = 0;
   ArtifactSurface? _surface;
   ArtifactProblem? _problem;
   Widget? _view;
@@ -162,8 +166,9 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     _markdown = null;
   }
 
-  Future<void> _open() async {
+  Future<void> _open({bool resetPage = false}) async {
     _close();
+    _canvas.clear(reset: resetPage);
     final computer = widget.computer;
     final client = computer.client;
     final generation = ++_generation;
@@ -177,11 +182,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
         _detail = detail;
         _version ??= detail.latestVersion;
         _entry ??= detail.entry;
-        if (_entry == 'canvas.json') {
-          setState(() => _view = Center(child: Text(Strings.of(context).artifactCanvasUnsupported)));
-          return;
-        }
-        if (_entry!.toLowerCase().endsWith('.md')) {
+        if (_entry == 'canvas.json' || _entry!.toLowerCase().endsWith('.md')) {
           final file = await readArtifactFile(
             client,
             status: () => computer.status,
@@ -190,6 +191,11 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
             path: _entry!,
           );
           if (!mounted || generation != _generation) return;
+          if (_entry == 'canvas.json') {
+            setState(() => _canvas.load(file.bytes));
+            await _showHtml();
+            return;
+          }
           final markdown = utf8.decode(file.bytes);
           final url = safeUrl(detail.url ?? '');
           setState(() {
@@ -220,7 +226,21 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
         return;
       }
     }
-    final entry = artifactPath(_entry ?? '');
+    await _showHtml();
+  }
+
+  void _turn(int delta) {
+    if (!_canvas.move(delta)) return;
+    _close();
+    setState(() => _problem = null);
+    unawaited(_showHtml());
+  }
+
+  Future<void> _showHtml() async {
+    final computer = widget.computer;
+    final client = computer.client;
+    final snapshot = widget.snapshot;
+    final entry = artifactPath(_canvas.current?.path ?? _entry ?? '');
     if (entry == null || !isHtmlFile(entry)) {
       setState(() => _problem = ArtifactProblem.failed);
       return;
@@ -331,9 +351,10 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
                   note: info(v),
                   checked: _version == v.version,
                   onTap: () {
+                    final changed = _version != v.version;
                     _entry = v.entry;
                     _version = v.version;
-                    _open();
+                    _open(resetPage: changed);
                   },
                 ),
             ],
@@ -408,6 +429,71 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     }
   }
 
+  Widget _canvasBar(Strings strings, CanvasPage page) {
+    final many = _canvas.count > 1;
+    final sizes = context.sizes;
+    final colors = context.colors;
+    // 横滑只在标题栏翻页，正文手势留给 WebView 或沙箱 iframe。
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      dragStartBehavior: DragStartBehavior.down,
+      onHorizontalDragStart: (event) => _dragStart = event.globalPosition.dx,
+      onHorizontalDragEnd: (event) {
+        final distance = event.globalPosition.dx - _dragStart;
+        final speed = event.primaryVelocity ?? 0;
+        if (speed.abs() > 300) {
+          _turn(speed < 0 ? 1 : -1);
+        } else if (distance.abs() >= sizes.button) {
+          _turn(distance < 0 ? 1 : -1);
+        }
+      },
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: sizes.button),
+        child: Row(
+          children: [
+            if (many)
+              RoundButton(
+                LineIcons.caretLeft,
+                label: strings.canvasPrevious,
+                plain: true,
+                onPressed: _canvas.hasPrevious ? () => _turn(-1) : null,
+              ),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: SpaceTokens.space8,
+                children: [
+                  Flexible(
+                    child: Text(
+                      page.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sizes.ui(colors.textPrimary),
+                    ),
+                  ),
+                  Text('${_canvas.number}/${_canvas.count}', style: sizes.meta(colors.textSecondary)),
+                ],
+              ),
+            ),
+            if (many)
+              RoundButton(
+                LineIcons.caretRight,
+                label: strings.canvasNext,
+                plain: true,
+                onPressed: _canvas.hasNext ? () => _turn(1) : null,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _failure(Strings strings, ArtifactProblem problem) {
+    if (widget.snapshot == null || problem != ArtifactProblem.failed) return artifactMessage(strings, problem);
+    if (_entry != 'canvas.json') return strings.artifactMissing;
+    return _canvas.current == null ? strings.canvasFailed : strings.noteUnreachable;
+  }
+
   @override
   void dispose() {
     _close();
@@ -453,6 +539,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
                 ],
               ),
             ),
+            if (_canvas.current case final page?) _canvasBar(strings, page),
             Divider(height: 1, thickness: 1, color: context.colors['wall.line']),
             Expanded(
               child: _problem == null
@@ -461,16 +548,15 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
                       child: Padding(
                         padding: const EdgeInsets.all(SpaceTokens.space16),
                         child: Text(
-                          widget.snapshot != null && _problem == ArtifactProblem.failed
-                              ? strings.artifactMissing
-                              : artifactMessage(strings, _problem!),
+                          _failure(strings, _problem!),
                           style: context.sizes.body(context.colors.textSecondary),
                           textAlign: TextAlign.center,
                         ),
                       ),
                     ),
             ),
-            if (_detail case final detail? when _view != null || _problem == ArtifactProblem.unsupported)
+            if (_detail case final detail?
+                when _view != null || _canvas.current != null || _problem == ArtifactProblem.unsupported)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Wrap(
