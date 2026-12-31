@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../connection/daemon_client.dart';
-import '../connection/image_client_web.dart' if (dart.library.io) '../connection/image_client_io.dart';
+import '../connection/image_client_io.dart';
 
 enum MediaProblem implements Exception { ordinary, tooLarge }
 
@@ -133,7 +133,7 @@ class SessionImages {
     return result;
   }
 
-  /// 外部图片进入视口后在本设备加载，超时包括跳转和读取响应。
+  /// 原生端加载外部图片，超时包括跳转和读取响应。
   Future<Uint8List> loadExternalImage(Uri url) async {
     if (!isExternalImageUrl(url)) throw const FormatException('Invalid image URL');
     final client = createImageClient();
@@ -143,7 +143,6 @@ class SessionImages {
     try {
       return await _fetch(client, request).timeout(const Duration(seconds: 15));
     } finally {
-      // 网页端收到响应头后，单独关闭 client 不会中断正文下载。
       abort.complete();
       client.close();
     }
