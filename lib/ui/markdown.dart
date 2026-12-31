@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -285,7 +284,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
       inlineSyntaxes: [
         if (!widget.note) ChatLinkSyntax(imageLink: images ? _preview : null),
         if (!widget.note && text.contains('\uE200')) CodexMarkerSyntax(summary: widget.summary),
-        if (images && !kIsWeb) _WebImageSyntax(),
+        if (images) _WebImageSyntax(),
       ],
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
@@ -310,26 +309,19 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
     ).build(nodes);
   }
 
-  bool _external(Uri uri) => !kIsWeb && isExternalImageUrl(uri);
-
   bool _preview(Uri uri) =>
       imagePath.hasMatch(uri.path) &&
-      (_external(uri) || widget.replyId != null && (uri.scheme.isEmpty || uri.scheme == 'file') && uri.host.isEmpty);
+      (isExternalImageUrl(uri) ||
+          widget.replyId != null && (uri.scheme.isEmpty || uri.scheme == 'file') && uri.host.isEmpty);
 
   Widget _image(Uri uri, String? _, String? alt) {
     final body = widget.style.p!;
     final label = alt == null || alt.isEmpty ? '$uri' : alt;
-    if (widget.images && kIsWeb && isExternalImageUrl(uri)) {
-      return GestureDetector(
-        onTap: () => widget.note ? _open('$uri') : _copy('$uri'),
-        child: Text(label, style: widget.style.a),
-      );
-    }
-    if (widget.images && (_external(uri) || _preview(uri))) {
+    final external = isExternalImageUrl(uri);
+    if (widget.images && (external || _preview(uri))) {
       try {
         final path = Uri.decodeComponent(uri.path);
         final name = label == '$uri' && path.split('/').last.isNotEmpty ? path.split('/').last : label;
-        final external = _external(uri);
         final picture = external
             ? SessionPicture(name: name, url: uri)
             : SessionPicture(name: name, path: path, replyId: widget.replyId);

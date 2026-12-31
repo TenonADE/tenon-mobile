@@ -1,4 +1,4 @@
-// 构建可以部署的网页版，输出在 build/web。引擎和字体都放在一起，页面不请求第三方。
+// 构建可以部署的网页版，输出在 build/web。引擎和字体都从本站加载。
 // 用法：node build-web.mjs
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -63,7 +63,7 @@ writeFileSync(join(out, "scan/zxing_reader.wasm"), await library("reader/zxing_r
 const scripts = ["usage", "requests", "files", "git", "terminal"].map(name =>
   /script-src ('sha256-[^']+')/.exec(readFileSync(join(root, "assets", name + ".html"), "utf8"))[1]);
 const policy = [
-  "default-src 'none'", `script-src 'self' 'wasm-unsafe-eval' ${scripts.join(" ")}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+  "default-src 'none'", `script-src 'self' 'wasm-unsafe-eval' ${scripts.join(" ")}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https: http:",
   "font-src 'self' data:", "media-src blob:", "worker-src 'self'", "manifest-src 'self'", "frame-src 'self' https://sandbox.tenon.fans",
   "connect-src 'self' data: blob: ws://localhost:* ws://127.0.0.1:* wss: https://feedback.tenon.fans https://models.dev/api.json", "base-uri 'self'", "form-action 'none'",
 ].join("; ");
