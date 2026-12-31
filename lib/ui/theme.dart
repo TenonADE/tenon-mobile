@@ -11,7 +11,8 @@ class TenonColors extends ThemeExtension<TenonColors> {
   TenonColors._(String name, Tone tone, this._mode, {Appearance? appearance})
     : _tokens = {...(_mode == Brightness.dark ? _dark : _light), ..._themed(name, tone, _mode)},
       joint = appearance?.relief == true ? 'assets/wall/joint-${tone.name}-${_mode.name}.svg' : null,
-      grayTools = appearance?.toolTone != ToolTone.color,
+      stepStyle = appearance?.stepStyle ?? StepsStyle.icons,
+      toolIcons = appearance?.toolIcons ?? ToolIconStyle.grayLine,
       replyCards = appearance?.replyCards ?? true {
     if (appearance?.accent case final color?) _tokens.addAll(accentTokens(color, _tokens, _mode));
   }
@@ -29,7 +30,8 @@ class TenonColors extends ThemeExtension<TenonColors> {
   final Map<String, Color> _tokens;
   final Brightness _mode;
   final String? joint;
-  final bool grayTools;
+  final StepsStyle stepStyle;
+  final ToolIconStyle toolIcons;
   final bool replyCards;
 
   Color operator [](String token) => _tokens[token]!;
@@ -135,6 +137,13 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get interrupted => this['status.interrupted'];
   Color get starting => this['status.starting'];
   Color get tool => this['status.tool'];
+  Color get toolRead => this['tool.read'];
+  Color get toolSearch => this['tool.search'];
+  Color get toolEdit => this['tool.edit'];
+  Color get toolExec => this['tool.exec'];
+  Color get toolThink => this['tool.think'];
+  Color get toolOther => this['tool.other'];
+  Color get toolFail => this['tool.fail'];
   Color get background => this['status.background'];
   List<Color> get chartColors => [link, tool, background, waitingDot, error];
   Color get unread => this['status.unread'];
@@ -469,6 +478,13 @@ const _light = <String, Color>{
   'status.interrupted': LightTokens.statusInterrupted,
   'status.starting': LightTokens.statusStarting,
   'status.unread': LightTokens.statusUnread,
+  'tool.read': LightTokens.toolRead,
+  'tool.search': LightTokens.toolSearch,
+  'tool.edit': LightTokens.toolEdit,
+  'tool.exec': LightTokens.toolExec,
+  'tool.think': LightTokens.toolThink,
+  'tool.other': LightTokens.toolOther,
+  'tool.fail': LightTokens.toolFail,
 };
 
 const _dark = <String, Color>{
@@ -521,4 +537,11 @@ const _dark = <String, Color>{
   'status.interrupted': DarkTokens.statusInterrupted,
   'status.starting': DarkTokens.statusStarting,
   'status.unread': DarkTokens.statusUnread,
+  'tool.read': DarkTokens.toolRead,
+  'tool.search': DarkTokens.toolSearch,
+  'tool.edit': DarkTokens.toolEdit,
+  'tool.exec': DarkTokens.toolExec,
+  'tool.think': DarkTokens.toolThink,
+  'tool.other': DarkTokens.toolOther,
+  'tool.fail': DarkTokens.toolFail,
 };

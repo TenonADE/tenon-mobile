@@ -126,11 +126,37 @@ class AppearancePage extends StatelessWidget {
     );
     return [
       _Field(
-        strings.toolIcons,
+        strings.stepStyle,
         child: Segments(
-          {for (final tone in ToolTone.values) tone: strings.toolIconsOption(tone.name)},
-          selected: appearance.toolTone,
-          onChanged: (tone) => appearance.toolTone = tone,
+          {for (final style in StepsStyle.values) style: strings.stepStyleOption(style.name)},
+          selected: appearance.stepStyle,
+          onChanged: (style) => appearance.stepStyle = style,
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(
+          spacing: 12,
+          children: [
+            Text(strings.toolIcons, style: context.sizes.ui(colors.textPrimary)),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  children: [
+                    for (final preset in ToolIconStyle.values)
+                      _ToolIconSwatch(
+                        label: strings.toolIconsOption(preset.name),
+                        preset: preset,
+                        selected: appearance.toolIcons == preset,
+                        onTap: () => appearance.toolIcons = preset,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       toggle(
@@ -248,21 +274,89 @@ class _Preview extends StatelessWidget {
                       children: [
                         ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 44),
-                          child: Row(
-                            spacing: 8,
-                            children: [
-                              const ToolChip(ToolKind.edit),
-                              Text(strings.stepKind('edit'), style: context.sizes.meta(colors.textSecondary)),
-                              Expanded(
-                                child: Text(
-                                  'settings.dart',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.sizes.code(colors.textSecondary),
+                          child: colors.stepStyle == StepsStyle.text
+                              ? Row(
+                                  spacing: SpaceTokens.space8,
+                                  children: [
+                                    const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      spacing: SpaceTokens.space4,
+                                      children: [StepActionIcon(StepAction.edit), StepActionIcon(StepAction.execute)],
+                                    ),
+                                    Expanded(
+                                      child: Text.rich(
+                                        TextSpan(
+                                          style: context.sizes.steps(colors.textSecondary),
+                                          children: [
+                                            TextSpan(text: strings.stepFiles('settings.dart', 'edit')),
+                                            TextSpan(
+                                              text: ' +12',
+                                              style: TextStyle(color: colors.success),
+                                            ),
+                                            TextSpan(
+                                              text: ' −3',
+                                              style: TextStyle(color: colors.error),
+                                            ),
+                                            TextSpan(
+                                              text: ' · ',
+                                              style: TextStyle(color: colors.textTertiary.withValues(alpha: 0.45)),
+                                            ),
+                                            TextSpan(text: strings.stepCount('execute', 2)),
+                                          ],
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    const StepActionIcon(StepAction.edit),
+                                    const SizedBox(width: 3),
+                                    Text.rich(
+                                      TextSpan(
+                                        style: context.sizes.steps(colors.textSecondary),
+                                        children: [
+                                          TextSpan(
+                                            text: '×',
+                                            style: TextStyle(color: colors.textTertiary),
+                                          ),
+                                          const TextSpan(text: '2'),
+                                          TextSpan(
+                                            text: ' +12',
+                                            style: TextStyle(color: colors.success),
+                                          ),
+                                          TextSpan(
+                                            text: ' −3',
+                                            style: TextStyle(color: colors.error),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                                      child: Text(
+                                        '·',
+                                        style: context.sizes.steps(colors.textTertiary.withValues(alpha: 0.45)),
+                                      ),
+                                    ),
+                                    const StepActionIcon(StepAction.execute),
+                                    const SizedBox(width: 3),
+                                    Text.rich(
+                                      TextSpan(
+                                        style: context.sizes.steps(colors.textSecondary),
+                                        children: [
+                                          TextSpan(
+                                            text: '×',
+                                            style: TextStyle(color: colors.textTertiary),
+                                          ),
+                                          const TextSpan(text: '2'),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
-                          ),
                         ),
                         Text(strings.previewReply, style: context.sizes.body(colors.textBody)),
                       ],
@@ -397,4 +491,55 @@ class _Swatch extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// 一种工具图标预设：圆 30、点击范围 44，不配文字标签，直接排在标题右侧。
+class _ToolIconSwatch extends StatelessWidget {
+  const _ToolIconSwatch({required this.label, required this.preset, required this.selected, required this.onTap});
+
+  final String label;
+  final ToolIconStyle preset;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 44,
+            child: Center(
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.raised,
+                  border: Border.all(color: selected ? Colors.transparent : colors.borderSubtle),
+                ),
+                foregroundDecoration: selected
+                    ? BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colors.link, width: 2, strokeAlign: 2),
+                      )
+                    : null,
+                child: Center(
+                  child: ToolChip(ToolKind.execute, style: preset, compact: preset != ToolIconStyle.colorHalo),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

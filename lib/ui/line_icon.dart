@@ -15,6 +15,7 @@ class LineIcon extends StatelessWidget {
     this.semanticLabel,
     this.selected = false,
     this.filled = false,
+    this.solid = false,
   });
 
   final LineIconData icon;
@@ -22,11 +23,14 @@ class LineIcon extends StatelessWidget {
   final Color? color;
   final String? semanticLabel;
 
-  /// 选中时垫一层同色的淡底。
+  /// 选中或双色柔面时垫一层同色的淡底。
   final bool selected;
 
   /// 填实，只用于停止按钮和置顶标记。
   final bool filled;
+
+  /// 实心微标：主形状填实、内部细节透明镂空。
+  final bool solid;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +51,7 @@ class LineIcon extends StatelessWidget {
                 color: color.withValues(alpha: color.a * theme.opacity!),
                 selected: selected,
                 filled: filled,
+                solid: solid,
               ),
             ),
           ),
@@ -57,12 +62,19 @@ class LineIcon extends StatelessWidget {
 }
 
 class _LinePainter extends CustomPainter {
-  const _LinePainter(this.icon, {required this.color, required this.selected, required this.filled});
+  const _LinePainter(
+    this.icon, {
+    required this.color,
+    required this.selected,
+    required this.filled,
+    required this.solid,
+  });
 
   final LineIconData icon;
   final Color color;
   final bool selected;
   final bool filled;
+  final bool solid;
 
   /// 每段路径只解析一次。
   static final _paths = <String, Path>{};
@@ -74,6 +86,50 @@ class _LinePainter extends CustomPainter {
     final scale = size.width / 24;
     final fill = Paint()..color = color;
     canvas.scale(scale);
+    if (solid) {
+      final stroke = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      if (icon.shape.isEmpty) {
+        canvas
+          ..drawPath(_path(icon.line), stroke..strokeWidth = LineIconData.strokeWidth(size.width) * 1.35 / scale)
+          ..drawPath(_path(icon.dots), fill);
+        return;
+      }
+      if (icon.solidMode == 'ring') {
+        canvas
+          ..drawPath(_path(icon.shape), Paint()..color = color.withValues(alpha: color.a * 0.24))
+          ..drawPath(_path(icon.line), stroke..strokeWidth = LineIconData.strokeWidth(size.width) * 1.35 / scale);
+        return;
+      }
+      if (icon.solidMode == 'keep') {
+        canvas.drawPath(_path(icon.shape), fill);
+        if (icon.detail.isNotEmpty) {
+          canvas.drawPath(_path(icon.detail), stroke..strokeWidth = LineIconData.strokeWidth(size.width) * 1.2 / scale);
+        }
+        if (icon.dots.isNotEmpty) canvas.drawPath(_path(icon.dots), fill);
+        return;
+      }
+      final cut = icon.detail.isNotEmpty || icon.dots.isNotEmpty;
+      if (cut) canvas.saveLayer(const Rect.fromLTWH(0, 0, 24, 24), Paint());
+      canvas.drawPath(_path(icon.shape), fill);
+      if (icon.detail.isNotEmpty) {
+        canvas.drawPath(
+          _path(icon.detail),
+          Paint()
+            ..blendMode = BlendMode.clear
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round
+            ..strokeWidth = 2.1,
+        );
+      }
+      if (icon.dots.isNotEmpty) canvas.drawPath(_path(icon.dots), Paint()..blendMode = BlendMode.clear);
+      if (cut) canvas.restore();
+      return;
+    }
     if (selected) {
       canvas.drawPath(_path(icon.tone), Paint()..color = color.withValues(alpha: color.a * LineIconData.toneOpacity));
     }
@@ -94,7 +150,11 @@ class _LinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LinePainter old) =>
-      old.icon != icon || old.color != color || old.selected != selected || old.filled != filled;
+      old.icon != icon ||
+      old.color != color ||
+      old.selected != selected ||
+      old.filled != filled ||
+      old.solid != solid;
 }
 
 /// 解析 SVG 路径。

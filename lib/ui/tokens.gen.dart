@@ -85,6 +85,13 @@ abstract final class LightTokens {
   static const statusInterrupted = Color(0xff555b62);
   static const statusStarting = Color(0xffb3b7bd);
   static const statusUnread = Color(0xff2f7ff0);
+  static const toolRead = Color(0xff4c7da8);
+  static const toolSearch = Color(0xff6f5fb0);
+  static const toolEdit = Color(0xffa56c30);
+  static const toolExec = Color(0xff368073);
+  static const toolThink = Color(0xff927630);
+  static const toolOther = Color(0xff9c6084);
+  static const toolFail = Color(0xffbe423b);
   static const shadow1 = BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 2.0, spreadRadius: 0.0, color: Color(0x1a102030));
   static const shadow2 = BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 14.0, spreadRadius: 0.0, color: Color(0x1f102030));
   static const shadowLift = BoxShadow(offset: Offset(0.0, 12.0), blurRadius: 28.0, spreadRadius: -12.0, color: Color(0x1f1b1b26));
@@ -177,6 +184,13 @@ abstract final class DarkTokens {
   static const statusInterrupted = Color(0xffa6acb3);
   static const statusStarting = Color(0xff5d636a);
   static const statusUnread = Color(0xff5b9dff);
+  static const toolRead = Color(0xff6fa4cf);
+  static const toolSearch = Color(0xff9888d9);
+  static const toolEdit = Color(0xffcf985c);
+  static const toolExec = Color(0xff56b0a0);
+  static const toolThink = Color(0xffc2a65c);
+  static const toolOther = Color(0xffbd80a5);
+  static const toolFail = Color(0xffe57770);
   static const shadow1 = BoxShadow(offset: Offset(0.0, 1.0), blurRadius: 2.0, spreadRadius: 0.0, color: Color(0x55000000));
   static const shadow2 = BoxShadow(offset: Offset(0.0, 2.0), blurRadius: 14.0, spreadRadius: 0.0, color: Color(0x77000000));
   static const shadowLift = BoxShadow(offset: Offset(0.0, 12.0), blurRadius: 28.0, spreadRadius: -12.0, color: Color(0x8c000000));
@@ -201,16 +215,6 @@ abstract final class SpaceTokens {
   static const space16 = 16.0;
   static const space24 = 24.0;
   static const space32 = 32.0;
-}
-
-abstract final class ToolTokens {
-  static const read = Color(0xff3c9ce8);
-  static const search = Color(0xff8774e1);
-  static const edit = Color(0xfff0922b);
-  static const exec = Color(0xff1f9d8a);
-  static const think = Color(0xffb5860f);
-  static const other = Color(0xffc75f9b);
-  static const fail = Color(0xffe5534b);
 }
 
 abstract final class AvatarImageTokens {

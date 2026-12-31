@@ -13,7 +13,38 @@ enum Tone { soft, strong }
 /// 字号档位，顺序同 `TypeTokens` 和 `SizeTokens` 里的列表。
 enum TextStep { small, standard, large }
 
-enum ToolTone { gray, color }
+enum StepsStyle { icons, text }
+
+enum ToolIconStyle {
+  grayLine('gray-line'),
+  graySolid('gray-solid'),
+  colorDuotone('color-duotone'),
+  colorSolid('color-solid'),
+  colorHalo('color-halo');
+
+  const ToolIconStyle(this.key);
+
+  /// 持久化到磁盘的稳定键名，和桌面端保持一致。
+  final String key;
+
+  bool get colored => switch (this) {
+    colorDuotone || colorSolid || colorHalo => true,
+    grayLine || graySolid => false,
+  };
+
+  /// 解析已保存的值，兼容旧版 `gray` / `color`。
+  static ToolIconStyle? parse(Object? value) {
+    if (value is! String) return null;
+    for (final style in values) {
+      if (style.key == value || style.name == value) return style;
+    }
+    return switch (value) {
+      'gray' => grayLine,
+      'color' => colorDuotone,
+      _ => null,
+    };
+  }
+}
 
 /// 这台手机上的外观，改动后立即写到磁盘。取值怎么变成颜色见 `ui/theme.dart`。
 class Appearance extends ChangeNotifier {
@@ -21,7 +52,8 @@ class Appearance extends ChangeNotifier {
     : _mode = Mode.values.asNameMap()[saved['mode']] ?? Mode.system,
       _tone = Tone.values.asNameMap()[saved['tone']] ?? Tone.soft,
       _step = TextStep.values.asNameMap()[saved['step']] ?? TextStep.standard,
-      _toolTone = ToolTone.values.asNameMap()[saved['toolTone']] ?? ToolTone.gray,
+      _stepStyle = StepsStyle.values.asNameMap()[saved['stepStyle']] ?? StepsStyle.icons,
+      _toolIcons = ToolIconStyle.parse(saved['toolIcons'] ?? saved['toolTone']) ?? ToolIconStyle.grayLine,
       _theme = switch (saved['theme']) {
         final String name when builtinThemes.containsKey(name) => name,
         _ => 'plain',
@@ -39,7 +71,8 @@ class Appearance extends ChangeNotifier {
   Mode _mode;
   Tone _tone;
   TextStep _step;
-  ToolTone _toolTone;
+  StepsStyle _stepStyle;
+  ToolIconStyle _toolIcons;
   String _theme;
   Color? _accent;
   bool _replyCards;
@@ -54,8 +87,11 @@ class Appearance extends ChangeNotifier {
   TextStep get step => _step;
   set step(TextStep value) => _save(() => _step = value);
 
-  ToolTone get toolTone => _toolTone;
-  set toolTone(ToolTone value) => _save(() => _toolTone = value);
+  StepsStyle get stepStyle => _stepStyle;
+  set stepStyle(StepsStyle value) => _save(() => _stepStyle = value);
+
+  ToolIconStyle get toolIcons => _toolIcons;
+  set toolIcons(ToolIconStyle value) => _save(() => _toolIcons = value);
 
   String get theme => _theme;
   set theme(String value) => _save(() {
@@ -80,7 +116,8 @@ class Appearance extends ChangeNotifier {
         'mode': _mode.name,
         'tone': _tone.name,
         'step': _step.name,
-        'toolTone': _toolTone.name,
+        'stepStyle': _stepStyle.name,
+        'toolIcons': _toolIcons.key,
         'theme': _theme,
         'accent': ?_accent?.toARGB32(),
         'replyCards': _replyCards,
