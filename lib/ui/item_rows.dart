@@ -10,6 +10,7 @@ import '../state/timeline.dart';
 import '../state/usage.dart';
 import 'app_shell.dart';
 import 'artifacts_page.dart';
+import 'html_run_page.dart';
 import 'brief.dart';
 import 'card.dart';
 import 'changes_card.dart';
@@ -86,7 +87,7 @@ class ItemRow extends StatelessWidget {
                 ],
               ),
       ArtifactItem() => _artifact(context, item),
-      TodosCreatedItem() || TodoCompletedItem() || NoteSavedItem() => WorkbenchCard(
+      TodosCreatedItem() || TodoCompletedItem() => WorkbenchCard(
         item,
         turnEnd: item.turnId == null ? null : timeline.endedAt(item.turnId!),
         key: ValueKey(item.id),
@@ -129,7 +130,11 @@ class ItemRow extends StatelessWidget {
     final computer = chat?.device(item.deviceId);
     final s = Strings.of(context);
     if (computer == null) {
-      return InfoLine(LineIcons.cube, item.title, detail: '${s.otherComputer} · v${item.version} · ${s.statusOffline}');
+      return InfoLine(
+        artifactIcon(item.kind),
+        item.title,
+        detail: '${s.otherComputer} · v${item.version} · ${s.statusOffline}',
+      );
     }
     return ListenableBuilder(
       listenable: computer,
@@ -435,7 +440,7 @@ class _UserMessage extends StatelessWidget {
         (item.references?.length ?? 0) +
         (item.remoteReferences?.length ?? 0) +
         (item.resourceReferences
-                ?.where((r) => r.pluginId == 'workbench' && const {'todo', 'note', 'artifact'}.contains(r.kind))
+                ?.where((r) => r.pluginId == 'workbench' && const {'todo', 'artifact'}.contains(r.kind))
                 .length ??
             0);
     final host = SessionScope.maybeOf(context)?.computer;

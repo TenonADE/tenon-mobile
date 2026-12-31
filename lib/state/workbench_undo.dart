@@ -14,11 +14,7 @@ class WorkbenchUndo {
   bool undone(String id) => chat.undone.contains((sessionId, item.id, id));
   bool get ready {
     final computer = owner;
-    return computer != null &&
-        computer.todosEnabled &&
-        (item is NoteSavedItem
-            ? !computer.loadingNotes && !computer.notesFailed
-            : !computer.loadingTodos && !computer.todosFailed);
+    return computer != null && computer.workbenchEnabled && !computer.loadingTodos && !computer.todosFailed;
   }
 
   bool _matches(TodoCard card, TodoSummary todo) =>
@@ -55,18 +51,6 @@ class WorkbenchUndo {
           return {};
         }
         return {t.id: UpdateTodo(todoId: t.id, status: previousStatus)};
-      case NoteSavedItem(:final noteId, :final title, :final projects):
-        final n = computer.notes[noteId];
-        if (n == null ||
-            undone(noteId) ||
-            n.title != title ||
-            n.createdAt != n.updatedAt ||
-            !current(n.createdAt) ||
-            n.projects.length != projects.length ||
-            !projects.every((p) => n.projects.any((q) => p.deviceId == q.deviceId && p.projectId == q.projectId))) {
-          return {};
-        }
-        return {noteId: DeleteNote(noteId: noteId)};
       default:
         return {};
     }
@@ -76,26 +60,14 @@ class WorkbenchUndo {
     final batch = commands;
     if (batch.isEmpty) return;
     final computer = owner!;
-    final versions = {
-      for (final id in batch.keys)
-        id: item is NoteSavedItem ? computer.notes[id]!.updatedAt : computer.todos[id]!.updatedAt,
-    };
+    final versions = {for (final id in batch.keys) id: computer.todos[id]!.updatedAt};
     // 点击时先核对电脑上的最新列表。逐条删除期间也可能收到其他设备的修改。
-    if (item is NoteSavedItem) {
-      await computer.refreshNotes();
-    } else {
-      await computer.refreshTodos();
-    }
+    await computer.refreshTodos();
     for (final id in batch.keys) {
       final command = commands[id];
       if (command == null) continue;
-      if (command is DeleteNote) {
-        if (computer.notes[id]?.updatedAt != versions[id]) continue;
-        await computer.deleteNote(id);
-      } else {
-        if (computer.todos[id]?.updatedAt != versions[id]) continue;
-        await computer.writeTodo(command);
-      }
+      if (computer.todos[id]?.updatedAt != versions[id]) continue;
+      await computer.writeTodo(command);
       chat.undone.add((sessionId, item.id, id));
     }
   }

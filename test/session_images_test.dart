@@ -12,12 +12,10 @@ import 'package:tenon_protocol/tenon_protocol.dart';
 import 'fake_desk.dart';
 import 'fake_link.dart';
 
-class _UnusedDaemon extends Fake implements DaemonClient {}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('外图超过 20 MiB 就拒绝，失败后可以重新请求', () async {
-    final images = SessionImages(_UnusedDaemon(), 's');
+    final images = ExternalImages();
     final url = Uri.parse('https://example.org/a.png');
     images.createClient = () => MockClient.streaming(
       (request, _) async => http.StreamedResponse(const Stream.empty(), 200, contentLength: 20 * 1024 * 1024 + 1),
@@ -61,7 +59,7 @@ void main() {
 
   test('真实图片客户端拒绝连接到回环地址', () async {
     useRealNetwork();
-    final images = SessionImages(_UnusedDaemon(), 's');
+    final images = ExternalImages();
     for (final host in ['127.0.0.1', '[::1]']) {
       await expectLater(
         images.loadExternalImage(Uri.parse('https://$host/a.png')),
@@ -72,7 +70,7 @@ void main() {
 
   test('外链允许经过相对路径和跨域 HTTPS 跳转', () async {
     final requests = <http.Request>[];
-    final images = SessionImages(_UnusedDaemon(), 's');
+    final images = ExternalImages();
     images.createClient = () => MockClient((request) async {
       requests.add(request);
       return switch (requests.length) {
@@ -96,7 +94,7 @@ void main() {
   });
 
   test('每次跳转都检查端口、用户信息、HTTPS 降级和跳转次数', () async {
-    final images = SessionImages(_UnusedDaemon(), 's');
+    final images = ExternalImages();
     for (final location in [
       'https://example.org:81/b',
       'https://name@example.org/b',

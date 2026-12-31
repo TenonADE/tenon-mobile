@@ -24,7 +24,7 @@ import 'round_button.dart';
 import 'session_page.dart';
 import 'session_links.dart';
 import 'theme.dart';
-import 'workbench_page.dart';
+import 'html_run_page.dart';
 
 String quadrantLabel(Strings s, TodoQuadrant? q) => switch (q) {
   TodoQuadrant.importantUrgent => s.todoQ1,
@@ -153,8 +153,8 @@ Future<void> showTodoSheet(
     ),
   );
   if (!context.mounted || computer == null) return;
-  if (start case (final Computer owner, final String noteId)) {
-    openNote(context, computers, owner, noteId);
+  if (start case (final Computer owner, final TodoArtifact ref)) {
+    openArtifact(context, owner, ref.id, ref.title);
     return;
   }
   if (start == null) return;
@@ -165,7 +165,7 @@ Future<void> showTodoSheet(
   }
   if (start is! (Computer, TodoSummary)) return;
   final (owner, todoToStart) = start;
-  if (!owner.todosEnabled || todoToStart.status == TodoStatus.completed) return;
+  if (!owner.workbenchEnabled || todoToStart.status == TodoStatus.completed) return;
   if (shell.split && shell.part == ShellPart.workbench) shell.go(ShellPart.chats);
   shell.navigator.push(
     ShellRoute(
@@ -433,7 +433,7 @@ class _WorkbenchControlsState extends State<WorkbenchControls> {
                   h.host.name,
                   checked: h == c,
                   leading: PlaceIcon.computer(h, size: 20),
-                  note: h.todosEnabled ? null : s.statusOffline,
+                  note: h.workbenchEnabled ? null : s.statusOffline,
                   onTap: () {
                     if (h == c) return;
                     final same = p == null ? null : workbenchProjects([h])[projectKey(c, p)]?.$2;
@@ -575,7 +575,7 @@ class _EditorState extends State<_Editor> {
   Computer? _archiveHost;
 
   Widget _startButton(Computer c, TodoSummary todo, Strings s) {
-    Widget start() => !c.todosEnabled
+    Widget start() => !c.workbenchEnabled
         ? const SizedBox.shrink()
         : FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(44, 44)),
@@ -702,9 +702,9 @@ class _EditorState extends State<_Editor> {
       final box = widget.computers.todoOutbox;
       final pending = widget.pending;
       final local = pending != null && box.items.contains(pending) && !box.sending.contains(t.id);
-      final edit = pending == null && c != null && c.todosEnabled && c.todos.containsKey(t.id);
+      final edit = pending == null && c != null && c.workbenchEnabled && c.todos.containsKey(t.id);
       final p = _target == null ? null : projectOf(_target!, _project);
-      final noteHost = c?.device(t.note?.deviceId);
+      final owner = c?.device(t.artifact?.deviceId);
       Widget field(TextEditingController controller, String hint, TextStyle style) => TextField(
         controller: controller,
         style: context.sizes.input(style),
@@ -747,14 +747,14 @@ class _EditorState extends State<_Editor> {
               field(_description, s.todoDescription, body)
             else if (_description.text.isNotEmpty)
               TodoText(_description.text, style: body, onSaveLink: saveLink),
-            if (t.note case final note?)
+            if (t.artifact case final ref?)
               TextButton.icon(
-                onPressed: noteHost == null ? null : () => Navigator.pop(context, (noteHost, note.id)),
-                icon: const LineIcon(LineIcons.article),
+                onPressed: owner == null ? null : () => Navigator.pop(context, (owner, ref)),
+                icon: LineIcon(artifactIcon(owner?.artifacts[ref.id]?.kind)),
                 label: Text(
                   [
-                    noteHost?.notes[note.id]?.title ?? note.title,
-                    if (noteHost != c) noteHost?.host.name ?? s.otherComputer,
+                    owner?.artifacts[ref.id]?.title ?? ref.title,
+                    if (owner != c) owner?.host.name ?? s.otherComputer,
                   ].join(' · '),
                 ),
               ),
@@ -777,7 +777,7 @@ class _EditorState extends State<_Editor> {
                 [
                   if (pending != null) s.todoQueued,
                   if (c == null && pending != null) s.todoRemoved(pending.name),
-                  if (c != null && !c.todosEnabled) s.workbenchReadOnly(workbenchName(s, c)),
+                  if (c != null && !c.workbenchEnabled) s.workbenchReadOnly(workbenchName(s, c)),
                   ?p?.name,
                   quadrantLabel(s, _quadrant),
                   ?_due,
@@ -789,7 +789,7 @@ class _EditorState extends State<_Editor> {
             // 送不出去的也能改存，例如原来的项目已经移除。
             if (local && (c == null || box.errors.containsKey(t.id)) && widget.computers.todoHosts.isNotEmpty)
               FilledButton(onPressed: _move, child: Text(s.todoMove)),
-            if (local && c != null && c.todosEnabled)
+            if (local && c != null && c.workbenchEnabled)
               FilledButton(
                 onPressed: () {
                   box.send(c);

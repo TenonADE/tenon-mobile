@@ -17,7 +17,7 @@ import 'fake_host.dart';
 import 'items.dart';
 
 const start = SessionMention.resource('todo', 'a', 'A', pinned: true);
-const article = SessionMention.resource('note', 'n', '文章', pinned: true);
+const article = SessionMention.resource('artifact', 'n', '文章', pinned: true);
 
 TodoSummary todo(String id, {TodoStatus status = TodoStatus.pending, int updated = 1}) => TodoSummary(
   id: id,
@@ -29,13 +29,14 @@ TodoSummary todo(String id, {TodoStatus status = TodoStatus.pending, int updated
   completedAt: status == TodoStatus.completed ? updated : null,
 );
 
-const note = NoteSummary(
+const note = ArtifactSummary(
   id: 'n',
   title: '文章',
-  kind: NoteKind.markdown,
-  imageCount: 0,
+  kind: ArtifactKind.note,
+  entry: 'note.md',
+  fileCount: 1,
+  latestVersion: 1,
   totalBytes: 1,
-  projects: [],
   sessions: [],
   createdAt: 1,
   updatedAt: 1,
@@ -47,7 +48,6 @@ void main() {
   late Computer c;
   late Computers computers;
   late Map<String, TodoSummary> todos;
-  late Map<String, NoteSummary> notes;
   final sent = <Request>[];
 
   setUp(() async {
@@ -56,21 +56,19 @@ void main() {
     todos = {
       for (final id in ['a', 'b', 'c']) id: todo(id),
     };
-    notes = {'n': note};
     desk = await FakeDesk.start();
     desk
-      ..settings = const PeerFeatures(workbench: true)
+      ..settings = const PeerFeatures(unifiedWorkbench: true)
       ..runtimes = [runtime('r', steer: true)]
       ..sessions = [session('s')]
       ..answer = (request) {
         final command = request.command;
         if (command is SendTurn || command is SteerTurn) sent.add(request);
         if (command is DeleteTodo) todos.remove(command.todoId);
-        if (command is DeleteNote) notes.remove(command.noteId);
         final result = switch (command) {
           ListPlugins() => PluginList(plugins: [plugin('workbench', enabled: true)]),
           ListTodos() => TodoList(todos: todos.values.toList()),
-          ListNotes() => NoteList(notes: notes.values.toList()),
+          ListArtifacts() => const ArtifactList(artifacts: [note]),
           CreateSession() => session('s'),
           SendTurn() => turn('t', ExecutionStatus.running),
           UpdateTodo() => TodoResult(
@@ -85,7 +83,7 @@ void main() {
   Future<void> connect() async {
     computers = await pairAll([desk]);
     c = computers.all.first;
-    await until(() => c.todosEnabled && !c.loadingTodos && !c.loadingNotes);
+    await until(() => c.workbenchEnabled && !c.loadingTodos && !c.loadingArtifacts);
   }
 
   test('挂卡片与普通草稿分开，全局不借用上次项目，待办可空发，笔记必须写话', () async {
@@ -115,7 +113,7 @@ void main() {
     expect(message.text, '整理成待办');
     expect(message.resourceReferences!.single.toJson(), {
       'pluginId': 'workbench',
-      'kind': 'note',
+      'kind': 'artifact',
       'id': 'n',
       'title': '文章',
     });
@@ -136,13 +134,13 @@ void main() {
     expect(task.ready, isFalse);
     task.attach(article, null, prompt: '总结');
     expect(task.ready, isTrue);
-    desk.send(const NoteUpdated(noteId: 'n'));
-    await until(() => c.notes.isEmpty);
+    desk.send(const ArtifactUpdated(artifactId: 'n'));
+    await until(() => !c.artifacts.containsKey('n'));
     expect(task.ready, isFalse);
     task.attach(const SessionMention.resource('todo', 'b', 'B', pinned: true), null);
     expect(task.ready, isTrue);
     desk.send(PluginUpdated(pluginId: 'workbench', plugin: plugin('workbench')));
-    await until(() => !c.todosEnabled);
+    await until(() => !c.workbenchEnabled);
     expect(task.ready, isFalse);
     expect(task.text.card?.id, 'b');
     expect(await task.start(), isNull);
@@ -152,12 +150,12 @@ void main() {
   late Computer b;
   const source = ResourceSource(deviceId: 'host', name: '书房的 Mac');
   Future<void> pair({bool workbench = false, bool access = true, bool running = false}) async {
-    desk.settings = const PeerFeatures(workbench: true, artifacts: true, resourceAccess: true, remoteProjects: true);
+    desk.settings = const PeerFeatures(unifiedWorkbench: true, resourceAccess: true, remoteProjects: true);
     final answer = desk.answer!;
     desk.answer = (r) {
       final result = switch (r.command) {
         GetTodo(:final todoId) => TodoResult(todo: todos[todoId]!),
-        ListArtifacts() => ArtifactList(artifacts: [artifact(2)]),
+        ListArtifacts() => ArtifactList(artifacts: [note, artifact(2)]),
         _ => null,
       };
       return result == null ? answer(r) : Response(requestId: r.requestId, result: result);
@@ -165,7 +163,7 @@ void main() {
     other = await FakeDesk.start(name: '客厅');
     other.host.deviceId = 'B';
     other
-      ..settings = PeerFeatures(resourceAccess: access, workbench: workbench, remoteProjects: true)
+      ..settings = PeerFeatures(resourceAccess: access, unifiedWorkbench: true, remoteProjects: true)
       ..runtimes = [runtime('r', steer: true)]
       ..sessions = [session('s')]
       ..answer = (r) {
@@ -173,7 +171,7 @@ void main() {
         final result = switch (r.command) {
           ListPlugins() => PluginList(plugins: [plugin('workbench', enabled: workbench)]),
           ListTodos() => TodoList(todos: [todo('a')]),
-          ListNotes() => const NoteList(notes: []),
+          ListArtifacts() => const ArtifactList(artifacts: []),
           CreateSession() => session('s'),
           SendTurn() => turn('next', ExecutionStatus.running),
           _ => null,
@@ -186,11 +184,10 @@ void main() {
     b = computers.all.last;
     await until(
       () =>
-          c.todosEnabled &&
+          c.workbenchEnabled &&
           !c.loadingTodos &&
-          !c.loadingNotes &&
           !c.loadingArtifacts &&
-          (!workbench || b.todosEnabled && !b.loadingTodos),
+          (!workbench || b.workbenchEnabled && !b.loadingTodos),
     );
   }
 
@@ -240,7 +237,7 @@ void main() {
     final refs = [
       c.resource('todo', 'a', 'A'),
       b.resource('todo', 'a', 'A'),
-      c.resource('note', 'n', '文章'),
+      c.resource('artifact', 'n', '文章'),
       c.resource('artifact', 'a', '首页'),
     ];
     expect(refs[0].same(refs[1]), isFalse);
@@ -269,7 +266,7 @@ void main() {
         error: const CommandError(code: 'TargetOffline', message: ''),
       );
     };
-    final ref = c.resource('note', 'n', '文章');
+    final ref = c.resource('artifact', 'n', '文章');
     chat.draft.setDraft((text: '@文章', partners: [], mentions: [ref]));
     await chat.send(queue: true);
     chat.draft.text = '下一条';
@@ -287,13 +284,8 @@ void main() {
 
   test('跨电脑插话和笔记项目都跟随实际电脑，普通会话草稿仍留在原处', () async {
     await pair(running: true);
-    final linked = NoteSummary.fromJson({
-      ...note.toJson(),
-      'projects': [noteProject(b, b.projects.first).toJson()],
-      'sessions': [const WorkbenchSession(deviceId: 'B', sessionId: 's', title: '会话', usedAt: 1).toJson()],
-    });
-    expect(await noteTarget(c, linked, computers.shown, null), (b, b.projects.first));
-    final ref = c.resource('note', 'n', '文章');
+    expect(artifactTarget(c, null, computers.shown, projectKey(b, b.projects.first)).$2, isNotNull);
+    final ref = c.resource('artifact', 'n', '文章');
     c.newTask.text.setDraft((text: '@文章', partners: [], mentions: [ref]));
     c.newTask.moveDraftTo(b.newTask);
     expect(b.newTask.text.mentions.single.deviceId, c.host.deviceId);
@@ -306,8 +298,8 @@ void main() {
     chat.draft.setDraft((text: '@文章', partners: [], mentions: [ref]));
     await chat.send();
     expect((sent.single.command as SteerTurn).resourceReferences!.single.source!.toJson(), source.toJson());
-    desk.send(const NoteUpdated(noteId: 'n'));
-    await until(() => c.notes.isEmpty);
+    desk.send(const ArtifactUpdated(artifactId: 'n'));
+    await until(() => !c.artifacts.containsKey('n'));
     expect(c.resourceIssue([ref])!.code, 'NotFound');
   });
 
@@ -315,7 +307,7 @@ void main() {
     await pair();
     final chat = b.conversation('s')..open(opened: b.sessions!.single);
     await until(() => chat.live && other.credited.contains('s'));
-    final ref = c.resource('note', 'n', '文章');
+    final ref = c.resource('artifact', 'n', '文章');
     chat.draft.setDraft((text: '@文章', partners: [], mentions: [ref]));
     desk.cut();
     await until(() => !c.usable);
@@ -395,7 +387,7 @@ void main() {
   test('跨机改项目保留历史和原电脑笔记，删除失败后可继续', () async {
     todos['b'] = TodoSummary.fromJson({
       ...todo('b').toJson(),
-      'note': const TodoNote(id: 'n', title: '文章').toJson(),
+      'artifact': const TodoArtifact(id: 'n', title: '文章').toJson(),
       'sessions': [const WorkbenchSession(deviceId: 'B', sessionId: 's', title: '会话', usedAt: 1).toJson()],
     });
     await pair(workbench: true);
@@ -418,8 +410,8 @@ void main() {
     await expectLater(moveTodo(c, b, change), throwsA(isA<ResourceIssue>().having((e) => e.code, 'issue', 'partial')));
     expect(c.todos.containsKey('b'), isTrue);
     expect(imported!.projectId, 'p');
-    expect(imported!.note!.deviceId, c.host.deviceId);
-    expect(b.device(imported!.note!.deviceId), c);
+    expect(imported!.artifact!.deviceId, c.host.deviceId);
+    expect(b.device(imported!.artifact!.deviceId), c);
     expect(imported!.sessions.single.deviceId, 'B');
     desk.answer = answer;
     await moveTodo(c, b, change);
@@ -431,7 +423,7 @@ void main() {
   test('待办搬回笔记所在电脑，导入返回最新笔记标题时仍删除原件', () async {
     todos['b'] = TodoSummary.fromJson({
       ...todo('b').toJson(),
-      'note': const TodoNote(id: 'n', deviceId: 'B', title: '旧标题').toJson(),
+      'artifact': const TodoArtifact(id: 'n', deviceId: 'B', title: '旧标题').toJson(),
     });
     await pair(workbench: true);
     final receive = other.answer!;
@@ -439,7 +431,7 @@ void main() {
       if (r.command case ImportTodo(:final todo)) {
         final imported = TodoSummary.fromJson({
           ...todo.toJson(),
-          'note': {...todo.note!.toJson(), 'title': '新标题'},
+          'artifact': {...todo.artifact!.toJson(), 'title': '新标题'},
         });
         return Response(
           requestId: r.requestId,
@@ -450,7 +442,7 @@ void main() {
     };
     await moveTodo(c, b, const UpdateTodo(todoId: 'b', projectId: Nullable('p')));
     expect(desk.commands.whereType<DeleteTodo>().single.todoId, 'b');
-    expect(b.todos['b']!.note!.title, '新标题');
+    expect(b.todos['b']!.artifact!.title, '新标题');
   });
 
   test('目标已有不同内容，保留原待办', () async {
@@ -472,37 +464,21 @@ void main() {
     expect(moveIssue(c, b)!.code, 'offline');
   });
 
-  test('笔记优先当前筛选，其次最近聊过的关联项目，无匹配就无项目', () async {
+  test('产物优先当前筛选，其次所属项目，无匹配就无项目', () async {
     await connect();
-    final device = c.host.deviceId;
-    final project = Project(id: 'x', deviceId: device, name: 'X', path: '/x');
+    final project = Project(id: 'x', deviceId: c.host.deviceId, name: 'X', path: '/x');
     c.projects = [...c.projects, project];
-    c.sessions = [session('s'), session('x', projectId: 'x'), session('removed', projectId: 'gone')];
-    final value = NoteSummary.fromJson({
-      ...note.toJson(),
-      'projects': [for (final p in c.projects) noteProject(c, p).toJson()],
-      'sessions': [
-        for (final (id, at) in [('x', 5), ('removed', 9), ('s', 1)])
-          WorkbenchSession(deviceId: device, sessionId: id, title: id, usedAt: at).toJson(),
-      ],
-    });
-    expect((await noteTarget(c, value, [c], projectKey(c, c.projects.first))).$2?.id, 'p');
-    expect((await noteTarget(c, value, [c], null)).$2?.id, 'x');
-    c.sessions = [session('s')];
-    desk.sessions = [
-      session('s'),
-      session('x', projectId: 'x', more: const {'archived': true}),
-    ];
-    expect((await noteTarget(c, value, [c], null)).$2?.id, 'x');
-    expect(await noteTarget(c, note, [c], null), (c, null));
+    expect(artifactTarget(c, 'x', [c], projectKey(c, c.projects.first)).$2?.id, 'p');
+    expect(artifactTarget(c, 'x', [c], null).$2?.id, 'x');
+    expect(artifactTarget(c, null, [c], null), (c, null));
   });
 
-  test('同名待办、笔记、产物进入队列，普通发送和插话都不开始待办', () async {
+  test('同名待办和产物进入队列，普通发送和插话都不开始待办', () async {
     await connect();
     final refs = [
-      for (final kind in ['todo', 'note', 'artifact']) SessionMention.resource(kind, 'a', 'A'),
+      for (final kind in ['todo', 'artifact']) SessionMention.resource(kind, 'a', 'A'),
     ];
-    final item = Queued(id: 'q', text: '@A @A @A', files: const [], partners: const [], mentions: refs);
+    final item = Queued(id: 'q', text: '@A @A', files: const [], partners: const [], mentions: refs);
     final restored = Queued.fromJson(jsonDecode(jsonEncode(item)), 's');
     for (final turnId in [null, 't']) {
       final command = restored.command('s', turnId, null);
@@ -511,14 +487,13 @@ void main() {
       expect(json['resourceReferences'], [
         for (final ref in refs) {'pluginId': 'workbench', ...ref.toJson()},
       ]);
-      // 只协商了工作台，不能把产物混进去。
-      await expectLater(c.client.request<CommandResult>(command), throwsA(isA<RequestFailed>()));
+      expect(supportsMentions(c.client, [], refs), isTrue);
     }
     expect(sent, isEmpty);
     expect(supportsMentions(c.client, [], List.filled(21, start)), isFalse);
   });
 
-  test('插话和排队用本机工作台能力，不依赖产物能力', () async {
+  test('插话和排队共用工作台能力', () async {
     desk.steerReferences = false;
     desk.entities['s'] = [turn('t', ExecutionStatus.running)];
     await connect();
@@ -526,7 +501,7 @@ void main() {
     void fill() => chat.draft.setDraft((
       text: '@A @文章',
       partners: [],
-      mentions: const [SessionMention.resource('todo', 'a', 'A'), SessionMention.resource('note', 'n', '文章')],
+      mentions: const [SessionMention.resource('todo', 'a', 'A'), SessionMention.resource('artifact', 'n', '文章')],
     ));
     fill();
     await chat.send();
@@ -562,7 +537,7 @@ void main() {
     desk.answer = answer;
     final again = await Computers.load();
     addTearDown(again.dispose);
-    await until(() => again.all.single.live && again.all.single.todosEnabled);
+    await until(() => again.all.single.live && again.all.single.workbenchEnabled);
     final restored = await openSession(again, desk);
     expect(restored.draft.card?.startsTodo, isTrue);
     expect(restored.canSend, isTrue);
@@ -674,20 +649,5 @@ void main() {
     await c.refreshTodos();
     await WorkbenchUndo(c, 's', item, turnEnd: 4).run();
     expect(desk.commands.whereType<UpdateTodo>(), hasLength(1));
-  });
-
-  test('撤销保存只删除卡片中的笔记，之后修改过的保留', () async {
-    await connect();
-    const item = NoteSavedItem(id: 'i', status: 'completed', noteId: 'n', title: '文章', projects: []);
-    final undo = WorkbenchUndo(c, 's', item);
-    notes['n'] = NoteSummary.fromJson({...note.toJson(), 'updatedAt': 2});
-    await undo.run();
-    expect(undo.commands, isEmpty);
-    expect(desk.commands.whereType<DeleteNote>(), isEmpty);
-    notes['n'] = note;
-    await c.refreshNotes();
-    await undo.run();
-    expect(undo.undone('n'), isTrue);
-    expect(desk.commands.whereType<DeleteNote>().single.noteId, 'n');
   });
 }

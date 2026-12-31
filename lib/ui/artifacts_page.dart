@@ -2,11 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/artifact_files.dart';
 import '../state/computer.dart';
+import '../state/computers.dart';
 import '../state/todos.dart';
 import 'card.dart';
 import 'html_run_page.dart';
 import 'line_icon.dart';
+import 'note_reader.dart';
 import 'project_face.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
@@ -41,7 +44,7 @@ class ArtifactRow extends StatelessWidget {
         problem == null &&
         !computer.loadingArtifacts &&
         !computer.artifactsFailed &&
-        !computer.artifacts.any((a) => a.id == id);
+        !computer.artifacts.containsKey(id);
     final enabled = problem == null && !deleted;
     return CardBox(
       child: InkWell(
@@ -51,7 +54,7 @@ class ArtifactRow extends StatelessWidget {
           child: Row(
             spacing: SpaceTokens.space12,
             children: [
-              LineIcon(LineIcons.cube, size: sizes.iconToolbar, color: colors.textSecondary),
+              LineIcon(artifactIcon(kind), size: sizes.iconToolbar, color: colors.textSecondary),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,11 +70,14 @@ class ArtifactRow extends StatelessWidget {
                         artifactKind(s, kind),
                         detail,
                         'v$version',
-                        if (problem != null) artifactMessage(s, problem),
+                        if (problem != null)
+                          problem == ArtifactProblem.outdated
+                              ? s.resourceUpgrade(computer.host.name)
+                              : artifactMessage(s, problem),
                         if (deleted) s.workbenchDeleted,
                       ].join(' · '),
                       style: sizes.meta(colors.textSecondary),
-                      maxLines: problem == null ? 1 : null,
+                      maxLines: problem == null ? 2 : null,
                       overflow: problem == null ? TextOverflow.ellipsis : null,
                     ),
                   ],
@@ -86,68 +92,76 @@ class ArtifactRow extends StatelessWidget {
   }
 }
 
-/// 工作台只展示版本信息，打开时再读取产物文件。
 class ArtifactTile extends StatelessWidget {
-  const ArtifactTile(this.computer, this.artifact, {super.key});
-  final Computer computer;
+  const ArtifactTile(this.computers, this.computer, this.artifact, {this.pending, this.filter, super.key});
+  final Computers computers;
+  final Computer? computer;
   final ArtifactSummary artifact;
+  final PendingNote? pending;
+  final String? filter;
 
   @override
   Widget build(BuildContext context) {
     final s = Strings.of(context);
     final colors = context.colors;
-    final p = projectOf(computer, artifact.projectId);
-    final problem = computer.snapshotProblem;
+    final c = computer;
+    final item = pending;
+    final project = c == null ? null : projectOf(c, artifact.projectId);
+    final problem = c?.snapshotProblem;
+    final meta = [
+      artifactKind(s, artifact.kind),
+      if (item != null) s.todoQueued else 'v${artifact.latestVersion}',
+      if (computers.all.length > 1 && c != null) c.host.name,
+      if (item == null && problem != null) artifactMessage(s, problem),
+    ];
     return CardBox(
       child: InkWell(
-        onTap: problem == null
-            ? () => openArtifact(
-                context,
-                computer,
-                artifact.id,
-                artifact.title,
-                version: artifact.latestVersion,
-                entry: artifact.entry,
-              )
-            : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              height: 94,
-              color: colors.field,
-              alignment: Alignment.center,
-              child: LineIcon(
-                artifact.kind == ArtifactKind.html ? LineIcons.fileCode : LineIcons.stack,
-                size: context.sizes.iconToolbar * 2,
-                color: colors.textTertiary,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 6,
+        onTap: item != null
+            ? () => showPendingNote(context, computers, c, item)
+            : c == null || problem != null
+            ? null
+            : () => openArtifact(context, c, artifact.id, artifact.title, filter: filter),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              Row(
+                spacing: 8,
                 children: [
-                  Text(artifact.title, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
-                  Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          problem == null
-                              ? '${artifactKind(s, artifact.kind)} · ${s.workbenchVersion(artifact.latestVersion)}'
-                              : artifactMessage(s, problem),
-                          style: context.sizes.meta(colors.textSecondary),
-                        ),
-                      ),
-                      if (p != null) ProjectFace(p, size: 18, image: computer.imageOf(p)),
-                    ],
+                  LineIcon(artifactIcon(artifact.kind), color: colors.link),
+                  Expanded(
+                    child: Text(
+                      meta.join(' · '),
+                      style: context.sizes.meta(item == null ? colors.textSecondary : colors.waiting),
+                    ),
                   ),
+                  if (project != null) ProjectFace(project, size: 18, image: c!.imageOf(project)),
                 ],
               ),
-            ),
-          ],
+              Text(
+                artifact.title,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+              ),
+              if (artifact.summary case final summary? when summary.isNotEmpty)
+                Text(
+                  summary,
+                  maxLines: 4,
+                  overflow: TextOverflow.fade,
+                  style: context.sizes.meta(colors.textSecondary),
+                ),
+              if (artifact.url case final url?)
+                Text(
+                  Uri.tryParse(url)?.host ?? url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.sizes.meta(colors.textTertiary),
+                ),
+            ],
+          ),
         ),
       ),
     );

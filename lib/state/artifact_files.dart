@@ -20,7 +20,7 @@ ArtifactProblem? artifactProblem(ConnectionStatus status, DaemonClient client, {
   if (status == ConnectionStatus.incompatible) return ArtifactProblem.outdated;
   if (status != ConnectionStatus.open) return ArtifactProblem.offline;
   if (client.ordinary) return ArtifactProblem.ordinary;
-  if (snapshot && !client.supports((f) => f.artifacts)) return ArtifactProblem.outdated;
+  if (snapshot && !client.unifiedWorkbench) return ArtifactProblem.outdated;
   if (!client.supports((f) => f.artifactFiles)) return ArtifactProblem.outdated;
   return null;
 }
@@ -42,18 +42,7 @@ String? artifactRequestPath(String activeOpenId, Object? openId, Object? path) =
     activeOpenId.isNotEmpty && openId == activeOpenId && path is String ? artifactPath(path) : null;
 
 typedef ArtifactFile = ({Uint8List bytes, String mimeType});
-typedef _Key = ({
-  String? noteId,
-  String? draftId,
-  String? sessionId,
-  String? projectId,
-  String? artifactId,
-  int? artifactVersion,
-  String path,
-});
-
-Future<List<ArtifactSummary>> listArtifacts(DaemonClient client) async =>
-    (await client.request<ArtifactList>(const ListArtifacts())).artifacts;
+typedef _Key = ({String? sessionId, String? projectId, String? artifactId, int? artifactVersion, String path});
 
 Future<ArtifactDetail> getArtifact(DaemonClient client, String id) async =>
     (await client.request<ArtifactDetailResult>(GetArtifact(artifactId: id))).artifact;
@@ -113,8 +102,6 @@ Future<ArtifactFile> readArtifactFile(
     throw ArtifactProblem.failed;
   }
   final _Key key = (
-    noteId: null,
-    draftId: null,
     sessionId: sessionId,
     projectId: projectId,
     artifactId: artifactId,
@@ -163,27 +150,6 @@ Future<ArtifactFile> readArtifactFile(
   return request;
 }
 
-/// 笔记图片可随编辑改变，不进入不可变产物的缓存。
-Future<ArtifactFile> readNoteImage(DaemonClient client, String path, {String? noteId, String? draftId}) async {
-  final relative = artifactPath(path);
-  if (relative == null || (noteId == null) == (draftId == null)) throw ArtifactProblem.failed;
-  final _Key key = (
-    sessionId: null,
-    projectId: null,
-    artifactId: null,
-    artifactVersion: null,
-    noteId: noteId,
-    draftId: draftId,
-    path: relative,
-  );
-  try {
-    return await _read(client, key, () {});
-  } on RequestFailed catch (error) {
-    if (!error.isCode('FileChanged')) rethrow;
-    return _read(client, key, () {});
-  }
-}
-
 Future<ArtifactFile> _read(DaemonClient client, _Key key, void Function() check) async {
   ArtifactFileData? first;
   Uint8List? buffer;
@@ -193,13 +159,7 @@ Future<ArtifactFile> _read(DaemonClient client, _Key key, void Function() check)
     final part = await client.request<ArtifactFileData>(
       ReadArtifactFile(
         sessionId: key.sessionId,
-        source: key.noteId != null || key.draftId != null
-            ? ReadArtifactFileSource.note
-            : key.artifactId == null
-            ? ReadArtifactFileSource.file
-            : ReadArtifactFileSource.artifact,
-        noteId: key.noteId,
-        draftId: key.draftId,
+        source: key.artifactId == null ? ReadArtifactFileSource.file : ReadArtifactFileSource.artifact,
         artifactId: key.artifactId,
         artifactVersion: key.artifactVersion,
         projectId: key.projectId,

@@ -113,7 +113,7 @@ bool supportsMentions(
     mentions.where((m) => m.kind != null).length <= maxResourceReferences &&
     mentions.every(
       (m) => switch (m.kind) {
-        final kind? => m.remoteFrom(deviceId) ? client.resourceAccess : client.supportsResource(kind),
+        final kind? => client.supportsResource(kind) && (!m.remoteFrom(deviceId) || client.resourceAccess),
         null =>
           m.peerId == null ? client.supports((f) => f.sessionCollaboration) : client.supports((f) => f.remoteProjects),
       },

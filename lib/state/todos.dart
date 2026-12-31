@@ -61,10 +61,10 @@ ResourceIssue? moveIssue(Computer from, Computer to) {
   for (final c in [from, to]) {
     if (!c.usable) return ResourceIssue('offline', c.host.name);
     if (c.client.ordinary) return const ResourceIssue('relay', null);
-    if (!c.client.resourceAccess || !c.client.supports((f) => f.workbench)) {
+    if (!c.client.resourceAccess || !c.client.unifiedWorkbench) {
       return ResourceIssue('PeerUnsupported', c.host.name);
     }
-    if (!c.todosEnabled) return ResourceIssue('PluginUnavailable', c.host.name);
+    if (!c.workbenchEnabled) return ResourceIssue('PluginUnavailable', c.host.name);
   }
   return null;
 }
@@ -76,8 +76,8 @@ Future<void> moveTodo(Computer from, Computer to, UpdateTodo change) async {
   final get = GetTodo(todoId: change.todoId);
   final original = (await from.client.request<TodoResult>(get)).todo;
   if (original.id != change.todoId) throw const ResourceIssue('conflict', null);
-  final note = original.note;
-  final deviceId = note?.deviceId ?? from.host.deviceId;
+  final artifact = original.artifact;
+  final deviceId = artifact?.deviceId ?? from.host.deviceId;
   final next = TodoSummary(
     id: original.id,
     title: change.title ?? original.title,
@@ -86,18 +86,22 @@ Future<void> moveTodo(Computer from, Computer to, UpdateTodo change) async {
     quadrant: change.quadrant == null ? original.quadrant : change.quadrant!.value,
     dueDate: change.dueDate == null ? original.dueDate : change.dueDate!.value,
     status: original.status,
-    note: note == null
+    artifact: artifact == null
         ? null
-        : TodoNote(id: note.id, title: note.title, deviceId: deviceId == to.host.deviceId ? null : deviceId),
+        : TodoArtifact(
+            id: artifact.id,
+            title: artifact.title,
+            deviceId: deviceId == to.host.deviceId ? null : deviceId,
+          ),
     sessions: original.sessions,
     createdAt: original.createdAt,
     updatedAt: original.updatedAt,
     completedAt: original.completedAt,
   );
-  // 搬回笔记所在电脑时，导入结果会带上笔记的最新标题。
+  // 搬回产物所在电脑时，导入结果会带上产物的最新标题。
   String content(TodoSummary? todo) {
     final json = todo?.toJson();
-    (json?['note'] as Map<String, Object?>?)?.remove('title');
+    (json?['artifact'] as Map<String, Object?>?)?.remove('title');
     return jsonEncode(json);
   }
 
@@ -109,7 +113,7 @@ Future<void> moveTodo(Computer from, Computer to, UpdateTodo change) async {
     if (content(original) != content(current) || content(to.todos[next.id]) != expected) {
       throw const ResourceIssue('conflict', null);
     }
-    if (!to.todosEnabled) throw const Disconnected();
+    if (!to.workbenchEnabled) throw const Disconnected();
     await from.writeTodo(DeleteTodo(todoId: original.id));
   } on ResourceIssue {
     rethrow;
@@ -162,9 +166,9 @@ class PendingNote extends _Pending {
   final String? todoId;
   final String? link;
   @override
-  String get id => command.noteId;
+  String get id => command.artifactId;
   @override
-  String? get projectId => command.projects?.firstOrNull?.projectId;
+  String? get projectId => command.projectId;
 
   factory PendingNote.fromJson(Map<String, dynamic> json) => PendingNote(
     json['host'],
@@ -178,21 +182,19 @@ class PendingNote extends _Pending {
   @override
   Map<String, Object> toJson() => {...super.toJson(), 'todoId': ?todoId, 'link': ?link};
 
-  NoteSummary get summary {
-    final text = todoText(command.markdown ?? command.url ?? '');
-    return NoteSummary(
+  ArtifactSummary get summary {
+    final text = todoText(command.markdown);
+    return ArtifactSummary(
       id: id,
       title: command.title ?? text.title,
       summary: text.description,
-      kind: command.draftId != null
-          ? NoteKind.article
-          : command.markdown != null
-          ? NoteKind.markdown
-          : NoteKind.url,
-      url: command.url ?? link,
-      projects: command.projects ?? const [],
-      imageCount: 0,
-      totalBytes: 0,
+      kind: ArtifactKind.note,
+      url: command.url,
+      projectId: projectId,
+      entry: 'note.md',
+      latestVersion: 1,
+      fileCount: 1,
+      totalBytes: utf8.encode(command.markdown).length,
       sessions: const [],
       createdAt: createdAt,
       updatedAt: createdAt,
@@ -214,6 +216,11 @@ class TodoOutbox extends ChangeNotifier {
       .._notePreferred = Map.from(data['notePreferred'] as Map? ?? {})
       .._preferred = Map.from(data['preferred'] as Map? ?? {});
     for (final raw in data['items'] as List? ?? []) {
+      // 旧版待发可能只有服务器预览编号，原样保留，不按新命令解析或发送。
+      if (raw['command']['type'] == 'SaveNote' && raw['command']['artifactId'] == null) {
+        box._legacy.add(raw);
+        continue;
+      }
       final item = raw['command']['type'] == 'SaveNote' ? PendingNote.fromJson(raw) : PendingTodo.fromJson(raw);
       box._items[item.id] = item;
     }
@@ -221,6 +228,7 @@ class TodoOutbox extends ChangeNotifier {
   }
 
   final Vault _vault;
+  final _legacy = <Object>[];
   String? _host;
   String? _project;
   Map<String, String> _preferred = {};
@@ -238,7 +246,7 @@ class TodoOutbox extends ChangeNotifier {
     if (hosts.isEmpty) return null;
     final last = hosts.where((c) => c.host.id == (note ? _noteHost : _host)).firstOrNull;
     if (last != null) return (last, projectOf(last, note ? _noteProject : _project));
-    return (hosts.where((c) => c.todosEnabled).firstOrNull ?? hosts.first, null);
+    return (hosts.where((c) => c.workbenchEnabled).firstOrNull ?? hosts.first, null);
   }
 
   Map<String, TodoTarget> projects(List<Computer> hosts, {bool note = false}) =>
@@ -272,7 +280,7 @@ class TodoOutbox extends ChangeNotifier {
       final notePreferred = {..._notePreferred};
       if (key != null) (item is PendingNote ? notePreferred : preferred)[key] = item!.host;
       await _vault.saveTodoOutbox({
-        'items': next.values.toList(),
+        'items': [..._legacy, ...next.values],
         'host': ?host,
         'project': ?project,
         'preferred': preferred,
@@ -296,7 +304,7 @@ class TodoOutbox extends ChangeNotifier {
   }
 
   void send(Computer c) {
-    if (!c.todosEnabled) return;
+    if (!c.workbenchEnabled) return;
     for (final item in _items.values.where((i) => i.host == c.host.id)) {
       if (item is PendingNote && item.todoId != null && (c.loadingTodos || c.todosFailed)) continue;
       final id = item.id;
@@ -313,10 +321,10 @@ class TodoOutbox extends ChangeNotifier {
         case PendingTodo():
           await c.writeTodo(item.command);
         case PendingNote():
-          final note = await c.writeNote(item.command);
+          final note = await c.writeArtifact(item.command);
           // 两步共用同一条待发，第二步断线也可重试。用最新待办，已删除或已替换的网址不再改。
           final todo = c.todos[item.todoId];
-          if (todo != null && item.link != null && todo.note?.id != note.id) {
+          if (todo != null && item.link != null && todo.artifact?.id != note.id) {
             final update = linkTodo(todo, item.link!, note);
             if (update != null) await c.writeTodo(update);
           }
