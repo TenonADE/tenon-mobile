@@ -23,6 +23,17 @@ void main() {
       expect(first('前$cite后').textContent, '前后');
     });
 
+    test('回执和思考摘要只留标题，普通正文仍是链接，代码原样保留', () {
+      const named = '\uE200visualize\uE202{"path":"a.html","title":"消息配色"}\uE201';
+      final summary = md.Document(inlineSyntaxes: [CodexMarkerSyntax(summary: true)], encodeHtml: false);
+      const text = '见$named$cite$tag。';
+      expect(summary.parse(text).single.textContent, '见消息配色。');
+      expect(summary.parse('`$tag`').single.textContent, tag);
+      expect(CodexMarkerSyntax.summaryText(text), '见消息配色。');
+      expect(CodexMarkerSyntax.summaryText('正文${named.substring(0, named.length - 1)}'), '正文');
+      expect((first(named).children!.single as md.Element).tag, 'a');
+    });
+
     test('未写完和无效的标记隐藏', () {
       for (final marker in [tag, cite]) {
         for (var i = 1; i < marker.length; i++) {
