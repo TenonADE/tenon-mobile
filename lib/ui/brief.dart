@@ -92,14 +92,14 @@ class BriefHead extends StatelessWidget {
   }
 }
 
-/// 气泡保留搭档标记，其他对话写来的正文按 Markdown 显示。预览和“需要你”的弹层直接显示全文。
+/// 气泡保留行内引用，其他对话写来的正文按 Markdown 显示。预览和“需要你”的弹层直接显示全文。
 class LongText extends StatelessWidget {
-  const LongText(this.id, this.text, {super.key, this.span, this.tags});
+  const LongText(this.id, this.text, {super.key, this.span, this.foldedTags});
 
   final String? id;
   final String text;
   final TextSpan? span;
-  final Widget? tags;
+  final Widget? Function(int visibleEnd)? foldedTags;
 
   static const _long = 12;
   static const _shown = 8;
@@ -135,10 +135,24 @@ class LongText extends StatelessWidget {
       builder: (context, bounds) {
         if (bounds.maxWidth <= 0 || !_isLong(bounds.maxWidth / size)) return body();
         final open = view.isOpen(id);
+        Widget? tags;
+        if (!open && foldedTags != null) {
+          // 用正文相同的字号、宽度和换行规则定位最后一个可见字符。
+          final painter = TextPainter(
+            text: TextSpan(style: DefaultTextStyle.of(context).style.merge(style), children: [span!]),
+            locale: Localizations.localeOf(context),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: _shown,
+          )..layout(maxWidth: bounds.maxWidth);
+          final last = painter.computeLineMetrics().last;
+          final at = painter.getPositionForOffset(Offset(last.left, last.baseline));
+          tags = foldedTags!(painter.getLineBoundary(at).end);
+          painter.dispose();
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ?tags,
             if (open)
               body()
             else
@@ -156,6 +170,7 @@ class LongText extends StatelessWidget {
                       ),
               ),
             FoldButton(id, open: Strings.of(context).showLess, closed: Strings.of(context).briefMore),
+            ?tags,
           ],
         );
       },

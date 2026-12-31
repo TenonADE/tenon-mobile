@@ -365,7 +365,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
 
   @override
   GestureRecognizer createLink(String text, String? href, String title) {
-    final link = _LinkRecognizer();
+    final link = LinkRecognizer();
     if (href != null && (!widget.note || safeUrl(href) != null)) {
       link
         ..onTap = (() => _open(href))
@@ -383,23 +383,6 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
   Widget build(BuildContext context) => _children.length == 1
       ? _children.single
       : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: _children);
-}
-
-/// 点按和长按分开处理。它比外层的选字先收到触摸，所以在链接上长按是复制地址，不选字。
-class _LinkRecognizer extends TapGestureRecognizer {
-  final press = LongPressGestureRecognizer();
-
-  @override
-  void addPointer(PointerDownEvent event) {
-    super.addPointer(event);
-    press.addPointer(event);
-  }
-
-  @override
-  void dispose() {
-    press.dispose();
-    super.dispose();
-  }
 }
 
 /// 行内代码和代码块由 Markdown 原样保留。标题只作文本，文件交给现有链接入口。

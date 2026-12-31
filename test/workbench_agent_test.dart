@@ -116,6 +116,7 @@ void main() {
       'kind': 'artifact',
       'id': 'n',
       'title': '文章',
+      'card': true,
     });
     expect(c.newTask.text.text, '别的事');
   });
@@ -597,6 +598,7 @@ void main() {
       'id': 'a',
       'title': 'A',
       'start': true,
+      'card': true,
     });
     desk.cut();
     await until(() => c.conversation('s').interrupted);

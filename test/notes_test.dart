@@ -61,6 +61,32 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(useRealNetwork);
 
+  test('网址按码点计数，超过 4096 字时自动抓取和手动重试都不发命令', () async {
+    final desk = await start(
+      answer: (request) => request.command is FetchNote
+          ? Response(
+              requestId: request.requestId,
+              result: const NotePreview(title: '文章', markdown: '正文', method: NoteFetchMethod.local),
+            )
+          : null,
+    );
+    final c = (await pairAll([desk])).all.single;
+    await until(() => c.workbenchEnabled);
+    final fetch = NoteFetch();
+    final limit = url + '🍵' * (4096 - url.length);
+    expect(noteUrlTooLong(limit), isFalse);
+    await fetch.fetch(c, limit);
+    expect(fetch.preview?.title, '文章');
+    final long = '${limit}a';
+    c.saveNoteDraft('new', {'text': long});
+    expect(noteUrlTooLong(long), isTrue);
+    await fetch.fetch(c, c.noteDraft('new')!['text']);
+    await fetch.fetch(c, long, use: NoteFetchMethod.firecrawl);
+    expect(fetch.preview, isNull);
+    expect(fetch.busy, isFalse);
+    expect(desk.commands.whereType<FetchNote>().map((cmd) => cmd.url), [limit]);
+  });
+
   test('换网址、取消之后，旧抓取迟到不能改掉当前预览', () async {
     final ids = <String>[];
     final desk = await start(
@@ -171,19 +197,52 @@ void main() {
     expect((await TodoOutbox.load(after.vault)).notes, isEmpty);
   });
 
-  test('旧版待发预览原样保留，不阻断新记录或自动发送', () async {
+  test('旧待发笔记沿用原 ID、项目和待办关联，仅预览编号跳过，不影响同队列待办', () async {
     final computers = await pairAll([await start()]);
     final vault = computers.vault;
-    final legacy = {
-      'command': {'type': 'SaveNote', 'draftId': 'draft'},
-    };
+    const base = {'host': 'host', 'name': '电脑', 'createdAt': 1};
     await vault.saveTodoOutbox({
-      'items': [legacy],
+      'items': [
+        {
+          ...base,
+          'command': {'type': 'SaveNote', 'noteId': 'draft', 'draftId': 'preview'},
+        },
+        {
+          ...base,
+          'command': {'type': 'CreateTodo', 'todoId': 't', 'title': '待办'},
+        },
+        {
+          ...base,
+          'command': {
+            'type': 'SaveNote',
+            'noteId': 'written',
+            'markdown': '正文',
+            'title': '标题',
+            'projects': [
+              {'deviceId': 'd', 'projectId': 'p', 'name': '项目'},
+            ],
+          },
+        },
+        {
+          ...base,
+          'command': {'type': 'SaveNote', 'noteId': 'link', 'url': url},
+          'todoId': 't',
+          'link': url,
+        },
+      ],
     });
     final box = await TodoOutbox.load(vault);
-    expect(box.notes, isEmpty);
-    await box.discard('other');
-    expect((await vault.todoOutbox())['items'], [legacy]);
+    expect(box.items.single.id, 't');
+    expect(box.notes.map((n) => n.command.toJson()), [
+      const SaveNote(artifactId: 'written', markdown: '正文', title: '标题', projectId: 'p').toJson(),
+      const SaveNote(artifactId: 'link', markdown: url, url: url).toJson(),
+    ]);
+    expect((box.notes.last.todoId, box.notes.last.link), ('t', url));
+    await box.discard('written');
+    final restored = await TodoOutbox.load(vault);
+    expect(restored.notes.single.id, 'link');
+    expect(restored.items.single.id, 't');
+    expect((await vault.todoOutbox())['items'], hasLength(2));
   });
 
   test('只移除完整链接，保留同前缀网址、说明和其他属性，空标题取笔记标题', () {

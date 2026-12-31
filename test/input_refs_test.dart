@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/connection/daemon_client.dart';
 import 'package:tenon_mobile/state/computers.dart';
 import 'package:tenon_mobile/state/conversation.dart';
+import 'package:tenon_mobile/state/drafts.dart';
 import 'package:tenon_mobile/state/message_input.dart';
 import 'package:tenon_mobile/state/outbox.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -21,6 +22,62 @@ void main() {
     final item = Queued.fromJson({'id': 'old', 'text': '之前的', 'files': [], 'partners': []}, 's');
     expect(item.mentions, isEmpty);
     expect((item.command('s', null, null) as SendTurn).text, '之前的');
+  });
+
+  test('恢复旧输入和队列时只移除旧笔记引用，保留正文、请求 ID 和其他引用', () async {
+    useRealNetwork();
+    final vault = (await pairAll([await FakeDesk.start()])).vault;
+    const text = '请看 @旧笔记 和 @计划';
+    const old = {'kind': 'note', 'title': '旧笔记', 'id': 'n'};
+    const todo = {'kind': 'todo', 'title': '计划', 'id': 't'};
+    const draft = {
+      'text': text,
+      'partners': [],
+      'mentions': [old, todo],
+    };
+    await vault.saveDrafts(
+      jsonEncode({
+        'host': {
+          's': {
+            ...draft,
+            'queue': [
+              {...draft, 'id': 'q'},
+              for (final type in ['SendTurn', 'SteerTurn'])
+                {
+                  ...draft,
+                  'id': type,
+                  'sent': {
+                    'type': type,
+                    'sessionId': 's',
+                    'text': text,
+                    if (type == 'SteerTurn') 'turnId': 'turn',
+                    'resourceReferences': [
+                      {'pluginId': 'workbench', ...old},
+                      if (type == 'SteerTurn') {'pluginId': 'workbench', ...todo},
+                    ],
+                  },
+                },
+            ],
+          },
+        },
+      }),
+    );
+    final drafts = await Drafts.load(vault);
+    expect(drafts.of('host', 's')!.text, text);
+    expect(drafts.of('host', 's')!.mentions.single.kind, 'todo');
+    final items = drafts.box('host', 's').items;
+    expect(items.map((q) => q.id), ['q', 'SendTurn', 'SteerTurn']);
+    for (final item in items) {
+      expect(item.mentions.single.kind, 'todo');
+      expect(item.text, text);
+    }
+    expect(items.first.command('s', null, null).toJson()['resourceReferences'], [
+      {'pluginId': 'workbench', ...todo},
+    ]);
+    expect(items[1].sent!.toJson(), {'type': 'SendTurn', 'sessionId': 's', 'text': text});
+    expect(items.last.sent!.toJson()['resourceReferences'], [
+      {'pluginId': 'workbench', ...todo},
+    ]);
   });
 
   test('同名的对话按位置去掉，不留下已经删掉的那个', () {
@@ -76,6 +133,7 @@ void main() {
     for (final turn in [null, 't']) {
       final json = saved.command('s', turn, null, deviceId: 'd').toJson();
       expect(json['references'], ['a']);
+      expect(json['referenceTitles'], {'a': '首页'});
       expect(json['resourceReferences'], [
         {'pluginId': 'workbench', 'kind': 'artifact', 'id': 'a', 'title': '首页'},
       ]);
@@ -107,6 +165,108 @@ void main() {
     input.selection = TextSelection.collapsed(offset: text.length);
     expect(mentionAt(input)?.query, '登录');
     expect(input.trimmed.mentions.map((m) => m.start), [0, 6]);
+  });
+
+  test('已发送的本机和远端对话按原文定位，标题含空格、符号或相同前缀时保留完整范围', () {
+    const text = '看 @发布计划，参考 @Tenon 产品展示 (1) 和 @发布。';
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: text,
+      references: ['a', 'b'],
+      referenceTitles: {'a': '发布', 'b': '发布计划'},
+      remoteReferences: [RemoteSessionReferencesItem(sessionId: 'c', title: 'Tenon 产品展示 (1)', peerId: 'remote')],
+    );
+    final hits = sentMentions(text, item);
+    expect(hits.map((m) => m.start), [text.lastIndexOf('@发布'), text.indexOf('@发布计划'), text.indexOf('@Tenon')]);
+    expect(hits.last.peerId, 'remote');
+  });
+
+  test('标题不匹配、同名、重复文字、邮箱以及搭档或工作台同名时不猜跳转位置', () {
+    const text = '看 @旧标题 @同名 @重复 @重复 test@邮件 @搭档 @工作台 @发布计划';
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: text,
+      references: ['a', 'b', 'd', 'e', 'f', 'g', 'h'],
+      referenceTitles: {'a': '新标题', 'b': '同名', 'd': '重复', 'e': '邮件', 'f': '搭档', 'g': '工作台', 'h': '发布'},
+      remoteReferences: [RemoteSessionReferencesItem(sessionId: 'c', title: '同名', peerId: 'remote')],
+      partners: [PartnerRef(id: 'p', name: '搭档')],
+      resourceReferences: [ResourceReference(pluginId: 'workbench', kind: 'artifact', id: 'r', title: '工作台')],
+    );
+    expect(sentMentions(text, item).map((m) => m.start), everyElement(isNull));
+  });
+
+  test('工作台引用和对话一起定位，直接开始的待办保留卡片', () {
+    const text = '对照 @首页 和 @需求，确认 @验收，参考 @原对话，另有 @独立';
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: text,
+      references: ['a'],
+      referenceTitles: {'a': '原对话'},
+      resourceReferences: [
+        ResourceReference(pluginId: 'workbench', kind: 'todo', id: 't', title: '验收'),
+        ResourceReference(pluginId: 'workbench', kind: 'artifact', id: 'n', title: '需求'),
+        ResourceReference(
+          pluginId: 'workbench',
+          kind: 'artifact',
+          id: 'a',
+          title: '首页',
+          source: ResourceSource(deviceId: 'other', name: '电脑 B'),
+        ),
+        ResourceReference(pluginId: 'workbench', kind: 'todo', id: 'p', title: '独立', start: true),
+      ],
+    );
+    final refs = sentMentions(text, item);
+    expect(refs.map((r) => r.start), [
+      text.indexOf('@原对话'),
+      text.indexOf('@验收'),
+      text.indexOf('@需求'),
+      text.indexOf('@首页'),
+      null,
+    ]);
+    expect(refs[3].deviceId, 'other');
+    expect(refs.last.pinned, isTrue);
+  });
+
+  test('聊笔记时保留独立卡片，不匹配手打的同名文字', () {
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: '看看 @首页',
+      resourceReferences: [
+        ResourceReference(pluginId: 'workbench', kind: 'artifact', id: 'n', title: '首页', card: true),
+      ],
+    );
+    final ref = sentMentions(item.text, item).single;
+    expect((ref.pinned, ref.start), (true, null));
+    final linked = UserMessageItem.fromJson({
+      ...item.toJson(),
+      'references': ['a'],
+      'referenceTitles': {'a': '首页'},
+    });
+    expect(sentMentions(linked.text, linked).map((m) => m.start), [3, null]);
+  });
+
+  test('改名后仍链接选中的标题，手打的新标题保持原文', () {
+    const text = '把 @标题 A 改成 @标题 B，参考 @远端';
+    const item = UserMessageItem(
+      id: 'u',
+      turnId: 't',
+      status: 'completed',
+      text: text,
+      references: ['a'],
+      referenceTitles: {'a': '标题 A'},
+      remoteReferences: [RemoteSessionReferencesItem(sessionId: 'b', title: '远端', peerId: 'peer')],
+    );
+    final refs = sentMentions(text, item);
+    expect((refs.first.id, refs.first.title, refs.first.start), ('a', '标题 A', text.indexOf('@标题 A')));
+    expect(refs.last.start, text.indexOf('@远端'));
   });
 
   group('在真实连接上', () {
@@ -214,6 +374,7 @@ void main() {
       expect(message.text, '参考 @旧对话 @远端');
       expect(message.attachments, [file.id]);
       expect(message.references, ['old']);
+      expect(message.referenceTitles, {'old': '旧对话'});
       expect(message.remoteReferences!.single.toJson(), {'sessionId': 'far', 'peerId': 'peer', 'title': '远端'});
       expect(sent<SendTurn>(), hasLength(1));
     });

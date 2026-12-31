@@ -1277,6 +1277,7 @@
   "noteViewLatest": "View latest",
   "noteSaveLatest": "Save as latest",
   "noteEdit": "Edit note",
+  "noteLongUrl": "Use up to 4,096 characters for the URL.",
   "noteLimit": "Use up to 200 characters for the title and 131072 for the body.",
   "noteOriginal": "Open original URL",
   "noteQueued": "Not delivered yet. Will send when connected.",

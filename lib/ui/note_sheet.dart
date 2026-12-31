@@ -97,7 +97,9 @@ class _CaptureState extends State<_Capture> {
     );
     if (_url != null) {
       _expanded = false;
-      if (_target.$1.workbenchEnabled) _timer = Timer(const Duration(milliseconds: 400), _load);
+      if (_target.$1.workbenchEnabled && !noteUrlTooLong(_url)) {
+        _timer = Timer(const Duration(milliseconds: 400), _load);
+      }
     }
     setState(() {});
   }
@@ -117,7 +119,8 @@ class _CaptureState extends State<_Capture> {
     final (c, p) = _target;
     final preview = onlyLink ? null : _fetch.preview;
     final markdown = preview?.markdown ?? _input.text;
-    if (markdown.runes.length > 131072 || (_url ?? _original ?? '').runes.length > 4096) {
+    if (noteUrlTooLong(_url ?? _original)) return;
+    if (markdown.runes.length > 131072) {
       setState(() => _error = Strings.of(context).noteLimit);
       return;
     }
@@ -162,10 +165,12 @@ class _CaptureState extends State<_Capture> {
       final (c, _) = _target;
       final online = c.workbenchEnabled;
       final url = _url;
+      final tooLong = noteUrlTooLong(url ?? _original);
       final preview = _fetch.preview;
       final busy = online && (_fetch.busy || _timer?.isActive == true);
       final onlyLink = url != null && preview == null && (!online || _fetch.error != null);
       final ready =
+          !tooLong &&
           widget.computers.todoHosts.contains(c) &&
           (url == null ? _input.text.trim().isNotEmpty : onlyLink || preview != null);
       final field = TextField(
@@ -191,7 +196,9 @@ class _CaptureState extends State<_Capture> {
           if (_original case final link?)
             Text(link, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.sizes.meta(colors.link)),
           if (_expanded) Expanded(child: field) else field,
-          if (url != null && !_expanded) ...[
+          if (tooLong)
+            Text(s.noteLongUrl, style: context.sizes.ui(colors.error))
+          else if (url != null && !_expanded) ...[
             if (!online && preview == null)
               Text(s.noteOffline)
             else if (busy)

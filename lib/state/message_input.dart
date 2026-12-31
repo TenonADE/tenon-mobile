@@ -89,18 +89,19 @@ class SessionMention {
 
 List<SessionMention> readMentions(Map<String, dynamic> json) => [
   for (final ref in json['mentions'] ?? const [])
-    if (ref['kind'] case final String kind)
-      SessionMention.resource(
-        kind,
-        ref['id'],
-        ref['title'],
-        deviceId: ref['deviceId'],
-        deviceName: ref['deviceName'],
-        pinned: ref['pinned'] == true,
-        start: ref['start'],
-      )
-    else
-      SessionMention(ref['id'], ref['title'], peerId: ref['peerId'], start: ref['start']),
+    if (ref['kind'] != 'note')
+      if (ref['kind'] case final String kind)
+        SessionMention.resource(
+          kind,
+          ref['id'],
+          ref['title'],
+          deviceId: ref['deviceId'],
+          deviceName: ref['deviceName'],
+          pinned: ref['pinned'] == true,
+          start: ref['start'],
+        )
+      else
+        SessionMention(ref['id'], ref['title'], peerId: ref['peerId'], start: ref['start']),
 ];
 
 bool supportsMentions(
@@ -290,6 +291,47 @@ Iterable<Match> _mentionsIn(String text, Iterable<String> titles) {
   if (titles.isEmpty) return const [];
   final names = titles.toList()..sort((a, b) => b.length - a.length);
   return RegExp('@(${names.map(RegExp.escape).join('|')})').allMatches(text);
+}
+
+/// 只用选中时的标题定位，改名不影响历史消息。
+List<SessionMention> sentMentions(String text, UserMessageItem item) {
+  final refs = [
+    for (final id in item.references ?? const <String>[]) SessionMention(id, item.referenceTitles?[id] ?? ''),
+    for (final m in item.remoteReferences ?? const <RemoteSessionReferencesItem>[])
+      SessionMention(m.sessionId, m.title ?? '', peerId: m.peerId),
+    for (final r in item.resourceReferences ?? const <ResourceReference>[])
+      if (r.pluginId == 'workbench' && const {'todo', 'artifact'}.contains(r.kind))
+        SessionMention.resource(
+          r.kind,
+          r.id,
+          r.title,
+          deviceId: r.source?.deviceId,
+          deviceName: r.source?.name,
+          pinned: r.start == true || r.card == true,
+        ),
+  ];
+  if (refs.isEmpty) return const [];
+  final names = [
+    for (final ref in refs)
+      if (!ref.pinned && ref.title.isNotEmpty) ref.title,
+    for (final p in item.partners ?? const <PartnerRef>[]) p.name,
+  ];
+  final positions = <String, int?>{};
+  final email = RegExp(r'[a-zA-Z0-9_.+-]');
+  final word = RegExp(r'[\p{L}\p{N}_]', unicode: true);
+  for (final hit in _mentionsIn(text, names)) {
+    if (hit.start > 0 && email.hasMatch(text[hit.start - 1]) || word.matchAsPrefix(text, hit.end) != null) continue;
+    final title = hit[1]!;
+    positions[title] = positions.containsKey(title) ? null : hit.start;
+  }
+  return [
+    for (final ref in refs)
+      if (positions[ref.title] case final start?
+          when !ref.pinned && names.indexOf(ref.title) == names.lastIndexOf(ref.title))
+        ref.at(start)
+      else
+        ref,
+  ];
 }
 
 /// 对话只标选中的位置，搭档仍按名字匹配。[offset] 是输入法组合区之后的正文起点。

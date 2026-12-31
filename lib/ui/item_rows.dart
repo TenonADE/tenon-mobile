@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
-import '../state/message_input.dart';
 import '../state/timeline.dart';
 import '../state/usage.dart';
 import 'app_shell.dart';
@@ -23,7 +22,6 @@ import 'handoff_entries.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
-import 'mention_field.dart';
 import 'message_attachments.dart';
 import 'plan_steps.dart';
 import 'question_batch_card.dart';
@@ -443,17 +441,16 @@ class _UserMessage extends StatelessWidget {
                 ?.where((r) => r.pluginId == 'workbench' && const {'todo', 'artifact'}.contains(r.kind))
                 .length ??
             0);
-    final host = SessionScope.maybeOf(context)?.computer;
+    final host = references > 0 ? SessionScope.maybeOf(context)?.computer : null;
     final notes = [
       if (references > 0 && host == null) strings.references(references),
       // 基础中继不传附件，只有附件的消息由电脑换成这个占位符。
       if (item.text == '[附件]' && RequestScope.of(context).conversation.ordinary) strings.attachmentRelay,
     ];
+    final text = spokenText(item);
     return Bubble(
-      spokenText(item),
-      id: '${item.id}/text',
-      partners: item.partners ?? const [],
-      links: references > 0 && host != null ? SessionLinks(host, item) : null,
+      text,
+      body: text.isNotEmpty || host != null ? SentMessageBody(text, item, host) : null,
       notes: notes,
       attachments: item.attachments ?? const [],
       canCopy: !timeline.incomplete(item),
@@ -469,14 +466,12 @@ String? messageTime(int? at) {
   return DateUtils.isSameDay(time, DateTime.now()) ? minutes : '${time.month}/${time.day} $minutes';
 }
 
-/// 靠右的我的消息，右下收成小角。[partners] 是其中 @ 的搭档，[notes] 是写在前面的说明。
+/// 靠右的我的消息，右下收成小角。[text] 保留完整复制原文。
 class Bubble extends StatelessWidget {
   const Bubble(
     this.text, {
     super.key,
-    this.id,
-    this.partners = const [],
-    this.links,
+    this.body,
     this.notes = const [],
     this.attachments = const [],
     this.time,
@@ -484,9 +479,7 @@ class Bubble extends StatelessWidget {
   });
 
   final String text;
-  final String? id;
-  final List<PartnerRef> partners;
-  final Widget? links;
+  final Widget? body;
   final List<String> notes;
   final List<Attachment> attachments;
   final String? time;
@@ -520,7 +513,7 @@ class Bubble extends StatelessWidget {
             spacing: SpaceTokens.space8,
             children: [
               if (attachments.isNotEmpty) MessageAttachments(attachments, mine: true),
-              if (text.isNotEmpty || notes.isNotEmpty || links != null)
+              if (text.isNotEmpty || notes.isNotEmpty || body != null)
                 Align(
                   alignment: Alignment.centerRight,
                   child: CustomPaint(
@@ -531,20 +524,11 @@ class Bubble extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 4,
                         children: [
-                          ?links,
                           for (final note in notes) Text(note, style: context.sizes.meta(colors.mineSecondary)),
-                          if (text.isNotEmpty)
-                            LongText(
-                              id,
-                              text,
-                              span: TextSpan(children: markMentions(text, partners, mentionStyle(colors.mineLink))),
-                              tags: partners.isEmpty
-                                  ? null
-                                  : Text(
-                                      partners.map((partner) => '@${partner.name}').join(' '),
-                                      style: context.sizes.meta(colors.mineLink, weight: FontWeight.w600),
-                                    ),
-                            ),
+                          if (body != null)
+                            body!
+                          else if (text.isNotEmpty)
+                            Text(text, style: context.sizes.body(colors.textPrimary)),
                         ],
                       ),
                     ),

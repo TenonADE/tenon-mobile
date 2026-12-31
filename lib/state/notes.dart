@@ -80,6 +80,8 @@ class NoteEdit {
   }
 }
 
+bool noteUrlTooLong(String? url) => url != null && url.runes.length > 4096;
+
 /// 取消只通知服务端；请求编号还要在本地核对，避免迟到的结果覆盖新的网址。
 class NoteFetch {
   String? _id;
@@ -105,7 +107,7 @@ class NoteFetch {
 
   Future<void> fetch(Computer c, String url, {NoteFetchMethod? use}) async {
     cancel();
-    if (!c.workbenchEnabled) return;
+    if (!c.workbenchEnabled || noteUrlTooLong(url)) return;
     _client = c.client;
     final id = _id = newRequestId();
     method = use;

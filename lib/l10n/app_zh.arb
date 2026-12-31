@@ -2880,6 +2880,7 @@
   "noteViewLatest": "查看新版",
   "noteSaveLatest": "仍然保存为最新版",
   "noteEdit": "编辑笔记",
+  "noteLongUrl": "网址最多 4096 字。",
   "noteLimit": "标题最多 200 字，正文最多 131072 字。",
   "noteOriginal": "打开原网址",
   "noteQueued": "还没送达，连上后自动发送",

@@ -50,10 +50,10 @@ class Queued {
     final skipQuestions = questionSkipping && answers == null ? <String>[?skips] : null;
     final ids = files.isEmpty ? null : [for (final file in files) file.id];
     final refs = partners.isEmpty ? null : partners;
-    final local = [
+    final local = {
       for (final m in mentions)
-        if (m.kind == null && m.peerId == null) m.id,
-    ];
+        if (m.kind == null && m.peerId == null) m.id: m.title,
+    };
     final remote = [
       for (final m in mentions)
         if (m.peerId case final peer?) RemoteSessionReferencesItem(peerId: peer, sessionId: m.id, title: m.title),
@@ -66,6 +66,7 @@ class Queued {
             kind: kind,
             id: m.id,
             title: m.title,
+            card: m.pinned ? true : null,
             source: m.remoteFrom(deviceId) ? ResourceSource(deviceId: m.deviceId!, name: m.deviceName!) : null,
             start: m.startsTodo ? true : null,
           ),
@@ -75,7 +76,8 @@ class Queued {
             sessionId: sessionId,
             text: text,
             partners: refs,
-            references: local.isEmpty ? null : local,
+            references: local.isEmpty ? null : local.keys.toList(),
+            referenceTitles: local.isEmpty ? null : local,
             remoteReferences: remote.isEmpty ? null : remote,
             resourceReferences: resources.isEmpty ? null : resources,
             attachments: ids,
@@ -88,7 +90,8 @@ class Queued {
             turnId: turnId,
             text: text,
             partners: refs,
-            references: local.isEmpty ? null : local,
+            references: local.isEmpty ? null : local.keys.toList(),
+            referenceTitles: local.isEmpty ? null : local,
             remoteReferences: remote.isEmpty ? null : remote,
             resourceReferences: resources.isEmpty ? null : resources,
             attachments: ids,
@@ -123,15 +126,28 @@ class Queued {
     runtimeId: json['runtimeId'],
     peerId: json['peerId'],
     config: json['config'] == null ? null : SessionConfig.fromJson(json['config']),
-    sent: switch (json['sent']) {
-      {'type': 'Handoff', 'sessionId': final id} when id == sessionId => Handoff.fromJson(json['sent']),
-      {'type': 'SendTurn', 'sessionId': final id} when id == sessionId => SendTurn.fromJson(json['sent']),
-      {'type': 'SteerTurn', 'sessionId': final id} when id == sessionId => SteerTurn.fromJson(json['sent']),
-      null => null,
-      _ => throw const FormatException('Invalid queued request'),
-    },
+    sent: _readSent(json['sent'], sessionId),
     direct: json['direct'] == true,
   );
+}
+
+// 旧队列还保存了已发出、回执未确认的原命令。保留请求 ID 和正文，避免重复发送。
+Command? _readSent(Map<String, dynamic>? command, String sessionId) {
+  if (command == null) return null;
+  if (command['sessionId'] != sessionId) throw const FormatException('Invalid queued request');
+  if (command['resourceReferences'] case final List refs) {
+    final kept = refs.where((r) => r['pluginId'] != 'workbench' || r['kind'] != 'note').toList();
+    if (kept.length != refs.length) {
+      command = {...command}..remove('resourceReferences');
+      if (kept.isNotEmpty) command['resourceReferences'] = kept;
+    }
+  }
+  return switch (command['type']) {
+    'Handoff' => Handoff.fromJson(command),
+    'SendTurn' => SendTurn.fromJson(command),
+    'SteerTurn' => SteerTurn.fromJson(command),
+    _ => throw const FormatException('Invalid queued request'),
+  };
 }
 
 List<UploadFile> readFiles(List? files) => [for (final file in files ?? const []) UploadFile.fromJson(file)];

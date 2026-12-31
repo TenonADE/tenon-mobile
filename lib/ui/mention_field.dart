@@ -15,9 +15,6 @@ import 'mention_menu.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 消息里 `@名字` 的样式。
-TextStyle mentionStyle(Color color) => TextStyle(color: color, fontWeight: FontWeight.w600);
-
 bool hasSessionOrFileLookup(Computer computer) =>
     computer.all().any((c) => c.workbenchEnabled) ||
     computer.client.supports((f) => f.sessionCollaboration) ||

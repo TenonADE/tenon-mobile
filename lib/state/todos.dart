@@ -216,19 +216,26 @@ class TodoOutbox extends ChangeNotifier {
       .._notePreferred = Map.from(data['notePreferred'] as Map? ?? {})
       .._preferred = Map.from(data['preferred'] as Map? ?? {});
     for (final raw in data['items'] as List? ?? []) {
-      // 旧版待发可能只有服务器预览编号，原样保留，不按新命令解析或发送。
-      if (raw['command']['type'] == 'SaveNote' && raw['command']['artifactId'] == null) {
-        box._legacy.add(raw);
-        continue;
+      final command = raw['command'];
+      if (command['type'] == 'SaveNote' && command['artifactId'] == null) {
+        // 旧预览编号不能再换取正文。保留可直接发送的正文、网址和原来的待办关联。
+        final markdown = command['markdown'] ?? command['url'];
+        if (markdown == null) continue;
+        raw['command'] = SaveNote(
+          artifactId: command['noteId'],
+          markdown: markdown,
+          title: command['title'],
+          url: noteUrlTooLong(command['url']) ? null : command['url'],
+          projectId: (command['projects'] as List?)?.firstOrNull?['projectId'],
+        ).toJson();
       }
-      final item = raw['command']['type'] == 'SaveNote' ? PendingNote.fromJson(raw) : PendingTodo.fromJson(raw);
+      final item = command['type'] == 'SaveNote' ? PendingNote.fromJson(raw) : PendingTodo.fromJson(raw);
       box._items[item.id] = item;
     }
     return box;
   }
 
   final Vault _vault;
-  final _legacy = <Object>[];
   String? _host;
   String? _project;
   Map<String, String> _preferred = {};
@@ -280,7 +287,7 @@ class TodoOutbox extends ChangeNotifier {
       final notePreferred = {..._notePreferred};
       if (key != null) (item is PendingNote ? notePreferred : preferred)[key] = item!.host;
       await _vault.saveTodoOutbox({
-        'items': [..._legacy, ...next.values],
+        'items': next.values.toList(),
         'host': ?host,
         'project': ?project,
         'preferred': preferred,
