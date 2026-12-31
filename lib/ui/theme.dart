@@ -75,11 +75,16 @@ class TenonColors extends ThemeExtension<TenonColors> {
   Color get mineSecondary => this['text.mine-secondary'];
 
   /// 我的消息里的链接，单独调到看得清，不影响其他地方。
-  Color get mineLink => _shift(
-    link,
-    _mode == Brightness.light ? const Color(0xff000000) : const Color(0xffffffff),
-    (color) => contrast(color, mine) >= 4.5 && contrast(color, this['surface.mine-top']) >= 4.5,
-  );
+  Color get mineLink {
+    final wall = this['wall.base'];
+    final bottom = Color.alphaBlend(mine, wall);
+    final top = Color.alphaBlend(this['surface.mine-top'], wall);
+    return _shift(
+      link,
+      _mode == Brightness.light ? const Color(0xff000000) : const Color(0xffffffff),
+      (color) => contrast(color, bottom) >= 4.5 && contrast(color, top) >= 4.5,
+    );
+  }
 
   /// 行内代码：强调色往正文色靠一些，底是很淡的强调色。
   TextStyle inlineCode(TextStyle style) => style.copyWith(

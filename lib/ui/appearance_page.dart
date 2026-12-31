@@ -290,16 +290,17 @@ class _ThemeTile extends StatelessWidget {
     final colors = context.colors;
     final sample = TenonColors.sample(appearance, name, Theme.of(context).brightness);
     final selected = appearance.theme == name;
-    Widget bar(Color color, {double? left, double? right, required double top, required double width}) => Positioned(
-      left: left,
-      right: right,
-      top: top,
-      width: width,
-      height: 16,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: color, borderRadius: TenonRadius.full),
-      ),
-    );
+    Widget bar(Color color, Color border, {double? left, double? right, required double top, required double width}) =>
+        Positioned(
+          left: left,
+          right: right,
+          top: top,
+          width: width,
+          height: 16,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: color, border: Border.all(color: border), borderRadius: TenonRadius.full),
+          ),
+        );
     return Semantics(
       button: true,
       selected: selected,
@@ -327,8 +328,8 @@ class _ThemeTile extends StatelessWidget {
                     child: LayoutBuilder(
                       builder: (_, constraints) => Stack(
                         children: [
-                          bar(sample.mine, right: 8, top: 10, width: constraints.maxWidth * 0.48),
-                          bar(sample.card, left: 8, top: 34, width: constraints.maxWidth * 0.62),
+                          bar(sample.mine, sample['border.mine'], right: 8, top: 10, width: constraints.maxWidth * 0.48),
+                          bar(sample.card, sample['border.card'], left: 8, top: 34, width: constraints.maxWidth * 0.62),
                         ],
                       ),
                     ),
