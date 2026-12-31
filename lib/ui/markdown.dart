@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +31,7 @@ class MarkdownText extends StatelessWidget {
     this.small = false,
     this.foreign = false,
     this.images = false,
+    this.summary = false,
     this.noteImage,
     this.selectable = true,
   });
@@ -39,6 +42,7 @@ class MarkdownText extends StatelessWidget {
   final bool small;
   final bool foreign;
   final bool images;
+  final bool summary;
   final Widget Function(String path)? noteImage;
   final bool selectable;
 
@@ -110,6 +114,7 @@ class MarkdownText extends StatelessWidget {
             style: style,
             foreign: foreign,
             images: images,
+            summary: summary,
             noteImage: noteImage,
             replyId: replyId,
           ),
@@ -222,6 +227,7 @@ class _Block extends StatefulWidget {
     required this.style,
     required this.foreign,
     required this.images,
+    required this.summary,
     required this.noteImage,
     required this.replyId,
   });
@@ -232,6 +238,7 @@ class _Block extends StatefulWidget {
   final MarkdownStyleSheet style;
   final bool foreign;
   final bool images;
+  final bool summary;
   final Widget Function(String path)? noteImage;
 
   /// 只给支持取图的电脑发送回复编号，不包含代码块序号。
@@ -254,7 +261,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
   @override
   void didUpdateWidget(_Block old) {
     super.didUpdateWidget(old);
-    if (widget.text != old.text || widget.style != old.style) _parse();
+    if (widget.text != old.text || widget.style != old.style || widget.summary != old.summary) _parse();
   }
 
   @override
@@ -276,6 +283,7 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
     final document = md.Document(
       inlineSyntaxes: [
         if (widget.noteImage == null) ChatLinkSyntax(imageLink: images ? _preview : null),
+        if (text.contains('\uE200')) CodexMarkerSyntax(summary: widget.summary),
         if (images && !kIsWeb) _WebImageSyntax(),
       ],
       extensionSet: md.ExtensionSet.gitHubFlavored,
@@ -380,6 +388,53 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
   Widget build(BuildContext context) => _children.length == 1
       ? _children.single
       : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: _children);
+}
+
+/// 行内代码和代码块由 Markdown 原样保留。标题只作文本，文件交给现有链接入口。
+class CodexMarkerSyntax extends md.InlineSyntax {
+  CodexMarkerSyntax({this.summary = false}) : super(r'\uE200([^\uE200\uE201]*)(\uE201|$)', startCharacter: 0xE200);
+
+  final bool summary;
+
+  /// Domo 列表的活动短文已是纯文本，不再按 Markdown 解析。
+  static String summaryText(String text) {
+    if (!text.contains('\uE200')) return text;
+    final syntax = CodexMarkerSyntax(summary: true);
+    return text.replaceAllMapped(syntax.pattern, (match) => syntax._node(match)?.textContent ?? '').trim();
+  }
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    if (_node(match) case final node?) parser.addNode(node);
+    return true;
+  }
+
+  md.Node? _node(Match match) {
+    final marker = match[1]!;
+    final complete = match[2]!.isNotEmpty;
+    if (!complete && ('visualize'.startsWith(marker) || 'cite'.startsWith(marker))) return null;
+    if (marker.startsWith('cite\uE202')) return null;
+    const prefix = 'visualize\uE202';
+    if (!marker.startsWith(prefix)) return md.Text(match[0]!);
+    if (!complete) return null;
+    try {
+      final data = jsonDecode(marker.substring(prefix.length));
+      if (data is! Map) return null;
+      final title = data['title'];
+      final name = title is String ? title.trim() : '';
+      if (summary) return name.isEmpty ? null : md.Text(name);
+      final path = data['path'];
+      if (path is! String ||
+          !RegExp(r'\.html?$', caseSensitive: false).hasMatch(path) ||
+          path.contains(RegExp(r'[:?#\x00\r\n]|^//'))) {
+        return null;
+      }
+      return md.Element.text('a', name.isEmpty ? path.split('/').last : name)
+        ..attributes['href'] = path.split('/').map(Uri.encodeComponent).join('/');
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
 /// 没有 Markdown 标记的图片网址。代码块与行内代码仍由 Markdown 自己处理。

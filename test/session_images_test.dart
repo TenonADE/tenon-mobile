@@ -16,6 +16,18 @@ class _UnusedDaemon extends Fake implements DaemonClient {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('外图超过 20 MiB 就拒绝，失败后可以重新请求', () async {
+    final images = SessionImages(_UnusedDaemon(), 's');
+    final url = Uri.parse('https://example.org/a.png');
+    images.createClient = () => MockClient.streaming(
+      (request, _) async => http.StreamedResponse(const Stream.empty(), 200, contentLength: 20 * 1024 * 1024 + 1),
+    );
+    await expectLater(images.loadExternalImage(url), throwsA(MediaProblem.tooLarge));
+    images.createClient = () =>
+        MockClient((_) async => http.Response.bytes([1], 200, headers: {'content-type': 'image/png'}));
+    expect(await images.loadExternalImage(url), [1]);
+  });
+
   test('外链只允许公网 IPv4 和 IPv6', () {
     for (final host in [
       '0.0.0.0',

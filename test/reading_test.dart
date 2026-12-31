@@ -6,6 +6,51 @@ import 'package:tenon_mobile/ui/code_block.dart';
 import 'package:tenon_mobile/ui/markdown.dart';
 
 void main() {
+  group('Codex 回复标记', () {
+    const tag = '\uE200visualize\uE202{"path":"/work/message-colors.html"}\uE201';
+    const cite = '\uE200cite\uE202turn0search1\uE202turn0search2\uE201';
+    final document = md.Document(inlineSyntaxes: [CodexMarkerSyntax()], encodeHtml: false);
+    md.Element first(String text) => document.parse(text).first as md.Element;
+
+    test('HTML 文件链接保留标题、忽略 mode，引用不显示', () {
+      final link = first(tag).children!.single as md.Element;
+      expect(link.tag, 'a');
+      expect(link.textContent, 'message-colors.html');
+      expect(link.attributes['href'], '/work/message-colors.html');
+      final named = first('\uE200visualize\uE202{"mode":"wide","title":"配色 [对比]","path":"a (1).html"}\uE201');
+      expect(named.textContent, '配色 [对比]');
+      expect((named.children!.single as md.Element).attributes['href'], 'a%20(1).html');
+      expect(first('前$cite后').textContent, '前后');
+    });
+
+    test('回执和思考摘要只留标题，普通正文仍是链接，代码原样保留', () {
+      const named = '\uE200visualize\uE202{"path":"a.html","title":"消息配色"}\uE201';
+      final summary = md.Document(inlineSyntaxes: [CodexMarkerSyntax(summary: true)], encodeHtml: false);
+      const text = '见$named$cite$tag。';
+      expect(summary.parse(text).single.textContent, '见消息配色。');
+      expect(summary.parse('`$tag`').single.textContent, tag);
+      expect(CodexMarkerSyntax.summaryText(text), '见消息配色。');
+      expect(CodexMarkerSyntax.summaryText('正文${named.substring(0, named.length - 1)}'), '正文');
+      expect((first(named).children!.single as md.Element).tag, 'a');
+    });
+
+    test('未写完和无效的标记隐藏', () {
+      for (final marker in [tag, cite]) {
+        for (var i = 1; i < marker.length; i++) {
+          expect(first('正文${marker.substring(0, i)}').textContent, '正文');
+        }
+      }
+      expect(first('正文${tag.replaceFirst('/work', 'https://example.org')}').textContent, '正文');
+      expect(first('\uE200visualize\uE202{\uE201后文').textContent, '后文');
+    });
+
+    test('围栏、缩进和行内代码保留标记', () {
+      for (final text in ['~~~\n$tag\n~~~', '    $tag', '`$tag`', '`$cite`']) {
+        expect(first(text).textContent.trim(), text.contains(tag) ? tag : cite);
+      }
+    });
+  });
+
   test('句中的图片链接保留文字，缩略图在标点后，句尾链接和独立插图不重复', () {
     final document = md.Document(inlineSyntaxes: [ChatLinkSyntax(imageLink: (uri) => uri.path.endsWith('.png'))]);
     final nodes = document.parse('点[**横图**](a.png)或[竖图](b.png)。\n\n[文档](doc.md) [截图](c.png)\n![插图](d.png)');

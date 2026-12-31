@@ -423,7 +423,7 @@ List<String> _pathsOf(ToolItem tool) {
 ({String title, String body, bool repeats}) _thought(String text) {
   final all = text.trim();
   final first = firstLine(all);
-  final title = md.Document(encodeHtml: false)
+  final title = md.Document(encodeHtml: false, inlineSyntaxes: [CodexMarkerSyntax(summary: true)])
       .parseInline(first)
       .map((node) => node.textContent)
       .join()

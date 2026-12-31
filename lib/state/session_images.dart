@@ -137,7 +137,7 @@ class SessionImages {
   @visibleForTesting
   http.Client Function() createClient = createImageClient;
 
-  /// 外部图片由用户点按后在本设备加载。每次跳转重新校验地址，不转发登录信息。
+  /// 外部图片进入视口后在本设备加载。每次跳转重新校验地址，不转发登录信息。
   Future<Uint8List> loadExternalImage(Uri url) async {
     final client = createClient();
     try {

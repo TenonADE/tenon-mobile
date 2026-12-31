@@ -219,7 +219,7 @@ class _Preview extends StatelessWidget {
       child: SingleChildScrollView(
         primary: false,
         physics: const NeverScrollableScrollPhysics(),
-        child: MarkdownText(text, foreign: true, selectable: false),
+        child: MarkdownText(text, foreign: true, selectable: false, summary: true),
       ),
     );
   }

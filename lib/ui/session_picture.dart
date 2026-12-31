@@ -7,10 +7,11 @@ import '../state/session_images.dart';
 import 'attachment_preview.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
+import 'load_when_visible.dart';
 import 'request_rows.dart';
 import 'theme.dart';
 
-/// 回复和工具详情共用。网址必须点过才请求，路径始终交给对话所在的电脑。
+/// 回复和工具详情共用。外部图片进入视口时请求，路径始终交给对话所在的电脑。
 class SessionPicture extends StatelessWidget {
   const SessionPicture({
     super.key,
@@ -46,7 +47,7 @@ class _Thumbnail extends StatefulWidget {
   State<_Thumbnail> createState() => _ThumbnailState();
 }
 
-class _ThumbnailState extends State<_Thumbnail> {
+class _ThumbnailState extends State<_Thumbnail> with LoadWhenVisible {
   Uint8List? _bytes;
   String? _version;
   bool _busy = false;
@@ -61,6 +62,7 @@ class _ThumbnailState extends State<_Thumbnail> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.picture.url != null && _bytes == null && !_busy && _error == null) loadWhenVisible(_load);
     if (RequestScope.of(context).online && _error is Disconnected) _load();
   }
 
@@ -121,11 +123,7 @@ class _ThumbnailState extends State<_Thumbnail> {
     final error = denied
         ? strings.imageDenied
         : '${failed ? readProblem(strings, reason!, image: true) : strings.imageFailed} · ${strings.retry}';
-    final label = failed
-        ? error
-        : picture.url != null && bytes == null
-        ? strings.imageExternal(picture.url!.host)
-        : strings.imageView(picture.name);
+    final label = failed ? error : strings.imageView(picture.name);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: SizedBox(
@@ -144,50 +142,50 @@ class _ThumbnailState extends State<_Thumbnail> {
                 borderRadius: TenonRadius.md,
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: busy || denied
+                  onTap: busy || denied || (bytes == null && !failed)
                       ? null
                       : bytes == null
                       ? _load
                       : picture.url != null
                       ? () => _show(bytes)
                       : () => _load(original: true),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 132,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 132),
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
                         if (bytes != null)
-                          Positioned.fill(
-                            child: Image.memory(
-                              bytes,
-                              fit: BoxFit.contain,
-                              cacheWidth: picture.url == null ? null : 420,
-                              errorBuilder: (_, _, _) => TextButton(
-                                onPressed: _load,
-                                child: Text(error, style: note),
-                              ),
+                          Image.memory(
+                            bytes,
+                            fit: BoxFit.contain,
+                            cacheWidth: picture.url == null ? null : 420,
+                            errorBuilder: (_, _, _) => TextButton(
+                              onPressed: _load,
+                              child: Text(error, style: note),
                             ),
                           )
-                        else if (!busy)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              spacing: 6,
-                              children: [
-                                LineIcon(failed ? LineIcons.imageBroken : LineIcons.image, color: colors.textTertiary),
-                                Text(
-                                  label,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: note,
-                                ),
-                              ],
-                            ),
+                        else
+                          SizedBox(
+                            width: double.infinity,
+                            height: 132,
+                            child: failed
+                                ? Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    spacing: 6,
+                                    children: [
+                                      LineIcon(LineIcons.imageBroken, color: colors.textTertiary),
+                                      Text(
+                                        error,
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: note,
+                                      ),
+                                    ],
+                                  )
+                                : null,
                           ),
-                        if (busy) const Spinner(),
+                        if (busy) const Positioned.fill(child: Center(child: Spinner())),
                       ],
                     ),
                   ),
