@@ -1897,6 +1897,12 @@
       }
     }
   },
+  "replyStats": "数字卡",
+  "replyChart": "图表",
+  "replyUsage": "用量",
+  "replyCompare": "方案对比",
+  "replyCopySource": "复制原文",
+  "replyChartHint": "点按图表查看数值",
   "collapseCode": "收起代码",
   "rename": "改名",
   "taskName": "对话名称",

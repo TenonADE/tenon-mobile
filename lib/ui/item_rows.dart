@@ -22,6 +22,7 @@ import 'handoff_entries.dart';
 import 'harness_mark.dart';
 import 'line_icon.dart';
 import 'markdown.dart';
+import 'reply_view.dart';
 import 'message_attachments.dart';
 import 'plan_steps.dart';
 import 'question_batch_card.dart';
@@ -221,7 +222,7 @@ String? _pluginName(BuildContext context, String id) =>
 String subagentTitle(Strings strings, SubagentItem item) {
   final SubagentItem(:status, :task, :reason) = item;
   final result = status == ItemStatus.completed
-      ? firstLine(item.result ?? '').replaceAll(RegExp(r'^[#*\s]+|\*+$'), '')
+      ? strings.replyTitle(item.result ?? '') ?? firstLine(item.result ?? '').replaceAll(RegExp(r'^[#*\s]+|\*+$'), '')
       : '';
   final summary = [
     if (item.taskPending != true) firstLine(task),
