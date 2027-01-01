@@ -74,16 +74,19 @@ void main() {
     test('quotaColor 在浅色、深色和浓淡下严格遵守 0.7 / 0.95 阈值', () async {
       useRealNetwork();
       final appearance = await Appearance.load(Vault());
-      for (final (mode, tone, expectedCaution) in [
-        (Brightness.light, Tone.soft, LightTokens.statusCaution),
-        (Brightness.dark, Tone.soft, DarkTokens.statusCaution),
-        (Brightness.dark, Tone.strong, DarkTokens.statusCaution),
+      for (final (theme, accent, mode, tone, expectedCaution) in [
+        ('plain', null, Brightness.light, Tone.soft, LightTokens.statusCaution),
+        ('mint', null, Brightness.dark, Tone.soft, DarkTokens.statusCaution),
+        ('amber', const Color(0xff8462ff), Brightness.dark, Tone.strong, DarkTokens.statusCaution),
       ]) {
-        appearance.tone = tone;
+        appearance
+          ..theme = theme
+          ..accent = accent
+          ..tone = tone;
         final colors = TenonColors.of(appearance, mode);
         expect(colors.caution, expectedCaution);
-        expect(quotaColor(colors, 0.0), colors.normal);
-        expect(quotaColor(colors, 0.7), colors.normal);
+        expect(quotaColor(colors, 0.0), colors.accent);
+        expect(quotaColor(colors, 0.7), colors.accent);
         expect(quotaColor(colors, 0.71), colors.caution);
         expect(quotaColor(colors, 0.95), colors.caution);
         expect(quotaColor(colors, 0.96), colors.error);

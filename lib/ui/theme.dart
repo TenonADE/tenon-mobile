@@ -88,10 +88,10 @@ class TenonColors extends ThemeExtension<TenonColors> {
     );
   }
 
-  /// 行内代码：强调色往正文色靠一些，底是很淡的强调色。
+  /// 行内代码：保留主题字色，底是极淡的无边框强调色。
   TextStyle inlineCode(TextStyle style) => style.copyWith(
     color: Color.lerp(link, textPrimary, 0.25),
-    backgroundColor: link.withValues(alpha: _mode == Brightness.light ? 0.12 : 0.18),
+    backgroundColor: link.withValues(alpha: _mode == Brightness.light ? 0.055 : 0.085),
   );
 
   Color get textPrimary => this['text.primary'];
@@ -178,8 +178,8 @@ const _black = Color(0xff000000);
 Map<String, Color> accentTokens(Color picked, Map<String, Color> own, Brightness mode) {
   final raised = own['surface.raised']!;
   final dark = mode == Brightness.dark;
-  final accent = _shift(picked, _black, (color) => contrast(color, _white) >= 4.6);
-  final tint = _mix(accent, raised, dark ? 0.62 : 0.87);
+  final accent = _shift(picked, _black, (color) => contrast(color, _white) >= 2.2);
+  final tint = _mix(accent, raised, dark ? 0.74 : 0.89);
   final surfaces = [
     tint,
     raised,
@@ -191,15 +191,16 @@ Map<String, Color> accentTokens(Color picked, Map<String, Color> own, Brightness
   final link = _shift(
     accent,
     dark ? _white : _black,
-    (color) => surfaces.every((surface) => contrast(color, surface) >= 4.6),
+    (color) => surfaces.every((surface) => contrast(color, surface) >= 3.8),
   );
   return {
     'accent.default': accent,
     'accent.text': _white,
     'accent.link': link,
     'accent.focus': link,
-    'accent.vivid': _shift(_mix(accent, _white, 0.15), _black, (color) => contrast(color, _white) >= 3.1),
+    'accent.vivid': accent,
     'accent.tint': tint,
+    'status.normal': accent,
   };
 }
 
@@ -424,6 +425,7 @@ Map<String, Color> _themed(String name, Tone tone, Brightness mode) {
     'shade.mine-contact': colors.shadeMineContact,
     'shade.mine-far': colors.shadeMineFar,
     'accent.focus': colors.accentLink,
+    'status.normal': colors.accentDefault,
   };
 }
 

@@ -5,11 +5,11 @@ import 'theme.dart';
 
 /// 取色器的预设是可选的原色，实际使用前还要按当前主题调整对比度。
 const accentChoices = {
-  'blue': Color(0xff116ab6),
-  'purple': Color(0xff6a55c4),
-  'green': Color(0xff137a56),
-  'amber': Color(0xff8d5c0c),
-  'rose': Color(0xffb23767),
+  'blue': Color(0xff3d82ff),
+  'purple': Color(0xff8462ff),
+  'green': Color(0xff12b886),
+  'amber': Color(0xfff08a18),
+  'rose': Color(0xfff05282),
 };
 
 final accentSpectrum = SweepGradient(
