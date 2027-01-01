@@ -75,7 +75,7 @@
   "folderNoMatch": "No matching folders",
   "avatarFollow": "Follow recommendations",
   "projectShape": "Shape",
-  "projectShapeName": "{shape, select, circle{Circle} roundedSquare{Rounded square} octagon{Octagon} other{Circle}}",
+  "projectShapeName": "{shape, select, circle{Circle} roundedSquare{Rounded square} octagon{Octagon} none{No background} other{Circle}}",
   "@projectShapeName": {
     "placeholders": {
       "shape": {
