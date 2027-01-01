@@ -91,12 +91,18 @@ void main() {
     expect(link.sent.whereType<Request>(), isEmpty);
   });
 
-  test('未协商项目设置时不发送形状修改', () async {
+  test('未协商项目设置或无背景时不发送对应修改', () async {
     final link = await open();
-    await expectLater(
-      client.request(const UpdateProject(projectId: 'p', avatarShape: ProjectAvatarShape.roundedSquare)),
-      throwsA(isA<RequestFailed>().having((error) => error.isCode('PeerUnsupported'), 'unsupported', isTrue)),
-    );
+    for (final command in const <Command>[
+      UpdateProject(projectId: 'p', avatarShape: ProjectAvatarShape.roundedSquare),
+      UpdateProject(projectId: 'p', avatarNoBackground: true),
+      AddProject(path: '/p', settings: ProjectSettings(avatarNoBackground: true)),
+    ]) {
+      await expectLater(
+        client.request(command),
+        throwsA(isA<RequestFailed>().having((error) => error.isCode('PeerUnsupported'), 'unsupported', isTrue)),
+      );
+    }
     expect(link.sent.whereType<Request>(), isEmpty);
   });
 
@@ -122,6 +128,7 @@ void main() {
       'projectRemoval': true,
       'projectDirectories': true,
       'projectSetup': true,
+      'avatarNoBackground': true,
       'sessionManagement': true,
       'sessionWorktree': true,
       'readSync': true,

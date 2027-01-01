@@ -89,6 +89,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
   String? _emojiPicked;
 
   late ProjectAvatarShape _shape = widget.project?.avatarShape ?? ProjectAvatarShape.circle;
+  late bool _noBackground = widget.project?.avatarNoBackground == true;
   late ProjectLetterColor? _letterColor = widget.project?.letterColor;
   late ProjectImageBackground? _background = widget.project?.imageBackground;
   // 读回的方图只有重新裁剪过才需要上传。
@@ -303,6 +304,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
     final uploaded = _kind == _Kind.image && _photo?.changed == true;
     final changed = _look != _before || uploaded;
     final shapeChanged = _shape != (widget.project?.avatarShape ?? ProjectAvatarShape.circle);
+    final noBackgroundChanged = _computer.avatarNoBackground && _noBackground != (widget.project?.avatarNoBackground == true);
     final colorChanged = _letterColor != widget.project?.letterColor;
     final backgroundChanged =
         _kind == _Kind.image &&
@@ -310,7 +312,13 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         _photo?.transparent == true &&
         (uploaded || _background != _project.imageBackground);
     final reset = _kind == _Kind.automatic && !_computer.projectSetup;
-    if (!_adding && name == _initialName && !changed && !shapeChanged && !colorChanged && !backgroundChanged) {
+    if (!_adding &&
+        name == _initialName &&
+        !changed &&
+        !shapeChanged &&
+        !noBackgroundChanged &&
+        !colorChanged &&
+        !backgroundChanged) {
       return null;
     }
     if (_device) {
@@ -326,6 +334,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       avatarSource: changed && _kind == _Kind.automatic && !reset ? _source : null,
       expectedAvatarId: _computer.projectSetup && (uploaded || backgroundChanged) ? _originalImageId : null,
       avatarShape: shapeChanged ? _shape : null,
+      avatarNoBackground: noBackgroundChanged ? _noBackground : null,
       letterColor: colorChanged ? Nullable(_letterColor) : null,
       imageBackground: backgroundChanged ? Nullable(_background) : null,
       icon: !changed
@@ -375,6 +384,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
               avatar: change.avatar,
               avatarSource: change.avatarSource,
               avatarShape: change.avatarShape,
+              avatarNoBackground: change.avatarNoBackground,
               letterColor: change.letterColor,
               imageBackground: change.imageBackground,
             ),
@@ -569,6 +579,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       name: _name.text.trim().isEmpty ? _project.name : _name.text.trim(),
       path: _project.path,
       avatarShape: _shape,
+      avatarNoBackground: _noBackground ? true : null,
       letterColor: _letterColor,
       imageBackground: _kind == _Kind.image ? _background : null,
       avatarSource: _kind == _Kind.automatic ? _source : null,
@@ -639,7 +650,14 @@ class _DisplaySheetState extends State<_DisplaySheet> {
         };
     final draft = editing ? _draft : null;
     final shapePicker = draft != null && (letters || draft.icon is BuiltinIcon)
-        ? ShapePicker(project: draft, onChanged: (shape) => setState(() => _shape = shape))
+        ? ShapePicker(
+            project: draft,
+            allowNone: _computer.avatarNoBackground && draft.avatar == null && draft.icon is BuiltinIcon,
+            onChanged: ({shape, noBackground}) => setState(() {
+              if (shape != null) _shape = shape;
+              if (noBackground != null) _noBackground = noBackground;
+            }),
+          )
         : null;
     return _Card(
       child: Column(
@@ -705,6 +723,7 @@ class _DisplaySheetState extends State<_DisplaySheet> {
       name: name,
       deviceId: _project.deviceId,
       avatarShape: _shape,
+      avatarNoBackground: _noBackground ? true : null,
       letterColor: _letterColor,
     );
     final current = _kind == _Kind.automatic ? _candidate : null;

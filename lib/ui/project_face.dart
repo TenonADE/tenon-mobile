@@ -66,11 +66,10 @@ class _FaceBackground extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (shape == ProjectAvatarShape.none) return;
     final box = Offset.zero & size;
     final rect = box.deflate(outline.width / 2);
     final path = switch (shape) {
-      ProjectAvatarShape.circle || ProjectAvatarShape.none => Path()..addOval(rect),
+      ProjectAvatarShape.circle => Path()..addOval(rect),
       ProjectAvatarShape.roundedSquare =>
         Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(rect.width * 0.205))),
       ProjectAvatarShape.octagon => Path()..addPolygon(octagonPoints(rect), true),
@@ -100,6 +99,7 @@ class ProjectFace extends StatelessWidget {
     this.harness,
     this.tagged = false,
     this.shape,
+    this.noBackground,
   });
 
   final Project? project;
@@ -107,6 +107,9 @@ class ProjectFace extends StatelessWidget {
 
   /// 形状选择器预览指定的形状，单行项目图标固定为圆形。
   final ProjectAvatarShape? shape;
+
+  /// 形状选择器预览是否无背景，仅用于内置图标和技术栈图标。
+  final bool? noBackground;
 
   /// 上传的图片。没读到时为 null，显示字母。
   final Uint8List? image;
@@ -133,10 +136,10 @@ class ProjectFace extends StatelessWidget {
       decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       child: Center(child: child),
     );
-    final requestedShape = project == null || project.avatar is AvatarImage
+    final backgroundShape = project == null || project.avatar is AvatarImage
         ? ProjectAvatarShape.circle
         : shape ?? project.avatarShape ?? ProjectAvatarShape.circle;
-    final backgroundShape = requestedShape == ProjectAvatarShape.none ? ProjectAvatarShape.circle : requestedShape;
+    final bare = noBackground ?? project?.avatarNoBackground == true;
     Widget gradient(Widget child) => CustomPaint(
       painter: _FaceBackground(backgroundShape, gradient: letterGradient(color)),
       child: Center(child: child),
@@ -176,7 +179,7 @@ class ProjectFace extends StatelessWidget {
         PlaceIcon(icon, fallback: 'folder', size: size * 0.5, glyph: size * 0.5),
       ),
       (null, BuiltinIcon(:final name)) =>
-        requestedShape == ProjectAvatarShape.none
+        bare
             ? Center(
                 child: ObjectImage(name, size: size * 0.88, orElse: fallback),
               )

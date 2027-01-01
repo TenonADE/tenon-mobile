@@ -8,24 +8,27 @@ import 'theme.dart';
 import 'tokens.gen.dart';
 
 class ShapePicker extends StatelessWidget {
-  const ShapePicker({required this.project, required this.onChanged, super.key});
+  const ShapePicker({
+    required this.project,
+    required this.allowNone,
+    required this.onChanged,
+    super.key,
+  });
 
   final Project project;
-  final ValueChanged<ProjectAvatarShape> onChanged;
+  final bool allowNone;
+  final void Function({ProjectAvatarShape? shape, bool? noBackground}) onChanged;
 
   @override
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final allowNone = project.avatar == null && project.icon is BuiltinIcon;
-    final options = allowNone
-        ? ProjectAvatarShape.values
-        : [
-            for (final shape in ProjectAvatarShape.values)
-              if (shape != ProjectAvatarShape.none) shape,
-          ];
-    final saved = project.avatarShape ?? ProjectAvatarShape.circle;
-    final current = !allowNone && saved == ProjectAvatarShape.none ? ProjectAvatarShape.circle : saved;
+    final bare = allowNone && project.avatarNoBackground == true;
+    final savedShape = project.avatarShape ?? ProjectAvatarShape.circle;
+    final options = <(String, ProjectAvatarShape?, bool)>[
+      for (final shape in ProjectAvatarShape.values) (shape.value, shape, false),
+      if (allowNone) ('none', null, true),
+    ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Column(
@@ -36,38 +39,49 @@ class ShapePicker extends StatelessWidget {
           Row(
             spacing: 6,
             children: [
-              for (final shape in options)
+              for (final (key, shape, noBackground) in options)
                 Expanded(
-                  child: Semantics(
-                    selected: current == shape,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        // 头像本身用 field，按钮底色要能衬出轮廓。
-                        backgroundColor: colors['surface.block'],
-                        shape: RoundedRectangleBorder(borderRadius: TenonRadius.md),
-                        side: current == shape ? BorderSide(color: colors.link, width: 1.5) : BorderSide.none,
-                        minimumSize: const Size(44, 66),
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                      ),
-                      onPressed: () => onChanged(shape),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 4,
-                        children: [
-                          ProjectFace(project, size: 30, shape: shape),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              strings.projectShapeName(shape.value),
-                              style: context.sizes.meta(
-                                current == shape ? colors.link : colors.textPrimary,
-                                weight: current == shape ? FontWeight.w600 : FontWeight.w500,
-                              ),
-                            ),
+                  child: Builder(
+                    builder: (context) {
+                      final selected = noBackground ? bare : !bare && savedShape == shape;
+                      return Semantics(
+                        selected: selected,
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            // 头像本身用 field，按钮底色要能衬出轮廓。
+                            backgroundColor: colors['surface.block'],
+                            shape: RoundedRectangleBorder(borderRadius: TenonRadius.md),
+                            side: selected ? BorderSide(color: colors.link, width: 1.5) : BorderSide.none,
+                            minimumSize: const Size(44, 66),
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                           ),
-                        ],
-                      ),
-                    ),
+                          onPressed: () {
+                            if (selected) return;
+                            onChanged(
+                              shape: shape,
+                              noBackground: noBackground ? true : (allowNone ? false : null),
+                            );
+                          },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 4,
+                            children: [
+                              ProjectFace(project, size: 30, shape: shape ?? savedShape, noBackground: noBackground),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  strings.projectShapeName(key),
+                                  style: context.sizes.meta(
+                                    selected ? colors.link : colors.textPrimary,
+                                    weight: selected ? FontWeight.w600 : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
             ],

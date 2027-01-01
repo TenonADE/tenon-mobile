@@ -719,6 +719,8 @@ class Computer extends ChangeNotifier {
       client.supports((f) => f.displaySettings) &&
       client.supports((f) => f.projectAvatars);
 
+  bool get avatarNoBackground => projectSetup && client.supports((f) => f.avatarNoBackground);
+
   /// CreateDirectory 的长度单位是 Unicode 码点。
   static bool validFolderName(String name) =>
       name.trim().isNotEmpty &&
