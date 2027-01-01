@@ -1,6 +1,9 @@
 package ade.tenon.mobile
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.Bundle
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -11,6 +14,27 @@ import java.io.File
 class UpdateProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
+    // 普通手机（最小宽度 < 600dp）锁定竖屏，折叠屏展开和平板放开横竖屏。
+    private fun syncOrientation(config: Configuration) {
+        if (config.smallestScreenWidthDp <= 0) return
+        val target = if (config.smallestScreenWidthDp < 600) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        if (requestedOrientation != target) requestedOrientation = target
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        syncOrientation(resources.configuration)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        syncOrientation(newConfig)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         flutterEngine.plugins.add(ArtifactWebViewBridge())

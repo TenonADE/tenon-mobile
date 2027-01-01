@@ -1,6 +1,7 @@
-import 'package:flutter/widgets.dart' show Locale;
+import 'package:flutter/widgets.dart' show Locale, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tenon_mobile/l10n/strings.dart';
+import 'package:tenon_mobile/main.dart';
 import 'package:tenon_mobile/ui/step_rows.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
@@ -65,5 +66,22 @@ void main() {
       ],
     );
     expect(groups.first.diffs, hasLength(2));
+  });
+
+  test('过程行首行文字中心在各档行高和字号下均与图标锚点对齐', () {
+    for (final (rowHeight, lineHeight) in [(28.0, 16.8), (30.0, 18.2), (34.0, 21.0), (44.0, 18.2), (30.0, 36.0)]) {
+      final anchor = stepAnchorHeight(rowHeight, lineHeight);
+      final inset = stepTopInset(rowHeight, lineHeight);
+      expect(inset + lineHeight / 2, closeTo(anchor / 2, 1e-6));
+    }
+  });
+
+  test('普通手机锁定竖屏，折叠屏展开与平板放开横竖屏', () {
+    for (final phone in const [Size(390, 844), Size(844, 390), Size(360, 800), Size(430, 932)]) {
+      expect(locksPortrait(phone), isTrue, reason: '$phone');
+    }
+    for (final large in const [Size(600, 800), Size(680, 820), Size(768, 1024), Size(1024, 768)]) {
+      expect(locksPortrait(large), isFalse, reason: '$large');
+    }
   });
 }

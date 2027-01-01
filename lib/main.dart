@@ -20,6 +20,9 @@ Future<void> main() async {
   runApp(TenonApp(await Computers.load(), installFirst: opensInMobileTab));
 }
 
+/// 普通手机（最短边小于 600）锁定竖屏，折叠屏展开和平板允许横竖屏。
+bool locksPortrait(Size logicalSize) => logicalSize.shortestSide < 600;
+
 class TenonApp extends StatefulWidget {
   const TenonApp(this.computers, {this.installFirst = false, super.key});
 
@@ -32,11 +35,28 @@ class TenonApp extends StatefulWidget {
   State<TenonApp> createState() => _TenonAppState();
 }
 
-class _TenonAppState extends State<TenonApp> {
+class _TenonAppState extends State<TenonApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   late bool _installFirst = widget.installFirst;
   StreamSubscription<String>? _invites;
   String? _pendingInvite;
+  bool? _portraitLocked;
+
+  void _syncOrientation() {
+    if (kIsWeb) return;
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return;
+    final view = views.first;
+    if (view.physicalSize.isEmpty || view.devicePixelRatio <= 0) return;
+    final lock = locksPortrait(view.physicalSize / view.devicePixelRatio);
+    if (lock == _portraitLocked) return;
+    _portraitLocked = lock;
+    unawaited(
+      SystemChrome.setPreferredOrientations(
+        lock ? const [DeviceOrientation.portraitUp] : DeviceOrientation.values,
+      ),
+    );
+  }
 
   void _openInvite(String link) {
     if (_installFirst && widget.computers.all.isEmpty) {
@@ -74,6 +94,8 @@ class _TenonAppState extends State<TenonApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _syncOrientation();
     _lifecycle;
     _network;
     _invites = incomingInvites().listen(_openInvite);
@@ -87,7 +109,13 @@ class _TenonAppState extends State<TenonApp> {
   }
 
   @override
+  void didChangeMetrics() {
+    _syncOrientation();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     _network.cancel();
     _invites?.cancel();
