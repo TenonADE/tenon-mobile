@@ -6,7 +6,7 @@ import 'runtime_info.dart';
 import 'theme.dart';
 import 'tokens.gen.dart';
 
-/// 额度 3 档颜色：≤70% 用固定的蓝色，>70% 且 ≤95% 用偏黄色，>95% 用红色。
+/// 额度与上下文 3 档颜色：≤70% 跟随主题强调色，>70% 且 ≤95% 用偏黄色，>95% 用红色。
 Color quotaColor(TenonColors colors, num ratio) {
   if (ratio > 0.95) return colors.error;
   if (ratio > 0.7) return colors.caution;

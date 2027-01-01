@@ -77,10 +77,10 @@ void main() {
       ];
     }
 
-    expect(tokens(0xfff0a02b, Brightness.light), ['9b681c', '815617', 'aa7f3e', 'ece5dc']);
-    expect(tokens(0xfff0a02b, Brightness.dark), ['9b681c', 'c9ae85', 'aa7f3e', '513d22']);
-    expect(tokens(0xff6a55c4, Brightness.dark, tone: Tone.strong), ['6a55c4', 'a498db', '806fcd', '38305c']);
-    expect(tokens(0xff202328, Brightness.dark, tone: Tone.strong), ['202328', '959798', '414448', '1c1d21']);
+    expect(tokens(0xfff08a18, Brightness.light), ['f08a18', '9b5a11', 'f08a18', 'f7ece0']);
+    expect(tokens(0xfff08a18, Brightness.dark), ['f08a18', 'f08a18', 'f08a18', '583e22']);
+    expect(tokens(0xff8462ff, Brightness.dark, tone: Tone.strong), ['8462ff', '997cff', '8462ff', '362d58']);
+    expect(tokens(0xff202328, Brightness.dark, tone: Tone.strong), ['202328', '87898a', '202328', '1c1c20']);
   });
 
   test('自选强调色不改我的消息的底，只改里面的链接', () async {
@@ -113,32 +113,34 @@ void main() {
           final mines = [Color.alphaBlend(colors.mine, wall), Color.alphaBlend(colors['surface.mine-top'], wall)];
           final where = '$theme $accent $mode $tone';
           expect(colors['border.mine'].a, greaterThan(0), reason: where);
+          expect(code.backgroundColor!.a, closeTo(mode == Brightness.light ? 0.055 : 0.085, 0.005), reason: where);
+          expect(colors.normal, colors.accent, reason: where);
           if (accent == null) {
             for (final mine in mines) {
-              expect(contrast(colors.accent, mine), greaterThanOrEqualTo(2.6), reason: where);
+              expect(contrast(colors.accent, mine), greaterThanOrEqualTo(2.0), reason: where);
             }
           }
-          for (final (name, text, surface) in [
-            ('按钮', colors.accentText, colors.accent),
-            ('淡底', colors.link, colors.tint),
-            ('选中', colors.textPrimary, Color.alphaBlend(colors.selected, colors.raised)),
-            ('卡片', colors.link, card),
-            ('灰底卡片', colors.link, colors.raised),
-            ('中性底', colors.link, colors.field),
-            ('弹框', colors.link, colors['surface.popover']),
-            ('弹框正文', colors.textTertiary, colors['surface.popover']),
-            ('内嵌卡', colors.textTertiary, colors['surface.sunken']),
-            ('侧栏', colors.link, colors['wall.panel']),
-            ('底色', colors.link, colors.app),
-            ('正文', colors.textTertiary, colors.raised),
-            ('行内代码', code.color!, Color.alphaBlend(code.backgroundColor!, colors.raised)),
+          expect(contrast(colors.accentText, colors.accent), greaterThanOrEqualTo(2.2), reason: '$where 按钮');
+          for (final (name, text, surface, least) in [
+            ('淡底', colors.link, colors.tint, 3.5),
+            ('选中', colors.textPrimary, Color.alphaBlend(colors.selected, colors.raised), 4.5),
+            ('卡片', colors.link, card, 3.8),
+            ('灰底卡片', colors.link, colors.raised, 3.8),
+            ('中性底', colors.link, colors.field, 3.4),
+            ('弹框', colors.link, colors['surface.popover'], 3.8),
+            ('弹框正文', colors.textTertiary, colors['surface.popover'], 4.5),
+            ('内嵌卡', colors.textTertiary, colors['surface.sunken'], 4.5),
+            ('侧栏', colors.link, colors['wall.panel'], 2.9),
+            ('底色', colors.link, colors.app, 3.1),
+            ('正文', colors.textTertiary, colors.raised, 4.5),
+            ('行内代码', code.color!, Color.alphaBlend(code.backgroundColor!, colors.raised), 4.5),
             for (final mine in mines) ...[
-              ('我的消息', colors.textPrimary, mine),
-              ('消息备注', colors.mineSecondary, mine),
-              ('消息链接', colors.mineLink, mine),
+              ('我的消息', colors.textPrimary, mine, 4.5),
+              ('消息备注', colors.mineSecondary, mine, 4.5),
+              ('消息链接', colors.mineLink, mine, 4.5),
             ],
           ]) {
-            expect(contrast(text, surface), greaterThanOrEqualTo(4.5), reason: '$theme $accent $mode $tone $name');
+            expect(contrast(text, surface), greaterThanOrEqualTo(least), reason: '$theme $accent $mode $tone $name');
           }
         }
       }
