@@ -1140,7 +1140,7 @@ class FoldRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (step && !open && trailing.isNotEmpty)
+                if (step && trailing.isNotEmpty)
                   ConstrainedBox(
                     constraints: BoxConstraints(minHeight: anchorHeight, maxWidth: bounds.maxWidth * 2 / 3),
                     child: DefaultTextStyle.merge(
@@ -1151,14 +1151,14 @@ class FoldRow extends StatelessWidget {
                         spacing: SpaceTokens.space4,
                         children: [
                           for (final item in trailing)
-                            if (item is IconButton) item else Flexible(child: item),
+                            if (item is IconButton || item is _Elapsed || item is _Running) item else Flexible(child: item),
                         ],
                       ),
                     ),
                   )
                 else if (trailing.isNotEmpty)
                   ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: step ? anchorHeight : 0, maxWidth: bounds.maxWidth / 2),
+                    constraints: BoxConstraints(maxWidth: bounds.maxWidth / 2),
                     child: Wrap(
                       spacing: 8,
                       runAlignment: WrapAlignment.center,

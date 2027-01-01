@@ -656,9 +656,9 @@ class _Files extends StatelessWidget {
     height: small ? _size + 6 : _size + 18,
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
-      padding: small ? const EdgeInsets.only(top: 6, right: 6) : const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      padding: small ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 6, 12, 0),
       itemCount: uploads.files.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 10),
+      separatorBuilder: (_, _) => const SizedBox(width: 4),
       itemBuilder: (context, index) => _tile(context, uploads.files[index]),
     ),
   );
@@ -756,16 +756,20 @@ class _Files extends StatelessWidget {
           )
         : tile;
     // 传失败的在菜单里移除，免得点重试时误点到。
-    if (file.failed) return Align(alignment: Alignment.bottomLeft, child: body);
+    if (file.failed) {
+      return Align(
+        alignment: Alignment.bottomLeft,
+        child: Padding(padding: const EdgeInsets.only(top: 6, right: 6), child: body),
+      );
+    }
     return Align(
       alignment: Alignment.bottomLeft,
       child: Stack(
-        clipBehavior: Clip.none,
         children: [
-          body,
+          Padding(padding: const EdgeInsets.only(top: 6, right: 6), child: body),
           Positioned(
-            top: -12,
-            right: -12,
+            top: 0,
+            right: 0,
             child: Semantics(
               button: true,
               label: strings.composerRemove(file.name),
@@ -773,7 +777,7 @@ class _Files extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: enabled ? () => uploads.remove(file) : null,
                 child: SizedBox.square(
-                  dimension: 32,
+                  dimension: 24,
                   child: Center(
                     child: Container(
                       width: 20,
