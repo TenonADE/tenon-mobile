@@ -162,6 +162,10 @@ Widget? fileButton(BuildContext context, String path, {int? line, bool compact =
       padding: EdgeInsets.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
-    icon: LineIcon(LineIcons.fileArrowRight, size: context.sizes.iconToolbar, color: context.colors.link),
+    icon: LineIcon(
+      LineIcons.arrowSquareOut,
+      size: compact ? 16 : context.sizes.icon,
+      color: context.colors.textTertiary,
+    ),
   );
 }

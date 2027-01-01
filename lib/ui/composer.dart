@@ -32,7 +32,6 @@ import 'mention_field.dart';
 import 'model_picker.dart';
 import 'queue_tray.dart';
 import 'quota_bar.dart';
-import 'round_button.dart';
 import 'runtime_info.dart';
 import 'session_links.dart';
 import 'theme.dart';
@@ -654,12 +653,12 @@ class _Files extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: small ? _size : _size + 12,
+    height: small ? _size + 6 : _size + 18,
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
-      padding: small ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      padding: small ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 6, 12, 0),
       itemCount: uploads.files.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 8),
+      separatorBuilder: (_, _) => const SizedBox(width: 4),
       itemBuilder: (context, index) => _tile(context, uploads.files[index]),
     ),
   );
@@ -697,7 +696,7 @@ class _Files extends StatelessWidget {
                 )
               else
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 30, 0),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Row(
                     spacing: 8,
                     children: [
@@ -744,53 +743,59 @@ class _Files extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   child: LinearProgressIndicator(value: progress, minHeight: 3, backgroundColor: Colors.transparent),
                 ),
-              // 传失败的在菜单里移除，免得点重试时误点到。
-              if (!file.failed && !file.image)
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: Semantics(
-                    button: true,
-                    label: strings.composerRemove(file.name),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: enabled ? () => uploads.remove(file) : null,
-                      child: SizedBox.square(
-                        dimension: 44,
-                        child: Align(
-                          alignment: Alignment.topRight,
-                          child: Container(
-                            margin: const EdgeInsets.all(4),
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(shape: BoxShape.circle, color: colors['surface.tooltip']),
-                            child: LineIcon(LineIcons.x, size: 12, color: colors['text.tooltip']),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
       ),
     );
-    if (!file.image || file.failed) return tile;
-    // 横屏方图只有 44，移除按钮单独占位，不覆盖预览热区。
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          button: true,
-          label: strings.imageView(file.name),
-          child: GestureDetector(onTap: () => _preview(context, file), child: tile),
-        ),
-        RoundButton(
-          LineIcons.x,
-          label: strings.composerRemove(file.name),
-          onPressed: enabled ? () => uploads.remove(file) : null,
-        ),
-      ],
+    final body = file.image && !file.failed
+        ? Semantics(
+            button: true,
+            label: strings.imageView(file.name),
+            child: GestureDetector(onTap: () => _preview(context, file), child: tile),
+          )
+        : tile;
+    // 传失败的在菜单里移除，免得点重试时误点到。
+    if (file.failed) {
+      return Align(
+        alignment: Alignment.bottomLeft,
+        child: Padding(padding: const EdgeInsets.only(top: 6, right: 6), child: body),
+      );
+    }
+    return Align(
+      alignment: Alignment.bottomLeft,
+      child: Stack(
+        children: [
+          Padding(padding: const EdgeInsets.only(top: 6, right: 6), child: body),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: Semantics(
+              button: true,
+              label: strings.composerRemove(file.name),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: enabled ? () => uploads.remove(file) : null,
+                child: SizedBox.square(
+                  dimension: 24,
+                  child: Center(
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colors['surface.tooltip'],
+                        border: Border.all(color: colors.card, width: 1.5),
+                      ),
+                      child: Center(child: LineIcon(LineIcons.x, size: 11, color: colors['text.tooltip'])),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

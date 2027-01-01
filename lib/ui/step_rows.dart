@@ -506,6 +506,18 @@ String stepDetail(Strings strings, SessionItem step) {
   return files.isEmpty ? title : files.join(', ');
 }
 
+/// 过程行首行标题的实际行高，和行高一起决定首行图标、箭头与竖线的垂直居中位置。
+double stepLineHeight(BuildContext context) {
+  final style = context.sizes.steps(context.colors.textSecondary);
+  return MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+}
+
+/// 过程行首行锚点高度（图标、折叠箭头、用时和竖线均以此居中）。
+double stepAnchorHeight(double rowHeight, double lineHeight) => max(rowHeight, lineHeight);
+
+/// 过程行首行文字相对行顶的内边距，确保单行与多行的第一行均精确居中对齐图标。
+double stepTopInset(double rowHeight, double lineHeight) => max(0.0, (stepAnchorHeight(rowHeight, lineHeight) - lineHeight) / 2);
+
 class _Step extends StatelessWidget {
   const _Step(this.step, this.timeline, {this.rail = false, this.standalone = false, this.summary, this.live});
 
@@ -536,10 +548,10 @@ class _Step extends StatelessWidget {
     final sections = view?.sections ?? _sections(context, step);
     final open = _isOpen(context, step.id);
     final live = this.live;
-    final titleOnly = standalone && sections.isEmpty;
-    // 展开后正文里就有全文时，标题不重复。组内没有详情的步骤直接显示全文。
+    final titleOnly = sections.isEmpty;
+    // 展开后正文里就有全文时，标题不重复。无详情的步骤在收起态限一行，点击展开看全文。
     final repeats = step is ToolItem ? step.command != null : _thought(strings, (step as ReasoningItem).text).repeats;
-    final full = (!standalone && sections.isEmpty) || (open && !repeats);
+    final full = open && !repeats;
     final detail = _stepTitle(strings, step, view);
     final file =
         step is ToolItem &&
@@ -586,8 +598,9 @@ class _Step extends StatelessWidget {
           compact: !standalone,
           leading: live?.mark(context) ?? ToolChip(kind, failed: failed),
           step: true,
+          insetTitle: !titleOnly,
           title: titleOnly
-              ? _titleOnly(step.id, title, open, view?.jump)
+              ? _titleOnly(context, step.id, title, open, view?.jump, compact: !standalone)
               : Text.rich(title, maxLines: full ? null : 1, overflow: full ? null : TextOverflow.ellipsis),
           trailing: [
             if (diffs.isNotEmpty &&
@@ -632,12 +645,23 @@ class _Step extends StatelessWidget {
       ],
     );
     if (!rail) return column;
-    return CustomPaint(painter: _Rail(colors.borderSubtle, context.sizes.stepRow), child: column);
+    final anchorHeight = stepAnchorHeight(context.sizes.stepRow, stepLineHeight(context));
+    return CustomPaint(painter: _Rail(colors.borderSubtle, anchorHeight), child: column);
   }
 
-  // 单独一行、没有详情时，只有标题放不下才给展开入口。
-  Widget _titleOnly(String id, TextSpan title, bool open, VoidCallback? jump) => LayoutBuilder(
+  // 没有详情时，收起态限一行，只有放不下才给展开入口；展开后箭头和按钮仍对齐首行。
+  Widget _titleOnly(
+    BuildContext context,
+    String id,
+    TextSpan title,
+    bool open,
+    VoidCallback? jump, {
+    required bool compact,
+  }) => LayoutBuilder(
     builder: (context, bounds) {
+      final rowHeight = compact ? context.sizes.stepRow : 44.0;
+      final lineHeight = stepLineHeight(context);
+      final topInset = stepTopInset(rowHeight, lineHeight);
       final painter = TextPainter(
         text: title,
         textDirection: Directionality.of(context),
@@ -647,20 +671,71 @@ class _Step extends StatelessWidget {
       final overflow = painter.didExceedMaxLines;
       painter.dispose();
       if (!overflow) {
-        final text = Text.rich(title);
-        return jump == null ? text : FoldRow(id: null, title: text, onTap: jump);
-      }
-      return FoldRow(
-        id: id,
-        title: Text.rich(title, maxLines: open ? null : 1, overflow: open ? null : TextOverflow.ellipsis),
-        trailing: [
-          if (jump != null)
-            IconButton(
-              tooltip: Strings.of(context).openTask,
-              onPressed: jump,
-              icon: LineIcon(LineIcons.arrowSquareOut, size: context.sizes.iconToolbar, color: context.colors.link),
+        final text = Text.rich(title, maxLines: 1, overflow: TextOverflow.ellipsis);
+        if (jump == null) {
+          return Padding(padding: EdgeInsets.symmetric(vertical: topInset), child: text);
+        }
+        return InkWell(
+          borderRadius: TenonRadius.md,
+          onTap: jump,
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: topInset),
+            child: Row(
+              spacing: FoldRow._caretGap,
+              children: [
+                Flexible(child: text),
+                SizedBox(
+                  height: lineHeight,
+                  child: Center(
+                    child: FoldCaret(false, size: FoldRow._caretSize, color: context.colors.textTertiary),
+                  ),
+                ),
+              ],
             ),
-        ],
+          ),
+        );
+      }
+      return Semantics(
+        expanded: open,
+        child: InkWell(
+          borderRadius: TenonRadius.md,
+          onTap: () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: topInset),
+            child: Row(
+              spacing: FoldRow._caretGap,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: Text.rich(title, maxLines: open ? null : 1, overflow: open ? null : TextOverflow.ellipsis),
+                ),
+                SizedBox(
+                  height: lineHeight,
+                  child: Center(
+                    child: FoldCaret(open, size: FoldRow._caretSize, color: context.colors.textTertiary),
+                  ),
+                ),
+                if (jump != null)
+                  SizedBox(
+                    height: lineHeight,
+                    child: Center(
+                      child: IconButton(
+                        tooltip: Strings.of(context).openTask,
+                        onPressed: jump,
+                        style: IconButton.styleFrom(
+                          fixedSize: const Size(36, 36),
+                          minimumSize: Size.zero,
+                          padding: EdgeInsets.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: LineIcon(LineIcons.arrowSquareOut, size: 16, color: context.colors.textTertiary),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       );
     },
   );
@@ -989,6 +1064,7 @@ class FoldRow extends StatelessWidget {
     this.trailing = const [],
     this.compact = false,
     this.step = false,
+    this.insetTitle = true,
     this.onTap,
   });
 
@@ -998,6 +1074,9 @@ class FoldRow extends StatelessWidget {
 
   /// 过程行收起时要给右侧状态、文件按钮和用时留出一行。
   final bool step;
+
+  /// 为 true 时由 [FoldRow] 给过程行标题加首行对齐内边距；调用方自行处理点击区域时可关闭。
+  final bool insetTitle;
   final List<Widget> trailing;
   final bool compact;
   final VoidCallback? onTap;
@@ -1007,6 +1086,9 @@ class FoldRow extends StatelessWidget {
     final id = this.id;
     final open = id != null && _isOpen(context, id);
     final rowHeight = compact ? context.sizes.stepRow : 44.0;
+    final lineHeight = step ? stepLineHeight(context) : 0.0;
+    final anchorHeight = step ? stepAnchorHeight(rowHeight, lineHeight) : rowHeight;
+    final topInset = step && insetTitle ? stepTopInset(rowHeight, lineHeight) : 0.0;
     final linked = step && compact;
     return Semantics(
       expanded: id == null ? null : open,
@@ -1016,37 +1098,51 @@ class FoldRow extends StatelessWidget {
             onTap ??
             (id == null ? null : () => context.findAncestorStateOfType<TimelineViewState>()!.toggle(context, id)),
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: rowHeight),
+          constraints: BoxConstraints(minHeight: anchorHeight),
           child: LayoutBuilder(
             builder: (context, bounds) => Row(
               spacing: step ? SpaceTokens.space8 : 9,
-              crossAxisAlignment: linked ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+              crossAxisAlignment: step ? CrossAxisAlignment.start : CrossAxisAlignment.center,
               children: [
-                // 多行标题的图标也在第一行中央，和前后两段竖线相接。
-                if (linked)
+                // 过程行单行与多行展开时，左侧图标始终对齐第一行中央，与前后竖线相接。
+                if (step && leading != null)
                   SizedBox(
                     width: _chipSize,
-                    height: rowHeight,
+                    height: anchorHeight,
                     child: Center(child: leading),
                   )
+                else if (linked)
+                  SizedBox(width: _chipSize, height: anchorHeight)
                 else
                   ?leading,
                 Expanded(
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: rowHeight),
+                    constraints: BoxConstraints(minHeight: anchorHeight),
                     child: Row(
                       spacing: _caretGap,
+                      crossAxisAlignment: step ? CrossAxisAlignment.start : CrossAxisAlignment.center,
                       children: [
-                        Flexible(child: title),
+                        Flexible(
+                          child: topInset > 0
+                              ? Padding(padding: EdgeInsets.symmetric(vertical: topInset), child: title)
+                              : title,
+                        ),
                         if (id != null || onTap != null)
-                          FoldCaret(open, size: _caretSize, color: context.colors.textTertiary),
+                          step
+                              ? SizedBox(
+                                  height: anchorHeight,
+                                  child: Center(
+                                    child: FoldCaret(open, size: _caretSize, color: context.colors.textTertiary),
+                                  ),
+                                )
+                              : FoldCaret(open, size: _caretSize, color: context.colors.textTertiary),
                       ],
                     ),
                   ),
                 ),
-                if (step && !open && trailing.isNotEmpty)
+                if (step && trailing.isNotEmpty)
                   ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: rowHeight, maxWidth: bounds.maxWidth * 2 / 3),
+                    constraints: BoxConstraints(minHeight: anchorHeight, maxWidth: bounds.maxWidth * 2 / 3),
                     child: DefaultTextStyle.merge(
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1055,14 +1151,14 @@ class FoldRow extends StatelessWidget {
                         spacing: SpaceTokens.space4,
                         children: [
                           for (final item in trailing)
-                            if (item is IconButton) item else Flexible(child: item),
+                            if (item is IconButton || item is _Elapsed || item is _Running) item else Flexible(child: item),
                         ],
                       ),
                     ),
                   )
                 else if (trailing.isNotEmpty)
                   ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: linked ? rowHeight : 0, maxWidth: bounds.maxWidth / 2),
+                    constraints: BoxConstraints(maxWidth: bounds.maxWidth / 2),
                     child: Wrap(
                       spacing: 8,
                       runAlignment: WrapAlignment.center,
