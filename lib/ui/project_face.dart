@@ -33,9 +33,6 @@ Color imageFill(ProjectImageBackground? background) => switch (background) {
 LinearGradient letterGradient(String color) =>
     LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: avatarGradients[color]!);
 
-/// 系统识别的项目图标保留自己的方形轮廓。
-BorderRadius productRadius(double size) => BorderRadius.circular(size * 0.28);
-
 /// 名称最后一段的前两个英文字母或数字，中文名取第一个字。
 String faceLetters(String name) {
   final part = name.split(RegExp(r'[-_.\s]+')).where((part) => part.isNotEmpty).lastOrNull;
@@ -69,10 +66,11 @@ class _FaceBackground extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (shape == ProjectAvatarShape.none) return;
     final box = Offset.zero & size;
     final rect = box.deflate(outline.width / 2);
     final path = switch (shape) {
-      ProjectAvatarShape.circle => Path()..addOval(rect),
+      ProjectAvatarShape.circle || ProjectAvatarShape.none => Path()..addOval(rect),
       ProjectAvatarShape.roundedSquare =>
         Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(rect.width * 0.205))),
       ProjectAvatarShape.octagon => Path()..addPolygon(octagonPoints(rect), true),
@@ -135,9 +133,10 @@ class ProjectFace extends StatelessWidget {
       decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       child: Center(child: child),
     );
-    final backgroundShape = project == null || project.avatar is AvatarImage
+    final requestedShape = project == null || project.avatar is AvatarImage
         ? ProjectAvatarShape.circle
         : shape ?? project.avatarShape ?? ProjectAvatarShape.circle;
+    final backgroundShape = requestedShape == ProjectAvatarShape.none ? ProjectAvatarShape.circle : requestedShape;
     Widget gradient(Widget child) => CustomPaint(
       painter: _FaceBackground(backgroundShape, gradient: letterGradient(color)),
       child: Center(child: child),
@@ -150,10 +149,18 @@ class ProjectFace extends StatelessWidget {
       (TextAvatar(:final text), _) => gradient(letters(text)),
       (AvatarImage(), _) => switch (image) {
         null => fallback,
+        // 自动识别的产品图标保留原图轮廓与透明边，不额外裁圆角。
+        final image when project.avatarSource != null => Image.memory(
+          image,
+          fit: BoxFit.contain,
+          cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => fallback,
+        ),
         final image => ClipRRect(
-          borderRadius: project.avatarSource != null ? productRadius(size) : TenonRadius.full,
+          borderRadius: TenonRadius.full,
           child: ColoredBox(
-            color: imageFill(project.avatarSource != null ? null : project.imageBackground),
+            color: imageFill(project.imageBackground),
             child: Image.memory(
               image,
               fit: BoxFit.cover,
@@ -168,19 +175,28 @@ class ProjectFace extends StatelessWidget {
         context.colors['avatar.${folderColor(project.path).value}.tint'],
         PlaceIcon(icon, fallback: 'folder', size: size * 0.5, glyph: size * 0.5),
       ),
-      (null, BuiltinIcon(:final name)) => ObjectImage(
-        name,
-        size: size * (tagged && name == 'stack-typescript' ? 0.595 : 0.62),
-        frame: (image) => CustomPaint(
-          painter: _FaceBackground(backgroundShape, color: context.colors.field, outline: context.colors.avatarOutline),
-          child: Center(
-            child: tagged && name == 'stack-typescript'
-                ? Transform.translate(offset: Offset(-size * 0.03, -size * 0.03), child: image)
-                : image,
-          ),
-        ),
-        orElse: fallback,
-      ),
+      (null, BuiltinIcon(:final name)) =>
+        requestedShape == ProjectAvatarShape.none
+            ? Center(
+                child: ObjectImage(name, size: size * 0.88, orElse: fallback),
+              )
+            : ObjectImage(
+                name,
+                size: size * (tagged && name == 'stack-typescript' ? 0.595 : 0.62),
+                frame: (image) => CustomPaint(
+                  painter: _FaceBackground(
+                    backgroundShape,
+                    color: context.colors.field,
+                    outline: context.colors.avatarOutline,
+                  ),
+                  child: Center(
+                    child: tagged && name == 'stack-typescript'
+                        ? Transform.translate(offset: Offset(-size * 0.03, -size * 0.03), child: image)
+                        : image,
+                  ),
+                ),
+                orElse: fallback,
+              ),
       (null, null) => fallback,
     };
     final tag = size * 0.44;

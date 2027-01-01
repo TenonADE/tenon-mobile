@@ -745,9 +745,11 @@ class _DisplaySheetState extends State<_DisplaySheet> {
                       onTap: () => choose(option.source),
                       child: option.image == null
                           ? ObjectImage(option.icon!.name, size: 30)
-                          : ClipRRect(
-                              borderRadius: productRadius(30),
-                              child: Image.memory(base64Decode(option.image!.data), width: 30, height: 30),
+                          : Image.memory(
+                              base64Decode(option.image!.data),
+                              width: 30,
+                              height: 30,
+                              fit: BoxFit.contain,
                             ),
                     ),
                 _Choice(

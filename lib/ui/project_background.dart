@@ -17,7 +17,15 @@ class ShapePicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = Strings.of(context);
     final colors = context.colors;
-    final current = project.avatarShape ?? ProjectAvatarShape.circle;
+    final allowNone = project.avatar == null && project.icon is BuiltinIcon;
+    final options = allowNone
+        ? ProjectAvatarShape.values
+        : [
+            for (final shape in ProjectAvatarShape.values)
+              if (shape != ProjectAvatarShape.none) shape,
+          ];
+    final saved = project.avatarShape ?? ProjectAvatarShape.circle;
+    final current = !allowNone && saved == ProjectAvatarShape.none ? ProjectAvatarShape.circle : saved;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Column(
@@ -28,7 +36,7 @@ class ShapePicker extends StatelessWidget {
           Row(
             spacing: 6,
             children: [
-              for (final shape in ProjectAvatarShape.values)
+              for (final shape in options)
                 Expanded(
                   child: Semantics(
                     selected: current == shape,
