@@ -10,12 +10,24 @@ import '../state/artifact_files.dart';
 const _sandbox = 'https://sandbox.tenon.fans';
 
 class ArtifactSurface {
-  ArtifactSurface(this.openId, this.entry, this.read, this.failed);
+  ArtifactSurface(
+    this.openId,
+    this.entry,
+    this.read,
+    this.failed, {
+    this.desktop = false,
+    required ValueChanged<double> onScroll,
+    required VoidCallback onLoaded,
+  });
+
+  /// 跨域的 iframe 不报告滚动，也不理会网页的视口，所以顶栏常驻，不提供桌面视图。
+  static const native = false;
 
   final String openId;
   final String entry;
   final Future<ArtifactFile> Function(String) read;
   final VoidCallback failed;
+  final bool desktop;
   web.HTMLIFrameElement? _frame;
   late final _listener = _onMessage.toJS;
   Timer? _timeout;
@@ -78,6 +90,8 @@ class ArtifactSurface {
       _sandbox.toJS,
     );
   }
+
+  Future<double?> contentHeight() async => null;
 
   void dispose() {
     _timeout?.cancel();

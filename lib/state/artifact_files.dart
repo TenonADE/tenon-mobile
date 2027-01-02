@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:tenon_protocol/tenon_protocol.dart';
@@ -46,6 +47,12 @@ typedef _Key = ({String? sessionId, String? projectId, String? artifactId, int? 
 
 Future<ArtifactDetail> getArtifact(DaemonClient client, String id) async =>
     (await client.request<ArtifactDetailResult>(GetArtifact(artifactId: id))).artifact;
+
+/// 比正在看的 [current] 新的版本，没有时为 null。
+int? newerVersion(int? current, int? listed, int? fetched) {
+  final latest = max(listed ?? 0, fetched ?? 0);
+  return current == null || latest <= current ? null : latest;
+}
 
 Future<void> deleteArtifact(DaemonClient client, String id) async {
   await client.request<Ok>(DeleteArtifact(artifactId: id));
