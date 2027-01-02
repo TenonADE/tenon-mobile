@@ -226,6 +226,7 @@ class _Fields extends StatelessWidget {
     final sizes = context.sizes;
     final onChanged = this.onChanged;
     final choice = data.kind == ReplyKind.choice;
+    final send = ActionButton(label, primary: true, color: colors.input, onPressed: onSend);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Column(
@@ -277,7 +278,16 @@ class _Fields extends StatelessWidget {
               ),
           if (note case final note?)
             Semantics(liveRegion: true, child: Text(note, style: sizes.meta(colors.textSecondary))),
-          ActionButton(label, primary: true, color: colors.input, onPressed: onSend),
+          // 窄屏占满一行，方便单手点，宽屏按文字宽度靠右。
+          LayoutBuilder(
+            builder: (context, constraints) => constraints.maxWidth < 480
+                ? send
+                : Align(
+                    alignment: Alignment.centerRight,
+                    heightFactor: 1,
+                    child: SizedBox(width: send.widthIn(context) + 28, child: send),
+                  ),
+          ),
         ],
       ),
     );
