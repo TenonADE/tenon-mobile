@@ -357,7 +357,7 @@ class _SlotState extends State<_Slot> {
             maxLength: ReplyAsk.maxText,
             onChanged: onChanged,
             style: style,
-            decoration: colors.inputDecoration(hint: hint).copyWith(counterText: ''),
+            decoration: colors.inputDecoration(hint: hint, fill: colors.raised).copyWith(counterText: ''),
           ),
         ),
       );
@@ -367,7 +367,8 @@ class _SlotState extends State<_Slot> {
       textField: !select,
       label: field.label,
       child: Material(
-        color: colors.input,
+        // 和选择卡的选项同一种底色，不能改时才变灰。
+        color: onChanged == null ? colors.input : colors.raised,
         borderRadius: TenonRadius.md,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
