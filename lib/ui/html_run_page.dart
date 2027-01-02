@@ -472,7 +472,13 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
 
   void _setWide(bool wide) {
     _wide = wide;
-    _reload();
+    if (_surface != null) {
+      _reload();
+    } else if (_problem != null) {
+      // 可能连清单都没读到，从头来。
+      unawaited(_open());
+    }
+    // 还在读清单时只记住，读完按它加载。
     if (widget.snapshot case final snapshot?) widget.view.setDesktop(widget.computer.host.id, snapshot.id, wide);
   }
 
