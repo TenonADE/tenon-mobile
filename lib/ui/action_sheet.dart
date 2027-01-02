@@ -12,8 +12,10 @@ class SheetItem {
     this.trailing,
     this.note,
     this.checked = false,
+    this.toggled,
     this.enabled = true,
     this.divided = false,
+    this.danger = false,
     this.items,
     this.detail,
     this.onTap,
@@ -29,10 +31,16 @@ class SheetItem {
   /// 写在行尾的补充，例如提醒时间。
   final String? note;
   final bool checked;
+
+  /// 行尾显示成开关，点整行切换。
+  final bool? toggled;
   final bool enabled;
 
   /// 上面有一条分隔线。
   final bool divided;
+
+  /// 删除这类不能撤销的。
+  final bool danger;
   final List<SheetItem>? items;
 
   /// 点开后写在标题下面的说明。
@@ -96,33 +104,50 @@ class _ActionSheetState extends State<_ActionSheet> {
             ),
           for (final item in _opened?.items ?? widget.items) ...[
             if (item.divided) Divider(height: 9, thickness: 1, indent: 14, endIndent: 14, color: colors.borderSubtle),
-            InkWell(
-              onTap: item.enabled ? () => _tap(item) : null,
-              borderRadius: TenonRadius.md,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 50),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: Row(
-                  spacing: 14,
-                  children: [
-                    ?item.leading,
-                    if (item.icon case final icon?)
-                      LineIcon(icon, size: context.sizes.iconToolbar, color: colors.textSecondary),
-                    Expanded(
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 14,
-                        children: [
-                          Text(item.label, style: item.enabled ? context.sizes.ui(colors.textPrimary) : small),
-                          if (item.note case final note?) Text(note, style: small),
-                          ?item.trailing,
-                        ],
+            MergeSemantics(
+              child: InkWell(
+                onTap: item.enabled ? () => _tap(item) : null,
+                borderRadius: TenonRadius.md,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 50),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Row(
+                    spacing: 14,
+                    children: [
+                      ?item.leading,
+                      if (item.icon case final icon?)
+                        LineIcon(
+                          icon,
+                          size: context.sizes.iconToolbar,
+                          color: item.danger && item.enabled ? colors.error : colors.textSecondary,
+                        ),
+                      Expanded(
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 14,
+                          children: [
+                            Text(
+                              item.label,
+                              style: item.enabled
+                                  ? context.sizes.ui(item.danger ? colors.error : colors.textPrimary)
+                                  : small,
+                            ),
+                            if (item.note case final note?) Text(note, style: small),
+                            ?item.trailing,
+                          ],
+                        ),
                       ),
-                    ),
-                    if (item.items != null) LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
-                    if (item.checked) LineIcon(LineIcons.check, size: context.sizes.icon, color: colors.link),
-                  ],
+                      if (item.items != null) LineIcon(LineIcons.caretRight, size: 16, color: colors.textTertiary),
+                      if (item.checked) LineIcon(LineIcons.check, size: context.sizes.icon, color: colors.link),
+                      if (item.toggled case final on?)
+                        ExcludeFocus(
+                          child: IgnorePointer(
+                            child: Switch(value: on, onChanged: item.enabled ? (_) {} : null),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

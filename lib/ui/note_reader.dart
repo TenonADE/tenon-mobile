@@ -17,14 +17,17 @@ import 'section.dart';
 import 'theme.dart';
 
 class NoteBody extends StatelessWidget {
-  NoteBody(String text, {this.header, super.key}) : blocks = markdownSections(text);
+  NoteBody(String text, {this.header, this.inset = EdgeInsets.zero, super.key}) : blocks = markdownSections(text);
   final List<String> blocks;
   final Widget? header;
+
+  /// 被顶栏和系统横条盖住的部分，正文能滚到下面去。
+  final EdgeInsets inset;
 
   @override
   Widget build(BuildContext context) => PageArea(
     child: ListView.separated(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(18) + inset,
       itemCount: blocks.length + (header == null ? 0 : 1),
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (_, index) {

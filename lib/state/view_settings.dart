@@ -12,7 +12,8 @@ class ViewSettings extends ChangeNotifier {
       _computer = saved['computer'] as String?,
       _sidebar = saved['sidebar'] != false,
       _range = RecentRange.values.asNameMap()[saved['range']] ?? RecentRange.today,
-      _folded = {...?(saved['folded'] as List?)?.cast<String>()};
+      _folded = {...?(saved['folded'] as List?)?.cast<String>()},
+      _desktop = {...?(saved['desktop'] as List?)?.cast<String>()};
 
   static Future<ViewSettings> load(Vault vault) async => ViewSettings._(vault, await vault.view());
 
@@ -22,6 +23,7 @@ class ViewSettings extends ChangeNotifier {
   bool _sidebar;
   RecentRange _range;
   final Set<String> _folded;
+  final Set<String> _desktop;
 
   /// 显示状态视图，否则按项目。
   bool get activity => _activity;
@@ -58,6 +60,17 @@ class ViewSettings extends ChangeNotifier {
     _save();
   }
 
+  /// 用桌面视图打开的产物，切换版本后仍有效。
+  bool desktop(String hostId, String artifactId) => _desktop.contains('$hostId/$artifactId');
+
+  void setDesktop(String hostId, String artifactId, bool value) {
+    final key = '$hostId/$artifactId';
+    if (!(value ? _desktop.add(key) : _desktop.remove(key))) return;
+    // 产物可能在别处删掉，只留最近的。
+    if (_desktop.length > 200) _desktop.remove(_desktop.first);
+    _save();
+  }
+
   void _save() {
     unawaited(
       _vault.saveView({
@@ -66,6 +79,7 @@ class ViewSettings extends ChangeNotifier {
         'sidebar': _sidebar,
         'range': _range.name,
         'folded': [..._folded],
+        if (_desktop.isNotEmpty) 'desktop': [..._desktop],
       }),
     );
     notifyListeners();
