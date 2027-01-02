@@ -71,6 +71,8 @@ class _MentionFieldState extends State<MentionField> {
   @override
   void initState() {
     super.initState();
+    _input.addListener(_takeFocus);
+    _takeFocus();
     if (widget.chat != null) {
       _changes.addListener(_updateSuggestion);
       _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateSuggestion());
@@ -87,10 +89,15 @@ class _MentionFieldState extends State<MentionField> {
 
   @override
   void dispose() {
+    _input.removeListener(_takeFocus);
     _lifecycle?.dispose();
     if (widget.chat != null) _changes.removeListener(_updateSuggestion);
     _focus.dispose();
     super.dispose();
+  }
+
+  void _takeFocus() {
+    if (_input.takeFocus()) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focus.requestFocus() : null);
   }
 
   String? get _eligibleTurn {

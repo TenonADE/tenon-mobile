@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 
@@ -46,4 +47,53 @@ Future<ArtifactFile> themedArtifact(ArtifactFile file, String? variables) async 
   final offset = _prefix.firstMatch(html)!.end;
   final result = html.replaceRange(offset, offset, '<style>$variables\n$css</style>');
   return (bytes: utf8.encode(result), mimeType: file.mimeType);
+}
+
+/// 桌面视图按这个宽度排版，窗口本来就有这么宽时不需要。
+const desktopWidth = 1024.0;
+
+// 跳过注释、脚本这类原文和属性里的字符串，只看真正的标签。
+final _tags = RegExp(
+  r'<!--(?:-?>|[\s\S]*?(?:--!?>|$))'
+  r'|<(script|style|textarea|title|template|noscript|iframe|xmp)\b[\s\S]*?(?:</\1\s*>|$)'
+  r"""|<[a-z/](?:"[^"]*"|'[^']*'|[^'">])*>""",
+  caseSensitive: false,
+);
+final _attribute = RegExp(r"""([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""");
+
+/// 改写网页自带的视口。[window] 为窗口宽度时换成桌面视图，否则只去掉禁止缩放的设置。
+String viewportHtml(String html, {double? window}) {
+  final result = html.replaceAllMapped(_tags, (match) {
+    final tag = match[0]!;
+    if (!tag.startsWith(RegExp(r'<meta[\s/]', caseSensitive: false))) return tag;
+    final attributes = {for (final a in _attribute.allMatches(tag)) a[1]!.toLowerCase(): a[2] ?? a[3] ?? a[4] ?? ''};
+    if (attributes['name']?.trim().toLowerCase() != 'viewport') return tag;
+    if (window != null) return '';
+    final content = attributes['content'] ?? '';
+    final kept = content
+        .split(RegExp('[,;]'))
+        .where((part) => !RegExp(r'^\s*(user-scalable|maximum-scale)\s*=', caseSensitive: false).hasMatch(part))
+        .join(',');
+    return kept.length == content.length ? tag : '<meta name="viewport" content="${kept.replaceAll('"', '')}">';
+  });
+  if (window == null) return result;
+  // 手机停在看得清字的大小，左右滑着看。竖屏平板差得不多，直接放下整页。
+  final whole = min(1.0, (window / desktopWidth * 1000).floor() / 1000);
+  final scale = whole >= 0.7 ? whole : 0.8;
+  final offset = _prefix.firstMatch(result)!.end;
+  return result.replaceRange(
+    offset,
+    offset,
+    '<meta name="viewport" content="width=${desktopWidth.round()},initial-scale=$scale,'
+    'minimum-scale=$whole,maximum-scale=5,user-scalable=yes">',
+  );
+}
+
+/// 只改送进 WebView 的内容，存档文件不变。
+ArtifactFile viewportFile(ArtifactFile file, {double? window}) {
+  if (file.mimeType.split(';').first.trim().toLowerCase() != 'text/html') return file;
+  // 逐字节对应，别的编码里的文字原样留着。开头的 BOM 会挡住对文档开头的判断。
+  final bom = file.bytes.length >= 3 && file.bytes[0] == 0xef && file.bytes[1] == 0xbb && file.bytes[2] == 0xbf;
+  final html = latin1.decode(bom ? file.bytes.sublist(3) : file.bytes);
+  return (bytes: latin1.encode(viewportHtml(html, window: window)), mimeType: file.mimeType);
 }

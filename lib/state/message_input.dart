@@ -146,6 +146,37 @@ class MessageInput extends TextEditingController {
     notifyListeners();
   }
 
+  /// 同一条已经作为卡片或 @ 引用。没写来源的存在这台电脑上，即 [deviceId]。
+  bool cites(SessionMention ref, String deviceId) => mentions.any(
+    (m) => m.kind == ref.kind && m.id == ref.id && (m.deviceId ?? deviceId) == (ref.deviceId ?? deviceId),
+  );
+
+  /// 接在草稿末尾，原有的文字和引用不变。
+  void cite(SessionMention ref, String deviceId) {
+    if (!cites(ref, deviceId)) {
+      final before = text.isEmpty || text.trimRight() != text ? text : '$text ';
+      final next = '$before@${ref.title} ';
+      edit(
+        TextEditingValue(
+          text: next,
+          selection: TextSelection.collapsed(offset: next.length),
+        ),
+        picked: ref.at(before.length),
+      );
+    }
+    _focusWanted = true;
+    notifyListeners();
+  }
+
+  bool _focusWanted = false;
+
+  /// 输入框显示出来后取走一次。
+  bool takeFocus() {
+    final wanted = _focusWanted;
+    _focusWanted = false;
+    return wanted;
+  }
+
   void unpin() {
     mentions = inline.toList();
     notifyListeners();

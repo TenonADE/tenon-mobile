@@ -525,6 +525,19 @@ class Conversation extends ChangeNotifier {
       uploads.files.length <= maxUploads &&
       (draft.canSubmit(uploads.files.isNotEmpty) || _readyBatch != null && (handoff.runtime == null || inPlace));
 
+  /// 现在能不能把工作台里的 [ref] 引用到草稿里。只读的子会话没有输入框。
+  bool canCite(SessionMention ref) {
+    final host = computer;
+    final current = session;
+    if (host == null || current == null || current.readOnly || sending) return false;
+    if (host.sessions?.any((s) => s.id == current.parentSessionId) ?? false) return false;
+    return supportsMentions(_client, draft.partners, [
+          ...draft.mentions,
+          if (!draft.cites(ref, host.host.deviceId)) ref,
+        ], host.host.deviceId) &&
+        host.resourceIssue([ref]) == null;
+  }
+
   /// 改提问卡 [item] 里第 [index] 题的填写。
   void pick(QuestionBatchItem item, int index, BatchPick Function(BatchPick pick) change) {
     if (batchLocked) return;

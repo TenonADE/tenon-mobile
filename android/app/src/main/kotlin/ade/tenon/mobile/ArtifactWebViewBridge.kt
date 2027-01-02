@@ -120,6 +120,10 @@ private class ArtifactClient(private val openId: String, private val channel: Me
             200, "OK", headers, ByteArrayInputStream(bytes))
     }
 
+    override fun onPageFinished(view: WebView, url: String?) {
+        channel.invokeMethod("loaded", null)
+    }
+
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (request.isForMainFrame) channel.invokeMethod("failed", null)
     }
