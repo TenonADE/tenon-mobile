@@ -14,7 +14,7 @@ class ArtifactSurface {
     this.entry,
     this.read,
     this.failed, {
-    this.desktop = false,
+    this.window,
     required this.onScroll,
     required this.onLoaded,
   });
@@ -26,7 +26,9 @@ class ArtifactSurface {
   final String entry;
   final Future<ArtifactFile> Function(String) read;
   final VoidCallback failed;
-  final bool desktop;
+
+  /// 桌面视图按多宽的窗口加载，普通视图为 null。
+  final double? window;
 
   /// 离页面开头多远，单位是物理像素。
   final ValueChanged<double> onScroll;
@@ -42,7 +44,7 @@ class ArtifactSurface {
     final android = controller.platform as AndroidWebViewController;
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
     // 不开这一项时，系统忽略网页视口里的宽度。双指缩放和隐藏缩放按钮是插件的默认设置。
-    if (desktop) await android.setUseWideViewPort(true);
+    if (window != null) await android.setUseWideViewPort(true);
     await android.setOnScrollPositionChange((position) {
       if (!_disposed) onScroll(position.y);
     });
@@ -77,14 +79,16 @@ class ArtifactSurface {
     return WebViewWidget(controller: controller);
   }
 
-  /// 网页内容的高度，单位是逻辑像素，还没排好版时为 null。
-  Future<double?> contentHeight() async {
+  /// 没有缩放时网页内容的宽高，不随双指缩放改变，还没排好版时为 null。
+  Future<Size?> contentSize() async {
     try {
-      final height = await _view?.runJavaScriptReturningResult(
-        '(document.scrollingElement || document.documentElement).scrollHeight * '
-        '(window.visualViewport ? visualViewport.scale : 1)',
+      final result = await _view?.runJavaScriptReturningResult(
+        '(e => e.scrollWidth + "x" + e.scrollHeight)(document.scrollingElement || document.documentElement)',
       );
-      return _disposed || height is! num || height <= 0 ? null : height.toDouble();
+      final size = RegExp(r'(\d+)x(\d+)').firstMatch('$result');
+      if (_disposed || size == null) return null;
+      final height = double.parse(size[2]!);
+      return height <= 0 ? null : Size(double.parse(size[1]!), height);
     } on Exception {
       return null;
     }

@@ -52,6 +52,14 @@ Future<ArtifactFile> themedArtifact(ArtifactFile file, String? variables) async 
 /// 桌面视图按这个宽度排版，窗口本来就有这么宽时不需要。
 const desktopWidth = 1024.0;
 
+/// 桌面视图在 [window] 这么宽的窗口里放下整页的倍数。
+double _wholePage(double window) => min(1.0, (window / desktopWidth * 1000).floor() / 1000);
+
+/// 双指最小能缩到几倍。[loaded] 是写进桌面视口的窗口宽度，普通视图为 null，[window] 是现在的宽度。
+/// 网页有横向溢出时，普通视图也能缩到放下 [content] 这么宽。
+double lowestScale(double? loaded, {required double window, required double content}) =>
+    loaded == null ? min(1.0, window / max(content, 1)) : max(_wholePage(loaded), _wholePage(window));
+
 // 跳过注释、脚本这类原文和属性里的字符串，只看真正的标签。
 final _tags = RegExp(
   r'<!--(?:-?>|[\s\S]*?(?:--!?>|$))'
@@ -78,7 +86,7 @@ String viewportHtml(String html, {double? window}) {
   });
   if (window == null) return result;
   // 手机停在看得清字的大小，左右滑着看。竖屏平板差得不多，直接放下整页。
-  final whole = min(1.0, (window / desktopWidth * 1000).floor() / 1000);
+  final whole = _wholePage(window);
   final scale = whole >= 0.7 ? whole : 0.8;
   final offset = _prefix.firstMatch(result)!.end;
   return result.replaceRange(

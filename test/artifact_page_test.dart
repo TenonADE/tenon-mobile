@@ -119,6 +119,23 @@ void main() {
       expect(viewportHtml('', window: 800), contains('initial-scale=0.781,minimum-scale=0.781'));
     });
 
+    test('最小倍数和写进桌面视口的一致，转屏后按新的宽度，普通视图只有横向溢出时才能缩小', () {
+      for (final window in [360.0, 800.0]) {
+        final scale = lowestScale(window, window: window, content: desktopWidth);
+        expect(viewportHtml('', window: window), contains('minimum-scale=$scale,'));
+      }
+      expect(lowestScale(360, window: 800, content: desktopWidth), 0.781);
+      expect(lowestScale(800, window: 360, content: desktopWidth), 0.781);
+      expect(lowestScale(null, window: 390, content: 390), 1);
+      expect(lowestScale(null, window: 390, content: 780), 0.5);
+      // 桌面视图里按 0.8 倍看着超过一屏，缩到整页后就不够一屏。
+      const bar = 52.0;
+      final lowest = lowestScale(390, window: 390, content: desktopWidth);
+      expect(BarReveal.fits(1500 * 0.8, 800, bar), isFalse);
+      expect(BarReveal.fits(1500 * lowest, 800, bar), isTrue);
+      expect(BarReveal.fits(3000 * lowest, 800, bar), isFalse);
+    });
+
     test('普通视图只去掉禁止缩放的设置', () {
       expect(viewportHtml(meta), meta);
       expect(

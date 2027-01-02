@@ -238,7 +238,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     _bar = bar;
     if (_generation == 0 || changed && _surface != null) {
       unawaited(_open());
-    } else if (_surface case final surface? when surface.desktop != (_wide && _canWiden)) {
+    } else if (_surface case final surface? when (surface.window != null) != (_wide && _canWiden)) {
       _reload();
     } else if (resized && _markdown != null) {
       _view = _noteView();
@@ -293,15 +293,24 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     final surface = _surface;
     if (surface == null || _measuring || MediaQuery.viewInsetsOf(context).bottom > 0) return;
     _measuring = true;
-    final content = await surface.contentHeight();
+    final content = await surface.contentSize();
     _measuring = false;
     if (!mounted || surface != _surface || content == null) return;
-    final long = !BarReveal.fits(content, _area.height - _bottom, _bar);
+    // 按缩到最小时算，不看现在缩放了多少，缩到放下整页时底部也要能看到。
+    final lowest = lowestScale(surface.window, window: _area.width, content: content.width);
+    final long = !BarReveal.fits(content.height * lowest, _area.height - _bottom, _bar);
     if (long == _long) return;
     setState(() {
       _reveal.reset();
       _long = long;
     });
+  }
+
+  /// 点网页里的按钮可能让内容变短，这时没有滚动可以触发重量。
+  Future<void> _touched() async {
+    final surface = _surface;
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    if (mounted && surface == _surface) await _measure();
   }
 
   /// 脚本可能在加载完以后才填内容，稍后再量两次。
@@ -398,8 +407,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     // 只清实时目录，历史版本的资源跨页面复用。
     if (widget.session case final session?) clearArtifactFiles(client, session.id);
     final version = _version;
-    final desktop = _wide && _canWiden;
-    final window = desktop ? _area.width : null;
+    final window = _wide && _canWiden ? _area.width : null;
     late final ArtifactSurface surface;
     void fail(ArtifactProblem reason) {
       if (_surface != surface) return;
@@ -434,7 +442,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
       entry,
       read,
       () => fail(ArtifactProblem.sandbox),
-      desktop: desktop,
+      window: window,
       onScroll: (y) {
         if (_surface == surface) _scrolled(y / MediaQuery.devicePixelRatioOf(context));
       },
@@ -700,7 +708,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
                     _Slide(
                       top: _long && !_reveal.docked ? 0 : _bar,
                       height: _long ? height : height - _bar,
-                      child: view,
+                      child: Listener(onPointerUp: (_) => unawaited(_touched()), child: view),
                     ),
                   _Slide(
                     top: shown ? 0 : -_bar,
