@@ -840,34 +840,23 @@ class TurnStatus extends StatelessWidget {
             if (ms != null && ms >= 0) elapsedText(strings, Duration(milliseconds: ms)),
             ?cost,
           ].join(' · ');
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [
-              RunMark(runState(item)),
-              Flexible(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: activityText(strings, item),
-                        style: context.sizes.steps(context.colors.textPrimary, weight: FontWeight.w600),
-                      ),
-                      TextSpan(text: '  $facts', style: context.sizes.meta(context.colors.textSecondary)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+          return FoldRow(
+            id: null,
+            step: true,
+            leading: RunMark(runState(item)),
+            title: Text(
+              activityText(strings, item),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.sizes.steps(context.colors.textPrimary, weight: FontWeight.w600),
+            ),
+            trailing: [if (facts.isNotEmpty) Text(facts, style: context.sizes.meta(context.colors.textSecondary))],
           );
         },
       );
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: context.colors.replyCards ? 16 : 0, vertical: 8),
-          child: line,
-        ),
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: context.colors.replyCards ? 16 : 0),
+        child: line,
       );
     }
     return _reason(strings);
