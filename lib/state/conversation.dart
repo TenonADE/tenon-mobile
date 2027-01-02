@@ -12,6 +12,7 @@ import 'message_input.dart';
 import 'model_config.dart';
 import 'outbox.dart';
 import 'reply.dart';
+import 'reply_ask.dart';
 import 'session_images.dart';
 import 'timeline.dart';
 import 'uploads.dart';
@@ -49,6 +50,12 @@ class ActionFailure {
 enum OlderPage { idle, loading, failed }
 
 enum SendMode { send, steer, queue }
+
+/// 回复里一张卡片的状态。[view] 表示只供查看，[writing] 表示这条回复还没写完。
+enum AskPhase { open, writing, view, sending, queued, answered, skipped }
+
+/// 现在不能从卡片上发送的原因。
+enum AskBlock { offline, question, handoff }
 
 /// 一个会话的消息流、输入内容和发送状态。
 class Conversation extends ChangeNotifier {
@@ -236,6 +243,84 @@ class Conversation extends ChangeNotifier {
     }
   }
 
+  /// 托盘里显示的队列。输入框和卡片自己显示正在发的，断线没确认的除外。
+  List<Queued> get queue => [
+    for (final item in box.items)
+      if (!item.direct && (item.card == null || item.sent == null || interrupted)) item,
+  ];
+
+  final _askDrafts = <String, AskDraft>{};
+
+  /// 卡片上没发送的选择和填写。卡片滚出屏幕会销毁，所以放在这里。
+  AskDraft askDraft(String reply, int index, ReplyAsk ask) => _askDrafts['$reply/$index'] ??= AskDraft(ask.initial);
+
+  /// 卡片上的回答已经收下、消息还没到，这时不能再答一次。
+  final _askSent = <({String card, String text})>[];
+
+  /// 回复 [id] 里第 [index] 张卡现在的样子。只有用户自己的对话能操作，派出的任务、子 Agent 和归档的只供查看。
+  ({AskPhase phase, List<String>? values}) askState(String id, int index) {
+    const view = (phase: AskPhase.view, values: null);
+    final timeline = displayTimeline;
+    final reply = timeline?.item(id);
+    if (timeline == null || reply is! AgentMessageItem) return view;
+    final asks = ReplyAsk.of(reply);
+    final later = timeline.allItems.skipWhile((item) => item.id != id).skip(1);
+    final (:values, :skipped) = ReplyAsk.state(reply, index, later, timeline.isIncoming);
+    if (values != null) return (phase: AskPhase.answered, values: values);
+    List<String>? given(String? card, String text) =>
+        card == id && ReplyAsk.answered(asks, text) == index ? asks[index].read(text) : null;
+    for (final item in box.items) {
+      if (given(item.card, item.text) case final values?) {
+        return (phase: item.sent == null ? AskPhase.queued : AskPhase.sending, values: values);
+      }
+    }
+    if (skipped) return (phase: AskPhase.skipped, values: null);
+    for (final sent in _askSent) {
+      if (given(sent.card, sent.text) case final values?) return (phase: AskPhase.sending, values: values);
+    }
+    final current = session;
+    if (current == null ||
+        current.readOnly ||
+        current.parentSessionId != null ||
+        current.delegatedFrom != null ||
+        current.archived == true) {
+      return view;
+    }
+    return (phase: timeline.writing(reply) ? AskPhase.writing : AskPhase.open, values: null);
+  }
+
+  /// 发消息会跳过正在等的提问，所以要先回答它。
+  AskBlock? get askBlock => !live || !_available || _client.paused
+      ? AskBlock.offline
+      : timeline?.questionToSkip != null
+      ? AskBlock.question
+      : handoff.runtime != null
+      ? AskBlock.handoff
+      : null;
+
+  /// 把卡片上的回答作为一条普通消息发出，输入框里的内容不动。[card] 是卡片所在的回复。
+  Future<void> sendAsk(String card, String text) async {
+    if (askBlock != null || isLongText(text) || box.items.any((item) => item.card == card && item.text == text)) return;
+    final how = mode(text, false);
+    final current = session;
+    final item = Queued(
+      id: newRequestId(),
+      text: text,
+      files: const [],
+      partners: const [],
+      config: _nextConfig ?? (how == SendMode.send ? null : current?.config),
+      runtimeId: current?.runtimeId ?? _nextRuntimeId,
+      peerId: current?.remote?.peerId,
+      card: card,
+    );
+    failure = null;
+    if (how != SendMode.queue) return _post(item, how);
+    box.items.add(item);
+    notifyListeners();
+    await _save();
+    pump();
+  }
+
   /// 正在停止的一轮。
   String? _stoppingTurnId;
 
@@ -373,6 +458,7 @@ class Conversation extends ChangeNotifier {
         timeline = Timeline(snapshot);
         if (_limit >= DaemonClient.pageSize) computer?.cache.changed();
         _awaitTurn = null;
+        _askSent.clear();
         _fillingSteps = null;
         _completeSteps();
         // 快照里还在等，说明之前的结果没有生效，可以重新处理。
@@ -827,6 +913,7 @@ class Conversation extends ChangeNotifier {
         if (isLongText(text)) throw const RequestFailed(CommandError(code: 'FrameTooLarge', message: 'Text too long'));
         final result = await _client.request<CommandResult>(command, requestId: item.id);
         box.items.remove(item);
+        if (item.card case final card?) _askSent.add((card: card, text: item.text));
         if (item.direct) {
           draft.clear();
           uploads.clear([for (final file in item.files) file.id]);

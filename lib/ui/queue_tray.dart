@@ -33,7 +33,7 @@ class QueueTray extends StatelessWidget {
             child: ListenableBuilder(
               listenable: Listenable.merge([chat, chat.computer]),
               builder: (context, _) {
-                if (chat.box.items.every((item) => item.direct)) {
+                if (chat.queue.isEmpty) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (context.mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
                   });
@@ -80,7 +80,7 @@ class QueueTray extends StatelessWidget {
 
   Widget _list(BuildContext context) {
     final strings = Strings.of(context);
-    final items = chat.box.items.where((item) => !item.direct).toList();
+    final items = chat.queue;
     final paused = chat.box.paused;
     return Semantics(
       label: strings.queueTitle,

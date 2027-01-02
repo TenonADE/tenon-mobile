@@ -1,0 +1,776 @@
+{
+ "cards": [
+  {
+   "name": "选择卡认出推荐和说明，选项去掉加粗",
+   "text": "```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```",
+   "expect": {
+    "show": "card",
+    "kind": "choice",
+    "title": "先做哪一种？",
+    "recommended": 0,
+    "rows": [
+     [
+      "先改手机产物页",
+      "昨天用着最不顺的地方"
+     ],
+     [
+      "先改对话卡片",
+      ""
+     ]
+    ]
+   }
+  },
+  {
+   "name": "表单认出必填、下拉、默认值和提示",
+   "text": "```ui form\ntitle: 填一下发布信息\n\n| 字段 | 可选值 | 默认 | 提示 |\n| --- | --- | --- | --- |\n| 版本 * | | 1.0.0 | |\n| 渠道 * | 测试版 / 正式版 | 测试版 | |\n| 一句话说明 | | | 这一版改了什么 |\n```",
+   "expect": {
+    "show": "card",
+    "kind": "form",
+    "title": "填一下发布信息",
+    "fields": [
+     {
+      "label": "版本",
+      "options": [],
+      "value": "1.0.0",
+      "hint": "",
+      "required": true
+     },
+     {
+      "label": "渠道",
+      "options": [
+       "测试版",
+       "正式版"
+      ],
+      "value": "测试版",
+      "hint": "",
+      "required": true
+     },
+     {
+      "label": "一句话说明",
+      "options": [],
+      "value": "",
+      "hint": "这一版改了什么",
+      "required": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "表单可以只有一列，可选值不留空格也认得，默认值不在其中时不预选",
+   "text": "```ui form\ntitle: 环境\n\n| 字段 | 可选值 | 默认 |\n|---|---|---|\n| 系统 | macOS/Linux | Windows |\n```",
+   "expect": {
+    "show": "card",
+    "kind": "form",
+    "fields": [
+     {
+      "label": "系统",
+      "options": [
+       "macOS",
+       "Linux"
+      ],
+      "value": "",
+      "hint": "",
+      "required": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "设置和表格之间缺空行照常识别",
+   "text": "```ui stats\ntitle: 本周\n名称 | 数值\n:--- | ---:\n一|1\n```",
+   "expect": {
+    "show": "card",
+    "kind": "stats",
+    "title": "本周",
+    "rows": [
+     [
+      "一",
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "用短横线或空行隔开也照常识别",
+   "text": "```ui stats\ntitle: 本周\n---\n名称 | 数值\n:--- | ---:\n一|1\n\n二|2\n```",
+   "expect": {
+    "show": "card",
+    "kind": "stats",
+    "title": "本周",
+    "rows": [
+     [
+      "一",
+      "1"
+     ],
+     [
+      "二",
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "写完但围栏没闭合，按能认出的显示",
+   "text": "```ui stats\n名称 | 数值\n:--- | ---:\n一|1",
+   "expect": {
+    "show": "card",
+    "kind": "stats",
+    "rows": [
+     [
+      "一",
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "列数不符退成表格，不丢单元格",
+   "text": "```ui stats\ntitle: 本周\nunit: 次\n\n名称 | 数值\n:--- | ---:\n一|1|多出来的\n二\n```",
+   "expect": {
+    "show": "table",
+    "notes": [
+     "本周 · 次"
+    ],
+    "header": [
+     "名称",
+     "数值",
+     ""
+    ],
+    "rows": [
+     [
+      "一",
+      "1",
+      "多出来的"
+     ],
+     [
+      "二",
+      "",
+      ""
+     ]
+    ]
+   }
+  },
+  {
+   "name": "数值不合法退成表格",
+   "text": "```ui chart\n名称 | 数值\n:--- | ---:\n一|很多\n```",
+   "expect": {
+    "show": "table",
+    "notes": [],
+    "header": [
+     "名称",
+     "数值"
+    ],
+    "rows": [
+     [
+      "一",
+      "很多"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "总量不是正数退成表格",
+   "text": "```ui usage\n| 项目 | A | B |\n| --- | --- | --- |\n一|1|0\n```",
+   "expect": {
+    "show": "table",
+    "notes": [],
+    "header": [
+     "项目",
+     "A",
+     "B"
+    ],
+    "rows": [
+     [
+      "一",
+      "1",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "不认识的图表类型退成表格",
+   "text": "```ui chart\ntype: pie\n\n名称 | 数值\n:--- | ---:\n一|1\n```",
+   "expect": {
+    "show": "table",
+    "notes": [],
+    "header": [
+     "名称",
+     "数值"
+    ],
+    "rows": [
+     [
+      "一",
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "表格前的文字留在表格上方",
+   "text": "```ui stats\n本周的情况\n\n名称 | 数值\n:--- | ---:\n一|1\n```",
+   "expect": {
+    "show": "table",
+    "notes": [
+     "本周的情况"
+    ],
+    "header": [
+     "名称",
+     "数值"
+    ],
+    "rows": [
+     [
+      "一",
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "分隔行列数不符退成表格",
+   "text": "```ui stats\n名称 | 数值\n--- | --- | ---\n一|1\n```",
+   "expect": {
+    "show": "table",
+    "notes": [],
+    "header": [
+     "名称",
+     "数值"
+    ],
+    "rows": [
+     [
+      "一",
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "围栏没闭合又有错，退成表格",
+   "text": "```ui chart\n名称 | 数值\n:--- | ---:\n一|很多",
+   "expect": {
+    "show": "table",
+    "notes": [],
+    "header": [
+     "名称",
+     "数值"
+    ],
+    "rows": [
+     [
+      "一",
+      "很多"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "选择卡超过 6 项退成表格",
+   "text": "```ui choice\ntitle: 选一个\n\n| 选项 |\n| --- |\n| 1 |\n| 2 |\n| 3 |\n| 4 |\n| 5 |\n| 6 |\n| 7 |\n```",
+   "expect": {
+    "show": "table",
+    "notes": [
+     "选一个"
+    ],
+    "header": [
+     "选项"
+    ],
+    "rows": [
+     [
+      "1"
+     ],
+     [
+      "2"
+     ],
+     [
+      "3"
+     ],
+     [
+      "4"
+     ],
+     [
+      "5"
+     ],
+     [
+      "6"
+     ],
+     [
+      "7"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "选择卡只有一项退成表格",
+   "text": "```ui choice\ntitle: 选一个\n\n| 选项 |\n| --- |\n| 好 |\n```",
+   "expect": {
+    "show": "table",
+    "notes": [
+     "选一个"
+    ],
+    "header": [
+     "选项"
+    ],
+    "rows": [
+     [
+      "好"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "选项重名退成表格",
+   "text": "```ui choice\ntitle: 选一个\n\n| 选项 |\n| --- |\n| 好 |\n| **好** |\n```",
+   "expect": {
+    "show": "table",
+    "notes": [
+     "选一个"
+    ],
+    "header": [
+     "选项"
+    ],
+    "rows": [
+     [
+      "好"
+     ],
+     [
+      "**好**"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "选择卡没有标题退成表格",
+   "text": "```ui choice\n| 选项 |\n| --- |\n| 好 |\n| 不好 |\n```",
+   "expect": {
+    "show": "table",
+    "notes": [],
+    "header": [
+     "选项"
+    ],
+    "rows": [
+     [
+      "好"
+     ],
+     [
+      "不好"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "标题像命令时不能操作，退成表格",
+   "text": "```ui choice\ntitle: /clear 好吗\n\n| 选项 |\n| --- |\n| 好 |\n| 不好 |\n```",
+   "expect": {
+    "show": "table",
+    "notes": [
+     "/clear 好吗"
+    ],
+    "header": [
+     "选项"
+    ],
+    "rows": [
+     [
+      "好"
+     ],
+     [
+      "不好"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "表单超过 4 项退成表格",
+   "text": "```ui form\ntitle: 填\n\n| 字段 |\n| --- |\n| 甲 |\n| 乙 |\n| 丙 |\n| 丁 |\n| 戊 |\n```",
+   "expect": {
+    "show": "table",
+    "notes": [
+     "填"
+    ],
+    "header": [
+     "字段"
+    ],
+    "rows": [
+     [
+      "甲"
+     ],
+     [
+      "乙"
+     ],
+     [
+      "丙"
+     ],
+     [
+      "丁"
+     ],
+     [
+      "戊"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "下拉只有一个可选值退成表格",
+   "text": "```ui form\ntitle: 填\n\n| 字段 | 可选值 |\n| --- | --- |\n| 系统 | macOS |\n```",
+   "expect": {
+    "show": "table",
+    "notes": [
+     "填"
+    ],
+    "header": [
+     "字段",
+     "可选值"
+    ],
+    "rows": [
+     [
+      "系统",
+      "macOS"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "取不出表格显示代码",
+   "text": "```ui chart\ntitle: 缺表格\n```",
+   "expect": {
+    "show": "code"
+   }
+  },
+  {
+   "name": "只有表头显示代码",
+   "text": "```ui stats\n名称 | 数值\n:--- | ---:\n```",
+   "expect": {
+    "show": "code"
+   }
+  },
+  {
+   "name": "不认识的种类显示代码",
+   "text": "```ui gantt\n名称 | 数值\n:--- | ---:\n一|1\n```",
+   "expect": {
+    "show": "code"
+   }
+  },
+  {
+   "name": "生成中不认识的种类也显示代码",
+   "text": "```ui gantt\n名称 | 数值\n:--- | ---:\n一|1\n",
+   "writing": true,
+   "expect": {
+    "show": "code"
+   }
+  },
+  {
+   "name": "生成中种类没写完时先不显示",
+   "text": "```ui cho",
+   "writing": true,
+   "expect": {
+    "show": "none"
+   }
+  },
+  {
+   "name": "生成中刚认出种类就显示骨架",
+   "text": "```ui chart",
+   "writing": true,
+   "expect": {
+    "show": "blank",
+    "kind": "chart",
+    "rows": []
+   }
+  },
+  {
+   "name": "生成中没写完的一行不显示",
+   "text": "```ui stats\ntitle: 本周的情",
+   "writing": true,
+   "expect": {
+    "show": "blank",
+    "kind": "stats",
+    "rows": []
+   }
+  },
+  {
+   "name": "生成中逐步出现标题和完整的行",
+   "text": "```ui stats\ntitle: 本周\n\n名称 | 数值\n:--- | ---:\n一|1\n二|",
+   "writing": true,
+   "expect": {
+    "show": "blank",
+    "kind": "stats",
+    "title": "本周",
+    "rows": [
+     [
+      "一",
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "生成中跳过认不出的行",
+   "text": "```ui chart\n名称 | 数值\n:--- | ---:\n一|1\n二|很多\n",
+   "writing": true,
+   "expect": {
+    "show": "blank",
+    "kind": "chart",
+    "rows": [
+     [
+      "一",
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "生成中列数不对时先不显示内容",
+   "text": "```ui usage\n名称 | 已用\n:--- | ---:\n一|1\n",
+   "writing": true,
+   "expect": {
+    "show": "blank",
+    "kind": "usage",
+    "rows": []
+   }
+  },
+  {
+   "name": "生成中结束围栏没写完仍是骨架",
+   "text": "```ui stats\n名称 | 数值\n:--- | ---:\n一|1\n``",
+   "writing": true,
+   "expect": {
+    "show": "blank",
+    "kind": "stats",
+    "rows": [
+     [
+      "一",
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "生成中围栏闭合就是完整的卡片",
+   "text": "```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```",
+   "writing": true,
+   "expect": {
+    "show": "card",
+    "kind": "choice"
+   }
+  },
+  {
+   "name": "生成中写完的表单逐项出现",
+   "text": "```ui form\ntitle: 填\n\n| 字段 |\n| --- |\n| 版本 * |\n| 说",
+   "writing": true,
+   "expect": {
+    "show": "blank",
+    "kind": "form",
+    "title": "填",
+    "rows": [
+     [
+      "版本 *"
+     ]
+    ]
+   }
+  }
+ ],
+ "messages": [
+  {
+   "text": "先说明一下。\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```\n\n中间的话\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 两边一起\n\n| 选项 | 说明 |\n| --- | --- |\n| 两边一起 | 分两次 |\n| **先改对话卡片** | |\n```\n\n```ui form\ntitle: 填一下发布信息\n\n| 字段 | 可选值 | 默认 | 提示 |\n| --- | --- | --- | --- |\n| 版本 * | | 1.0.0 | |\n| 渠道 * | 测试版 / 正式版 | 测试版 | |\n| 一句话说明 | | | 这一版改了什么 |\n```",
+   "card": 0,
+   "values": [
+    "先改手机产物页"
+   ],
+   "message": "先做哪一种？先改手机产物页"
+  },
+  {
+   "text": "先说明一下。\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```\n\n中间的话\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 两边一起\n\n| 选项 | 说明 |\n| --- | --- |\n| 两边一起 | 分两次 |\n| **先改对话卡片** | |\n```\n\n```ui form\ntitle: 填一下发布信息\n\n| 字段 | 可选值 | 默认 | 提示 |\n| --- | --- | --- | --- |\n| 版本 * | | 1.0.0 | |\n| 渠道 * | 测试版 / 正式版 | 测试版 | |\n| 一句话说明 | | | 这一版改了什么 |\n```",
+   "card": 1,
+   "values": [
+    "先改对话卡片"
+   ],
+   "message": "先做哪一种？（2）：先改对话卡片"
+  },
+  {
+   "text": "先说明一下。\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```\n\n中间的话\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 两边一起\n\n| 选项 | 说明 |\n| --- | --- |\n| 两边一起 | 分两次 |\n| **先改对话卡片** | |\n```\n\n```ui form\ntitle: 填一下发布信息\n\n| 字段 | 可选值 | 默认 | 提示 |\n| --- | --- | --- | --- |\n| 版本 * | | 1.0.0 | |\n| 渠道 * | 测试版 / 正式版 | 测试版 | |\n| 一句话说明 | | | 这一版改了什么 |\n```",
+   "card": 2,
+   "values": [
+    "1.0.0",
+    "正式版",
+    " 改了产物页 "
+   ],
+   "message": "填一下发布信息\n版本：1.0.0\n渠道：正式版\n一句话说明：改了产物页",
+   "read": [
+    "1.0.0",
+    "正式版",
+    "改了产物页"
+   ]
+  },
+  {
+   "text": "先说明一下。\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```\n\n中间的话\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 两边一起\n\n| 选项 | 说明 |\n| --- | --- |\n| 两边一起 | 分两次 |\n| **先改对话卡片** | |\n```\n\n```ui form\ntitle: 填一下发布信息\n\n| 字段 | 可选值 | 默认 | 提示 |\n| --- | --- | --- | --- |\n| 版本 * | | 1.0.0 | |\n| 渠道 * | 测试版 / 正式版 | 测试版 | |\n| 一句话说明 | | | 这一版改了什么 |\n```",
+   "card": 2,
+   "values": [
+    "1.0.0",
+    "测试版",
+    ""
+   ],
+   "message": "填一下发布信息\n版本：1.0.0\n渠道：测试版"
+  },
+  {
+   "text": "```ui choice\ntitle: Which one first?\n\n| Option |\n| --- |\n| Phone |\n| Desktop |\n```",
+   "card": 0,
+   "values": [
+    "Phone"
+   ],
+   "message": "Which one first? Phone"
+  },
+  {
+   "text": "```ui form\ntitle: Release info\n\n| Field |\n| --- |\n| Version |\n| Notes |\n```",
+   "card": 0,
+   "values": [
+    "",
+    "Faster"
+   ],
+   "message": "Release info\nNotes: Faster"
+  }
+ ],
+ "states": [
+  {
+   "name": "后面没有消息时可以答",
+   "items": [
+    {
+     "agent": "先说明一下。\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```\n\n中间的话\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 两边一起\n\n| 选项 | 说明 |\n| --- | --- |\n| 两边一起 | 分两次 |\n| **先改对话卡片** | |\n```\n\n```ui form\ntitle: 填一下发布信息\n\n| 字段 | 可选值 | 默认 | 提示 |\n| --- | --- | --- | --- |\n| 版本 * | | 1.0.0 | |\n| 渠道 * | 测试版 / 正式版 | 测试版 | |\n| 一句话说明 | | | 这一版改了什么 |\n```"
+    }
+   ],
+   "expect": [
+    "open",
+    "open",
+    "open"
+   ]
+  },
+  {
+   "name": "答了一张，同一条回复里的其他卡还能答",
+   "items": [
+    {
+     "agent": "先说明一下。\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```\n\n中间的话\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 两边一起\n\n| 选项 | 说明 |\n| --- | --- |\n| 两边一起 | 分两次 |\n| **先改对话卡片** | |\n```\n\n```ui form\ntitle: 填一下发布信息\n\n| 字段 | 可选值 | 默认 | 提示 |\n| --- | --- | --- | --- |\n| 版本 * | | 1.0.0 | |\n| 渠道 * | 测试版 / 正式版 | 测试版 | |\n| 一句话说明 | | | 这一版改了什么 |\n```"
+    },
+    {
+     "user": "先做哪一种？先改手机产物页"
+    }
+   ],
+   "expect": [
+    "answered",
+    "open",
+    "open"
+   ]
+  },
+  {
+   "name": "标题相同的两张卡按序号对上",
+   "items": [
+    {
+     "agent": "先说明一下。\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```\n\n中间的话\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 两边一起\n\n| 选项 | 说明 |\n| --- | --- |\n| 两边一起 | 分两次 |\n| **先改对话卡片** | |\n```\n\n```ui form\ntitle: 填一下发布信息\n\n| 字段 | 可选值 | 默认 | 提示 |\n| --- | --- | --- | --- |\n| 版本 * | | 1.0.0 | |\n| 渠道 * | 测试版 / 正式版 | 测试版 | |\n| 一句话说明 | | | 这一版改了什么 |\n```"
+    },
+    {
+     "user": "先做哪一种？（2）：先改对话卡片"
+    },
+    {
+     "agent": "好的"
+    },
+    {
+     "user": "填一下发布信息\n版本：1.0.0\n渠道：测试版"
+    }
+   ],
+   "expect": [
+    "open",
+    "answered",
+    "answered"
+   ]
+  },
+  {
+   "name": "用户说了别的话就算跳过",
+   "items": [
+    {
+     "agent": "先说明一下。\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```\n\n中间的话\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 两边一起\n\n| 选项 | 说明 |\n| --- | --- |\n| 两边一起 | 分两次 |\n| **先改对话卡片** | |\n```\n\n```ui form\ntitle: 填一下发布信息\n\n| 字段 | 可选值 | 默认 | 提示 |\n| --- | --- | --- | --- |\n| 版本 * | | 1.0.0 | |\n| 渠道 * | 测试版 / 正式版 | 测试版 | |\n| 一句话说明 | | | 这一版改了什么 |\n```"
+    },
+    {
+     "user": "先做哪一种？先改手机产物页"
+    },
+    {
+     "user": "先停一下"
+    }
+   ],
+   "expect": [
+    "answered",
+    "skipped",
+    "skipped"
+   ]
+  },
+  {
+   "name": "排在别的话后面发出的回答仍然算数",
+   "items": [
+    {
+     "agent": "```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```"
+    },
+    {
+     "user": "先停一下"
+    },
+    {
+     "user": "先做哪一种？先改手机产物页"
+    }
+   ],
+   "expect": [
+    "answered"
+   ]
+  },
+  {
+   "name": "别处发来的消息不影响",
+   "items": [
+    {
+     "agent": "```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```"
+    },
+    {
+     "incoming": "先做哪一种？先改手机产物页"
+    }
+   ],
+   "expect": [
+    "open"
+   ]
+  },
+  {
+   "name": "后来又问同一个问题，回答算新卡的",
+   "items": [
+    {
+     "agent": "```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```"
+    },
+    {
+     "agent": "```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```"
+    },
+    {
+     "user": "先做哪一种？先改手机产物页"
+    }
+   ],
+   "expect": [
+    "skipped"
+   ]
+  },
+  {
+   "name": "选项之外的回答算跳过",
+   "items": [
+    {
+     "agent": "```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```"
+    },
+    {
+     "user": "先做哪一种？都不要"
+    }
+   ],
+   "expect": [
+    "skipped"
+   ]
+  },
+  {
+   "name": "引用里的卡片不算，正文里的仍能对上",
+   "items": [
+    {
+     "agent": "> ```ui choice\n> title: 先做哪一种？\n> recommend: 先改手机产物页\n> \n> | 选项 | 说明 |\n> | --- | --- |\n> | 先改手机产物页 | 昨天用着最不顺的地方 |\n> | **先改对话卡片** | |\n> ```\n\n```ui choice\ntitle: 先做哪一种？\nrecommend: 先改手机产物页\n\n| 选项 | 说明 |\n| --- | --- |\n| 先改手机产物页 | 昨天用着最不顺的地方 |\n| **先改对话卡片** | |\n```"
+    },
+    {
+     "user": "先做哪一种？先改手机产物页"
+    }
+   ],
+   "expect": [
+    "answered"
+   ]
+  }
+ ]
+}

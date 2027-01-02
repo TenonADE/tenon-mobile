@@ -8,24 +8,38 @@ import '../state/reply_data.dart';
 import 'found_mark.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
+import 'reply_ask.dart';
 import 'reply_view.dart';
 import 'theme.dart';
 import 'timeline_view.dart';
 
 /// Markdown 里的代码块。[id] 加上它是这一段里的第几个，用来记住有没有展开。
 class CodeBlockBuilder extends MarkdownElementBuilder {
-  CodeBlockBuilder({required this.id, required this.live, required this.delegate, required this.style});
+  CodeBlockBuilder({
+    required this.id,
+    required this.live,
+    required this.delegate,
+    required this.style,
+    this.asks = const {},
+  });
 
   final MarkdownBuilderDelegate delegate;
   final MarkdownStyleSheet style;
 
   final String? id;
   final bool live;
+
+  /// 能操作的卡片，按节点对应。
+  final Map<ReplyData, AskPlace> asks;
   var _count = 0;
 
   @override
   Widget visitElementAfterWithContext(_, md.Element element, _, _) {
-    if (element is ReplyData) return ReplyView(element, delegate, style);
+    if (element is ReplyPending) return const SizedBox.shrink();
+    if (element is ReplyData) {
+      final ask = asks[element];
+      return ask == null ? ReplyView(element, delegate, style) : ReplyAskCard(ask, source: element.source);
+    }
     final code = element.children!.first as md.Element;
     final (:lang, :name) = codeInfo(
       code.attributes['class']?.substring('language-'.length) ?? '',

@@ -38,40 +38,32 @@ void main() {
     expect((parse('compare', 'recommend: C\n\n$body') as ReplyData).recommended, -1);
   });
 
-  test('未知种类、缺表、非法设置、列数不符、非数字和无效总量都保留代码', () {
-    for (final (kind, body) in [
-      ('unknown', '$two一|2'),
-      ('chart', 'title: 缺表格'),
-      ('chart', 'type: pie\n\n$two一|1'),
-      ('stats', 'title: 缺空行\n$two一|1'),
-      ('stats', '$three|一|1|'),
-      ('chart', '$two一|很多'),
-      ('chart', '$two一|12,34'),
-      ('usage', '$three一|1|0'),
-      ('usage', '$three一| |2'),
-      ('compare', '$two一|甲'),
-      ('chart', '日|A|B|C|D|E|F\n-|-|-|-|-|-|-\n一|1|2|3|4|5|6'),
-    ]) {
-      final original = parse(kind, body) as md.Element;
-      expect(original.tag, 'pre');
-      expect(original.textContent, '$body\n');
-    }
-  });
-
   test('允许恰好达到上限，超限不截断', () {
     for (final (kind, limit) in [('stats', 12), ('chart', 60), ('usage', 20), ('compare', 30)]) {
       final body = three + ('|一|1|2|\n' * limit).trimRight();
       expect((parse(kind, body) as ReplyData).rows, hasLength(limit));
-      expect(parse(kind, '$body\n|二|1|2|').textContent, '$body\n|二|1|2|\n');
+      expect((parse(kind, '$body\n|二|1|2|') as md.Element).tag, 'section');
     }
   });
 
-  test('围栏完整闭合才渲染，内层的示例保留原文', () {
-    for (final end in ['', '``', '~~~']) {
-      expect(parse('stats', '$two一|1', end), isNot(isA<ReplyData>()));
-    }
+  test('内层的示例保留原文，波浪线围栏照样认出', () {
     expect(document.parse('````\n```ui stats\n$two一|1\n```\n````').single, isNot(isA<ReplyData>()));
     expect(document.parse('~~~ui stats\n$two一|1\n~~~~').single, isA<ReplyData>());
+  });
+
+  test('引用和列表里的卡片，复制的原文不带外层前缀', () {
+    const source = '~~~ui stats\n名称 | 数值\n:--- | ---:\n一 | 1\n~~~~';
+    for (final (text, tag) in [
+      ('> ${source.replaceAll('\n', '\n> ')}', 'blockquote'),
+      ('- ${source.replaceAll('\n', '\n  ')}', 'ul'),
+    ]) {
+      md.Element node = document.parse(text).single as md.Element;
+      expect(node.tag, tag);
+      while (node is! ReplyData) {
+        node = node.children!.single as md.Element;
+      }
+      expect(node.source, source);
+    }
   });
 
   test('回执截在表格中间时也只显示标题或种类', () {

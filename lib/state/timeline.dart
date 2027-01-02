@@ -238,6 +238,9 @@ class Timeline {
 
   SessionItem? item(String id) => entry(id)?.value;
 
+  /// 这条回复还在写。中断的一轮里，没写完的条目可能一直是进行中。
+  bool writing(AgentMessageItem item) => item.status == ItemStatus.running && item.turnId == activeTurnId;
+
   /// 这次工具调用被拒绝了，没有执行。电脑把它记为失败，要看对应的审批才知道。
   bool denied(SessionItem item) => _approvals(item).lastOrNull?.decision == ApprovalDecision.deny;
 
