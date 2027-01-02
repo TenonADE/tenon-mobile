@@ -132,25 +132,34 @@ class _ArtifactBarState extends State<ArtifactBar> {
                   dragStartBehavior: DragStartBehavior.down,
                   onHorizontalDragStart: many ? (event) => _dragStart = event.globalPosition.dx : null,
                   onHorizontalDragEnd: many ? _dragEnd : null,
-                  child: Row(
-                    children: [
-                      if (many)
-                        RoundButton(
-                          LineIcons.arrowLeft,
-                          label: s.canvasPrevious,
-                          plain: true,
-                          onPressed: canvas.hasPrevious ? () => onTurn(-1) : null,
-                        ),
-                      Expanded(child: heading),
-                      if (many)
-                        RoundButton(
-                          LineIcons.arrowRight,
-                          label: s.canvasNext,
-                          plain: true,
-                          onPressed: canvas.hasNext ? () => onTurn(1) : null,
-                        ),
-                    ],
-                  ),
+                  child: many
+                      // 宽度固定，箭头紧挨标题，又不随标题长短移动，也不贴着返回和更多。
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: SpaceTokens.space16),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 320),
+                              child: Row(
+                                children: [
+                                  RoundButton(
+                                    LineIcons.arrowLeft,
+                                    label: s.canvasPrevious,
+                                    plain: true,
+                                    onPressed: canvas.hasPrevious ? () => onTurn(-1) : null,
+                                  ),
+                                  Expanded(child: heading),
+                                  RoundButton(
+                                    LineIcons.arrowRight,
+                                    label: s.canvasNext,
+                                    plain: true,
+                                    onPressed: canvas.hasNext ? () => onTurn(1) : null,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                      : heading,
                 ),
               ),
               RoundButton(LineIcons.dotsThree, label: s.sessionMore, plain: true, onPressed: widget.onMore),
