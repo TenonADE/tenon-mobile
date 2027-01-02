@@ -187,8 +187,13 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
   double _bar = 0;
 
   /// 网页够长，铺满整个高度，顶栏显示时整体下移。否则排在顶栏下面，顶栏不收起。
-  bool _long = ArtifactSurface.native;
-  bool _measuring = false;
+  /// 读屏要能随时找到顶栏，也不收起。
+  bool get _long => _length.long && !MediaQuery.accessibleNavigationOf(context);
+  PageLength _length = PageLength();
+  Timer? _gauging;
+
+  /// 网页滚动到哪里。
+  double _y = 0;
 
   /// 用户选了桌面视图。没有产物 ID 的只在这一页有效。
   late bool _wide = switch (widget.snapshot) {
@@ -238,12 +243,12 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     _bar = bar;
     if (_generation == 0 || changed && _surface != null) {
       unawaited(_open());
-    } else if (_surface case final surface? when (surface.window != null) != (_wide && _canWiden)) {
+    } else if (_surface case final surface? when surface.desktop != (_wide && _canWiden)) {
       _reload();
     } else if (resized && _markdown != null) {
       _view = _noteView();
     } else if (resized) {
-      unawaited(_measure());
+      _gauge();
     }
   }
 
@@ -254,7 +259,9 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     _markdown = null;
     _settling?.cancel();
     _reveal.reset();
-    _long = ArtifactSurface.native;
+    _gauging?.cancel();
+    _length = PageLength(long: ArtifactSurface.native);
+    _y = 0;
   }
 
   /// 重新加载网页，不重读清单和详情。
@@ -265,10 +272,13 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
   }
 
   void _scrolled(double y) {
-    // 读屏要能随时找到顶栏。
-    if (_view == null || _problem != null || MediaQuery.accessibleNavigationOf(context)) return;
-    if (_markdown == null && !_long) {
-      unawaited(_measure());
+    if (_view == null || _problem != null) return;
+    if (_markdown == null) {
+      _y = y;
+      // 惯性滚动时每次都往后推，停下才量。
+      if (!_length.touched) _gauge();
+      if (!_long) return;
+    } else if (MediaQuery.accessibleNavigationOf(context)) {
       return;
     }
     if (_reveal.scroll(y, _bar)) _revealed();
@@ -288,29 +298,34 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     });
   }
 
-  /// 内容不足一屏时把网页排到顶栏下面，不让底部落在屏幕外。
-  Future<void> _measure() async {
-    final surface = _surface;
-    if (surface == null || _measuring || MediaQuery.viewInsetsOf(context).bottom > 0) return;
-    _measuring = true;
-    final content = await surface.contentSize();
-    _measuring = false;
-    if (!mounted || surface != _surface || content == null) return;
-    // 按缩到最小时算，不看现在缩放了多少，缩到放下整页时底部也要能看到。
-    final lowest = lowestScale(surface.window, window: _area.width, content: content.width);
-    final long = !BarReveal.fits(content.height * lowest, _area.height - _bottom, _bar);
-    if (long == _long) return;
-    setState(() {
-      _reveal.reset();
-      _long = long;
+  /// 重新判断网页够不够长。默认多等一会儿，双击缩放和点击都可能晚 300 毫秒才生效。
+  void _gauge([Duration wait = const Duration(milliseconds: 400)]) {
+    if (!ArtifactSurface.native) return;
+    _length.restart();
+    _gaugeIn(wait);
+  }
+
+  void _gaugeIn(Duration wait) {
+    _gauging?.cancel();
+    late final Timer timer;
+    timer = _gauging = Timer(wait, () async {
+      final surface = _surface;
+      if (surface == null || !_length.pending) return;
+      final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+      final content = keyboard ? null : await surface.contentHeight();
+      // 等结果时又滚动、按下或换了网页，这次不算。
+      if (!mounted || timer != _gauging || surface != _surface) return;
+      if (_length.sample(content, _area.height - _bottom, _bar)) {
+        setState(() => _length.long ? _reveal.reset(_y, _bar) : _reveal.reset());
+      } else if (_length.pending) {
+        _gaugeIn(const Duration(milliseconds: 150));
+      }
     });
   }
 
-  /// 点网页里的按钮可能让内容变短，这时没有滚动可以触发重量。
-  Future<void> _touched() async {
-    final surface = _surface;
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    if (mounted && surface == _surface) await _measure();
+  void _lifted(PointerEvent event) {
+    _length.up(event.pointer);
+    if (!_length.touched && _surface != null) _gauge();
   }
 
   /// 脚本可能在加载完以后才填内容，稍后再量两次。
@@ -318,7 +333,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     for (final wait in const [0, 400, 1200]) {
       await Future<void>.delayed(Duration(milliseconds: wait));
       if (!mounted || surface != _surface) return;
-      await _measure();
+      _gauge(Duration.zero);
     }
   }
 
@@ -407,7 +422,8 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     // 只清实时目录，历史版本的资源跨页面复用。
     if (widget.session case final session?) clearArtifactFiles(client, session.id);
     final version = _version;
-    final window = _wide && _canWiden ? _area.width : null;
+    final desktop = _wide && _canWiden;
+    final window = desktop ? _area.width : null;
     late final ArtifactSurface surface;
     void fail(ArtifactProblem reason) {
       if (_surface != surface) return;
@@ -442,7 +458,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
       entry,
       read,
       () => fail(ArtifactProblem.sandbox),
-      window: window,
+      desktop: desktop,
       onScroll: (y) {
         if (_surface == surface) _scrolled(y / MediaQuery.devicePixelRatioOf(context));
       },
@@ -668,7 +684,7 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
     final computer = widget.computer;
     final view = _problem == null ? _view : null;
     final note = _markdown != null;
-    final shown = view == null || _reveal.shown;
+    final shown = view == null || !note && !_long || _reveal.shown;
     // 键盘打开时页面已经让开了。
     final bottom = note || MediaQuery.viewInsetsOf(context).bottom > 0 ? 0.0 : _bottom;
     return Scaffold(
@@ -714,7 +730,12 @@ class _HtmlRunPageState extends State<HtmlRunPage> {
                     _Slide(
                       top: _long && !_reveal.docked ? 0 : _bar,
                       height: _long ? height : height - _bar,
-                      child: Listener(onPointerUp: (_) => unawaited(_touched()), child: view),
+                      child: Listener(
+                        onPointerDown: (event) => _length.down(event.pointer),
+                        onPointerUp: _lifted,
+                        onPointerCancel: _lifted,
+                        child: view,
+                      ),
                     ),
                   _Slide(
                     top: shown ? 0 : -_bar,

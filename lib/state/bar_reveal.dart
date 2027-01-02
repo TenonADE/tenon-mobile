@@ -12,9 +12,6 @@ class BarReveal {
   double _y = 0;
   double _from = 0;
 
-  /// 内容多出来的高度不够把顶栏让开时，顶栏一直显示，内容排在它下面。
-  static bool fits(double content, double height, double bar) => content < height + bar * 2;
-
   /// 返回显示有没有变。
   bool scroll(double y, double bar) {
     _y = y;
@@ -28,10 +25,12 @@ class BarReveal {
     return _update(bar);
   }
 
-  void reset() {
-    shown = docked = true;
+  /// 已经滑到 [y] 时顶栏盖在内容上，不把内容往下推，否则停在末尾时底部会落在屏幕外。
+  void reset([double y = 0, double bar = 0]) {
+    shown = true;
+    docked = y <= bar + 12;
     moving = false;
-    _y = _from = 0;
+    _y = _from = y;
   }
 
   bool _update(double bar) {
@@ -50,6 +49,46 @@ class BarReveal {
       docked = false;
       moving = true;
     }
+    return true;
+  }
+}
+
+/// 网页按现在的缩放够不够长。够长时铺满整个高度，顶栏可以收起，否则排在顶栏下面。
+/// 手指都离开、缩放停下后才判断，手势中途不换。
+class PageLength {
+  PageLength({this.long = true});
+
+  bool long;
+  final _fingers = <int>{};
+  double? _last;
+  int _left = 0;
+
+  bool get touched => _fingers.isNotEmpty;
+
+  /// 还要接着量。
+  bool get pending => _left > 0 && !touched;
+
+  void down(int pointer) => _fingers.add(pointer);
+  void up(int pointer) => _fingers.remove(pointer);
+
+  /// 重新量一轮。内容一直在变时量 12 次就停，不采用。
+  void restart() {
+    _last = null;
+    _left = 12;
+  }
+
+  /// 连续两次量到一样高才采用，返回长短有没有变。[height] 是铺满时的高度，量不到时 [content] 为 null。
+  bool sample(double? content, double height, double bar) {
+    if (!pending) return false;
+    _left--;
+    final stable = content != null && content == _last;
+    _last = content;
+    if (!stable) return false;
+    _left = 0;
+    // 变短要少于多出两个顶栏，变长要多出三个。网页高度跟着变，内容高度也会变一点，不能来回换。
+    final next = content >= height + bar * (long ? 2 : 3);
+    if (next == long) return false;
+    long = next;
     return true;
   }
 }

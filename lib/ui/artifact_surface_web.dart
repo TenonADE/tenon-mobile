@@ -15,7 +15,7 @@ class ArtifactSurface {
     this.entry,
     this.read,
     this.failed, {
-    this.window,
+    this.desktop = false,
     required ValueChanged<double> onScroll,
     required VoidCallback onLoaded,
   });
@@ -27,7 +27,7 @@ class ArtifactSurface {
   final String entry;
   final Future<ArtifactFile> Function(String) read;
   final VoidCallback failed;
-  final double? window;
+  final bool desktop;
   web.HTMLIFrameElement? _frame;
   late final _listener = _onMessage.toJS;
   Timer? _timeout;
@@ -91,7 +91,7 @@ class ArtifactSurface {
     );
   }
 
-  Future<Size?> contentSize() async => null;
+  Future<double?> contentHeight() async => null;
 
   void dispose() {
     _timeout?.cancel();

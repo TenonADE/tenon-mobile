@@ -63,10 +63,101 @@ void main() {
       expect((r.shown, r.docked), (true, true));
     });
 
-    test('内容不足一屏或只多出一点时不收起', () {
-      expect(BarReveal.fits(700, 700, bar), isTrue);
-      expect(BarReveal.fits(780, 700, bar), isTrue);
-      expect(BarReveal.fits(804, 700, bar), isFalse);
+    test('已经滑到中间或末尾时重来，顶栏盖在内容上，不把底部推出屏幕', () {
+      final r = BarReveal()..reset(300, bar);
+      expect((r.shown, r.docked, r.moving), (true, false, false));
+      expect(r.scroll(295, bar), isFalse);
+      expect(r.scroll(304, bar), isTrue);
+      expect((r.shown, r.moving), (false, false));
+      r.reset(40, bar);
+      expect(r.docked, isTrue);
+    });
+  });
+
+  group('网页够不够长', () {
+    const bar = 52.0, full = 800.0;
+
+    /// [content] 按现在能占的高度给出内容高度。量到停下为止，返回换了几次。
+    int settle(PageLength page, double Function(double height) content) {
+      var changes = 0;
+      for (var round = 0; round < 5; round++) {
+        page.restart();
+        while (page.pending) {
+          if (page.sample(content(page.long ? full : full - bar), full, bar)) changes++;
+        }
+      }
+      return changes;
+    }
+
+    test('桌面视图 0.8 倍能滚动时收起，缩到整页后排在顶栏下面，放大回来又能收起', () {
+      final page = PageLength();
+      expect(settle(page, (_) => 1500 * 0.8), 0);
+      expect(page.long, isTrue);
+      expect(settle(page, (_) => 1500 * 0.38), 1);
+      expect(page.long, isFalse);
+      expect(settle(page, (_) => 1500 * 0.8), 1);
+      expect(page.long, isTrue);
+    });
+
+    test('横向溢出的普通页面缩小后同样处理', () {
+      final page = PageLength();
+      expect(settle(page, (_) => 1400), 0);
+      expect(settle(page, (_) => 1400 * 0.5), 1);
+      expect(page.long, isFalse);
+    });
+
+    test('放大不足一屏的网页后能收起，缩回去就换回来', () {
+      final page = PageLength();
+      settle(page, (_) => 600);
+      expect(page.long, isFalse);
+      settle(page, (_) => 600 * 3);
+      expect(page.long, isTrue);
+      settle(page, (_) => 600);
+      expect(page.long, isFalse);
+    });
+
+    test('内容高度跟着网页高度变时最多换一次', () {
+      for (final start in [true, false]) {
+        for (var ratio = 0.5; ratio < 3; ratio += 0.01) {
+          for (final extra in [-100, 0, 100, 200]) {
+            final page = PageLength(long: start);
+            expect(settle(page, (height) => height * ratio + extra), lessThanOrEqualTo(1));
+          }
+        }
+      }
+      // 网页矮了内容反而高一点，也不来回换。
+      final page = PageLength();
+      expect(settle(page, (height) => height == full ? 903 : 950), 1);
+      expect(page.long, isFalse);
+    });
+
+    test('手指没全离开时不判断，缩放停下才采用', () {
+      final page = PageLength()
+        ..down(1)
+        ..down(2)
+        ..restart();
+      expect(page.pending, isFalse);
+      expect(page.sample(500, full, bar), isFalse);
+      page.up(1);
+      expect(page.pending, isFalse);
+      page
+        ..up(2)
+        ..restart();
+      for (final height in [1200.0, 900.0, 600.0, null, 500.0]) {
+        expect(page.sample(height, full, bar), isFalse);
+        expect(page.pending, isTrue);
+      }
+      expect(page.sample(500, full, bar), isTrue);
+      expect((page.long, page.pending), (false, false));
+    });
+
+    test('内容一直在变时量够次数就停', () {
+      final page = PageLength()..restart();
+      var times = 0;
+      while (page.pending) {
+        page.sample(100.0 + times++, full, bar);
+      }
+      expect((times, page.long), (12, true));
     });
   });
 
@@ -117,23 +208,6 @@ void main() {
 
     test('竖屏平板直接放下整页', () {
       expect(viewportHtml('', window: 800), contains('initial-scale=0.781,minimum-scale=0.781'));
-    });
-
-    test('最小倍数和写进桌面视口的一致，转屏后按新的宽度，普通视图只有横向溢出时才能缩小', () {
-      for (final window in [360.0, 800.0]) {
-        final scale = lowestScale(window, window: window, content: desktopWidth);
-        expect(viewportHtml('', window: window), contains('minimum-scale=$scale,'));
-      }
-      expect(lowestScale(360, window: 800, content: desktopWidth), 0.781);
-      expect(lowestScale(800, window: 360, content: desktopWidth), 0.781);
-      expect(lowestScale(null, window: 390, content: 390), 1);
-      expect(lowestScale(null, window: 390, content: 780), 0.5);
-      // 桌面视图里按 0.8 倍看着超过一屏，缩到整页后就不够一屏。
-      const bar = 52.0;
-      final lowest = lowestScale(390, window: 390, content: desktopWidth);
-      expect(BarReveal.fits(1500 * 0.8, 800, bar), isFalse);
-      expect(BarReveal.fits(1500 * lowest, 800, bar), isTrue);
-      expect(BarReveal.fits(3000 * lowest, 800, bar), isFalse);
     });
 
     test('普通视图只去掉禁止缩放的设置', () {
