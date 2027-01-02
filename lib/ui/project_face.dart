@@ -97,6 +97,7 @@ class ProjectFace extends StatelessWidget {
     super.key,
     this.image,
     this.harness,
+    this.dimHarness = false,
     this.tagged = false,
     this.shape,
     this.noBackground,
@@ -117,6 +118,7 @@ class ProjectFace extends StatelessWidget {
   /// 为 true 时在右下角嵌 [harness] 的图标。
   final bool tagged;
   final String? harness;
+  final bool dimHarness;
 
   @override
   Widget build(BuildContext context) {
@@ -217,7 +219,9 @@ class ProjectFace extends StatelessWidget {
                 bottom: -2,
                 child: SizedBox.square(
                   dimension: tag,
-                  child: Center(child: HarnessMark(harness, size: tag * 0.76)),
+                  child: Center(
+                    child: HarnessMark(harness, size: tag * 0.76, dim: dimHarness),
+                  ),
                 ),
               ),
             ] else

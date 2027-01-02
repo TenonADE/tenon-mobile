@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import 'computer.dart';
+import 'prompt_cache.dart';
 
 /// 对话在行尾显示的状态，越靠前越要紧。[stale] 是断线前还在进行，重新读到列表前不知道现在怎样。
 enum TaskStatus { waiting, failed, running, background, stale, unread, idle }
@@ -141,6 +142,20 @@ class Task {
     if (_result == ExecutionStatus.completed && !isSubagent && computer.unseen(session.id)) return TaskStatus.unread;
     return TaskStatus.idle;
   }();
+
+  /// Agent 图标变暗：提示词缓存已到期或没有记录。正在启动、回复或等用户处理时不变暗。
+  late final bool dimAgent =
+      !_waiting &&
+      _result != ExecutionStatus.running &&
+      computer.openConversation(session.id)?.sending != true &&
+      promptCacheExpired(
+        session,
+        computer.activityOf(session.id),
+        known: computer.reportsCache,
+        harness: harness,
+        defaultModelId: computer.agent(session.runtimeId, session.remote)?.defaultModelId,
+        now: _tasks.now,
+      );
 
   /// 最近活动的时间，子对话的也算。
   late final int latest = children.map((task) => task.latest).fold(computer.activeAt(session), max);

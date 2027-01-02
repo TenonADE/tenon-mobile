@@ -765,7 +765,7 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
         x: x,
         medium: true,
         emphasized: unread || task.needsUser,
-        avatar: TaskFace.of(task, size: sizes.avatarMedium),
+        avatar: TaskFace.of(task, size: sizes.avatarMedium, dimAgent: task.dimAgent),
         name: title,
         below: task.due
             ? Text('${strings.snoozeDue} · ${folderName(strings, task)}')
@@ -783,7 +783,7 @@ class _SessionsPageState extends State<SessionsPage> with SingleTickerProviderSt
     } else {
       row = ListRow(
         x: x,
-        icon: HarnessMark(task.harness, size: sizes.glyph, dim: status == TaskStatus.idle),
+        icon: HarnessMark(task.harness, size: sizes.glyph, dim: task.dimAgent),
         title: title,
         style: sizes.ui(unread ? colors.textPrimary : colors.textBody, weight: unread ? FontWeight.w600 : null),
         subtitle: subtitle,

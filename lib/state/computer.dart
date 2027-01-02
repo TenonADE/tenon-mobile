@@ -692,6 +692,9 @@ class Computer extends ChangeNotifier {
   /// 这台电脑能提供活动摘要。旧版不能，要升级才能看到任务状态。
   bool get reportsActivity => client.supports((features) => features.sessionActivity);
 
+  /// 活动摘要带缓存时间。刚启动显示的本机缓存可能是旧版存的，不算。
+  bool get reportsCache => !_cachedSessions && client.supports((features) => features.sessionOverview);
+
   /// 电脑的 daemon 版本，握手后拿到，断线期间保留上次的值。
   String? get daemonVersion => client.daemonVersion;
 

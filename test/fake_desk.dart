@@ -170,6 +170,7 @@ class FakeDesk {
 
   /// 为 false 时模拟没有活动摘要的旧版电脑。
   bool reportsActivity = true;
+  bool reportsCache = true;
   bool collaboration = false;
   bool fileSearch = false;
   bool remoteProjects = false;
@@ -357,6 +358,7 @@ class FakeDesk {
             contextRefresh: settings.contextRefresh,
             backgroundTasks: true,
             sessionActivity: reportsActivity,
+            sessionOverview: reportsActivity && reportsCache,
             snapshotPaging: true,
             sessionImages: sessionImages && relayTier != RelayTier.ordinary,
             attachments: attachments && relayTier != RelayTier.ordinary,

@@ -63,6 +63,7 @@ class DaemonClient {
     questionSkipping: true,
     backgroundTasks: true,
     sessionActivity: true,
+    sessionOverview: true, // 列表图标按缓存时间显示亮暗。
     snapshotPaging: true,
     sessionImages: true,
     artifactFiles: true,

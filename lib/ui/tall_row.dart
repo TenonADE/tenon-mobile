@@ -198,9 +198,10 @@ class TaskFace extends StatelessWidget {
     required this.size,
     super.key,
     this.mood = AvatarMood.idle,
+    this.dimAgent = false,
   });
 
-  TaskFace.of(Task task, {required double size, AvatarMood mood = AvatarMood.idle, Key? key})
+  TaskFace.of(Task task, {required double size, AvatarMood mood = AvatarMood.idle, bool dimAgent = false, Key? key})
     : this(
         task.computer,
         task.session,
@@ -209,6 +210,7 @@ class TaskFace extends StatelessWidget {
         isAgent: task.isAgent,
         size: size,
         mood: mood,
+        dimAgent: dimAgent,
         key: key,
       );
 
@@ -220,6 +222,9 @@ class TaskFace extends StatelessWidget {
   final double size;
   final AvatarMood mood;
 
+  /// 角上的 Agent 图标变暗，见 [Task.dimAgent]。
+  final bool dimAgent;
+
   @override
   Widget build(BuildContext context) => isAgent
       ? DomoAvatar(
@@ -229,7 +234,14 @@ class TaskFace extends StatelessWidget {
           mood: mood,
           size: size,
         )
-      : ProjectFace(project, size: size, image: computer.imageOf(project), harness: harness, tagged: true);
+      : ProjectFace(
+          project,
+          size: size,
+          image: computer.imageOf(project),
+          harness: harness,
+          dimHarness: dimAgent,
+          tagged: true,
+        );
 }
 
 /// 行尾的时间：今天的写几点几分，更早的写过了多久。没有活动过的不写。

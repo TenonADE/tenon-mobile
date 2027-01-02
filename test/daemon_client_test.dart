@@ -140,6 +140,7 @@ void main() {
       'questionSkipping': true,
       'backgroundTasks': true,
       'sessionActivity': true,
+      'sessionOverview': true,
       'snapshotPaging': true,
       'sessionImages': true,
       'artifactFiles': true,
