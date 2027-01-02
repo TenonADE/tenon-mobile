@@ -282,6 +282,7 @@ class Conversation extends ChangeNotifier {
     if (current == null ||
         current.readOnly ||
         current.parentSessionId != null ||
+        current.topicOf != null ||
         current.delegatedFrom != null ||
         current.archived == true) {
       return view;
@@ -1019,7 +1020,8 @@ class Conversation extends ChangeNotifier {
         ['AttachmentNotFound', 'TooLarge', 'FrameTooLarge'].any(error.isCode) ||
         item.answers != null && ['NotPending', 'NotFound', 'InvalidArguments'].any(error.isCode)) {
       box.items.remove(item);
-      if (!item.direct) _restore(item);
+      // 回复卡还留着填写的内容，送达不明时不把回答并入输入框草稿。
+      if (!item.direct && item.card == null) _restore(item);
       _unlockBatch();
       box.paused = box.items.isNotEmpty;
     } else if (busy) {

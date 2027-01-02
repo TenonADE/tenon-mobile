@@ -60,6 +60,28 @@ void main() {
     expect(chat.draft.text, '写到一半');
   });
 
+  test('卡片插话送达不明时保留卡片填写，不改草稿也不自动重发', () async {
+    await start(running: true);
+    desk.answer = (request) => request.command is SteerTurn
+        ? Error(
+            requestId: request.requestId,
+            error: const CommandError(code: 'SteerUnconfirmed', message: 'Missing confirmation'),
+          )
+        : null;
+    final ask = ReplyAsk.find(_card).single;
+    chat.askDraft('m', 0, ask).put(0, '先改手机');
+    chat.draft.text = '写到一半';
+    await chat.sendAsk('m', _answer);
+    expect(chat.failure?.unconfirmed, isTrue);
+    desk.emit(ended(2, 't'));
+    await until(() => !chat.running);
+    expect(chat.draft.text, '写到一半');
+    expect(chat.askDraft('m', 0, ask).value, ['先改手机']);
+    expect(chat.box.items, isEmpty);
+    expect(sent(), isEmpty);
+    expect(desk.commands.whereType<SteerTurn>(), hasLength(1));
+  });
+
   test('正在跑时插话，不能插话时排队，移除后又能答', () async {
     await start(running: true);
     chat.sendAsk('m', _answer);
@@ -126,6 +148,7 @@ void main() {
     for (final change in [
       {'readOnly': true},
       {'parentSessionId': 'a'},
+      {'topicOf': 'a'},
       {
         'delegatedFrom': {'sessionId': 'a', 'delegationId': 'd'},
       },
