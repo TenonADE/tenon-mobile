@@ -80,12 +80,19 @@ class _ReplyAskCardState extends State<ReplyAskCard> {
           onSend: writing || !ready || block != null
               ? null
               : () {
+                  _leave();
                   context.findAncestorStateOfType<TimelineViewState>()?.follow();
                   conversation.sendAsk(itemId, message);
                 },
         ),
       ),
     );
+  }
+
+  /// 发送后卡片收起，焦点默认退回上一个控件。外接键盘一路切过来时那是审批按钮，连按或按住回车会误批，所以先放掉焦点。
+  void _leave() {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus?.context?.findAncestorStateOfType<_ReplyAskCardState>() == this) focus!.unfocus();
   }
 
   Widget _row(BuildContext context, AskPhase phase, List<String>? values) {
