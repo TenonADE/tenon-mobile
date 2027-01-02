@@ -290,20 +290,28 @@ class _Slot extends StatefulWidget {
 }
 
 class _SlotState extends State<_Slot> {
-  TextEditingController? _text;
+  /// 正在填写时才有。
+  ({TextEditingController text, FocusNode focus})? _editing;
 
   @override
   void dispose() {
-    _text?.dispose();
+    _release(_editing);
     super.dispose();
   }
 
-  void _edit() => setState(() => _text = TextEditingController(text: widget.value));
+  static void _release(({TextEditingController text, FocusNode focus})? editing) {
+    editing?.text.dispose();
+    editing?.focus.dispose();
+  }
+
+  /// 光标在别处时 autofocus 不生效，要主动要焦点。输入框放进页面时才真正拿到，和上一格失去焦点在同一次里，键盘不会收起再弹出。
+  void _edit() =>
+      setState(() => _editing = (text: TextEditingController(text: widget.value), focus: FocusNode()..requestFocus()));
 
   void _done() {
-    final text = _text;
-    setState(() => _text = null);
-    WidgetsBinding.instance.addPostFrameCallback((_) => text?.dispose());
+    final editing = _editing;
+    setState(() => _editing = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _release(editing));
   }
 
   void _pick() {
@@ -327,7 +335,7 @@ class _SlotState extends State<_Slot> {
     final style = sizes.input(sizes.ui(colors.textPrimary));
     final select = field.options.isNotEmpty;
     final hint = field.hint.isEmpty && select ? Strings.of(context).replyPick : field.hint;
-    if (_text case final text? when onChanged != null) {
+    if (_editing case (:final text, :final focus) when onChanged != null) {
       return Focus(
         canRequestFocus: false,
         skipTraversal: true,
@@ -338,7 +346,7 @@ class _SlotState extends State<_Slot> {
           label: field.label,
           child: TextField(
             controller: text,
-            autofocus: true,
+            focusNode: focus,
             maxLength: ReplyAsk.maxText,
             onChanged: onChanged,
             style: style,
