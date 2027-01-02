@@ -92,6 +92,26 @@ void main() {
     expect(reads.toSet(), hasLength(reads.length));
   });
 
+  testWidgets('填表单时点另一格，字进到新格，原来那格收成文字', (tester) async {
+    const form =
+        '```ui form\ntitle: 发布信息\n\n| 字段 | 选项 | 默认 | 提示 |\n| --- | --- | --- | --- |\n'
+        '| 版本 | | | 填版本 |\n| 说明 | | | 填说明 |\n```';
+    final desk = await start(tester);
+    desk.items['s'] = [user('u', '开始'), agent('m', form, status: ItemStatus.completed)];
+    await tester.openChat([desk], find.text('填版本'));
+    final input = tester.testTextInput;
+    await tester.tapOn(find.text('填版本'));
+    input.enterText('1.0');
+    input.log.clear();
+    await tester.tapOn(find.text('填说明'));
+    input.enterText('修复');
+    await tester.pump();
+    expect(find.widgetWithText(TextField, '修复'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '1.0'), findsNothing);
+    expect(find.text('1.0'), findsOneWidget);
+    expect(input.log.map((call) => call.method), isNot(contains('TextInput.hide')));
+  });
+
   group('已读同步', () {
     test('共享位置优先于首次列表的本机记录，其他设备读过后未读和失败待办一起消失', () async {
       useRealNetwork();

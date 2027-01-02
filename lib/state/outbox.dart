@@ -18,6 +18,7 @@ class Queued {
     this.peerId,
     this.config,
     this.direct = false,
+    this.card,
     this.sent,
   });
 
@@ -36,6 +37,9 @@ class Queued {
 
   /// 空闲时直接发送，确认前输入框仍显示原文。
   bool direct;
+
+  /// 从哪条回复的卡片发出。正在发时由卡片显示进度，没被收下就留在队列里。
+  final String? card;
   Command? sent;
 
   Command command(
@@ -113,6 +117,7 @@ class Queued {
     'config': ?config,
     'sent': ?sent,
     if (direct) 'direct': true,
+    'card': ?card,
   };
 
   factory Queued.fromJson(Map<String, dynamic> json, String sessionId) => Queued(
@@ -128,6 +133,7 @@ class Queued {
     config: json['config'] == null ? null : SessionConfig.fromJson(json['config']),
     sent: _readSent(json['sent'], sessionId),
     direct: json['direct'] == true,
+    card: json['card'],
   );
 }
 

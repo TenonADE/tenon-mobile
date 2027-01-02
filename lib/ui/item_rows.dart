@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tenon_protocol/tenon_protocol.dart';
 
 import '../l10n/strings.dart';
+import '../state/reply_ask.dart';
 import '../state/timeline.dart';
 import '../state/usage.dart';
 import 'app_shell.dart';
@@ -72,7 +73,7 @@ class ItemRow extends StatelessWidget {
             : FoundMark.wrap(context, item, _UserMessage(item, timeline)),
       AgentMessageItem() =>
         row.entries.length == 1
-            ? FoundMark.wrap(context, item, _reply(context, item))
+            ? FoundMark.wrap(context, item, _reply(context, item, timeline))
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 12,
@@ -81,7 +82,7 @@ class ItemRow extends StatelessWidget {
                     FoundMark.wrap(
                       context,
                       entry.value,
-                      _reply(context, entry.value as AgentMessageItem, key: ValueKey(entry)),
+                      _reply(context, entry.value as AgentMessageItem, timeline, key: ValueKey(entry)),
                     ),
                 ],
               ),
@@ -152,10 +153,12 @@ class ItemRow extends StatelessWidget {
     );
   }
 
-  static Widget _reply(BuildContext context, AgentMessageItem item, {Key? key}) => MarkdownText(
+  static Widget _reply(BuildContext context, AgentMessageItem item, Timeline timeline, {Key? key}) => MarkdownText(
     item.text,
     key: key,
     id: item.id,
+    writing: timeline.writing(item),
+    asks: ReplyAsk.of(item),
     live: context.findAncestorStateOfType<TimelineViewState>()?.isLive(item.turnId) ?? false,
     images: true,
   );

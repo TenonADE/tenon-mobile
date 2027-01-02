@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -7,12 +8,14 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/strings.dart';
+import '../state/reply_ask.dart';
 import '../state/reply_data.dart';
 import '../state/session_images.dart';
 import 'chat_link.dart';
 import 'code_block.dart';
 import 'files_page.dart';
 import 'question_card.dart';
+import 'reply_ask.dart';
 import 'reply_card.dart';
 import 'reply_view.dart';
 import 'request_rows.dart';
@@ -23,12 +26,15 @@ import 'theme.dart';
 /// Agent 写的 Markdown。[small] 用于次要的内容，例如思考。[foreign] 表示是其他对话里写的原文。
 ///
 /// [id] 用来记住代码块有没有展开，[live] 是刚看着输出的回复。
+/// [writing] 表示还在写，没写完的卡片先显示骨架。[asks] 是 [id] 这条回复里能操作的卡片，没给的只供查看。
 class MarkdownText extends StatelessWidget {
   const MarkdownText(
     this.text, {
     super.key,
     this.id,
     this.live = false,
+    this.writing = false,
+    this.asks = const [],
     this.small = false,
     this.foreign = false,
     this.images = false,
@@ -40,6 +46,8 @@ class MarkdownText extends StatelessWidget {
   final String text;
   final String? id;
   final bool live;
+  final bool writing;
+  final List<ReplyAsk> asks;
   final bool small;
   final bool foreign;
   final bool images;
@@ -102,6 +110,15 @@ class MarkdownText extends StatelessWidget {
     );
     final replyId = !note && images && RequestScope.of(context).conversation.images.supported ? id : null;
     final blocks = note ? [text] : markdownSections(text);
+    final places = [for (final (index, ask) in asks.indexed) (itemId: id!, index: index, ask: ask)];
+    final parts = <List<AskPlace>>[
+      if (places.isNotEmpty)
+        for (final (start, end) in _lines(text))
+          [
+            for (final place in places)
+              if (place.ask.line >= start && place.ask.line < end) place,
+          ],
+    ];
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -113,6 +130,8 @@ class MarkdownText extends StatelessWidget {
             key: ValueKey((index, images, replyId)),
             id: id == null ? null : '$id/$index',
             live: live,
+            writing: writing && (index == blocks.length - 1 || parts.isNotEmpty && parts[index].isNotEmpty),
+            asks: parts.isEmpty ? const [] : parts[index],
             style: style,
             foreign: foreign,
             images: images,
@@ -125,6 +144,16 @@ class MarkdownText extends StatelessWidget {
     // 内嵌横滚条不贴屏幕底边，不能再按系统安全区往上挪。
     final child = MediaQuery.removePadding(context: context, removeBottom: true, child: content);
     return ChatLinkTaps(child: selectable ? SelectableBody(child: child) : child);
+  }
+
+  /// 各块在原文里的起止行。
+  static Iterable<(int, int)> _lines(String text) sync* {
+    var start = 0;
+    for (final block in splitMarkdownBlocks(text)) {
+      final end = start + '\n'.allMatches(block).length + 1;
+      yield (start, end);
+      start = end;
+    }
   }
 
   static const _spacing = 8.0;
@@ -226,6 +255,8 @@ class _Block extends StatefulWidget {
     super.key,
     required this.id,
     required this.live,
+    required this.writing,
+    required this.asks,
     required this.style,
     required this.foreign,
     required this.images,
@@ -237,6 +268,8 @@ class _Block extends StatefulWidget {
   final String text;
   final String? id;
   final bool live;
+  final bool writing;
+  final List<AskPlace> asks;
   final MarkdownStyleSheet style;
   final bool foreign;
   final bool images;
@@ -263,8 +296,17 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
   @override
   void didUpdateWidget(_Block old) {
     super.didUpdateWidget(old);
-    if (widget.text != old.text || widget.style != old.style || widget.summary != old.summary) _parse();
+    if (widget.text != old.text ||
+        widget.style != old.style ||
+        widget.summary != old.summary ||
+        widget.writing != old.writing ||
+        !listEquals(_names(widget), _names(old))) {
+      _parse();
+    }
   }
+
+  // 每次更新都换了条目对象，同一块里的卡片只有标题上的序号会变。
+  static List<String> _names(_Block block) => [for (final place in block.asks) place.ask.name];
 
   @override
   void dispose() {
@@ -283,7 +325,9 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
     _disposeLinks();
     final _Block(:text, :id, :live, :style, :foreign, :images) = widget;
     final document = md.Document(
-      blockSyntaxes: [ReplySyntax(summary: widget.summary?.replyLabel)],
+      blockSyntaxes: [
+        ReplySyntax(summary: widget.summary?.replyLabel, writing: widget.writing, partial: !text.endsWith('\n')),
+      ],
       inlineSyntaxes: [
         if (!widget.note) ChatLinkSyntax(imageLink: images ? _preview : null),
         if (!widget.note && text.contains('\uE200')) CodexMarkerSyntax(summary: widget.summary != null),
@@ -294,6 +338,17 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
     );
     final nodes = document.parse(text);
     if (images && text.contains('[')) placeImageLinks(nodes);
+    final asks = Map<ReplyData, AskPlace>.identity();
+    if (widget.asks.isNotEmpty) {
+      final cards = _askable(nodes).iterator;
+      for (final place in widget.asks) {
+        while (cards.moveNext()) {
+          if (!cards.current.same(place.ask.data)) continue;
+          asks[cards.current] = place;
+          break;
+        }
+      }
+    }
     _children = MarkdownBuilder(
       delegate: this,
       selectable: false,
@@ -304,12 +359,23 @@ class _BlockState extends State<_Block> implements MarkdownBuilderDelegate {
       bulletBuilder: null,
       builders: {
         ChatLinkSyntax.tag: ChatLinkBuilder(foreign: foreign),
-        'pre': CodeBlockBuilder(id: id, live: live, delegate: this, style: style),
+        'pre': CodeBlockBuilder(id: id, live: live, delegate: this, style: style, asks: asks),
       },
       paddingBuilders: const {},
       listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,
       fitContent: true,
     ).build(nodes);
+  }
+
+  /// 引用里的卡片只供查看。
+  static Iterable<ReplyData> _askable(List<md.Node>? nodes) sync* {
+    for (final node in nodes?.whereType<md.Element>() ?? const <md.Element>[]) {
+      if (node is ReplyData) {
+        if (node.kind.asks && !node.writing) yield node;
+      } else if (node.tag != 'blockquote') {
+        yield* _askable(node.children);
+      }
+    }
   }
 
   bool _preview(Uri uri) =>

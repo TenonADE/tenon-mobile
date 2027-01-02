@@ -427,7 +427,7 @@ class ActionButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool primary;
 
-  /// 不是 [primary] 时的底色，放在灰底上时要换。
+  /// 不是 [primary] 或不能点时的底色，放在灰底上时要换。
   final Color? color;
 
   static const _padding = 10.0;
@@ -458,6 +458,7 @@ class ActionButton extends StatelessWidget {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 8),
           backgroundColor: primary ? null : color ?? colors.field,
+          disabledBackgroundColor: color,
           foregroundColor: primary ? null : colors.textPrimary,
         ),
         child: Text(label, textAlign: TextAlign.center),

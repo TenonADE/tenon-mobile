@@ -127,7 +127,7 @@ class Composer extends StatelessWidget {
     final colors = context.colors;
     final online = computer.usable;
     final conversation = chat;
-    final queued = conversation != null && conversation.box.items.any((item) => !item.direct);
+    final queued = conversation != null && conversation.queue.isNotEmpty;
     final view = View.of(context);
     final height = MediaQuery.sizeOf(context).height - view.viewInsets.bottom / view.devicePixelRatio;
     final compact = cramped || queued && height < 320;

@@ -276,9 +276,17 @@ class AnsweredRow extends StatelessWidget {
     required this.answer,
     required this.children,
     this.skipped = false,
+    this.pending = false,
+    this.onTap,
   });
 
   final bool skipped;
+
+  /// 还没送到。
+  final bool pending;
+
+  /// 代替默认的展开。
+  final VoidCallback? onTap;
 
   final String id;
   final String title;
@@ -299,12 +307,17 @@ class AnsweredRow extends StatelessWidget {
       children: [
         FoldRow(
           id: view == null ? null : foldId,
+          onTap: onTap,
           leading: SizedBox(
             width: 22,
             child: LineIcon(
-              skipped ? LineIcons.skipForward : LineIcons.checkCircle,
+              pending
+                  ? LineIcons.clock
+                  : skipped
+                  ? LineIcons.skipForward
+                  : LineIcons.checkCircle,
               size: 18,
-              color: skipped ? colors.textTertiary : colors.success,
+              color: pending || skipped ? colors.textTertiary : colors.success,
             ),
           ),
           title: Text(
@@ -442,6 +455,7 @@ class OptionTile extends StatelessWidget {
     this.option, {
     super.key,
     this.badge,
+    this.fill,
     required this.multiple,
     required this.selected,
     required this.onTap,
@@ -451,6 +465,9 @@ class OptionTile extends StatelessWidget {
 
   /// 名称后面的标记。
   final String? badge;
+
+  /// 见 [OptionFrame.fill]。
+  final Color? fill;
   final bool multiple;
   final bool selected;
   final VoidCallback? onTap;
@@ -463,6 +480,7 @@ class OptionTile extends StatelessWidget {
       inMutuallyExclusiveGroup: !multiple,
       child: OptionFrame(
         selected: selected,
+        fill: fill,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
@@ -507,16 +525,20 @@ class OptionTile extends StatelessWidget {
 
 /// 选项的底，选中时变色。
 class OptionFrame extends StatelessWidget {
-  const OptionFrame({super.key, required this.selected, required this.child});
+  const OptionFrame({super.key, required this.selected, this.fill, required this.child});
 
   final bool selected;
+
+  /// 默认是 `surface.field`，放在灰底上时要换。
+  final Color? fill;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final fill = this.fill ?? colors.field;
     return Material(
-      color: selected ? Color.alphaBlend(colors.selected, colors.field) : colors.field,
+      color: selected ? Color.alphaBlend(colors.selected, fill) : fill,
       clipBehavior: Clip.antiAlias,
       borderRadius: TenonRadius.md,
       child: child,

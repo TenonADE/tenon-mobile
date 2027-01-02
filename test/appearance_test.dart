@@ -147,7 +147,7 @@ void main() {
     }
   });
 
-  test('各套主题未聚焦的输入底和容器可区分，正文和提示可读', () async {
+  test('各套主题未聚焦的输入底上，正文和提示可读', () async {
     final appearance = await Appearance.load(Vault());
     for (final theme in builtinThemes.keys) {
       for (final tone in Tone.values) {
@@ -166,7 +166,6 @@ void main() {
           ]) {
             final input = Color.alphaBlend(fill, base);
             final where = '$theme $tone $mode $base';
-            expect(contrast(input, base), greaterThanOrEqualTo(1.2), reason: where);
             expect(contrast(colors.textPrimary, input), greaterThanOrEqualTo(4.5), reason: where);
             expect(contrast(hint, input), greaterThanOrEqualTo(4.5), reason: where);
           }

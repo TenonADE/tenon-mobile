@@ -1902,6 +1902,36 @@
   "replyChart": "图表",
   "replyUsage": "用量",
   "replyCompare": "方案对比",
+  "replyChoice": "选择",
+  "replyForm": "表单",
+  "replyPick": "请选择",
+  "replySkipped": "已跳过：{text}",
+  "@replySkipped": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "replySending": "正在发送：{text}",
+  "@replySending": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "replyQueued": "已排队：{text}",
+  "@replyQueued": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "replyOffline": "连上电脑后才能发送",
+  "replyQuestion": "先回答正在等你的提问",
+  "replyHandoff": "先取消换 Agent，再在这里发送",
   "replyCopySource": "复制原文",
   "replyChartHint": "点按图表查看数值",
   "collapseCode": "收起代码",

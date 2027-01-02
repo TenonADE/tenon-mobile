@@ -9,6 +9,7 @@ import '../l10n/strings.dart';
 import '../state/reply_data.dart';
 import 'item_rows.dart';
 import 'line_icon.dart';
+import 'reply_ask.dart';
 import 'reply_chart.dart';
 import 'theme.dart';
 
@@ -18,6 +19,8 @@ extension ReplyLabels on Strings {
     ReplyKind.chart => replyChart,
     ReplyKind.usage => replyUsage,
     ReplyKind.compare => replyCompare,
+    ReplyKind.choice => replyChoice,
+    ReplyKind.form => replyForm,
   };
 
   String? replyTitle(String text) => ReplySyntax.firstTitle(text, replyLabel);
@@ -26,9 +29,11 @@ extension ReplyLabels on Strings {
 class ReplyView extends StatelessWidget {
   ReplyView(this.data, MarkdownBuilderDelegate delegate, MarkdownStyleSheet style, {super.key})
     : body = switch (data.kind) {
-        ReplyKind.stats => _Stats(data),
-        ReplyKind.usage => _Usage(data),
-        ReplyKind.chart => ReplyChart(data, key: ValueKey(data.source)),
+        ReplyKind.choice || ReplyKind.form => data.writing ? AskBlank(data) : AskView(data),
+        ReplyKind.chart => _Inset(ReplyChart(data, key: ValueKey(data.source))),
+        _ when data.rows.isEmpty => const _Inset(ReplyBlank()),
+        ReplyKind.stats => _Inset(_Stats(data)),
+        ReplyKind.usage => _Inset(_Usage(data)),
         ReplyKind.compare => _Compare(data, _cells(data, delegate, style)),
       };
 
@@ -36,35 +41,82 @@ class ReplyView extends StatelessWidget {
   final Widget body;
 
   @override
+  Widget build(BuildContext context) => ReplyFrame(
+    title: data.title.isEmpty && !data.writing ? Strings.of(context).replyLabel(data.kind) : data.title,
+    source: data.writing ? null : data.source,
+    child: body,
+  );
+}
+
+/// 标题、复制原文的按钮和内容。[source] 为 null 表示还在生成，标题没写出来时先占位。
+class ReplyFrame extends StatelessWidget {
+  const ReplyFrame({super.key, required this.title, required this.source, required this.child});
+
+  final String title;
+  final String? source;
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
-    final strings = Strings.of(context);
     final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                data.title.isEmpty ? strings.replyLabel(data.kind) : data.title,
-                style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              const SizedBox(width: 12),
+              Expanded(
+                child: title.isEmpty
+                    ? const ReplyBlank(widths: [.35])
+                    : Text(title, style: context.sizes.ui(colors.textPrimary, weight: FontWeight.w600)),
               ),
-            ),
-            IconButton(
-              tooltip: strings.replyCopySource,
-              onPressed: () => copyText(context, data.source),
-              icon: LineIcon(LineIcons.copy, color: colors.textSecondary, size: 18),
-            ),
-          ],
+              if (source case final source?)
+                IconButton(
+                  tooltip: Strings.of(context).replyCopySource,
+                  onPressed: () => copyText(context, source),
+                  icon: LineIcon(LineIcons.copy, color: colors.textSecondary, size: 18),
+                )
+              else
+                const SizedBox(width: 12),
+            ],
+          ),
         ),
-        if (data.kind == ReplyKind.compare)
-          body
-        else
-          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: body),
+        child,
       ],
     );
   }
+}
+
+class _Inset extends StatelessWidget {
+  const _Inset(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12), child: child);
+}
+
+/// 内容还没写出来时的占位条，[widths] 是各条占的宽度。
+class ReplyBlank extends StatelessWidget {
+  const ReplyBlank({super.key, this.widths = const [.6, .4]});
+  final List<double> widths;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 12,
+    children: [
+      for (final width in widths)
+        FractionallySizedBox(
+          widthFactor: width,
+          child: Container(
+            height: 12,
+            decoration: BoxDecoration(color: context.colors.selected, borderRadius: TenonRadius.sm),
+          ),
+        ),
+    ],
+  );
 }
 
 class _Stats extends StatelessWidget {

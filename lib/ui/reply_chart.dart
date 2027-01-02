@@ -26,7 +26,9 @@ class _ReplyChartState extends State<ReplyChart> {
     final axis = DefaultTextStyle.of(context).style.merge(context.sizes.micro(colors.textSecondary));
     final meta = context.sizes.meta(colors.textBody);
     final row = _selected == null ? null : data.rows[_selected!];
-    final series = data.header.skip(1);
+    final series = data.header.skip(1).take(palette.length);
+    // 有两行数据才画，之前先占住同样的高度。
+    final blank = data.writing && data.rows.length < 2;
     final unit = data.unit;
     Widget legend(int i, String label) => Text.rich(
       TextSpan(
@@ -49,6 +51,7 @@ class _ReplyChartState extends State<ReplyChart> {
           spacing: 14,
           runSpacing: 4,
           children: [
+            if (series.isEmpty) Text('', style: meta),
             for (final (i, name) in series.indexed) legend(i, name),
             if (unit.isNotEmpty) Text(unit, style: axis),
           ],
@@ -57,6 +60,13 @@ class _ReplyChartState extends State<ReplyChart> {
           label: [data.header, ...data.rows].map((r) => r.join(', ')).join('\n'),
           child: LayoutBuilder(
             builder: (_, bounds) {
+              final size = Size(bounds.maxWidth, max(184, scale.scale(axis.fontSize!) * 14));
+              if (blank) {
+                return Container(
+                  height: size.height,
+                  decoration: BoxDecoration(color: colors.selected, borderRadius: TenonRadius.sm),
+                );
+              }
               final left = min(bounds.maxWidth * .28, scale.scale(axis.fontSize!) * 4);
               final plotWidth = bounds.maxWidth - left;
               return GestureDetector(
@@ -68,16 +78,13 @@ class _ReplyChartState extends State<ReplyChart> {
                   final index = (x / plotWidth * data.rows.length).floor().clamp(0, data.rows.length - 1);
                   setState(() => _selected = index == _selected ? null : index);
                 },
-                child: CustomPaint(
-                  size: Size(bounds.maxWidth, max(184, scale.scale(axis.fontSize!) * 14)),
-                  painter: _Plot(data, colors, axis, scale, left, _selected),
-                ),
+                child: CustomPaint(size: size, painter: _Plot(data, colors, axis, scale, left, _selected)),
               );
             },
           ),
         ),
         if (row == null)
-          Text(Strings.of(context).replyChartHint, style: axis)
+          Text(data.writing ? '' : Strings.of(context).replyChartHint, style: axis)
         else
           Wrap(
             spacing: 12,
